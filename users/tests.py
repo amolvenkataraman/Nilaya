@@ -43,6 +43,30 @@ class ProfileApiTests(TestCase):
         self.me.refresh_from_db()
         self.assertTrue(self.me.check_password("N3w-strong-pass!"))
 
+    def test_a_new_password_signs_out_phones_and_other_browsers_but_keeps_hand_made_keys(self):
+        from django.test import Client
+
+        from apikeys.models import ApiKey, Device
+        device, device_token = Device.issue(self.me, "Pixel 8")
+        _, phone_key = device.app_key("tasks")
+        _, script_key = ApiKey.issue(self.me, "script", ["tasks:read"])
+        laptop = Client()
+        laptop.force_login(self.me)
+        tasks = lambda key: Client().get("/api/v2/tasks/", HTTP_AUTHORIZATION=f"Bearer {key}").status_code
+        self.assertEqual((tasks(phone_key), tasks(script_key), laptop.get("/api/v2/me").status_code), (200, 200, 200))
+
+        r = self.client.post("/api/v2/me/password", {"old": "old-pass-123", "new": "N3w-strong-pass!"}, content_type="application/json")
+        self.assertEqual(r.status_code, 204)
+        self.assertIsNone(Device.from_token(device_token))
+        self.assertEqual(tasks(phone_key), 401)
+        self.assertEqual(tasks(script_key), 200)
+        self.assertEqual(laptop.get("/api/v2/me").status_code, 401)
+        self.assertEqual(self.client.get("/api/v2/me").status_code, 200)  # this browser stays signed in
+
+        device, _ = Device.issue(self.me, "Pixel 8")
+        self.me.check_password("N3w-strong-pass!")  # a hash upgrade isn't a new password
+        self.assertTrue(Device.objects.filter(pk=device.pk).exists())
+
     def test_username_change_checks_format_and_clashes(self):
         patch = lambda name: self.client.patch("/api/v2/me", {"username": name}, content_type="application/json")
         self.assertEqual(patch("DAN").status_code, 400)  # taken (case-insensitively)

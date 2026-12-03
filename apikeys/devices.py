@@ -6,8 +6,9 @@ trades the device token for its own key (/app-key), limited to that app's data.
 
 The phone endpoints take no cookie and no API key (auth=None): the password or the device token in
 the body is the credential, so there is nothing for CSRF to protect. Signing out from the phone
-(/sign-out) removes the device and every key on it. Listing and revoking devices
-is for a signed-in browser only, like API keys.
+(/sign-out) removes the device and every key on it, and so does changing the password (users/models.py).
+Listing and revoking devices is for a signed-in browser
+only, like API keys.
 """
 
 import datetime
