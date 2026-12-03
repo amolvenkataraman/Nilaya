@@ -3,6 +3,7 @@
 // thumbnail until the original has decoded), the pin style and the shortcut guard both tools use.
 import { useState } from 'react'
 import { layerOpen } from '../../components/layers'
+import { afterG } from '../../components/ui'
 import { safeHref } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import type L from '../../lib/map/leaflet'
@@ -33,9 +34,15 @@ export const pinStyle = (colour: string): L.CircleMarkerOptions => ({
 })
 export const takenAt = (p: Photo) => (p.date_taken ? new Date(p.date_taken) : null)
 
-/** Tool shortcuts (Enter, S, N) stay quiet with a modifier, under a dialog or menu, or on a focused control. */
+/** Tool shortcuts (Enter, S, N) stay quiet with a modifier, after a "g" (an app jump), under a dialog or menu, or on a
+ *  focused control. */
 export const skipKey = (e: KeyboardEvent) =>
-  e.ctrlKey || e.metaKey || e.altKey || layerOpen(['dialog', 'menu']) || !!(e.target as HTMLElement)?.closest?.('button, a, select')
+  e.ctrlKey ||
+  e.metaKey ||
+  e.altKey ||
+  afterG(e) ||
+  layerOpen(['dialog', 'menu']) ||
+  !!(e.target as HTMLElement)?.closest?.('button, a, select')
 
 /** The photo, filling its panel; the thumbnail shows until the original has decoded. */
 export function PhotoShot({ photo }: { photo: Photo }) {

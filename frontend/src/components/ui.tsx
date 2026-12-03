@@ -9,8 +9,10 @@ export function isTyping(e: KeyboardEvent): boolean {
   return el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
 }
 
-/** Global keydown handler; ignored while typing in a field unless `allowInInputs`. */
-export function useHotkey(match: (e: KeyboardEvent) => boolean, fn: (e: KeyboardEvent) => void, allowInInputs = false) {
+type KeyMatch = (e: KeyboardEvent) => boolean
+type KeyFn = (e: KeyboardEvent) => void
+
+function useKeydown(match: KeyMatch, fn: KeyFn, allowInInputs: boolean, capture: boolean) {
   const ref = useRef(fn)
   ref.current = fn
   const matchRef = useRef(match)
@@ -20,9 +22,30 @@ export function useHotkey(match: (e: KeyboardEvent) => boolean, fn: (e: Keyboard
       if (!allowInInputs && isTyping(e)) return
       if (matchRef.current(e)) ref.current(e)
     }
-    window.addEventListener('keydown', h)
-    return () => window.removeEventListener('keydown', h)
-  }, [allowInInputs])
+    window.addEventListener('keydown', h, capture)
+    return () => window.removeEventListener('keydown', h, capture)
+  }, [allowInInputs, capture])
+}
+
+/** Global keydown handler; ignored while typing in a field unless `allowInInputs`. */
+export function useHotkey(match: KeyMatch, fn: KeyFn, allowInInputs = false) {
+  useKeydown(match, fn, allowInInputs, false)
+}
+
+/** A page's own meaning for a key the app-wide shortcuts (Shell) also take, such as "/" or "q": it listens in the
+ *  capture phase, so it runs before Shell's (whose listener was added first), and stops the event so only the page
+ *  acts. Never the key right after a "g": that one belongs to Shell's g-jumps. */
+export function usePageHotkey(match: KeyMatch, fn: KeyFn) {
+  useKeydown(
+    (e) => !afterG(e) && match(e),
+    (e) => {
+      e.preventDefault()
+      e.stopImmediatePropagation()
+      fn(e)
+    },
+    false,
+    true,
+  )
 }
 
 // The app-wide "g then a letter" jump (Shell) shares letters with page shortcuts (g n, g t…), so page shortcuts

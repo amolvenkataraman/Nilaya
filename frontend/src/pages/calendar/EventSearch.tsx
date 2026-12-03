@@ -2,7 +2,7 @@
 // "/" opens it. It closes when focus leaves it, so it needs no document-wide click listener.
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
-import { Button, useDebounced, useHotkey } from '../../components/ui'
+import { Button, useDebounced, usePageHotkey } from '../../components/ui'
 import { layerOpen } from '../../components/layers'
 import { cn } from '../../lib/cn'
 import { addDays, startOfDay } from '../../lib/dates'
@@ -31,12 +31,10 @@ export function EventSearch({ calendars, onPick }: { calendars?: Calendar[]; onP
     .slice()
     .sort((a, b) => Math.abs(new Date(a.start).getTime() - Date.now()) - Math.abs(new Date(b.start).getTime() - Date.now()))
     .slice(0, MAX_RESULTS)
-  useHotkey(
+  // Instead of the app-wide "/" (the command palette; Ctrl+K still opens that).
+  usePageHotkey(
     (e) => e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !layerOpen(['dialog', 'palette']),
-    (e) => {
-      e.preventDefault()
-      setOpen(true)
-    },
+    () => setOpen(true),
   )
   const colour = (id: number) => calendars?.find((c) => c.id === id)?.colour ?? 'var(--app-muted)'
   const pick = (e: CalEvent) => {

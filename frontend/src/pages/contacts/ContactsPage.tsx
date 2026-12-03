@@ -2,14 +2,14 @@
 // detail pane (?person=<id>) with contact info, photo, interactions and relationships, the full edit
 // form, the import wizard and the merge-duplicates view (?view=duplicates). This file holds the page state
 // that lives in the URL, the sidebar, the shortcuts and the dialogs; the panes are their own files.
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { AppShell, SIDE_EMPTY, SideItem, SideSection, sideItemClass } from '../../components/AppShell'
 import { Icon, type IconName } from '../../components/Icon'
 import { layerOpen } from '../../components/layers'
 import { toast } from '../../components/toast'
-import { afterG, Button, Confirm, isTyping, SearchBox, useDebounced, useHotkey, useIsPhone } from '../../components/ui'
+import { afterG, Button, Confirm, SearchBox, useDebounced, useHotkey, useIsPhone, usePageHotkey } from '../../components/ui'
 import { plural } from '../../lib/format'
 import {
   exportHref,
@@ -117,7 +117,14 @@ export default function ContactsPage() {
 
   // Keyboard (as in the classic page): / search, N new, J/K or arrows move, E edit, Esc clears search / closes on phones.
   const free = (e: KeyboardEvent) => !e.metaKey && !e.ctrlKey && !e.altKey && !afterG(e) && !layerOpen(['dialog', 'menu', 'palette'])
-  useSlashFocus(searchRef, free)
+  // "/" focuses the search instead of opening the app-wide palette (Ctrl+K still opens that).
+  usePageHotkey(
+    (e) => e.key === '/' && free(e),
+    () => {
+      searchRef.current?.focus()
+      searchRef.current?.select()
+    },
+  )
   useHotkey(
     (e) => e.key === 'Escape' && e.target === searchRef.current,
     () => {
@@ -337,25 +344,4 @@ function ExportItem({ format, label }: { format: 'vcf' | 'csv'; label: string })
       <span className="min-w-0 flex-auto">{label}</span>
     </a>
   )
-}
-
-/**
- * "/" focuses the contacts search instead of opening the app-wide palette (Ctrl+K still opens that). This one
- * listens in the capture phase: the palette's hotkey is registered first (Shell mounts before the page), so a
- * normal hotkey would run after it.
- */
-function useSlashFocus(input: RefObject<HTMLInputElement | null>, free: (e: KeyboardEvent) => boolean) {
-  const freeRef = useRef(free)
-  freeRef.current = free
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      if (e.key !== '/' || isTyping(e) || !freeRef.current(e)) return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      input.current?.focus()
-      input.current?.select()
-    }
-    window.addEventListener('keydown', h, true)
-    return () => window.removeEventListener('keydown', h, true)
-  }, [input])
 }
