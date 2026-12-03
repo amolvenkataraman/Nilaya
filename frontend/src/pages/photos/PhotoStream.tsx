@@ -220,8 +220,10 @@ function DayHeader({ day, info, link }: { day: Day; info?: DayInfo; link: boolea
 }
 
 type Cursor = { before?: string; before_id?: string }
+/** What the stream needs of a page; an endpoint's page may carry more (search's interpretation). */
+type StreamPage = Pick<PhotoPage, 'items' | 'next_before' | 'next_before_id'>
 
-export function PhotoStream({
+export function PhotoStream<P extends StreamPage = PhotoPage>({
   queryKey,
   path,
   params,
@@ -247,13 +249,13 @@ export function PhotoStream({
   /** Told about the loaded items (e.g. the day page's places). */
   onItems?: (items: Photo[]) => void
   /** Told about the first page as the API sent it (e.g. search's interpretation and count). */
-  onFirstPage?: (page: PhotoPage) => void
+  onFirstPage?: (page: P) => void
 }) {
   const q = useInfiniteQuery({
     queryKey: [...queryKey, params ?? {}, startBefore ?? ''],
     // (date_taken, id) cursor: photos can share a timestamp, so pass both back.
     queryFn: ({ pageParam, signal }) =>
-      get<PhotoPage>(path, { ...params, limit: PAGE, before: pageParam.before, before_id: pageParam.before_id }, signal),
+      get<P>(path, { ...params, limit: PAGE, before: pageParam.before, before_id: pageParam.before_id }, signal),
     initialPageParam: (startBefore ? { before: startBefore } : {}) as Cursor,
     getNextPageParam: (last): Cursor | undefined =>
       last.next_before ? { before: last.next_before, before_id: last.next_before_id ?? undefined } : undefined,

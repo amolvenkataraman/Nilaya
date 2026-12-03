@@ -59,7 +59,6 @@ const readBdays = (): BdayCache => {
 export function useBirthdays(days: Date[], enabled: boolean) {
   const { start, end } = rangeOf(days)
   const range = `${start}/${end}`
-  const cached = readBdays()[range]
   const q = useQuery({
     queryKey: ['contacts', 'birthdays', start, end],
     queryFn: async ({ signal }) => {
@@ -76,8 +75,9 @@ export function useBirthdays(days: Date[], enabled: boolean) {
     },
     enabled,
     staleTime: DAY_MS,
-    initialData: cached?.items,
-    initialDataUpdatedAt: cached?.at,
+    // Functions, so localStorage is read only when the query is first made, not on every render.
+    initialData: () => readBdays()[range]?.items,
+    initialDataUpdatedAt: () => readBdays()[range]?.at,
     placeholderData: keepPreviousData,
   })
   const list = enabled ? q.data : undefined

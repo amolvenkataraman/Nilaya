@@ -6,14 +6,13 @@ import { ApiError } from './lib/api'
 import { initTheme } from './lib/theme'
 import { reloadOnStaleChunks } from './lib/newBuild'
 import { prefetchCalendar, prefetchDashboard, prefetchPhotos, prefetchShell, prefetchTasks } from './lib/prefetch'
-import { Shell } from './components/Shell'
 import { Toaster, toast } from './components/toast'
 import { persistCache, restoreCache } from './components/resilience'
 import { checkOwnerAtBoot, claimOwner } from './lib/owner'
 import { signedIn } from './lib/session'
 import { followDisplayPrefs } from './lib/preferences'
 import type { Me } from './lib/types'
-import { NotFound, RouteError } from './pages/NotFound'
+import { RouteError } from './pages/RouteError'
 import './styles/tailwind.css'
 import './styles/base.css'
 
@@ -68,6 +67,9 @@ const page = (load: () => Promise<{ default: ComponentType }>) => async () => ({
 const Dashboard = page(() => import('./pages/dashboard/Dashboard'))
 // Signed out, only the public pages exist (and nothing may call the signed-in API: a 401 means "go sign in").
 const authed = signedIn()
+// The signed-in chrome (and with it the overlay library, vendor-ui) is its own chunk, so the public pages (sign-in,
+// shared album, public calendar) don't download it. Signed in, it starts loading here, before the router asks.
+const shell = authed ? import('./components/Shell') : null
 if (authed) {
   // Landing on Home: fetch its data in parallel with its code.
   if (window.location.pathname === '/') prefetchDashboard(queryClient)
@@ -104,7 +106,7 @@ function ToLogin() {
 }
 
 const app: RouteObject = {
-  element: <Shell />,
+  lazy: async () => ({ Component: (await (shell ?? import('./components/Shell'))).Shell }),
   errorElement: <RouteError />,
   hydrateFallbackElement: <div className="app-loading" aria-busy="true" />,
   children: [
@@ -118,7 +120,7 @@ const app: RouteObject = {
     { path: 'users/:username', lazy: UserProfile },
     { path: 'habits/*', lazy: Habits },
     { path: 'contacts', lazy: Contacts },
-    { path: '*', element: <NotFound /> },
+    { path: '*', lazy: page(() => import('./pages/NotFound')) },
   ],
 }
 const signedOut: RouteObject[] = [

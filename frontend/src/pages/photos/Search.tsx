@@ -163,12 +163,12 @@ export function SearchResults({ zoom }: { zoom: Zoom }) {
         </Link>
       </PageHead>
       <Interpretation q={q} page={page} />
-      <PhotoStream
+      <PhotoStream<SearchPage>
         queryKey={['photos', 'search']}
         path="photos/search"
         params={{ q }}
         zoom={zoom}
-        onFirstPage={(p) => setMeta({ q, page: p as unknown as SearchPage })}
+        onFirstPage={(page) => setMeta({ q, page })}
         empty={<NoResults q={q} page={page} />}
       />
     </div>

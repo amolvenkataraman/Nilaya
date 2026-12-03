@@ -10,7 +10,7 @@ import { plural } from '../../lib/format'
 import { useMe, useOverview } from '../../lib/queries'
 // Imported statically: a lazy card under Suspense made React 19 hold the fallback ~300 ms. Its data
 // is still fetched only when the card is near the viewport (DashSlot lazy).
-import { HabitsTodayCard } from '../habits/HabitsToday'
+import { HabitsCard } from './HabitsCard'
 
 import { AgendaCard } from './AgendaCard'
 import { DashSlot, dashGrid } from './DashCard'
@@ -88,8 +88,6 @@ export default function Dashboard() {
           </div>
         </header>
 
-        {/* The habits card (HabitsToday.tsx) still renders the old card head: muted icon and a tight
-            chevron link as DashCard draws them. Drop these when it uses DashCard. */}
         <div className={dashGrid}>
           <DashSlot area="agenda" label="the agenda">
             <AgendaCard
@@ -106,13 +104,8 @@ export default function Dashboard() {
           <DashSlot area="week" label="this week">
             <WeekCard now={now} />
           </DashSlot>
-          <DashSlot
-            area="habits"
-            label="habits"
-            lazy={{ title: 'Habits', rows: 4 }}
-            className="[&_.card-head_.btn]:gap-0.5! [&_.card-head_h2_svg]:text-muted"
-          >
-            <HabitsTodayCard className="flex-1" />
+          <DashSlot area="habits" label="habits" lazy={{ title: 'Habits', rows: 4 }}>
+            <HabitsCard />
           </DashSlot>
           <DashSlot area="inbox" label="notifications" lazy={{ title: 'Notifications', rows: 3 }}>
             <InboxCard />

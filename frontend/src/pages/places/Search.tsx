@@ -158,13 +158,7 @@ export function PlaceSearch({
                   </span>
                 </button>
                 {off && g && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="px-2 text-accent!"
-                    onClick={() => onShowGroup(g)}
-                    title={`Turn on ${g.name}`}
-                  >
+                  <Button variant="ghost" tone="accent" size="sm" onClick={() => onShowGroup(g)} title={`Turn on ${g.name}`}>
                     Show group
                   </Button>
                 )}

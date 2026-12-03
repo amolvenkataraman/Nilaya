@@ -165,7 +165,7 @@ function BulkBar({ items, selected, onSelect, onMerge, onDeleteSelected }: Conta
   const all = !!items?.length && items.every((p) => selected.has(p.id))
   const ids = [...selected]
   // The downloads read as content here, so they keep the body colour of the selection count.
-  const link = buttonClass({ variant: 'ghost', size: 'sm', className: 'text-fg! hover:no-underline' })
+  const link = buttonClass({ variant: 'ghost', tone: 'fg', size: 'sm', className: 'hover:no-underline' })
   return (
     <div
       className="sticky top-0 z-2 flex min-h-13 items-center gap-1 border-b border-border bg-surface pt-2.5 pr-3 pb-2 pl-[1.0625rem]"
