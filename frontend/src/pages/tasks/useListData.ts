@@ -74,3 +74,5 @@ export function useListData({
     tlItems,
   }
 }
+
+export type ListData = ReturnType<typeof useListData>

@@ -1,8 +1,20 @@
 // Facts about one task or project that several Tasks views ask: is it saved yet, is it overdue, may I edit
-// it, what's its project called, where does it land when moved to another day, and what it looks like
+// it, what's its project called (and its path), where does it land when moved to another day, and what it looks like
 // after an optimistic PATCH. Pure (no React), unit-tested.
 import { dayDiff, isEndOfDay } from '../../lib/dates'
 import type { Project, Task } from '../../lib/types'
+
+/** Each project's full name ("Work › Clients › Acme"), up to five ancestors deep. */
+export function projectPaths(byId: Map<string, Project>): Map<string, string> {
+  const paths = new Map<string, string>()
+  for (const p of byId.values()) {
+    const parts = [p.name]
+    let cur = p.parent_id ? byId.get(p.parent_id) : undefined
+    for (let i = 0; cur && i < 5; i++, cur = cur.parent_id ? byId.get(cur.parent_id) : undefined) parts.unshift(cur.name)
+    paths.set(p.id, parts.join(' › '))
+  }
+  return paths
+}
 
 /** Optimistically added tasks carry a temporary id until the server answers; they can't be opened or changed. */
 export const isTempId = (id: string): boolean => id.startsWith('temp-')

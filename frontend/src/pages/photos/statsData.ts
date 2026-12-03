@@ -106,7 +106,7 @@ export function statsOf(d: Partial<Stats>): Stats {
 
 export function storageOf(d: Partial<Storage>): Storage {
   const arr = <T>(x: T[] | undefined) => (Array.isArray(x) ? x : [])
-  const rows = <T>(x: T[] | undefined) => arr(x).filter((r) => r && typeof (r as unknown as Breakdown).photo_count === 'number')
+  const rows = <T extends Breakdown>(x: T[] | undefined) => arr(x).filter((r) => r && typeof r.photo_count === 'number')
   return {
     all: { ...BUCKET0, ...d.all },
     photo: { ...BUCKET0, ...d.photo },

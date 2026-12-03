@@ -186,6 +186,22 @@ export function useBulkOps() {
         settle: (t) => ({ ...t, project_id: project.id, bucket_id: null }),
         done: (n) => `Moved ${plural(n, 'task')} to ${projectName(project)}`,
       }),
+    /** Move each dated task to today, keeping its time of day (an earlier time today becomes 23:59). One request
+     *  per distinct new due time, not one per task. */
+    toToday: (tasks: Task[]) => {
+      const now = new Date()
+      const byDue = new Map<string, string[]>()
+      for (const t of tasks) {
+        if (!t.due) continue
+        const d = new Date(t.due)
+        d.setFullYear(now.getFullYear(), now.getMonth(), now.getDate())
+        if (d < now) d.setHours(23, 59, 0, 0)
+        const due = d.toISOString()
+        byDue.set(due, [...(byDue.get(due) ?? []), t.id])
+      }
+      for (const [due, ids] of byDue) update(ids, { due })
+      toast.show(`Moved ${plural(tasks.length, 'task')} to today`)
+    },
     /** Delete right away (no undo window): for "all N matching", after a confirm. */
     remove: (target: BulkTarget) => bulk.mutate({ target, body: { action: 'delete' }, done: (n) => `Deleted ${plural(n, 'task')}` }),
   }
