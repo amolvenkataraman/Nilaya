@@ -1,5 +1,6 @@
-// Create or edit an event (read-only for calendars you can't edit). Times are typed on the display zone's clock;
-// the form's values and body live in eventForm.ts, the "More" section in EventMore.tsx.
+// Create or edit an event (read-only for calendars you can't edit). Times are typed on the display zone's clock
+// (EventWhen); the form's values and body live in eventForm.ts, reminders in EventReminders, the "More" section in
+// EventMore. Closing with unsaved changes asks first.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Icon } from '../../components/Icon'
@@ -8,6 +9,7 @@ import {
   buttonClass,
   Confirm,
   Dialog,
+  DialogCancel,
   Field,
   FieldRow,
   Input,
@@ -17,16 +19,13 @@ import {
   MenuSeparator,
   Segmented,
   Select,
-  Switch,
   Textarea,
 } from '../../components/ui'
 import { toast } from '../../components/toast'
 import { useCalendars, useCategories } from '../../lib/queries'
 import { writePref } from '../../lib/storage'
-import { cn } from '../../lib/cn'
 import type { Calendar } from '../../lib/types'
 import type { AttendeeDraft } from './Attendees'
-import { smallSelect } from './Attendees'
 import {
   eventDetailQuery,
   useAttendeeMutations,
@@ -38,22 +37,12 @@ import {
   useUpdateEvent,
   type Scope,
 } from './api'
-import { pill } from './chips'
-import {
-  defaultCalendar,
-  type EventDraft,
-  formBody,
-  initialForm,
-  type Kind,
-  LAST_CAL,
-  movedEnd,
-  REMINDER_PRESETS,
-  REPEATS,
-} from './eventForm'
+import { defaultCalendar, type EventDraft, formBody, initialForm, type Kind, LAST_CAL, REPEATS } from './eventForm'
 import { EventMore } from './EventMore'
-import { isUncategorized, minutesText } from './format'
-import { fromZoneInput, gmtLabel, useCalPrefs, zoneCity } from './zone'
-import { HOME_ZONE } from '../../lib/zones'
+import { EventReminders } from './EventReminders'
+import { EventWhen } from './EventWhen'
+import { isUncategorized } from './format'
+import { useCalPrefs } from './zone'
 
 export type { EventDraft } from './eventForm'
 
@@ -68,7 +57,8 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
   const ownCats = useCategories().data
   const editing = 'event' in draft ? draft.event : null
   const { tz } = useCalPrefs()
-  const [f, setF] = useState(() => initialForm(draft, tz))
+  const [initial] = useState(() => initialForm(draft, tz))
+  const [f, setF] = useState(initial)
   const [error, setError] = useState('')
   const [confirm, setConfirm] = useState(false)
   const [more, setMore] = useState(
@@ -107,6 +97,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
   const ownerCats = useOwnerCategories(foreign).data
   const cats = (foreign != null ? ownerCats : ownCats) ?? []
   const busy = create.isPending || update.isPending
+  const dirty = !readOnly && !busy && (pending.length > 0 || JSON.stringify(f) !== JSON.stringify(initial))
 
   function save() {
     setError('')
@@ -145,6 +136,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
       <Dialog
         open
         onClose={onClose}
+        dirty={dirty && (editing ? `Your changes to "${editing.name}" haven't been saved.` : "This event hasn't been saved.")}
         title={title}
         width="34rem"
         footer={
@@ -166,7 +158,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
               </Button>
             )}
             <span className="flex-1" />
-            <Button onClick={onClose}>{readOnly ? 'Close' : 'Cancel'}</Button>
+            <DialogCancel>{readOnly ? 'Close' : 'Cancel'}</DialogCancel>
             {!readOnly && (
               <Button variant="primary" onClick={save} disabled={busy}>
                 {busy ? 'Saving…' : editing ? 'Save' : 'Create'}
@@ -209,63 +201,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
               options={KINDS}
             />
 
-            {tz && f.kind !== 'all_day' && (
-              <p className="m-0 flex items-center gap-1.5 text-xs text-accent">
-                <Icon name="globe" size={12} /> Times are in {zoneCity(tz)} (
-                {gmtLabel(new Date(fromZoneInput(f.start, tz) ?? Date.now()).getTime(), tz)}), the zone shown in this window. Yours is{' '}
-                {zoneCity(HOME_ZONE)}.
-              </p>
-            )}
-            {f.kind === 'event' && (
-              <FieldRow>
-                <Field label="Starts">
-                  <Input
-                    type="datetime-local"
-                    value={f.start}
-                    onChange={(e) => {
-                      const v = e.target.value
-                      const end = movedEnd(f, v, tz)
-                      setF((x) => ({ ...x, start: v, ...(end ? { end } : {}) }))
-                    }}
-                    required
-                  />
-                </Field>
-                <Field label="Ends">
-                  <Input type="datetime-local" value={f.end} min={f.start} onChange={(e) => set('end', e.target.value)} required />
-                </Field>
-              </FieldRow>
-            )}
-            {f.kind === 'all_day' && (
-              <FieldRow>
-                <Field label="From">
-                  <Input
-                    type="date"
-                    value={f.startDate}
-                    onChange={(e) => {
-                      const v = e.target.value
-                      // The end date never falls before the start (YYYY-MM-DD strings compare in date order).
-                      setF((x) => ({ ...x, startDate: v, endDate: [x.endDate, v].sort()[1] }))
-                    }}
-                    required
-                  />
-                </Field>
-                <Field label="To">
-                  <Input type="date" value={f.endDate} min={f.startDate} onChange={(e) => set('endDate', e.target.value)} />
-                </Field>
-              </FieldRow>
-            )}
-            {f.kind === 'deadline' && (
-              <FieldRow>
-                <Field label="Due">
-                  <Input type="datetime-local" value={f.start} onChange={(e) => set('start', e.target.value)} required />
-                </Field>
-                {editing && (
-                  <div className="flex h-8 items-center self-end">
-                    <Switch checked={f.completed} onChange={(v) => set('completed', v)} label="Done" />
-                  </div>
-                )}
-              </FieldRow>
-            )}
+            <EventWhen f={f} setF={setF} tz={tz} editing={!!editing} />
 
             <FieldRow>
               <Field label="Calendar">
@@ -315,46 +251,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
                   />
                 )}
               </Field>
-              <div className="grid gap-1.25">
-                <span className="text-xs font-medium text-muted">Reminders</span>
-                <div className="flex min-h-8 flex-wrap items-center gap-1">
-                  {(reminders ?? []).map((m) => (
-                    <button
-                      type="button"
-                      key={m}
-                      className={cn(pill, 'cursor-pointer hover:text-fg')}
-                      onClick={() =>
-                        set(
-                          'reminders',
-                          (reminders ?? []).filter((x) => x !== m),
-                        )
-                      }
-                      title="Remove"
-                    >
-                      {minutesText(m)} <Icon name="x" size={10} />
-                    </button>
-                  ))}
-                  <select
-                    className={smallSelect}
-                    value=""
-                    aria-label="Add a reminder"
-                    onChange={(e) =>
-                      e.target.value &&
-                      set(
-                        'reminders',
-                        [...(reminders ?? []), Number(e.target.value)].sort((a, b) => a - b),
-                      )
-                    }
-                  >
-                    <option value="">{reminders?.length ? '+ Add' : reminders === null && !editing ? 'Default' : 'None · add'}</option>
-                    {REMINDER_PRESETS.filter((m) => !(reminders ?? []).includes(m)).map((m) => (
-                      <option key={m} value={m}>
-                        {minutesText(m)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+              <EventReminders reminders={reminders} isNew={!editing} onChange={(r) => set('reminders', r)} />
             </FieldRow>
             <Field label="Location">
               <Input value={f.location} onChange={(e) => set('location', e.target.value)} placeholder="Add a place" maxLength={256} />

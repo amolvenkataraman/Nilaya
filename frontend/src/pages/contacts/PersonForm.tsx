@@ -1,11 +1,11 @@
 // Create / edit a contact: every field the API stores, with repeatable labelled rows. Saving sends
 // everything the form shows (PATCH is partial, so anything not shown here is left untouched).
 // Each opening remounts the form, so it always starts from the contact as it is now.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
-import { Button, Confirm, Dialog, Field, FieldRow, Input, Select, Switch, Textarea } from '../../components/ui'
+import { Button, Dialog, DialogCancel, Field, FieldGroup, FieldRow, Input, Select, Switch, Textarea } from '../../components/ui'
 import { useContactMeta, useContactTags, useSavePerson, type PersonDetail } from './api'
-import { FieldGroup, FormSection, RepeatRows, TextField, TokenInput } from './FormFields'
+import { FormSection, RepeatRows, TextField, TokenInput } from './FormFields'
 import { LinkButton } from './LinkButton'
 import { KIT, MONTHS } from './personFields'
 import { blankAddress, formToPersonIn, initialForm, snapshot, type FormState } from './personFormState'
@@ -37,25 +37,9 @@ function PersonFormDialog({ open, person, onClose, onSaved }: Props) {
   const [moreNames, setMoreNames] = useState(
     () => !!(person && (person.prefix || person.middle_name || person.suffix || person.display_name)),
   )
-  const [askDiscard, setAskDiscard] = useState(false)
   const errRef = useRef<HTMLDivElement>(null)
 
-  const dirty = open && !save.isPending && snapshot(f) !== baseline
-  // Closing with unsaved edits asks first; so does leaving the page.
-  // Stable, so the dialog doesn't re-run its focus handling on every keystroke (and steal focus from the confirm).
-  const closeRef = useRef(() => {})
-  closeRef.current = () => {
-    if (askDiscard) return // Escape while the confirm is open only closes the confirm
-    if (dirty) setAskDiscard(true)
-    else onClose()
-  }
-  const requestClose = useCallback(() => closeRef.current(), [])
-  useEffect(() => {
-    if (!dirty) return
-    const h = (e: BeforeUnloadEvent) => e.preventDefault()
-    window.addEventListener('beforeunload', h)
-    return () => window.removeEventListener('beforeunload', h)
-  }, [dirty])
+  const dirty = !save.isPending && snapshot(f) !== baseline
   useEffect(() => {
     if (error) errRef.current?.scrollIntoView({ block: 'nearest' })
   }, [error])
@@ -89,13 +73,14 @@ function PersonFormDialog({ open, person, onClose, onSaved }: Props) {
   return (
     <Dialog
       open={open}
-      onClose={requestClose}
+      onClose={onClose}
+      dirty={dirty && (person ? `Your edits to ${person.name || 'this contact'} haven't been saved.` : "This contact hasn't been saved.")}
       title={person ? `Edit ${person.name || 'contact'}` : 'New contact'}
       width="44rem"
       footer={
         <>
           <span className="flex-1" />
-          <Button onClick={requestClose}>Cancel</Button>
+          <DialogCancel />
           <Button variant="primary" type="submit" form="c-person-form" disabled={save.isPending}>
             {save.isPending ? 'Saving…' : person ? 'Save' : 'Add contact'}
           </Button>
@@ -471,14 +456,6 @@ function PersonFormDialog({ open, person, onClose, onSaved }: Props) {
         {/* Enter in a text field submits */}
         <button type="submit" hidden />
       </form>
-      <Confirm
-        open={askDiscard}
-        title="Discard your changes?"
-        body={person ? `Your edits to ${person.name || 'this contact'} haven't been saved.` : "This contact hasn't been saved."}
-        confirmLabel="Discard"
-        onConfirm={onClose}
-        onClose={() => setAskDiscard(false)}
-      />
     </Dialog>
   )
 }

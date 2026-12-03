@@ -1,27 +1,11 @@
-// Project create/edit (name, description, colour, parent, default layout), the project options menu,
-// and the saved-view dialog (save the current filters as a view, or rename one).
-import { useEffect, useState } from 'react'
-import { Icon, type IconName } from '../../components/Icon'
+// Project create/edit: name, description, colour, parent, default layout. Each opening remounts the form, so it
+// starts from the project as it is now; closing with unsaved changes asks first.
+import { useState } from 'react'
+import type { IconName } from '../../components/Icon'
 import { toast } from '../../components/toast'
-import {
-  Button,
-  ColourPicker,
-  Confirm,
-  Dialog,
-  Field,
-  Input,
-  Menu,
-  MenuItem,
-  MenuLabel,
-  MenuSeparator,
-  Segmented,
-  Select,
-  Textarea,
-} from '../../components/ui'
-import type { TaskQuery } from '../../lib/queries'
-import type { Project, SavedView } from '../../lib/types'
-import { useDeleteProject, useSaveProject, useSaveView } from './api'
-import { FieldGroup, sideMore } from './Labels'
+import { Button, ColourPicker, Dialog, DialogCancel, Field, FieldGroup, Input, Segmented, Select, Textarea } from '../../components/ui'
+import type { Project } from '../../lib/types'
+import { useSaveProject } from './api'
 import { isProjectAdmin } from './task'
 import { useOpenCount } from '../../lib/useOpenCount'
 
@@ -46,35 +30,28 @@ const LAYOUTS: { value: DefaultLayout; label: string; icon: IconName }[] = [
   { value: 'calendar', label: 'Calendar', icon: 'calendar' },
 ]
 
-export function ProjectDialog({
-  open,
-  project,
-  parentId,
-  projects,
-  onClose,
-  onCreated,
-}: {
+interface Props {
   open: boolean
   project: Project | null
   parentId?: string | null
   projects?: Project[]
   onClose: () => void
   onCreated: (p: Project) => void
-}) {
+}
+
+export function ProjectDialog(props: Props) {
+  return <ProjectForm key={useOpenCount(props.open)} {...props} />
+}
+
+function ProjectForm({ open, project, parentId, projects, onClose, onCreated }: Props) {
   const save = useSaveProject()
-  const [name, setName] = useState('')
-  const [colour, setColour] = useState(PROJECT_COLOURS[0])
-  const [view, setView] = useState<DefaultLayout>('list')
-  const [description, setDescription] = useState('')
-  const [parent, setParent] = useState('')
-  useEffect(() => {
-    if (!open) return
-    setName(project?.name ?? '')
-    setColour(project ? project.colour : PROJECT_COLOURS[0])
-    setView((project?.default_view || 'list') as DefaultLayout)
-    setDescription(project?.description ?? '')
-    setParent(project?.parent_id ?? parentId ?? '')
-  }, [open, project, parentId])
+  const [name, setName] = useState(project?.name ?? '')
+  const [colour, setColour] = useState(project ? project.colour : PROJECT_COLOURS[0])
+  const [view, setView] = useState((project?.default_view || 'list') as DefaultLayout)
+  const [description, setDescription] = useState(project?.description ?? '')
+  const [parent, setParent] = useState(project?.parent_id ?? parentId ?? '')
+  const [initial] = useState(() => JSON.stringify([name, colour, view, description, parent]))
+  const dirty = !save.isPending && JSON.stringify([name, colour, view, description, parent]) !== initial
   // A project can't sit under itself or one of its own subprojects.
   const below = new Set<string>()
   if (project) {
@@ -108,12 +85,13 @@ export function ProjectDialog({
     <Dialog
       open={open}
       onClose={onClose}
+      dirty={dirty}
       title={project ? 'Edit project' : parentId ? 'New subproject' : 'New project'}
       width="28rem"
       footer={
         <>
           <span className="flex-1" />
-          <Button onClick={onClose}>Cancel</Button>
+          <DialogCancel />
           <Button variant="primary" disabled={!name.trim() || save.isPending} onClick={submit}>
             {project ? 'Save' : 'Create project'}
           </Button>
@@ -160,187 +138,4 @@ export function ProjectDialog({
       </form>
     </Dialog>
   )
-}
-
-export function ProjectMenu({
-  project,
-  onEdit,
-  onDeleted,
-  onShare,
-  onAddSub,
-  trigger,
-}: {
-  project: Project
-  onEdit: () => void
-  onDeleted: () => void
-  onShare?: () => void
-  onAddSub?: () => void
-  trigger?: 'header'
-}) {
-  const save = useSaveProject()
-  const remove = useDeleteProject()
-  const [confirm, setConfirm] = useState(false)
-  const admin = isProjectAdmin(project)
-  return (
-    <>
-      <Menu
-        align="end"
-        label={`${project.name} options`}
-        trigger={(p) =>
-          trigger === 'header' ? (
-            <Button {...p} variant="ghost" size="sm" icon aria-label="Project options" title="Project options">
-              <Icon name="more" size={16} />
-            </Button>
-          ) : (
-            <Button {...p} variant="ghost" size="sm" icon className={sideMore} aria-label={`${project.name} options`}>
-              <Icon name="more" size={14} />
-            </Button>
-          )
-        }
-      >
-        {(close) => {
-          const act = (fn: () => void) => () => {
-            close()
-            fn()
-          }
-          return (
-            <>
-              {admin && (
-                <MenuItem icon="edit" onClick={act(onEdit)}>
-                  Edit project…
-                </MenuItem>
-              )}
-              {admin && onAddSub && !project.is_inbox && (
-                <MenuItem icon="plus" onClick={act(onAddSub)}>
-                  Add subproject…
-                </MenuItem>
-              )}
-              {onShare && !project.is_inbox && (
-                <MenuItem icon="users" end={project.shared ? 'Shared' : undefined} onClick={act(onShare)}>
-                  {admin ? 'Share…' : 'Members…'}
-                </MenuItem>
-              )}
-              {admin && (
-                <MenuItem icon="star" onClick={act(() => save.mutate({ id: project.id, body: { favorite: !project.favorite } }))}>
-                  {project.favorite ? 'Remove from favourites' : 'Add to favourites'}
-                </MenuItem>
-              )}
-              {admin && !project.is_inbox && (
-                <MenuItem
-                  icon="album"
-                  onClick={act(() =>
-                    save.mutate(
-                      { id: project.id, body: { archived: !project.archived } },
-                      { onSuccess: () => toast.show(project.archived ? `Restored "${project.name}"` : `Archived "${project.name}"`) },
-                    ),
-                  )}
-                >
-                  {project.archived ? 'Unarchive' : 'Archive'}
-                </MenuItem>
-              )}
-              {admin && !project.is_inbox && (
-                <>
-                  <MenuSeparator />
-                  <MenuItem icon="trash" danger onClick={act(() => setConfirm(true))}>
-                    Delete project…
-                  </MenuItem>
-                </>
-              )}
-              {!admin && (!onShare || project.is_inbox) && <MenuLabel>Only admins can change this project.</MenuLabel>}
-            </>
-          )
-        }}
-      </Menu>
-      <Confirm
-        open={confirm}
-        title={`Delete "${project.name}"?`}
-        body={`Its ${project.open_count ? `${project.open_count} open ` : ''}tasks and subprojects are deleted too. This can't be undone.`}
-        onConfirm={() =>
-          remove.mutate(project.id, {
-            onSuccess: () => {
-              toast.show('Project deleted')
-              onDeleted()
-            },
-          })
-        }
-        onClose={() => setConfirm(false)}
-      />
-    </>
-  )
-}
-
-interface SaveViewProps {
-  open: boolean
-  params: TaskQuery | null
-  view?: SavedView | null
-  position?: number
-  onClose: () => void
-  onSaved: (v: SavedView) => void
-}
-
-/** Save the current list's filters as a new view, or rename `view`. Each opening starts from the view's name. */
-export function SaveViewDialog(props: SaveViewProps) {
-  return <SaveViewForm key={useOpenCount(props.open)} {...props} />
-}
-
-function SaveViewForm({ open, params, view, position, onClose, onSaved }: SaveViewProps) {
-  const save = useSaveView()
-  const [name, setName] = useState(view?.name ?? '')
-  const filters = viewFilters(params)
-  const submit = () => {
-    const n = name.trim()
-    if (!n) return
-    save.mutate(view ? { id: view.id, body: { name: n } } : { body: { name: n, filters, position: position ?? 0 } }, {
-      onSuccess: (v) => {
-        onClose()
-        onSaved(v)
-      },
-    })
-  }
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title={view ? 'Rename view' : 'Save view'}
-      width="26rem"
-      footer={
-        <>
-          <span className="flex-1" />
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={!name.trim() || save.isPending} onClick={submit}>
-            {view ? 'Save' : 'Save view'}
-          </Button>
-        </>
-      }
-    >
-      <form
-        className="grid gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          submit()
-        }}
-      >
-        <Field label="Name">
-          <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={64} autoFocus />
-        </Field>
-        {!view && (
-          <p className="text-xs text-muted">
-            Saves the current list, search, filters and sort:{' '}
-            {Object.entries(filters)
-              .map(([k, v]) => `${k}=${v}`)
-              .join(', ') || 'none'}
-            .
-          </p>
-        )}
-      </form>
-    </Dialog>
-  )
-}
-
-/** The list params worth storing in a saved view (no paging, no empties). */
-export function viewFilters(params: TaskQuery | null): Record<string, string | number | boolean> {
-  return Object.fromEntries(Object.entries(params ?? {}).filter(([k, v]) => v !== undefined && v !== '' && k !== 'limit')) as Record<
-    string,
-    string | number | boolean
-  >
 }

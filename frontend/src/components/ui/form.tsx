@@ -80,6 +80,30 @@ export function Field({
   )
 }
 
+/** Field's look for controls that aren't one input (a row of buttons, swatches, a preview): not a <label>, which would
+ *  send clicks to its first button. `labelId` lets a fieldset or list point at the label (aria-labelledby). */
+export function FieldGroup({
+  label,
+  labelId,
+  hint,
+  children,
+}: {
+  label: ReactNode
+  labelId?: string
+  hint?: ReactNode
+  children: ReactNode
+}) {
+  return (
+    <div className="grid gap-1.25">
+      <span id={labelId} className="text-xs font-medium text-muted">
+        {label}
+      </span>
+      {children}
+      {hint && <span className="text-xs text-muted">{hint}</span>}
+    </div>
+  )
+}
+
 type FieldProps<E extends 'input' | 'select'> = Omit<ComponentPropsWithRef<E>, 'size' | 'width'> & Omit<FieldOptions, 'className'>
 
 export const Input = ({ size, width, variant, className, ...p }: FieldProps<'input'>) => (

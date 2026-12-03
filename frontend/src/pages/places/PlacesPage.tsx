@@ -30,7 +30,9 @@ import {
   visiblePinsQuery,
 } from './api'
 import { PlaceDetail, type Pos, SuggestionDetail } from './PlaceDetail'
-import { type Draft, GroupDialog, ImportDialog, PlaceDialog } from './PlaceDialogs'
+import { GroupDialog } from './GroupDialog'
+import { ImportDialog } from './ImportDialog'
+import { type Draft, PlaceDialog } from './PlaceDialog'
 import { type MapFocus, PlaceMap } from './PlaceMap'
 import { PlacesList, SuggestedTab } from './PlacesList'
 import { PlacesSidebar } from './PlacesSidebar'

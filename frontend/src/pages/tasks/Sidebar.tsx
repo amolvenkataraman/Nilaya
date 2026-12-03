@@ -12,7 +12,7 @@ import { useDeleteView, useSaveProject, useSaveView } from './api'
 import { allowDrop, beginDrag } from './dnd'
 import { LabelMenu, sideMore } from './Labels'
 import { between } from './order'
-import { ProjectMenu } from './ProjectDialog'
+import { ProjectMenu } from './ProjectMenu'
 import { isProjectAdmin } from './task'
 
 export const VIEWS: { id: SmartView; label: string; icon: IconName; count?: (o: Overview) => number; hint?: string }[] = [

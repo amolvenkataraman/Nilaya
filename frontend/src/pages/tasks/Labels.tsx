@@ -1,8 +1,8 @@
 // Labels: the create/edit dialog and the sidebar menu (edit, delete), plus the tinted chip that shows a
 // label on cards, in the table and in the dialog's preview.
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Icon } from '../../components/Icon'
-import { Button, ColourPicker, Confirm, Dialog, Field, Input, Menu, MenuItem, MenuSeparator } from '../../components/ui'
+import { Button, ColourPicker, Confirm, Dialog, Field, FieldGroup, Input, Menu, MenuItem, MenuSeparator } from '../../components/ui'
 import type { Label } from '../../lib/types'
 import { useDeleteLabel, useSaveLabel } from './api'
 import { PROJECT_COLOURS } from './ProjectDialog'
@@ -14,16 +14,6 @@ export const labelChip =
 /** The colour a tinted chip uses (falls back to the neutral chip). */
 export function labelStyle(colour: string | undefined): CSSProperties | undefined {
   return colour ? ({ '--lc': colour } as CSSProperties) : undefined
-}
-
-/** A titled group of controls that isn't one field (colour swatches, a preview). */
-export function FieldGroup({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-1.25">
-      <span className="text-xs font-medium text-muted">{label}</span>
-      {children}
-    </div>
-  )
 }
 
 export function LabelDialog({ open, label, onClose }: { open: boolean; label: Label | null; onClose: () => void }) {

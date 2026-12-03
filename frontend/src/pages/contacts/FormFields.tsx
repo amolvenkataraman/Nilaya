@@ -1,13 +1,11 @@
-// Building blocks for long forms, on the shared Field and Input: a titled section, a labelled text field, a
-// labelled group of several controls, repeatable rows ("Add email") and a token input for tags. Written for the
+// Building blocks for long forms, on the shared Field and Input: a titled section, a labelled text field,
+// repeatable rows ("Add email") and a token input for tags. Written for the
 // contact form; other forms (places, events) can use them once they move to components/ui.
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { Icon } from '../../components/Icon'
 import { Button, chipClass, Field, Input } from '../../components/ui'
 import { LinkButton } from './LinkButton'
 import { newRowKey, type Row } from './personFormState'
-
-const labelClass = 'text-xs font-medium text-muted'
 
 /** A titled part of a long form. */
 export function FormSection({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
@@ -50,17 +48,6 @@ export function TextField({
 }
 
 /** Like Field, for a label over several controls (a date in three parts, a switch, tokens): not a <label>. */
-export function FieldGroup({ label, labelId, children }: { label: string; labelId?: string; children: ReactNode }) {
-  return (
-    <div className="grid gap-1.25">
-      <span id={labelId} className={labelClass}>
-        {label}
-      </span>
-      {children}
-    </div>
-  )
-}
-
 const MAX_ROWS = 20
 
 /** A section of repeatable rows: `render` draws one row's fields. A label field that comes prefilled takes

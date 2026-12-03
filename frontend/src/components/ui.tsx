@@ -65,12 +65,12 @@ export const afterG = (e: KeyboardEvent) => e.key !== 'g' && Date.now() - gAt < 
 
 // Overlays live in ./ui/ on Base UI; re-exported here so pages keep one import.
 export { Button, buttonClass } from './ui/button'
-export { Confirm, Dialog, Drawer, DrawerBody, DrawerHead } from './ui/dialog'
+export { Confirm, Dialog, DialogCancel, Drawer, DrawerBody, DrawerHead } from './ui/dialog'
 export { Card, CardBody, CardCount, CardHead, CardLink, cardClass, TitledCard } from './ui/card'
 export { Chip, type ChipSize, type ChipTone, chipClass, Dot, Kbd } from './ui/chip'
 export { ColourPicker, SearchBox, Segmented, type SegmentOption } from './ui/controls'
 export { EmptyState, ErrorBox, SkeletonRows } from './ui/feedback'
-export { Field, FieldRow, fieldClass, Input, Select, Textarea } from './ui/form'
+export { Field, FieldGroup, FieldRow, fieldClass, Input, Select, Textarea } from './ui/form'
 export { Menu, MenuItem, MenuLabel, MenuSeparator, Popover, type TriggerProps } from './ui/menu'
 export { PageHead, pageClass } from './ui/page'
 export { QueryView } from './ui/query-view'
