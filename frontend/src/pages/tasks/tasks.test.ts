@@ -38,7 +38,7 @@ import { withFilters } from './params'
 import type { Project, Task } from '../../lib/types'
 import { QueryClient } from '@tanstack/react-query'
 import { fitsList, listItems, listTotal, settleTaskLists } from '../../lib/taskLists'
-import { calendarRange, rangeGaps } from './Calendar'
+import { calendarRange, rangeGaps } from './calendarRange'
 
 describe('task helpers', () => {
   it('parses time spent and words repeats', () => {
