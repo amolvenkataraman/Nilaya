@@ -10303,6 +10303,10 @@
             ],
             "title": "Finished On"
           },
+          "has_log": {
+            "title": "Has Log",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -10384,11 +10388,12 @@
           "total",
           "summary",
           "result",
-          "log",
+          "has_log",
           "started_by",
           "created_on",
           "started_on",
-          "finished_on"
+          "finished_on",
+          "log"
         ],
         "title": "RunOut",
         "type": "object"
@@ -19786,7 +19791,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Hide or unhide photos you imported or that are in a library you own",
+        "summary": "Hide or unhide photos in a library you own, or that you imported to one you still own or edit",
         "tags": [
           "photos"
         ]

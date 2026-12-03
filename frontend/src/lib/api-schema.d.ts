@@ -1966,7 +1966,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Hide or unhide photos you imported or that are in a library you own */
+        /** Hide or unhide photos in a library you own, or that you imported to one you still own or edit */
         post: operations["photos_api_v2_hide"];
         delete?: never;
         options?: never;
@@ -6634,6 +6634,8 @@ export interface components {
             done: number;
             /** Finished On */
             finished_on: string | null;
+            /** Has Log */
+            has_log: boolean;
             /**
              * Id
              * Format: uuid

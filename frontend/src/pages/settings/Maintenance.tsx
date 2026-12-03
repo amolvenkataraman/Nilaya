@@ -6,7 +6,7 @@ import { Button, cardClass, Chip, QueryView, SettingsSection, SkeletonRows, Swit
 import { Icon } from '../../components/Icon'
 import { shortStamp } from '../../lib/dates'
 import { plural } from '../../lib/format'
-import { type Maintenance, type MaintenanceJob, type MaintenanceRun, runIsBusy, useMaintenance, useStartJob } from './api'
+import { type Maintenance, type MaintenanceJob, type MaintenanceRun, runIsBusy, useMaintenance, useRunLog, useStartJob } from './api'
 
 export function MaintenancePage() {
   const q = useMaintenance()
@@ -218,12 +218,22 @@ function RunLine({ run }: { run: MaintenanceRun }) {
           {!!run.result.more_kinds && <p className="mt-1 text-muted">and {plural(run.result.more_kinds, 'more kind')} of change</p>}
         </details>
       )}
-      {run.log && (
-        <details>
-          <summary className="cursor-pointer select-none text-muted">Output</summary>
-          <pre className="mt-1 max-h-60 overflow-auto font-mono text-2xs whitespace-pre-wrap">{run.log}</pre>
-        </details>
-      )}
+      {run.has_log && <RunLog id={run.id} />}
     </div>
+  )
+}
+
+function RunLog({ id }: { id: string }) {
+  const [open, setOpen] = useState(false)
+  const log = useRunLog(id, open)
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="cursor-pointer select-none text-muted">Output</summary>
+      {log.data !== undefined ? (
+        <pre className="mt-1 max-h-60 overflow-auto font-mono text-2xs whitespace-pre-wrap">{log.data}</pre>
+      ) : (
+        <p className="mt-1 text-muted">{log.isError ? "Couldn't load the output." : 'Loading…'}</p>
+      )}
+    </details>
   )
 }

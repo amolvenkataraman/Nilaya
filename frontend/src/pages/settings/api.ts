@@ -162,8 +162,9 @@ export function useSignOutDevice(d: Device) {
   })
 }
 
-/** One run of a maintenance job (staff, GET /maintenance/jobs). The server types options and result as plain dicts. */
-export type MaintenanceRun = Omit<Schemas['RunOut'], 'options' | 'result'> & {
+/** One run of a maintenance job (staff, GET /maintenance/jobs), without its output (has_log; useRunLog reads it).
+ * The server types options and result as plain dicts. */
+export type MaintenanceRun = Omit<Schemas['RunOut'], 'options' | 'result' | 'log'> & {
   options: Record<string, boolean>
   /** Job-specific: "Name photo places" keeps its 25 most common [old, new, photos] changes and how many more kinds. */
   result: { changes?: [string, string, number][]; more_kinds?: number }
@@ -198,6 +199,14 @@ export const maintenanceQuery = () =>
     refetchInterval: (q) => (q.state.data?.jobs.some((j) => busy(j.runs[0])) ? 1500 : false),
   })
 export const useMaintenance = () => useQuery(maintenanceQuery())
+/** A run's command output, fetched once it's asked for (the polled job list leaves it out). */
+export const useRunLog = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: [...settingsKeys.maintenance, 'run', id],
+    queryFn: ({ signal }) => get<Schemas['RunOut']>(`maintenance/runs/${id}`, undefined, signal),
+    select: (r) => r.log,
+    enabled,
+  })
 export const runIsBusy = busy
 
 export function useStartJob() {

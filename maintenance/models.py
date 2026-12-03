@@ -1,9 +1,18 @@
 """One run of a maintenance job (maintenance/jobs.py): who started it, its options, progress and outcome."""
 
+import datetime
 import uuid
 
 from django.conf import settings
 from django.db import models
+from django.db.models import Q
+
+ACTIVE = ("queued", "running")
+HEARTBEAT = datetime.timedelta(seconds=30)  # how often a running job says it's alive (maintenance.tasks)
+# A running run that hasn't said so for this long died with its worker. A queued one this old was lost (the worker
+# crashed or restarted with it, or it never reached the queue): with four workers a run waits seconds, not minutes.
+RUNNING_STALE = HEARTBEAT * 6
+QUEUED_STALE = datetime.timedelta(minutes=30)
 
 
 class Run(models.Model):
@@ -23,9 +32,27 @@ class Run(models.Model):
     created_on = models.DateTimeField(auto_now_add=True)
     started_on = models.DateTimeField(null=True, blank=True)
     finished_on = models.DateTimeField(null=True, blank=True)
+    heartbeat = models.DateTimeField(null=True, blank=True)  # last sign of life while running
 
     class Meta:
         ordering = ["-created_on"]
+        constraints = [  # one run of a job at a time, however many people press Run at once
+            models.UniqueConstraint(fields=["job"], condition=Q(status__in=ACTIVE), name="maintenance_one_active_run"),
+        ]
 
     def __str__(self):
         return f"{self.job} ({self.status})"
+
+    @classmethod
+    def fail_stale(cls, now, **filters):
+        """Mark queued and running runs whose worker is gone as failed, so they stop blocking their job.
+        Returns how many."""
+        alive = now - RUNNING_STALE
+        last_sign = (Q(heartbeat__lt=alive) | Q(heartbeat__isnull=True, started_on__lt=alive)
+                     | Q(heartbeat__isnull=True, started_on__isnull=True, created_on__lt=alive))
+        dead = (Q(status=cls.RUNNING) & last_sign) | Q(status=cls.QUEUED, created_on__lt=now - QUEUED_STALE)
+        stopped = cls.objects.filter(dead, **filters).filter(status=cls.RUNNING).update(
+            status=cls.FAILED, finished_on=now, summary="Stopped answering (the worker crashed or restarted)")
+        lost = cls.objects.filter(dead, **filters).filter(status=cls.QUEUED).update(
+            status=cls.FAILED, finished_on=now, summary="Never started (the worker didn't pick it up)")
+        return stopped + lost
