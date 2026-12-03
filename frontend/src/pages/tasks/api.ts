@@ -1,11 +1,24 @@
-// Tasks-page queries and mutations not shared with other pages: projects, board columns, comments, saved
-// views, labels, members and relations, plus the query keys and factories this app adds to lib/queries'
+// Tasks-page queries and mutations not shared with other pages: projects (and their reminder settings), board
+// columns, comments, saved views, labels, members and relations, plus the query keys and factories this app adds to lib/queries'
 // `keys`. Bulk actions are in bulk.ts, delete-with-undo in deleteUndo.ts.
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, del, get, patch, post } from '../../lib/api'
 import { cancelRefetches, keys } from '../../lib/queries'
 import { cachedTask, patchTaskLists, settleTaskLists } from '../../lib/taskLists'
-import type { Bucket, Comment, Label, Member, Project, Relation, SavedView, Schemas, Task, TaskDetail, TaskPage } from '../../lib/types'
+import type {
+  Bucket,
+  Comment,
+  Label,
+  Member,
+  Project,
+  ProjectReminders,
+  Relation,
+  SavedView,
+  Schemas,
+  Task,
+  TaskDetail,
+  TaskPage,
+} from '../../lib/types'
 
 // ---------------------------------------------------------------- keys and query factories
 /** Keys this app uses beyond lib/queries' `keys` (prefixes of those, for invalidating an area). */
@@ -15,6 +28,7 @@ export const taskKeys = {
   /** Every board query of a project (whatever its search). */
   boardOf: (projectId: string) => ['tasks', 'board', projectId] as const,
   members: (projectId: string) => ['tasks', 'members', projectId] as const,
+  reminders: (projectId: string) => ['tasks', 'reminders', projectId] as const,
 }
 
 export const membersQuery = (projectId: string | null) =>
@@ -24,6 +38,23 @@ export const membersQuery = (projectId: string | null) =>
     enabled: !!projectId,
   })
 export const useMembers = (projectId: string | null) => useQuery(membersQuery(projectId))
+
+/** Who a list's tasks remind and how long before they're due (its admins change them). */
+export const projectRemindersQuery = (projectId: string | null) =>
+  queryOptions({
+    queryKey: taskKeys.reminders(projectId ?? ''),
+    queryFn: ({ signal }) => get<ProjectReminders>(`tasks/projects/${projectId}/reminders`, undefined, signal),
+    enabled: !!projectId,
+  })
+
+export function useSaveProjectReminders() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: Partial<ProjectReminders> }) =>
+      patch<ProjectReminders>(`tasks/projects/${id}/reminders`, body),
+    onSuccess: (r, { id }) => qc.setQueryData(taskKeys.reminders(id), r),
+  })
+}
 
 export const BOARD_PAGE = 50
 /** One board column's paged list (the board request seeds its first page). */

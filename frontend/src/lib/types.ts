@@ -97,6 +97,7 @@ export type UserBrief = S['TasksUserBrief']
 export type Overview = S['TasksOverviewOut']
 export type Project = S['ProjectOut']
 export type Member = S['MemberOut']
+export type ProjectReminders = S['ProjectRemindersOut']
 export type Bucket = S['BucketOut']
 export type Label = S['LabelOut']
 /** filters: URL query values (the server stores a plain dict). */

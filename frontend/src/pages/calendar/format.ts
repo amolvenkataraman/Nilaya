@@ -21,15 +21,6 @@ export const eventIcon = (e: Pick<CalEvent, 'icon' | 'category'>): IconName | un
   return name ? asIcon(name) : undefined
 }
 
-/** A reminder offset in minutes: "At the start", "10 min before", "2 days before". */
-export function minutesText(m: number): string {
-  if (m === 0) return 'At the start'
-  if (m % 10080 === 0) return `${m / 10080} week${m === 10080 ? '' : 's'} before`
-  if (m % 1440 === 0) return `${m / 1440} day${m === 1440 ? '' : 's'} before`
-  if (m % 60 === 0) return `${m / 60} hour${m === 60 ? '' : 's'} before`
-  return `${m} min before`
-}
-
 /** When an event happens, in the display zone `tz` (all-day events by their own dates). */
 export function whenLine(e: CalEvent, tz?: Zone): string {
   const s = new Date(e.start)

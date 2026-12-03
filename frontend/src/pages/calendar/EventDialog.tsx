@@ -1,5 +1,5 @@
 // Create or edit an event (read-only for calendars you can't edit). Times are typed on the display zone's clock
-// (EventWhen); the form's values and body live in eventForm.ts, reminders in EventReminders, the "More" section in
+// (EventWhen); the form's values and body live in eventForm.ts, reminders in the shared ReminderPicker, the "More" section in
 // EventMore. Closing with unsaved changes asks first.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
@@ -37,9 +37,9 @@ import {
   useUpdateEvent,
   type Scope,
 } from './api'
-import { defaultCalendar, type EventDraft, formBody, initialForm, type Kind, LAST_CAL, REPEATS } from './eventForm'
+import { defaultCalendar, type EventDraft, formBody, initialForm, type Kind, LAST_CAL, REMINDER_PRESETS, REPEATS } from './eventForm'
 import { EventMore } from './EventMore'
-import { EventReminders } from './EventReminders'
+import { ReminderPicker } from '../../components/ReminderPicker'
 import { EventWhen } from './EventWhen'
 import { isUncategorized } from './format'
 import { useCalPrefs } from './zone'
@@ -251,7 +251,13 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
                   />
                 )}
               </Field>
-              <EventReminders reminders={reminders} isNew={!editing} onChange={(r) => set('reminders', r)} />
+              <ReminderPicker
+                value={reminders ?? []}
+                presets={REMINDER_PRESETS}
+                // null: a new event the user hasn't touched, which gets the calendar's default reminders.
+                empty={reminders === null && !editing ? 'Default' : 'None · add'}
+                onChange={(r) => set('reminders', r)}
+              />
             </FieldRow>
             <Field label="Location">
               <Input value={f.location} onChange={(e) => set('location', e.target.value)} placeholder="Add a place" maxLength={256} />

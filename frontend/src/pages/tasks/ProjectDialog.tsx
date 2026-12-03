@@ -1,11 +1,14 @@
-// Project create/edit: name, description, colour, parent, default layout. Each opening remounts the form, so it
-// starts from the project as it is now; closing with unsaved changes asks first.
+// Project create/edit: name, description, colour, parent, default layout and reminders (a second request, after
+// the project's). Each opening remounts the form, so it starts from the project as it is now; closing with
+// unsaved changes asks first.
 import { useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import type { IconName } from '../../components/Icon'
 import { toast } from '../../components/toast'
 import { Button, ColourPicker, Dialog, DialogCancel, Field, FieldGroup, Input, Segmented, Select, Textarea } from '../../components/ui'
-import type { Project } from '../../lib/types'
-import { useSaveProject } from './api'
+import type { Project, ProjectReminders } from '../../lib/types'
+import { projectRemindersQuery, useSaveProject, useSaveProjectReminders } from './api'
+import { DEFAULT_REMINDERS, ProjectRemindersFields } from './ProjectReminders'
 import { isProjectAdmin } from './task'
 import { useOpenCount } from '../../lib/useOpenCount'
 
@@ -51,7 +54,13 @@ function ProjectForm({ open, project, parentId, projects, onClose, onCreated }: 
   const [description, setDescription] = useState(project?.description ?? '')
   const [parent, setParent] = useState(project?.parent_id ?? parentId ?? '')
   const [initial] = useState(() => JSON.stringify([name, colour, view, description, parent]))
-  const dirty = !save.isPending && JSON.stringify([name, colour, view, description, parent]) !== initial
+  const saveReminders = useSaveProjectReminders()
+  const stored = useQuery(projectRemindersQuery(project?.id ?? null)).data
+  const loaded = project ? (stored ?? null) : DEFAULT_REMINDERS
+  // Untouched, the fields show the list's settings as loaded (null while they load).
+  const [reminders, setReminders] = useState<ProjectReminders | null>(null)
+  const remindersChanged = !!reminders && JSON.stringify(reminders) !== JSON.stringify(loaded)
+  const dirty = !save.isPending && (JSON.stringify([name, colour, view, description, parent]) !== initial || remindersChanged)
   // A project can't sit under itself or one of its own subprojects.
   const below = new Set<string>()
   if (project) {
@@ -74,6 +83,7 @@ function ProjectForm({ open, project, parentId, projects, onClose, onCreated }: 
       { id: project?.id, body },
       {
         onSuccess: (p) => {
+          if (reminders && remindersChanged) saveReminders.mutate({ id: p.id, body: reminders })
           onClose()
           if (!project) onCreated(p)
           else toast.show('Project saved')
@@ -135,6 +145,10 @@ function ProjectForm({ open, project, parentId, projects, onClose, onCreated }: 
             options={LAYOUTS.map((l) => ({ value: l.value, label: l.label, icon: l.icon }))}
           />
         </FieldGroup>
+        <fieldset className="grid gap-3 border-t border-border pt-3">
+          <legend className="float-left mb-1 text-sm font-semibold">Reminders</legend>
+          <ProjectRemindersFields value={reminders ?? loaded} onChange={setReminders} />
+        </fieldset>
       </form>
     </Dialog>
   )
