@@ -31,6 +31,15 @@ def is_forbidden(ip):
             or (ip.version == 4 and ip.packed[0] == 0) or _is_own_address(ip))
 
 
+def lookup(host, port):
+    """The addresses a host name resolves to, unchecked. Raises Blocked if it doesn't resolve."""
+    try:
+        infos = socket.getaddrinfo(host, port, proto=socket.IPPROTO_TCP)
+    except (OSError, UnicodeError) as exc:  # gaierror is an OSError
+        raise Blocked("unresolvable host") from exc
+    return {ipaddress.ip_address(info[4][0].split("%")[0]) for info in infos}
+
+
 def resolve(url):
     """The addresses an http(s) URL's host resolves to, after refusing forbidden ones. Raises Blocked."""
     try:
@@ -40,11 +49,7 @@ def resolve(url):
         raise Blocked("invalid URL") from exc
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise Blocked("invalid URL")
-    try:
-        infos = socket.getaddrinfo(parts.hostname, port, proto=socket.IPPROTO_TCP)
-    except (OSError, UnicodeError) as exc:  # gaierror is an OSError
-        raise Blocked("unresolvable host") from exc
-    addresses = {ipaddress.ip_address(info[4][0].split("%")[0]) for info in infos}
+    addresses = lookup(parts.hostname, port)
     if not addresses or any(is_forbidden(ip) for ip in addresses):
         raise Blocked("forbidden address")
     return addresses

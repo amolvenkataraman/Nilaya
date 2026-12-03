@@ -3,9 +3,9 @@
 Every sender raises DeliveryError. Destinations are checked before every request
 (Comptech/netguard.py): never this server, loopback, link-local, multicast or reserved
 addresses; LAN addresses are fine (self-hosted ntfy, Gotify or Home Assistant). When
-ONLINE_MODE is off, only LAN destinations are allowed. Redirects are never followed.
-Network failures get one generic message, so "Send test" can't be used to probe which
-hosts and ports answer; the detail goes to the server log.
+ONLINE_MODE is off, only LAN destinations are allowed, and email only goes through a mail server
+on the LAN. Redirects are never followed. Network failures get one generic message, so "Send
+test" can't be used to probe which hosts and ports answer; the detail goes to the server log.
 """
 
 import logging
@@ -120,9 +120,22 @@ def _gotify(channel, n):
           json={"title": n.title, "message": message or n.title, "priority": max(0, min(10, n.priority // 2))})
 
 
+def _mail_server_on_lan():
+    """True when EMAIL_HOST is this machine or on the LAN. It's the server's own setting, not a user's, so
+    unlike channel URLs a relay on this machine (e.g. Postfix on localhost) is fine."""
+    try:
+        addresses = netguard.lookup(settings.EMAIL_HOST, settings.EMAIL_PORT)
+    except netguard.Blocked:
+        return False
+    return bool(addresses) and all(ip.is_private for ip in addresses)
+
+
 def _email(channel, n):
-    if not getattr(settings, "EMAIL_HOST", "") and settings.EMAIL_BACKEND.endswith("smtp.EmailBackend"):
-        raise DeliveryError("Email isn't configured on the server (EMAIL_HOST is empty)")
+    if settings.EMAIL_BACKEND.endswith("smtp.EmailBackend"):  # not the file or console backends of local testing
+        if not getattr(settings, "EMAIL_HOST", ""):
+            raise DeliveryError("Email isn't configured on the server (EMAIL_HOST is empty)")
+        if not getattr(settings, "ONLINE_MODE", True) and not _mail_server_on_lan():
+            raise DeliveryError("Online mode is off: email needs a mail server on the LAN (EMAIL_HOST)")
     body = (n.description or "") + (f"\n\n{_link(n)}" if _link(n) else "")
     try:
         send_mail(f"[{n.source}] {n.title}", body or n.title, None, [channel.config["address"]])

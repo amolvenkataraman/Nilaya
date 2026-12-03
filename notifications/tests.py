@@ -48,6 +48,22 @@ class DeliveryTests(TestCase):
         with override_settings(ONLINE_MODE=False), addr("93.184.216.34"), self.assertRaises(channels.DeliveryError):
             channels._check_destination("https://example.com/hook")
 
+    @override_settings(EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend", EMAIL_HOST="mail.example")
+    def test_email_goes_only_through_a_lan_mail_server_when_offline(self):
+        addr = lambda ip: mock.patch("socket.getaddrinfo", return_value=[(None, None, None, None, (ip, 0))])
+        channel = NotificationChannel(user=self.user, kind="email", name="Me", config={"address": "ana@example.com"})
+        n = notify(self.user, "Hi", deliver_now=False)
+        with mock.patch.object(channels, "send_mail") as send_mail:
+            with override_settings(ONLINE_MODE=False):
+                with addr("93.184.216.34"), self.assertRaisesMessage(channels.DeliveryError, "Online mode is off"):
+                    channels.send(channel, n)
+                for ip in ("192.168.1.5", "127.0.0.1"):  # a relay on the LAN or this machine
+                    with addr(ip):
+                        channels.send(channel, n)
+            with override_settings(ONLINE_MODE=True), addr("93.184.216.34"):
+                channels.send(channel, n)
+        self.assertEqual(send_mail.call_count, 3)
+
     def test_api_keys_cannot_set_up_channels_and_links_must_be_http_or_paths(self):
         from apikeys.models import ApiKey
         _key, token = ApiKey.issue(self.user, "script", ["notifications:write"])
