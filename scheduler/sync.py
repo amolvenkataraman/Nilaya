@@ -23,14 +23,20 @@ import ipaddress
 import icalendar
 import requests
 import pytz
+import secrets
+import time
 
 from django.db import transaction
 from django.utils import timezone
 from scheduler import recurrence as rec
 
-# Timeout (seconds) for all outbound sync requests
+# Timeout (seconds) for all outbound sync requests: for connecting and for each read, not the whole download
 SYNC_TIMEOUT = 30
+# Seconds a whole download (all of a feed, every page from Google) may take: a source that trickles its answer would
+# otherwise keep a worker, or the web request of a "Sync now", for as long as it likes
+SYNC_DEADLINE = 60
 FEED_MAX_BYTES = 20 * 1024 * 1024  # a sync or preview reads at most this much of a feed
+READ_CHUNK = 64 * 1024
 PREVIEW_MAX_BYTES = FEED_MAX_BYTES
 SYNC_LOCK_SECONDS = 15 * 60  # longer than any sync; a crashed run's lock expires by itself
 
@@ -143,25 +149,50 @@ class FeedTooLarge(requests.RequestException):
     pass
 
 
-def read_body(r, limit=None):
-    """The (decompressed) body of a streamed response, at most ``limit`` (FEED_MAX_BYTES) bytes."""
+class FeedTimeout(requests.Timeout):
+    pass
+
+
+def deadline_from_now():
+    return time.monotonic() + SYNC_DEADLINE
+
+
+def check_deadline(deadline):
+    if deadline is not None and time.monotonic() > deadline:
+        raise FeedTimeout(f"The source took longer than {SYNC_DEADLINE} seconds")
+
+
+def read_body(r, limit=None, deadline=None):
+    """The (decompressed) body of a streamed response, at most ``limit`` (FEED_MAX_BYTES) bytes, read in chunks by
+    ``deadline`` (time.monotonic(); SYNC_DEADLINE from now by default)."""
     limit = limit or FEED_MAX_BYTES
+    deadline = deadline or deadline_from_now()
+    chunks, size = [], 0
     try:
-        body = r.raw.read(limit + 1, decode_content=True)
+        while size <= limit:
+            check_deadline(deadline)
+            chunk = r.raw.read(min(READ_CHUNK, limit + 1 - size), decode_content=True)
+            if not chunk:
+                break
+            chunks.append(chunk)
+            size += len(chunk)
     finally:
         r.close()
-    if len(body) > limit:
+    if size > limit:
         raise FeedTooLarge(f"The feed is larger than {limit // (1024 * 1024)} MB")
-    return body
+    return b"".join(chunks)
 
 
 @contextlib.contextmanager
 def cache_lock(key, seconds=SYNC_LOCK_SECONDS):
     """Yields False when another run holds ``key``. Fails open (yields True) when the cache is down:
-    an overlapping sync is wasteful, not harmful."""
+    an overlapping sync is wasteful, not harmful. Released only by its owner: a run that outlived the lock (it
+    expired and another run took it) leaves the other's alone. Check and delete aren't atomic, which the cache API
+    can't do; the window is a few microseconds against a run of seconds."""
     from django.core.cache import cache
+    token = secrets.token_hex(8)
     try:
-        got = cache.add(key, 1, seconds)
+        got = cache.add(key, token, seconds)
     except Exception:
         got, key = True, None
     try:
@@ -169,7 +200,8 @@ def cache_lock(key, seconds=SYNC_LOCK_SECONDS):
     finally:
         if got and key:
             try:
-                cache.delete(key)
+                if cache.get(key) == token:
+                    cache.delete(key)
             except Exception:
                 pass
 
@@ -424,7 +456,10 @@ def _ingest(calendar, items, lo, hi):
                     e.delete()
                     counts["removed"] += 1
                 continue
-            in_window = bool(e.rrule) or (lo <= e.startdate < hi)
+            # A series is only known to be gone if the source was asked about some of it: one that ended before the
+            # window (or starts after it) isn't in the answer either way.
+            in_window = ((e.startdate < hi and (e.recurrence_end is None or e.recurrence_end > lo)) if e.rrule
+                         else lo <= e.startdate < hi)
             if in_window and e.status != "cancelled":
                 e.status = "cancelled"
                 e.custom_info = {**(e.custom_info or {}), "removed_from_source": now.isoformat()}
@@ -489,13 +524,14 @@ def sync_ical(calendar, start, end, url=None, conditional=False):
     if conditional:
         if calendar.sync_etag: headers["If-None-Match"] = calendar.sync_etag
         if calendar.sync_last_modified: headers["If-Modified-Since"] = calendar.sync_last_modified
+    deadline = deadline_from_now()
     try:
         r = fetch_feed(url, timeout=SYNC_TIMEOUT, headers=headers)
         if r.status_code == 304:
             r.close()
             return "not_modified"
         r.raise_for_status()
-        items = parse_ics(read_body(r), calendar.tz)
+        items = parse_ics(read_body(r, deadline=deadline), calendar.tz)
     except Exception as ex:
         print(f"iCal fetch/parse failed for {calendar.name}: {type(ex).__name__} {ex.args}")
         return False
@@ -587,8 +623,10 @@ def sync_google(calendar, start, end, token, url=None):
     changed/cancelled instances as exceptions (singleEvents=false), all pages, deleted ones included."""
     if url == None: url = calendar.calendar_url
     raw, page = [], None
+    deadline = deadline_from_now()
     try:
         while True:
+            check_deadline(deadline)
             params = {"key": GOOGLE_API_KEY, "timeMin": start, "timeMax": end, "singleEvents": "false",
                       "showDeleted": "true", "maxResults": 2500}
             if page:

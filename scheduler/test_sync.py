@@ -2,6 +2,7 @@
 overrides, cancelled occurrences as EXDATEs, and mark events that left the feed. HTTP is mocked."""
 
 import datetime as dt
+import io
 import json
 from pathlib import Path
 from unittest import mock
@@ -22,7 +23,8 @@ WINDOW = ("2026-10-01T00:00:00-04:00", "2027-06-01T00:00:00-04:00")
 def response(body, status=200, headers=None):
     data = body if isinstance(body, bytes) else body.encode()
     r = mock.Mock(status_code=status, headers=headers or {}, content=data)
-    r.raw.read = lambda n, decode_content=True: data[:n]  # feeds are streamed and read capped
+    stream = io.BytesIO(data)
+    r.raw.read = lambda n, decode_content=True: stream.read(n)  # feeds are streamed and read capped
     r.json.return_value = json.loads(body) if isinstance(body, str) and body.startswith("{") else None
     r.raise_for_status.return_value = None
     return r
@@ -84,8 +86,7 @@ class SyncTests(TestCase):
     @override_settings(ONLINE_MODE=True)
     def test_create_from_a_webcal_link_preview_and_sync_a_chosen_range(self):
         feed = (DATA / "feed.ics").read_bytes()
-        stream = lambda *a, **k: mock.Mock(status_code=200, headers={}, raw=mock.Mock(read=lambda n, decode_content: feed),
-                                           raise_for_status=lambda: None)
+        stream = lambda *a, **k: response(feed)
         with mock.patch("scheduler.sync.requests.get", side_effect=stream) as g:
             pv = self.client.post("/api/v2/calendar/preview-source", {"url": "webcal://x/f.ics"}, content_type="application/json")
         self.assertEqual(pv.status_code, 200, pv.content)
@@ -96,7 +97,7 @@ class SyncTests(TestCase):
         self.assertEqual(bad.status_code, 400)
         cal = self.client.post("/api/v2/calendar/calendars", {"name": "Uni", "calendar_type": 1, "calendar_url": "webcal://x/f.ics",
                                                               "auto_sync": True}, content_type="application/json").json()
-        with mock.patch("scheduler.sync.requests.get", return_value=response(feed)) as g:
+        with mock.patch("scheduler.sync.requests.get", side_effect=stream) as g:
             r = self.client.post(f"/api/v2/calendar/calendars/{cal['id']}/sync",
                                  {"start": "2026-11-01", "end": "2026-12-01", "token": "tok"}, content_type="application/json")
             self.assertEqual((r.status_code, r.json()["ok"]), (200, True))
@@ -170,6 +171,50 @@ class FeedSafetyTests(TestCase):
         from .sync import cache_lock, sync_calendar
         with cache_lock(f"calendar:sync:{self.cal.pk}"):
             self.assertEqual(sync_calendar(self.cal), "busy")
+
+    def test_a_lock_is_released_only_by_its_owner(self):
+        from django.core.cache import cache
+        from .sync import cache_lock
+        with cache_lock("calendar:sync:test") as got:
+            self.assertTrue(got)
+            cache.set("calendar:sync:test", "someone else's", 60)  # ours expired and another run took it
+        self.assertEqual(cache.get("calendar:sync:test"), "someone else's")
+        cache.delete("calendar:sync:test")
+
+    def test_a_trickling_feed_is_cut_off_at_the_deadline(self):
+        from . import sync
+        clock = iter(range(0, 1000, 25))  # every read takes 25 "seconds"
+        r = mock.Mock(status_code=200, headers={}, raise_for_status=lambda: None)
+        r.raw.read = lambda n, decode_content=True: b"BEGIN:VCALENDAR\r\n"
+        with mock.patch("scheduler.sync._check_host"), mock.patch("scheduler.sync.requests.get", return_value=r), \
+                mock.patch("scheduler.sync.time.monotonic", side_effect=lambda: next(clock)):
+            self.assertFalse(sync_ical(self.cal, *WINDOW))
+        r.close.assert_called()
+
+    @override_settings(ONLINE_MODE=True)
+    def test_auto_sync_runs_one_task_per_calendar(self):
+        from . import tasks
+        Calendar.objects.filter(id=self.cal.id).update(auto_sync=True)
+        other = Calendar.objects.create(name="Other", owner=self.cal.owner, calendar_type=1, calendar_url="https://y/",
+                                        auto_sync=True)
+        with mock.patch.object(tasks.autosync_calendar, "delay") as delay:
+            self.assertEqual(tasks.autosync_calendars(), 2)
+        self.assertEqual(sorted(c.args[0] for c in delay.call_args_list), sorted([self.cal.id, other.id]))
+        with mock.patch("scheduler.tasks.sync_calendar", return_value=False), \
+                mock.patch("scheduler.tasks.notify") as notify:
+            tasks.autosync_calendar(self.cal.id)
+        notify.assert_called_once()
+
+    def test_series_outside_the_window_are_not_cancelled_when_missing(self):
+        from .sync import _ingest
+        lo, hi = (dt.datetime.fromisoformat(x) for x in WINDOW)
+        old = Event.objects.create(calendar=self.cal, name="Old term", sync_id="old", startdate=lo - dt.timedelta(days=200),
+                                   enddate=lo - dt.timedelta(days=200, hours=-1), rrule="FREQ=WEEKLY;COUNT=5")
+        live = Event.objects.create(calendar=self.cal, name="This term", sync_id="live", startdate=lo - dt.timedelta(days=7),
+                                    enddate=lo - dt.timedelta(days=7, hours=-1), rrule="FREQ=WEEKLY")
+        _ingest(self.cal, [], lo, hi)
+        self.assertEqual(Event.objects.get(id=old.id).status, "confirmed")
+        self.assertEqual(Event.objects.get(id=live.id).status, "cancelled")
 
     def test_windows_zone_names_map_to_iana(self):
         from .sync import _zone_name
