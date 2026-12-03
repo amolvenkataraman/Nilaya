@@ -13,6 +13,7 @@ from django.utils import timezone
 from ninja.errors import HttpError
 
 from scheduler.models import Todo
+from users import preferences
 from users.models import ComptechUser
 
 from . import service as svc
@@ -160,12 +161,13 @@ def _filter(qs, user, *, view="", project=None, label="", priority_min=None, q="
             due_before=None, due_after=None, parent=None, top_level=False, assignee="", done_after=None):
     now = timezone.now()
     tz = svc.user_tz(user)
-    end_today = timezone.localtime(now, tz).replace(hour=23, minute=59, second=59)
-    start_today = end_today.replace(hour=0, minute=0, second=0)
+    # Local midnights: replace(hour=…) on today's time keeps today's UTC offset, an hour off across a DST change.
+    start_today, end_today = preferences.midnight_bounds(timezone.localtime(now, tz).date(), tz)
     if view == "today":
-        qs = qs.filter(complete_by__lte=end_today)
-    elif view == "upcoming":
-        qs = qs.filter(complete_by__gte=start_today, complete_by__lte=end_today + datetime.timedelta(days=7))
+        qs = qs.filter(complete_by__lt=end_today)
+    elif view == "upcoming":  # today and the 7 days after it
+        qs = qs.filter(complete_by__gte=start_today,
+                       complete_by__lt=preferences.midnight_bounds(start_today.date(), tz, 8)[1])
     elif view == "overdue":
         qs = qs.filter(complete_by__lt=now)
     elif view == "nodate":

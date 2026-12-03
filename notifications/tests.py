@@ -136,6 +136,7 @@ class QuietHoursTests(TestCase):
                 kept = notify(self.user, "Backup done")
                 read = notify(self.user, "Seen in the app")
                 urgent = notify(self.user, "Server down", priority=Priority.URGENT)
+                notify(self.user, "Meeting in 15 minutes", expires_in=datetime.timedelta(hours=1))  # over by morning
             self.assertEqual([c.args[1] for c in send.call_args_list], [urgent])  # urgent ignores quiet hours
             self.assertEqual(deliver_held_notifications(), 0)  # still quiet
         read.read = True

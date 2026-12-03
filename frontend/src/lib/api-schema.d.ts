@@ -3019,6 +3019,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/tasks/projects/{project_id}/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Who the list's task reminders go to, and its default lead times */
+        get: operations["tasks_api_get_project_reminders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Change the list's reminder settings (admins); reminder_minutes [] = each person's own setting */
+        patch: operations["tasks_api_update_project_reminders"];
+        trace?: never;
+    };
     "/api/v2/tasks/projects/{project_id}/reorder": {
         parameters: {
             query?: never;
@@ -6306,6 +6324,28 @@ export interface components {
             parent_id?: string | null;
             /** Position */
             position?: number | null;
+        };
+        /**
+         * ProjectRemindersOut
+         * @description Reminders for a list's tasks. remind: who gets them (only people who can still open the task; "assignees" on
+         *     a task nobody is assigned reminds its creator). reminder_minutes: lead times before the due date for tasks
+         *     without reminders of their own; [] = each person's own setting (/notifications/reminders todo_minutes).
+         */
+        ProjectRemindersOut: {
+            /**
+             * Remind
+             * @enum {string}
+             */
+            remind: "both" | "creator" | "assignees";
+            /** Reminder Minutes */
+            reminder_minutes: number[];
+        };
+        /** ProjectRemindersPatch */
+        ProjectRemindersPatch: {
+            /** Remind */
+            remind?: ("both" | "creator" | "assignees") | null;
+            /** Reminder Minutes */
+            reminder_minutes?: number[] | null;
         };
         /** PublicAlbumOut */
         PublicAlbumOut: {
@@ -12988,6 +13028,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TasksPlaceOut"];
+                };
+            };
+        };
+    };
+    tasks_api_get_project_reminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRemindersOut"];
+                };
+            };
+        };
+    };
+    tasks_api_update_project_reminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProjectRemindersPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectRemindersOut"];
                 };
             };
         };

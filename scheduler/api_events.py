@@ -151,6 +151,14 @@ class EventPatch(Schema):
 
 # ---------------------------------------------------------------- events: helpers
 
+# What a private event shown only as busy (service.masked_for) leaves out: everything but its times, status and
+# calendar. Its category, icon and colour say what it is ("Therapy"), its repeat rule and exceptions how it's kept;
+# occurrences come expanded and their ids still name the series (recurring, series_id).
+MASKED = {"name": "Busy", "description": None, "location": None, "place": None, "meeting_url": "", "tags": [],
+          "category_id": None, "category": None, "legacy_category": 0, "colour": None, "icon": None, "rrule": None,
+          "recurrence_text": "", "exdates": [], "rdates": [], "priority": 10, "completed": False, "created_by": None}
+
+
 def _event_out(e, sub_colour=None, masked=False, detail=False, user=None):
     cat = e.event_category if e.event_category_id else None
     place = e.place if e.place_id else None
@@ -175,8 +183,7 @@ def _event_out(e, sub_colour=None, masked=False, detail=False, user=None):
         "created_by": str(e.created_by_id) if e.created_by_id else None, "masked": masked,
     }
     if masked:
-        out.update({"name": "Busy", "description": None, "location": None, "place": None, "meeting_url": "",
-                    "tags": []})
+        out.update(MASKED, display_colour=e.display_colour(sub_colour, masked=True))
     if detail:
         src = e.recurrence_parent_id or e.pk  # occurrences share their series' reminders and attendees
         out["reminders"] = list(EventReminder.objects.filter(event_id=src).values_list("minutes_before", flat=True))
@@ -409,6 +416,8 @@ def _shift_data(data, occ, series):
 
 _NON_TIME = ("name", "description", "location", "category_id", "category", "place_id", "meeting_url",
              "transparency", "visibility", "colour", "icon", "tags")
+# Changes that can leave a series' exceptions off its occurrences (shift_series re-keys a plain move first)
+_REPEAT = {"rrule", "rdates", "start", "end", "start_date", "end_date", "kind", "all_day", "time_zone"}
 
 
 @router.patch("/events/{event_id}", response=EventDetailOut,
@@ -431,6 +440,7 @@ def update_event(request, event_id: str, payload: EventPatch, scope: Optional[Sc
     if scope in ("this", "following") and original is None:
         raise HttpError(400, "Pass an occurrence id (<series>:<start>) for scope=this/following")
     with transaction.atomic():
+        svc.lock_series(e)  # a concurrent occurrence delete's EXDATE isn't overwritten by this save
         if scope == "this":
             try:
                 o = svc.make_override(e, original)
@@ -457,6 +467,9 @@ def update_event(request, event_id: str, payload: EventPatch, scope: Optional[Sc
         _apply(e, data, request.user)
         svc.shift_series(e, e.startdate - before)
         _save(e)
+        if _REPEAT & data.keys():  # after the save, so all-day dates and the rule are normalized
+            svc.drop_stale_exceptions(e)
+            _save(e)
         # non-time changes reach the series' existing overrides too
         changed = {k: data[k] for k in _NON_TIME if k in data}
         if changed:

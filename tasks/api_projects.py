@@ -12,6 +12,7 @@ from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
 from scheduler.models import Todo
+from users import preferences
 from users.models import ComptechUser
 
 from . import service as svc
@@ -41,6 +42,8 @@ from .schemas import (
     ProjectIn,
     ProjectOut,
     ProjectPatch,
+    ProjectRemindersOut,
+    ProjectRemindersPatch,
     ViewIn,
     ViewOut,
     ViewPatch,
@@ -62,7 +65,7 @@ def overview(request, include: str = ""):
     count = lambda view: _filter(base, user, view=view).count()
     week_ago = timezone.now() - datetime.timedelta(days=7)
     tz = svc.user_tz(user)
-    midnight = timezone.localtime(timezone.now(), tz).replace(hour=0, minute=0, second=0, microsecond=0)
+    midnight = preferences.midnight_bounds(timezone.localtime(timezone.now(), tz).date(), tz)[0]
     out = {"inbox": open_.filter(project=inbox).count(), "today": count("today"), "overdue": count("overdue"),
            "upcoming": count("upcoming"), "no_date": count("nodate"), "favorites": count("favorites"),
            "assigned": count("assigned"), "done_this_week": base.filter(completed=True, completed_on__gte=week_ago).count(),
@@ -174,6 +177,29 @@ def place_tasks(request, project_id: uuid.UUID, payload: PlaceIn):
         raise HttpError(404, "No such tasks in this project")
     renumbered = svc.place(p.id, ordered, after=_anchor(p.id, payload.after), before=_anchor(p.id, payload.before))
     return {"positions": {str(t.id): t.position for t in ordered}, "renumbered": renumbered}
+
+
+@router.get("/projects/{uuid:project_id}/reminders", response=ProjectRemindersOut,
+            summary="Who the list's task reminders go to, and its default lead times")
+def get_project_reminders(request, project_id: uuid.UUID):
+    return _project(request.user, project_id)
+
+
+@router.patch("/projects/{uuid:project_id}/reminders", response=ProjectRemindersOut,
+              summary="Change the list's reminder settings (admins); reminder_minutes [] = each person's own setting")
+def update_project_reminders(request, project_id: uuid.UUID, payload: ProjectRemindersPatch):
+    p = _project(request.user, project_id, ProjectMember.Role.ADMIN)
+    data = payload.dict(exclude_unset=True)
+    changed = []
+    if data.get("remind") is not None:
+        p.remind = data["remind"]
+        changed.append("remind")
+    if data.get("reminder_minutes") is not None:
+        p.reminder_minutes = svc.clean_leads(data["reminder_minutes"])
+        changed.append("reminder_minutes")
+    if changed:
+        p.save(update_fields=[*changed, "updated_on"])
+    return p
 
 
 @router.get("/projects/{uuid:project_id}/members", response=list[MemberOut])

@@ -125,7 +125,11 @@ def update_calendar(request, calendar_id: int, payload: CalendarPatch):
         setattr(c, field, v.lower() if k == "calendar_colour" else v)
         changed.append(field)
     if changed:
-        c.save(update_fields=changed)
+        old_tz = rec.zone(Calendar.objects.filter(pk=c.pk).values_list("time_zone", flat=True).first())
+        with transaction.atomic():
+            c.save(update_fields=changed)
+            if "time_zone" in changed:
+                svc.rezone_calendar(c, old_tz)
     return _calendar_out(sub, detail=True)
 
 

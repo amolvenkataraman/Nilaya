@@ -125,11 +125,30 @@ def today(user, tz, now: Optional[datetime.datetime] = None) -> datetime.date:
     return local_day(user, now or timezone.now(), tz)
 
 
+def localize(tz, naive: datetime.datetime) -> datetime.datetime:
+    """A local wall-clock time in `tz` (pytz or zoneinfo) as an aware datetime."""
+    return tz.localize(naive) if hasattr(tz, "localize") else naive.replace(tzinfo=tz)
+
+
 def day_bounds(user, day: datetime.date, tz, days: int = 1) -> tuple[datetime.datetime, datetime.datetime]:
     """[start, end) of `day` (and the `days - 1` after it) as aware datetimes: from the day start on that date to
     the day start after the last one, in local time (so DST days are 23 or 25 hours)."""
     start = datetime.datetime.combine(day, datetime.time()) + day_offset(user)
-    end = start + datetime.timedelta(days=days)
-    if hasattr(tz, "localize"):  # pytz
-        return tz.localize(start), tz.localize(end)
-    return start.replace(tzinfo=tz), end.replace(tzinfo=tz)
+    return localize(tz, start), localize(tz, start + datetime.timedelta(days=days))
+
+
+def midnight_bounds(day: datetime.date, tz, days: int = 1) -> tuple[datetime.datetime, datetime.datetime]:
+    """Like day_bounds, but midnight to midnight: calendar and task dates don't move with the day start. Adding
+    hours to a local midnight instead is an hour off across a DST change."""
+    start = datetime.datetime.combine(day, datetime.time())
+    return localize(tz, start), localize(tz, start + datetime.timedelta(days=days))
+
+
+def first_weekday(user) -> int:
+    """The weekday the user's weeks begin on, as Python counts them (Monday = 0, Sunday = 6)."""
+    return 6 if of(user).week_start == 0 else 0
+
+
+def week_of(day: datetime.date, first: int) -> datetime.date:
+    """The first day of the week `day` is in, for weeks beginning on weekday `first` (Monday = 0)."""
+    return day - datetime.timedelta(days=(day.weekday() - first) % 7)
