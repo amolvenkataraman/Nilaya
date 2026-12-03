@@ -9,7 +9,7 @@ import { useTasks } from '../../lib/queries'
 import { readPref, usePref, writePref } from '../../lib/storage'
 import type { Task } from '../../lib/types'
 import type { Birthday } from './types'
-import { zoneDayKey, type Zone } from './zone'
+import { zoneDayKey, type Zone } from '../../lib/zones'
 
 const DAY_MS = 86_400_000
 const rangeOf = (days: Date[]) => ({ start: dayKey(days[0]), end: dayKey(days[days.length - 1]) })

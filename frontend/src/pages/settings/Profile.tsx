@@ -22,6 +22,7 @@ import { toast } from '../../components/toast'
 import { plural } from '../../lib/format'
 import { useUpdateMe } from '../../lib/queries'
 import type { Me, MePatch } from '../../lib/types'
+import { allZones } from '../../lib/zones'
 import { userPath } from '../users/UserLink'
 import { PictureDialog } from './PictureDialog'
 
@@ -36,17 +37,6 @@ const toForm = (me: Me): Form => ({
   timezone: me.timezone ?? '',
 })
 
-function timezones(current: string): string[] {
-  let zones: string[] = []
-  try {
-    zones = Intl.supportedValuesOf('timeZone')
-  } catch {
-    zones = []
-  }
-  if (current && !zones.includes(current)) zones = [current, ...zones]
-  return zones
-}
-
 export function ProfileSection({ me }: { me: Me }) {
   const update = useUpdateMe()
   const [picture, setPicture] = useState(false)
@@ -54,7 +44,7 @@ export function ProfileSection({ me }: { me: Me }) {
   const initial = useMemo(() => toForm(me), [me])
   const [form, setForm] = useState<Form>(initial)
   useEffect(() => setForm(initial), [initial])
-  const zones = useMemo(() => timezones(me.timezone), [me.timezone])
+  const zones = allZones(me.timezone)
   const dirtyKeys = (Object.keys(form) as (keyof Form)[]).filter((k) => form[k] !== initial[k])
   const dirty = dirtyKeys.length > 0
   const set = (k: keyof Form) => (e: { target: { value: string } }) => {

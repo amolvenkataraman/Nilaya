@@ -2,7 +2,7 @@
 // and side-by-side columns for overlapping events. Pure, so it's unit-tested.
 import { addDays } from '../../lib/dates'
 import type { CalEvent } from '../../lib/types'
-import { atZoneMin, dayStartIn, zoneMinutes, type Zone } from './zone'
+import { atZoneMin, dayStartIn, zoneMinutes, type Zone } from '../../lib/zones'
 
 export const DAY_MIN = 1440
 

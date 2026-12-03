@@ -3,7 +3,7 @@
 // `keys`. Bulk actions are in bulk.ts, delete-with-undo in deleteUndo.ts.
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { ApiError, del, get, patch, post } from '../../lib/api'
-import { keys } from '../../lib/queries'
+import { cancelRefetches, keys } from '../../lib/queries'
 import { cachedTask, patchTaskLists, settleTaskLists } from '../../lib/taskLists'
 import type { Bucket, Comment, Label, Member, Project, Relation, SavedView, Schemas, Task, TaskDetail, TaskPage } from '../../lib/types'
 
@@ -76,7 +76,9 @@ export function useSaveProject() {
     onMutate: async ({ id, body }) => {
       // Optimistic for edits (drag in the tree, favourite, archive): every cached project list + the overview copy.
       if (!id) return
-      await qc.cancelQueries({ queryKey: keys.projects })
+      // The overview too: its answer re-seeds the projects cache (lib/queries fetchOverview), so an overview
+      // request already out would put the project back where it was.
+      await Promise.all([cancelRefetches(qc, keys.projects), cancelRefetches(qc, keys.overview)])
       const snaps = [...qc.getQueriesData({ queryKey: keys.projects }), [keys.overview, qc.getQueryData(keys.overview)] as const]
       setProjects(qc, (list) => list.map((p) => (p.id === id ? { ...p, ...body } : p)))
       return {
@@ -157,7 +159,7 @@ export function usePlaceTasks(projectId: string) {
         before: v.before,
       }),
     onMutate: async (v) => {
-      await qc.cancelQueries({ queryKey: taskKeys.lists })
+      await cancelRefetches(qc, taskKeys.lists)
       const tasks = v.ids
         .map((id, i) => {
           const t = cachedTask(qc, id)
@@ -197,6 +199,7 @@ export function useDeleteComment(taskId: string) {
   return useMutation({
     mutationFn: (id: string) => del(`tasks/comments/${id}`),
     onMutate: (id) => qc.setQueryData<Comment[]>(keys.comments(taskId), (old) => old?.filter((c) => c.id !== id)),
+    onSuccess: () => patchTaskLists(qc, [taskId], (t) => ({ ...t, comments: Math.max(0, (t.comments ?? 0) - 1) })),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.comments(taskId) }),
   })
 }

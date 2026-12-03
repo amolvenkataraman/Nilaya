@@ -52,7 +52,8 @@ import {
 } from './eventForm'
 import { EventMore } from './EventMore'
 import { isUncategorized, minutesText } from './format'
-import { HOME_ZONE, fromZoneInput, gmtLabel, useCalPrefs, zoneCity } from './zone'
+import { fromZoneInput, gmtLabel, useCalPrefs, zoneCity } from './zone'
+import { HOME_ZONE } from '../../lib/zones'
 
 export type { EventDraft } from './eventForm'
 

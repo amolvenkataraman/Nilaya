@@ -1,6 +1,7 @@
 // /api/v2/habits/ types, queries and mutations (query keys under ['habits'], from `hk`).
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { del, get, patch, post, api } from '../../lib/api'
+import { cancelRefetches } from '../../lib/queries'
 import { toast } from '../../components/toast'
 
 export type Kind = 'yesno' | 'measurable'
@@ -66,23 +67,6 @@ export interface Entry {
   note: string
   skipped: boolean
 }
-export interface Streak {
-  habit_id: string
-  name: string
-  colour: string
-  current: number
-  best: number
-  unit: Period
-}
-export interface Overview {
-  date: string
-  done: number
-  total: number
-  left: number
-  over: number
-  week_rate: number | null
-  streaks: Streak[]
-}
 export interface Stats {
   habit_id: string
   today: string
@@ -107,7 +91,6 @@ export interface HabitSettings {
 export const hk = {
   all: ['habits'] as const,
   today: ['habits', 'today'] as const,
-  overview: ['habits', 'overview'] as const,
   list: (archived: boolean) => ['habits', 'list', archived] as const,
   entries: (start: string, end: string) => ['habits', 'entries', start, end] as const,
   stats: (id: string) => ['habits', 'stats', id] as const,
@@ -125,8 +108,6 @@ export const statsQuery = (id: string) =>
   queryOptions({ queryKey: hk.stats(id), queryFn: ({ signal }) => get<Stats>(`habits/${id}/stats`, undefined, signal) })
 
 export const useToday = () => useQuery(todayQuery)
-export const useHabitsOverview = () =>
-  useQuery({ queryKey: hk.overview, queryFn: ({ signal }) => get<Overview>('habits/overview', undefined, signal) })
 export const useHabits = (archived = false) => useQuery(habitsQuery(archived))
 export const useEntries = (start: string, end: string) =>
   useQuery({
@@ -190,7 +171,7 @@ export function useCheck() {
     mutationFn: (v: { habit: Habit; amount?: number; done?: boolean; date?: string; current?: number }) =>
       post<TodayRow>(`habits/${v.habit.id}/check`, { amount: v.amount ?? null, done: v.done ?? null, date: v.date ?? null }),
     onMutate: async (v) => {
-      await qc.cancelQueries({ queryKey: hk.all })
+      await cancelRefetches(qc, hk.all)
       const snaps = qc.getQueriesData({ queryKey: hk.all })
       const today = qc.getQueryData<Today>(hk.today)
       const day = v.date ?? today?.date
@@ -233,7 +214,7 @@ export function useSetEntry() {
         body: { value: value ?? 0, skipped: !!skipped, ...(note !== undefined ? { note } : {}) },
       }),
     onMutate: async ({ habit, day, value, skipped, note }) => {
-      await qc.cancelQueries({ queryKey: hk.all })
+      await cancelRefetches(qc, hk.all)
       const snaps = qc.getQueriesData({ queryKey: hk.all })
       patchCaches(qc, habit, day, value, !!skipped, note)
       return { rollback: () => restore(qc, snaps) }

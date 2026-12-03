@@ -13,7 +13,8 @@ import { useSetVisible } from './api'
 import { CalendarMenu } from './CalendarMenu'
 import { pillSm } from './chips'
 import { useReadable } from './colours'
-import { HOME_ZONE, fmtTimeIn, gmtLabel, zoneCity, type WeekStart, type Zone } from './zone'
+import { fmtTimeIn, gmtLabel, zoneCity, type WeekStart } from './zone'
+import { HOME_ZONE, type Zone } from '../../lib/zones'
 
 export type SidebarDialog = 'subscribe' | 'categories' | 'person'
 

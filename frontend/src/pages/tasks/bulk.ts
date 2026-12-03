@@ -5,7 +5,7 @@ import { toast } from '../../components/toast'
 import { post } from '../../lib/api'
 import { dayKey } from '../../lib/dates'
 import { plural } from '../../lib/format'
-import { refreshTaskCounts } from '../../lib/queries'
+import { cancelRefetches, refreshTaskCounts } from '../../lib/queries'
 import { cachedTask, patchTaskLists, settleTaskLists } from '../../lib/taskLists'
 import type { Project, Schemas, Task } from '../../lib/types'
 import { taskKeys } from './api'
@@ -92,7 +92,7 @@ export function useBulk() {
       return out
     },
     onMutate: async (v) => {
-      await qc.cancelQueries({ queryKey: taskKeys.all })
+      await cancelRefetches(qc, taskKeys.all)
       const ids = Array.isArray(v.target) ? v.target : [] // filter mode: no optimistic pass (we don't hold them all)
       if (v.body.action === 'delete') return { rollback: settleTaskLists(qc, { gone: ids }) }
       if (v.settle)

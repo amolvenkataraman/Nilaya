@@ -1,14 +1,16 @@
 // React Query hooks for the V2 API. Query keys are hierarchical so one invalidate refreshes an area.
 import {
   keepPreviousData,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
+  type QueryKey,
   type InfiniteData,
 } from '@tanstack/react-query'
-import { del, get, patch, post } from './api'
+import { get, patch, post } from './api'
 import type {
   AgendaItem,
   Calendar,
@@ -63,8 +65,18 @@ export const keys = {
   insights: (period: string, date: string) => ['calendar', 'insights', period, date] as const,
 }
 
+/** Before an optimistic change: stop refetches under `queryKey` that would land on top of it. Only queries that
+ *  already have data: a cancelled first load goes back to pending with nothing fetching (a spinner for good). */
+export const cancelRefetches = (qc: QueryClient, queryKey: QueryKey) =>
+  qc.cancelQueries({ queryKey, predicate: (q) => q.state.data !== undefined })
+
 // ---------------------------------------------------------------- me / notifications
-export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => get<Me>('me'), staleTime: 60 * 60_000 })
+export const meQuery = queryOptions({
+  queryKey: keys.me,
+  queryFn: ({ signal }) => get<Me>('me', undefined, signal),
+  staleTime: 60 * 60_000,
+})
+export const useMe = () => useQuery(meQuery)
 export function useUpdateMe() {
   const qc = useQueryClient()
   return useMutation({
@@ -74,20 +86,18 @@ export function useUpdateMe() {
   })
 }
 
-export const useUnreadCount = () =>
-  // The only poll in the app: 60 s, paused while the tab is hidden (refetchIntervalInBackground: false).
-  useQuery({
-    queryKey: keys.notifCount,
-    queryFn: () => get<Count>('notifications/unread-count'),
-    staleTime: 30_000,
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
-  })
+export const notifCountQuery = queryOptions({
+  queryKey: keys.notifCount,
+  queryFn: ({ signal }) => get<Count>('notifications/unread-count', undefined, signal),
+  staleTime: 30_000,
+})
+// The only poll in the app: 60 s, paused while the tab is hidden (refetchIntervalInBackground: false).
+export const useUnreadCount = () => useQuery({ ...notifCountQuery, refetchInterval: 60_000, refetchIntervalInBackground: false })
 
 export const useInbox = (unreadOnly = false, limit = 30) =>
   useQuery({
     queryKey: [...keys.inbox(unreadOnly), limit],
-    queryFn: () => get<Inbox>('notifications/', { unread_only: unreadOnly || undefined, limit }),
+    queryFn: ({ signal }) => get<Inbox>('notifications/', { unread_only: unreadOnly || undefined, limit }, signal),
   })
 
 /** The notifications page's paged inbox (['notifications', 'page', …]): change rows in place, so a read mark shows at once. */
@@ -103,7 +113,7 @@ export function useMarkRead() {
     mutationFn: ({ id, read = true }: { id: string; read?: boolean }) =>
       post<Notification>(`notifications/${id}/read`, undefined, { read }),
     onMutate: async ({ id, read = true }) => {
-      await qc.cancelQueries({ queryKey: ['notifications'] })
+      await cancelRefetches(qc, ['notifications'])
       qc.setQueriesData<Inbox>({ queryKey: ['notifications', 'inbox'] }, (old) => {
         if (!old) return old
         const was = old.items.find((n) => n.id === id)
@@ -137,28 +147,29 @@ export function useReadAll() {
 // (GET /tasks/overview?include=…). It seeds the projects/labels/views caches, and those hooks read
 // through it, so concurrent mounts share a single request.
 type OverviewFull = Omit<Overview, 'projects' | 'labels' | 'views'> & { projects: Project[]; labels: Label[]; views: SavedView[] }
-export async function fetchOverview(qc: QueryClient): Promise<OverviewFull> {
-  const o = await get<OverviewFull>('tasks/overview', { include: 'projects,labels,views' })
+export async function fetchOverview(qc: QueryClient, signal?: AbortSignal): Promise<OverviewFull> {
+  const o = await get<OverviewFull>('tasks/overview', { include: 'projects,labels,views' }, signal)
   if (o.projects) qc.setQueryData(keys.projects, o.projects)
   if (o.labels) qc.setQueryData(keys.labels, o.labels)
   if (o.views) qc.setQueryData(keys.views, o.views)
   return o
 }
+export const overviewQuery = (qc: QueryClient) =>
+  queryOptions({ queryKey: keys.overview, queryFn: ({ signal }) => fetchOverview(qc, signal) })
+// The overview request is shared by whichever hooks ask for it, so one of them going away must not cancel it: no
+// signal here.
 const viaOverview =
   <T>(qc: QueryClient, pick: (o: OverviewFull) => T) =>
   () =>
     qc.fetchQuery({ queryKey: keys.overview, queryFn: () => fetchOverview(qc), staleTime: 5_000 }).then(pick)
 
-export const useOverview = () => {
-  const qc = useQueryClient()
-  return useQuery({ queryKey: keys.overview, queryFn: () => fetchOverview(qc) })
-}
+export const useOverview = () => useQuery(overviewQuery(useQueryClient()))
 export const useProjects = (includeArchived = false) => {
   const qc = useQueryClient()
   return useQuery({
     queryKey: includeArchived ? [...keys.projects, 'archived'] : keys.projects,
     queryFn: includeArchived
-      ? () => get<OverviewFull>('tasks/overview', { include: 'projects,archived' }).then((o) => o.projects)
+      ? ({ signal }) => get<OverviewFull>('tasks/overview', { include: 'projects,archived' }, signal).then((o) => o.projects)
       : viaOverview(qc, (o) => o.projects),
     staleTime: 5 * 60_000,
   })
@@ -174,18 +185,15 @@ export const useSavedViews = () => {
 export const useBuckets = (projectId: string | null) =>
   useQuery({
     queryKey: keys.buckets(projectId ?? ''),
-    queryFn: () => get<Bucket[]>(`tasks/projects/${projectId}/buckets`),
+    queryFn: ({ signal }) => get<Bucket[]>(`tasks/projects/${projectId}/buckets`, undefined, signal),
     enabled: !!projectId,
   })
 
 export type TaskQuery = Record<string, string | number | boolean | undefined>
+export const taskListQuery = (params: TaskQuery) =>
+  queryOptions({ queryKey: keys.taskList(params), queryFn: ({ signal }) => get<TaskPage>('tasks/', params, signal) })
 export const useTasks = (params: TaskQuery, enabled = true) =>
-  useQuery({
-    queryKey: keys.taskList(params),
-    queryFn: ({ signal }) => get<TaskPage>('tasks/', params, signal),
-    enabled,
-    placeholderData: keepPreviousData,
-  })
+  useQuery({ ...taskListQuery(params), enabled, placeholderData: keepPreviousData })
 /** A long list, a page at a time (keyset cursors): the first page counts the total, later ones don't. */
 export const useTaskPages = (params: TaskQuery, enabled = true) =>
   useInfiniteQuery({
@@ -198,9 +206,17 @@ export const useTaskPages = (params: TaskQuery, enabled = true) =>
     placeholderData: keepPreviousData,
   })
 export const useTask = (id: string | null) =>
-  useQuery({ queryKey: keys.task(id ?? ''), queryFn: () => get<TaskDetail>(`tasks/${id}`), enabled: !!id })
+  useQuery({
+    queryKey: keys.task(id ?? ''),
+    queryFn: ({ signal }) => get<TaskDetail>(`tasks/${id}`, undefined, signal),
+    enabled: !!id,
+  })
 export const useComments = (id: string | null) =>
-  useQuery({ queryKey: keys.comments(id ?? ''), queryFn: () => get<Comment[]>(`tasks/${id}/comments`), enabled: !!id })
+  useQuery({
+    queryKey: keys.comments(id ?? ''),
+    queryFn: ({ signal }) => get<Comment[]>(`tasks/${id}/comments`, undefined, signal),
+    enabled: !!id,
+  })
 
 /** Apply `fn` to a task wherever it is cached (lists and detail), in place. Returns a rollback. */
 export const patchTaskCaches = (qc: QueryClient, id: string, fn: (t: Task) => Task): (() => void) => patchTaskLists(qc, [id], fn)
@@ -232,7 +248,7 @@ export function useSetDone() {
   const m = useMutation({
     mutationFn: ({ task, done }: { task: Task; done: boolean }) => post<DoneOut>(`tasks/${task.id}/done`, undefined, { done }),
     onMutate: async ({ task, done }) => {
-      await qc.cancelQueries({ queryKey: ['tasks'] })
+      await cancelRefetches(qc, ['tasks'])
       return { rollback: patchTaskCaches(qc, task.id, (t) => ({ ...t, done, done_at: done ? new Date().toISOString() : null })) }
     },
     onError: (_e, _v, ctx) => {
@@ -257,7 +273,7 @@ export function useUpdateTask() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: TaskPatch }) => patch<Task>(`tasks/${id}`, body),
     onMutate: async ({ id, body }) => {
-      await qc.cancelQueries({ queryKey: ['tasks'] })
+      await cancelRefetches(qc, ['tasks'])
       const me = qc.getQueryData<Me>(keys.me)
       return { rollback: patchTaskCaches(qc, id, (t) => applyPatch(t, body, me ? [meAsUser(me)] : [])) }
     },
@@ -287,7 +303,7 @@ export function useMoveTask() {
       return post<Task>(`tasks/${id}/move`, body)
     },
     onMutate: async ({ id, optimistic, after: _a, before: _b, ...body }) => {
-      await qc.cancelQueries({ queryKey: ['tasks'] })
+      await cancelRefetches(qc, ['tasks'])
       // A board drop passes the task as it will be (new column and position): it moves between the
       // column lists at once. Otherwise patch it where it is.
       if (optimistic) return { rollback: settleTaskLists(qc, { tasks: [optimistic], keep: [id] }) }
@@ -320,7 +336,7 @@ export function useCreateTask() {
         : post<Task>('tasks/', v.body),
     onMutate: async (v) => {
       if (!v.listKey || !v.optimistic) return {}
-      await qc.cancelQueries({ queryKey: v.listKey })
+      await cancelRefetches(qc, v.listKey)
       const now = new Date().toISOString()
       const temp = {
         id: `temp-${++tempId}`,
@@ -384,39 +400,31 @@ function appendTask(d: TaskList, t: Task): TaskList {
   return { ...d, pages }
 }
 
-export function useDeleteTask() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: (id: string) => del(`tasks/${id}`),
-    onMutate: async (id) => {
-      await qc.cancelQueries({ queryKey: ['tasks'] })
-      return { rollback: settleTaskLists(qc, { gone: [id] }) }
-    },
-    onError: (_e, _v, ctx) => {
-      ctx?.rollback()
-    },
-    onSettled: () => refreshTaskCounts(qc),
-  })
-}
-
 // ---------------------------------------------------------------- calendar
-export const useCalendars = (includeInactive = false) =>
-  useQuery({
+export const calendarsQuery = (includeInactive = false) =>
+  queryOptions({
     queryKey: includeInactive ? [...keys.calendars, 'all'] : keys.calendars,
-    queryFn: () => get<Calendar[]>('calendar/calendars', { include_inactive: includeInactive || undefined }),
+    queryFn: ({ signal }) => get<Calendar[]>('calendar/calendars', { include_inactive: includeInactive || undefined }, signal),
     staleTime: 5 * 60_000,
   })
+export const useCalendars = (includeInactive = false) => useQuery(calendarsQuery(includeInactive))
 export const useCategories = () =>
-  useQuery({ queryKey: keys.categories, queryFn: () => get<Category[]>('calendar/categories'), staleTime: Infinity })
-export const useAgenda = (days: number, includeOverdue = false) =>
   useQuery({
+    queryKey: keys.categories,
+    queryFn: ({ signal }) => get<Category[]>('calendar/categories', undefined, signal),
+    staleTime: Infinity,
+  })
+export const agendaQuery = (days: number, includeOverdue = false) =>
+  queryOptions({
     queryKey: [...keys.agenda(days), includeOverdue],
-    queryFn: () => get<AgendaItem[]>('calendar/agenda', { days, include_overdue: includeOverdue || undefined }),
+    queryFn: ({ signal }) => get<AgendaItem[]>('calendar/agenda', { days, include_overdue: includeOverdue || undefined }, signal),
     staleTime: 60_000, // today's agenda: fresher than the 2 min default
   })
-export const useInsights = (period: 'week' | 'month', date: string) =>
-  useQuery({
+export const useAgenda = (days: number, includeOverdue = false) => useQuery(agendaQuery(days, includeOverdue))
+export const insightsQuery = (period: 'week' | 'month', date: string) =>
+  queryOptions({
     queryKey: keys.insights(period, date),
-    queryFn: () => get<Insights>('calendar/insights', { period, date: date || undefined }),
-    placeholderData: keepPreviousData,
+    queryFn: ({ signal }) => get<Insights>('calendar/insights', { period, date: date || undefined }, signal),
   })
+export const useInsights = (period: 'week' | 'month', date: string) =>
+  useQuery({ ...insightsQuery(period, date), placeholderData: keepPreviousData })

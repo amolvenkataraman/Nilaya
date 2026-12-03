@@ -6,7 +6,7 @@ import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, 
 import { toast } from '../../components/toast'
 import { ApiError, del, get, patch, post } from '../../lib/api'
 import { plural } from '../../lib/format'
-import { keys } from '../../lib/queries'
+import { cancelRefetches, keys } from '../../lib/queries'
 import type {
   Attendee,
   Calendar,
@@ -223,7 +223,7 @@ export function useUpdateEvent() {
     mutationFn: ({ id, body, scope }: { id: string; body: EventPatch; scope?: Scope }) =>
       patch<CalEvent>(eventPath(id), body, scope ? { scope } : undefined),
     onMutate: async ({ id, body }) => {
-      await qc.cancelQueries({ queryKey: ck.eventLists })
+      await cancelRefetches(qc, ck.eventLists)
       return { rollback: patchEventCaches(qc, (l) => l.map((e) => (e.id === id ? ({ ...e, ...body } as CalEvent) : e))) }
     },
     onError: rollback,
@@ -239,7 +239,7 @@ export function useDeleteEvent() {
     mutationFn: ({ id, scope }: { id: string; scope?: Scope; done: string; restore?: EventOrDetail }) =>
       del(eventPath(id), scope ? { scope } : undefined),
     onMutate: async ({ id, scope }) => {
-      await qc.cancelQueries({ queryKey: ck.eventLists })
+      await cancelRefetches(qc, ck.eventLists)
       // Whole series: drop every occurrence of it; otherwise just this one.
       const series = id.split(':')[0]
       return {
@@ -317,7 +317,7 @@ export function useSetVisible() {
   return useMutation({
     mutationFn: ({ id, visible }: { id: number; visible: boolean }) => patch<Calendar>(`calendar/calendars/${id}`, { visible }),
     onMutate: async ({ id, visible }) => {
-      await qc.cancelQueries({ queryKey: ck.calendars })
+      await cancelRefetches(qc, ck.calendars)
       const prev = qc.getQueryData<Calendar[]>(ck.calendars)
       qc.setQueryData<Calendar[]>(ck.calendars, (old) => old?.map((c) => (c.id === id ? { ...c, visible } : c)))
       const restore = visible ? () => {} : patchEventCaches(qc, (l) => l.filter((e) => e.calendar_id !== id))

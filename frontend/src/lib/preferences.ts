@@ -1,12 +1,14 @@
 // Per-account preferences: GET /me carries them with every default filled in (users/preferences.py), PATCH
 // /me/preferences changes some. Every app reads one object from the cached /me, so a change shows everywhere at
 // once; DEFAULT_PREFS covers the moment before /me arrives (and signed-out pages).
+import { useMemo } from 'react'
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query'
 import { patch } from './api'
 import { addDays, dayKey } from './dates'
 import { DEFAULT_DISPLAY, setDisplayPrefs } from './display'
-import { keys, useMe } from './queries'
+import { cancelRefetches, keys, useMe } from './queries'
 import type { Me, Schemas } from './types'
+import { atZoneMin, HOME_ZONE, validZone, wallParts, type Zone } from './zones'
 
 export type Preferences = Schemas['Preferences']
 export type PreferencesPatch = Schemas['PreferencesPatch']
@@ -41,24 +43,43 @@ export function followDisplayPrefs(qc: QueryClient): void {
   })
 }
 
+const SAVE_KEY = ['me', 'preferences'] as const
+// Saves can overlap (two settings changed quickly). Each shows its change at once; while another is still out, an
+// answer (or a refusal) can't tell which values are current, so it leaves them, and the last save to finish settles
+// them from the server if any overlapped.
+let overlapped = false
+
 /** Saves at once and shows the change before the server answers; a refusal puts the old values back. */
 export function useSavePreferences() {
   const qc = useQueryClient()
   const setPrefs = (fn: (p: Preferences) => Preferences) =>
     qc.setQueryData<Me>(keys.me, (me) => (me ? { ...me, preferences: fn(me.preferences) } : me))
+  // This save is the only one out (a mutation counts itself until its callbacks have run).
+  const alone = () => qc.isMutating({ mutationKey: SAVE_KEY }) === 1
   return useMutation({
+    mutationKey: SAVE_KEY,
     mutationFn: (body: PreferencesPatch) => patch<Preferences>('me/preferences', body),
     onMutate: async (body) => {
-      await qc.cancelQueries({ queryKey: keys.me })
+      if (!alone()) overlapped = true
+      await cancelRefetches(qc, keys.me)
       const before = qc.getQueryData<Me>(keys.me)?.preferences
       setPrefs((p) => ({ ...p, ...stripNulls(body) }))
       return { before }
     },
     onError: (_e, _body, ctx) => {
       const before = ctx?.before
-      if (before) setPrefs(() => before)
+      if (before && alone()) setPrefs(() => before)
     },
-    onSuccess: (prefs) => setPrefs(() => prefs),
+    onSuccess: (prefs, body) => {
+      if (alone()) setPrefs(() => prefs)
+      // The server groups photo days and habit check-ins by the day start: load them again on the new boundary.
+      if (body.day_starts_at !== undefined) for (const queryKey of [['photos'], ['habits']]) qc.invalidateQueries({ queryKey })
+    },
+    onSettled: () => {
+      if (!alone() || !overlapped) return
+      overlapped = false
+      qc.invalidateQueries({ queryKey: keys.me })
+    },
   })
 }
 
@@ -74,23 +95,39 @@ export const clockMinutes = (t: string) => {
   return h * 60 + (m || 0)
 }
 
+/** The account's time zone (Settings › Profile); undefined, meaning the browser's own (lib/zones' fast path), when
+ *  it's the same, unset or unknown to this browser. */
+export function useAccountZone(): Zone {
+  const tz = useMe().data?.timezone
+  return validZone(tz) && tz !== HOME_ZONE ? tz : undefined
+}
+
 // ---------------------------------------------------------------- the user's day (photos and habits)
 // A day begins at day_starts_at (5 am by default), so a 1:30 am photo or check-in belongs to the evening before.
-// Same rule as the server (users/preferences.py local_day): the local clock time, less the day start. Calendar,
-// tasks and event times keep midnight days.
+// Same rule as the server (users/preferences.py local_day): the clock time in the account's zone, less the day
+// start. Calendar, tasks and event times keep midnight days.
 
-/** Minutes after midnight the user's day begins (300 for 5 am). */
-export const useDayStart = () => clockMinutes(usePreferences().day_starts_at)
+/** When the user's days begin: `startMin` minutes after midnight (300 for 5 am) in zone `tz`. */
+export interface DayRule {
+  startMin: number
+  tz: Zone
+}
 
-/** The day `at` belongs to, as that day's local midnight. */
-export function userDay(at: Date | string, dayStartMin: number): Date {
-  const d = new Date(at)
-  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate())
-  return d.getHours() * 60 + d.getMinutes() < dayStartMin ? addDays(day, -1) : day
+export function useDayRule(): DayRule {
+  const startMin = clockMinutes(usePreferences().day_starts_at)
+  const tz = useAccountZone()
+  return useMemo(() => ({ startMin, tz }), [startMin, tz])
+}
+
+/** The day `at` belongs to, as a local-midnight Date carrying that calendar date. */
+export function userDay(at: Date | string, rule: DayRule): Date {
+  const w = wallParts(new Date(at).getTime(), rule.tz)
+  const day = new Date(w.y, w.mo, w.d)
+  return w.h * 60 + w.mi < rule.startMin ? addDays(day, -1) : day
 }
 
 /** userDay as YYYY-MM-DD: the key photo day sections, /photos/days and habit entries use. */
-export const userDayKey = (at: Date | string, dayStartMin: number) => dayKey(userDay(at, dayStartMin))
+export const userDayKey = (at: Date | string, rule: DayRule) => dayKey(userDay(at, rule))
 
-/** When `day` begins: its local midnight plus the day start (a day page's photos run to the next one's). */
-export const userDayStart = (day: Date, dayStartMin: number) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), 0, dayStartMin)
+/** When `day` begins: midnight in the account's zone plus the day start (a day page's photos run to the next one's). */
+export const userDayStart = (day: Date, rule: DayRule) => atZoneMin(day, rule.startMin, rule.tz)

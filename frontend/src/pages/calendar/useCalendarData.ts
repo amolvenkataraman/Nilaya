@@ -9,7 +9,8 @@ import { calendarEventsQuery, eventsQuery } from './api'
 import { useBirthdays, usePhotoCounts, useRangeTasks, useShowBirthdays, useShowTasks } from './layers'
 import { eventsByDay, fetchRange, stepDate, viewRange, type CalState } from './range'
 import type { Layers } from './types'
-import type { WeekStart, Zone } from './zone'
+import type { WeekStart } from './zone'
+import type { Zone } from '../../lib/zones'
 
 /** Events of disabled calendars, greyed (ghost) and read-only. */
 const ghosts = (results: UseQueryResult<CalEvent[]>[]) => results.flatMap((r) => r.data ?? []).map((e) => ({ ...e, ghost: true }))

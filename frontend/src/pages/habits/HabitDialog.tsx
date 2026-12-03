@@ -5,7 +5,7 @@ import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { Button, ColourPicker, Confirm, Dialog, Field, FieldRow, Input, Segmented, Select, Switch, Textarea } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { useDayStart, userDayKey } from '../../lib/preferences'
+import { useDayRule, userDayKey } from '../../lib/preferences'
 import {
   useArchiveHabit,
   useDeleteHabit,
@@ -164,8 +164,8 @@ function HabitForm({ open, habit, onClose, onSaved }: Props) {
   const remove = useDeleteHabit()
   const navigate = useNavigate()
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const dayStart = useDayStart()
-  const [f, setF] = useState<Form>(() => (habit ? fromHabit(habit) : blank(userDayKey(new Date(), dayStart))))
+  const dayRule = useDayRule()
+  const [f, setF] = useState<Form>(() => (habit ? fromHabit(habit) : blank(userDayKey(new Date(), dayRule))))
   const [error, setError] = useState('')
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setF((x) => ({ ...x, [k]: v }))
 

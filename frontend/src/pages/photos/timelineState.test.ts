@@ -26,7 +26,7 @@ describe('parseTimelineState', () => {
     ],
   ])('%s', (qs, want) => {
     const p = new URLSearchParams(qs)
-    const s = parseTimelineState(p, 300)
+    const s = parseTimelineState(p, { startMin: 300, tz: undefined })
     expect([s.place, s.filter, s.startBefore]).toEqual([want.place, want.filter, want.start])
     expect([isPlainTimeline(p), filterCount(p)]).toEqual([want.plain, want.count])
   })

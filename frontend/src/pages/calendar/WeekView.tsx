@@ -15,19 +15,8 @@ import { atWallMin, clampDay, DAY_MIN, layoutDay, pct, snap, type Placed } from 
 import { DayHeader, dayColumn, NowLine, OffHours, TimeGrid } from './TimeGrid'
 import type { Layers } from './types'
 import { type MinSpan, offSpans, openingMinute, workSpans } from './workHours'
-import {
-  HOME_ZONE,
-  dayStartIn,
-  fmtTimeIn,
-  gmtLabel,
-  shiftWall,
-  useCalPrefs,
-  wallParts,
-  zoneDay,
-  zoneDayKey,
-  zoneMinutes,
-  type Zone,
-} from './zone'
+import { fmtTimeIn, gmtLabel, useCalPrefs } from './zone'
+import { HOME_ZONE, dayStartIn, shiftWall, wallParts, zoneDay, zoneDayKey, zoneMinutes, type Zone } from '../../lib/zones'
 
 interface Props {
   days: Date[]

@@ -3,7 +3,8 @@
 import { fmtDate, isSameDay } from '../../lib/dates'
 import type { CalEvent, CategoryRef } from '../../lib/types'
 import { eventDays } from './range'
-import { HOME_ZONE, fmtDateIn, fmtTimeIn, gmtLabel, zoneCity, zoneDayKey, type Zone } from './zone'
+import { fmtDateIn, fmtTimeIn, gmtLabel, zoneCity } from './zone'
+import { HOME_ZONE, zoneDayKey, type Zone } from '../../lib/zones'
 import { asIcon, type IconName } from '../../components/Icon'
 
 /** The category every user has and events fall back to; it's never shown as a label. */

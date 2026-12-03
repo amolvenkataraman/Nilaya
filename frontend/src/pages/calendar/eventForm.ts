@@ -4,7 +4,8 @@ import { addDays, dayKey, parseDayKey } from '../../lib/dates'
 import { readPref } from '../../lib/storage'
 import type { CalEvent, Calendar, EventIn } from '../../lib/types'
 import { allDayRange } from './range'
-import { fromZoneInput, toZoneInput, zoneDay, zoneDayKey, type Zone } from './zone'
+import { fromZoneInput, toZoneInput } from './zone'
+import { zoneDay, zoneDayKey, type Zone } from '../../lib/zones'
 
 export type EventDraft = { event: CalEvent } | { start: Date; end?: Date; allDay?: boolean }
 export type Kind = 'event' | 'all_day' | 'deadline'
