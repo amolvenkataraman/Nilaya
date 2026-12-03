@@ -9431,6 +9431,70 @@
         "title": "ProjectPatch",
         "type": "object"
       },
+      "ProjectRemindersOut": {
+        "description": "Reminders for a list's tasks. remind: who gets them (only people who can still open the task; \"assignees\" on\na task nobody is assigned reminds its creator). reminder_minutes: lead times before the due date for tasks\nwithout reminders of their own; [] = each person's own setting (/notifications/reminders todo_minutes).",
+        "properties": {
+          "remind": {
+            "enum": [
+              "both",
+              "creator",
+              "assignees"
+            ],
+            "title": "Remind",
+            "type": "string"
+          },
+          "reminder_minutes": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Reminder Minutes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "remind",
+          "reminder_minutes"
+        ],
+        "title": "ProjectRemindersOut",
+        "type": "object"
+      },
+      "ProjectRemindersPatch": {
+        "properties": {
+          "remind": {
+            "anyOf": [
+              {
+                "enum": [
+                  "both",
+                  "creator",
+                  "assignees"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remind"
+          },
+          "reminder_minutes": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "integer"
+                },
+                "maxItems": 20,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminder Minutes"
+          }
+        },
+        "title": "ProjectRemindersPatch",
+        "type": "object"
+      },
       "PublicAlbumOut": {
         "properties": {
           "cover_url": {
@@ -23854,6 +23918,102 @@
           }
         ],
         "summary": "Put tasks (in this order) right after one task or before another; neither = at the end",
+        "tags": [
+          "tasks"
+        ]
+      }
+    },
+    "/api/v2/tasks/projects/{project_id}/reminders": {
+      "get": {
+        "operationId": "tasks_api_get_project_reminders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRemindersOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Who the list's task reminders go to, and its default lead times",
+        "tags": [
+          "tasks"
+        ]
+      },
+      "patch": {
+        "operationId": "tasks_api_update_project_reminders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProjectRemindersPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectRemindersOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Change the list's reminder settings (admins); reminder_minutes [] = each person's own setting",
         "tags": [
           "tasks"
         ]
