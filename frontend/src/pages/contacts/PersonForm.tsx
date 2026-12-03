@@ -1,19 +1,18 @@
-// Create / edit a contact: every field the API stores, with repeatable labelled rows. Saving sends
+// Create / edit a contact: every field the API stores, with repeatable labelled rows (emails, phones and
+// addresses are ContactRows'). Saving sends
 // everything the form shows (PATCH is partial, so anything not shown here is left untouched).
 // Each opening remounts the form, so it always starts from the contact as it is now.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Button, Dialog, DialogCancel, Field, FieldGroup, FieldRow, Input, Select, Switch, Textarea } from '../../components/ui'
 import { useContactMeta, useContactTags, useSavePerson, type PersonDetail } from './api'
+import { AddressRows, LabelledRows } from './ContactRows'
 import { FormSection, RepeatRows, TextField, TokenInput } from './FormFields'
 import { LinkButton } from './LinkButton'
 import { KIT, MONTHS } from './personFields'
-import { blankAddress, formToPersonIn, initialForm, snapshot, type FormState } from './personFormState'
+import { formToPersonIn, initialForm, snapshot, type FormState } from './personFormState'
 import { useOpenCount } from '../../lib/useOpenCount'
 
-const EMAIL_LABELS = ['home', 'work', 'other']
-const PHONE_LABELS = ['mobile', 'home', 'work', 'main', 'fax', 'other']
-const ADDRESS_LABELS = ['home', 'work', 'other']
 const GRID_3 = 'grid grid-cols-3 gap-3 max-md:grid-cols-2'
 
 interface Props {
@@ -102,21 +101,6 @@ function PersonFormDialog({ open, person, onClose, onSaved }: Props) {
             {error}
           </div>
         )}
-        <datalist id="c-dl-email">
-          {EMAIL_LABELS.map((l) => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
-        <datalist id="c-dl-phone">
-          {PHONE_LABELS.map((l) => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
-        <datalist id="c-dl-address">
-          {ADDRESS_LABELS.map((l) => (
-            <option key={l} value={l} />
-          ))}
-        </datalist>
 
         <FormSection title="Name">
           <FieldRow>
@@ -156,114 +140,9 @@ function PersonFormDialog({ open, person, onClose, onSaved }: Props) {
           </FieldRow>
         </FormSection>
 
-        <RepeatRows
-          title="Email"
-          addLabel="Add email"
-          items={f.emails}
-          onChange={(v) => set('emails', v)}
-          blank={() => ({ label: f.emails.length ? 'work' : 'home', value: '' })}
-          render={(r, up) => (
-            <>
-              <Input
-                data-row-label
-                list="c-dl-email"
-                value={r.label}
-                onChange={(e) => up({ label: e.target.value })}
-                placeholder="Label"
-                maxLength={40}
-                aria-label="Email label"
-              />
-              <Input
-                type="email"
-                value={r.value}
-                onChange={(e) => up({ value: e.target.value })}
-                placeholder="name@example.com"
-                maxLength={254}
-                aria-label="Email"
-              />
-            </>
-          )}
-        />
-        <RepeatRows
-          title="Phone"
-          addLabel="Add phone"
-          items={f.phones}
-          onChange={(v) => set('phones', v)}
-          blank={() => ({ label: f.phones.length ? 'work' : 'mobile', value: '' })}
-          render={(r, up) => (
-            <>
-              <Input
-                data-row-label
-                list="c-dl-phone"
-                value={r.label}
-                onChange={(e) => up({ label: e.target.value })}
-                placeholder="Label"
-                maxLength={40}
-                aria-label="Phone label"
-              />
-              <Input
-                type="tel"
-                value={r.value}
-                onChange={(e) => up({ value: e.target.value })}
-                placeholder="+1 555 0100"
-                maxLength={50}
-                aria-label="Phone"
-              />
-            </>
-          )}
-        />
-        <RepeatRows
-          title="Address"
-          addLabel="Add address"
-          items={f.addresses}
-          onChange={(v) => set('addresses', v)}
-          blank={() => ({ ...blankAddress(), label: f.addresses.length ? 'work' : 'home' })}
-          render={(r, up) => (
-            <>
-              <Input
-                data-row-label
-                list="c-dl-address"
-                value={r.label}
-                onChange={(e) => up({ label: e.target.value })}
-                placeholder="Label"
-                maxLength={40}
-                aria-label="Address label"
-              />
-              <div className="grid grid-cols-2 gap-1.5 max-md:grid-cols-1">
-                <Input
-                  className="col-span-2 max-md:col-span-1"
-                  value={r.street}
-                  onChange={(e) => up({ street: e.target.value })}
-                  placeholder="Street"
-                  maxLength={300}
-                  aria-label="Street"
-                />
-                <Input value={r.city} onChange={(e) => up({ city: e.target.value })} placeholder="City" maxLength={200} aria-label="City" />
-                <Input
-                  value={r.region}
-                  onChange={(e) => up({ region: e.target.value })}
-                  placeholder="State / region"
-                  maxLength={200}
-                  aria-label="State or region"
-                />
-                <Input
-                  value={r.postcode}
-                  onChange={(e) => up({ postcode: e.target.value })}
-                  placeholder="Postal code"
-                  maxLength={32}
-                  aria-label="Postal code"
-                />
-                <Input
-                  value={r.country}
-                  onChange={(e) => up({ country: e.target.value })}
-                  placeholder="Country"
-                  maxLength={200}
-                  aria-label="Country"
-                />
-              </div>
-            </>
-          )}
-        />
+        <LabelledRows kind="email" items={f.emails} onChange={(v) => set('emails', v)} />
+        <LabelledRows kind="phone" items={f.phones} onChange={(v) => set('phones', v)} />
+        <AddressRows items={f.addresses} onChange={(v) => set('addresses', v)} />
 
         <FormSection title="Dates">
           <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] gap-3 max-md:grid-cols-1">
