@@ -70,6 +70,22 @@ def outline(place_id):
     return found
 
 
+def rings(place_id):
+    """A place's outline at full detail, as rings of [lat, lon] pairs ([] when it has none; None for an unknown
+    id), cached a day. For geometry (geo.places' water search); outline() is the thinned GeoJSON for drawing."""
+    key = f"geo:rings:{place_id}"
+    found = cache.get(key)
+    if found is not None:
+        return found
+    try:
+        entity = _call(lambda c: c.get(place_id, geometry=True))
+    except KeyError:
+        return None
+    found = [] if entity.outline is None else [[list(p) for p in r] for r in entity.outline.rings]
+    cache.set(key, found, 24 * 3600)
+    return found
+
+
 def health():
     """{status, data_version, uptime_s, cache} from the service."""
     return _call(lambda c: c.health(), timeout=2)

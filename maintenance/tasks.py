@@ -1,23 +1,40 @@
+import threading
 import time
 
 from celery import shared_task
 from celery.utils.log import get_task_logger
+from django.db import connection
 from django.utils import timezone
 
 from .jobs import JOBS
-from .models import Run
+from .models import HEARTBEAT, Run
 
 log = get_task_logger(__name__)  # shows in the worker log (Comptech.sh window 2)
 PROGRESS_EVERY_S = 1.0  # how often progress is saved for the page
 LOG_EVERY_S = 15.0  # and written to the worker's log
 
 
+def _heartbeat(run_id, stop):
+    """Until `stop` is set, mark the run alive every HEARTBEAT: jobs that run a command report no progress, and a
+    run whose heartbeat stops (the worker died) no longer blocks its job (Run.fail_stale)."""
+    try:
+        while not stop.wait(HEARTBEAT.total_seconds()):
+            Run.objects.filter(id=run_id, status=Run.RUNNING).update(heartbeat=timezone.now())
+    except Exception:
+        log.warning("maintenance run %s: heartbeat failed", run_id, exc_info=True)
+    finally:
+        connection.close()  # this thread's own connection
+
+
 @shared_task(ignore_result=True)
 def run_job(run_id):
+    # Claim the run: only a queued one starts, once (a redelivered task, or one given up on as stale, doesn't).
+    now = timezone.now()
+    if not Run.objects.filter(id=run_id, status=Run.QUEUED).update(status=Run.RUNNING, started_on=now, heartbeat=now):
+        log.warning("maintenance run %s isn't queued any more (it already ran, or was given up on); not running it", run_id)
+        return
     run = Run.objects.get(id=run_id)
     job = JOBS[run.job]
-    run.status, run.started_on = Run.RUNNING, timezone.now()
-    run.save(update_fields=["status", "started_on"])
     log.info("maintenance %s started (run %s, options %s, by %s)", run.job, run.id, run.options, run.started_by)
     last, logged = [0.0], [time.monotonic()]
 
@@ -32,12 +49,16 @@ def run_job(run_id):
             log.info("maintenance %s: %s of %s", run.job, f"{done:,}", f"{total:,}")
 
     run.progress = progress
+    stop = threading.Event()
+    threading.Thread(target=_heartbeat, args=(run.id, stop), daemon=True, name=f"maintenance-{run.job}").start()
     try:
         run.summary, run.result = job.run(run, run.options)
         run.status = Run.DONE
     except Exception as exc:  # shown on the page; the traceback goes to the worker log
         log.exception("maintenance job %s failed", run.job)
         run.status, run.summary = Run.FAILED, f"{type(exc).__name__}: {exc}"[:300]
+    finally:
+        stop.set()
     run.finished_on = timezone.now()
     run.save()
     log.info("maintenance %s %s in %.0f s: %s", run.job, run.status, (run.finished_on - run.started_on).total_seconds(),

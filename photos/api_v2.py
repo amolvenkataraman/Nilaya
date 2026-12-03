@@ -14,6 +14,7 @@ from django.utils import timezone
 from ninja import Field, Query, Router, Schema
 from ninja.errors import HttpError
 
+from apikeys.models import ApiKey
 from users import preferences as prefs
 
 from . import api_albums, api_insights, browse
@@ -296,8 +297,6 @@ def delete_original(request, photo_id: uuid.UUID):
     import os
 
     from django.db import transaction
-
-    from apikeys.models import ApiKey
     if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Deleting files needs a signed-in browser session")
     p = Photo.objects.select_related("album").filter(id=photo_id).first()
@@ -485,7 +484,7 @@ class HiddenModeIn(Schema):
 @router.post("/delete", summary="Delete photos (removes the files; library owners/editors only)")
 def delete_photos(request, payload: IdsIn):
     from . import models
-    if isinstance(getattr(request, "auth", None), __import__("apikeys.models", fromlist=["ApiKey"]).ApiKey):
+    if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Deleting photos needs a signed-in browser session")
     photos = list(_editable_library(request.user).filter(id__in=payload.ids).select_related("album").distinct())
     models.delete_photos(photos)  # one walk of each library's Ingest folder for them all
@@ -495,7 +494,7 @@ def delete_photos(request, payload: IdsIn):
     return {"deleted": len(photos)}
 
 
-@router.post("/hide", summary="Hide or unhide photos you imported or that are in a library you own")
+@router.post("/hide", summary="Hide or unhide photos in a library you own, or that you imported to one you still own or edit")
 def hide(request, payload: HideIn):
     changed = Photo.objects.filter(hidden_mode.controls(request.user), id__in=payload.ids) \
         .exclude(hidden=payload.hidden).update(hidden=payload.hidden)
@@ -512,7 +511,6 @@ def get_hidden_mode(request):
 
 @router.post("/hidden-mode", summary="Turn show-hidden mode on or off (browser session only; off after 30 minutes)")
 def set_hidden_mode(request, payload: HiddenModeIn):
-    from apikeys.models import ApiKey
     if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Show-hidden mode can only be turned on from a signed-in browser")
     return {"show": hidden_mode.set_show_hidden(request, payload.show)}

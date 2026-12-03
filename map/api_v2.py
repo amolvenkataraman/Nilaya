@@ -1,7 +1,8 @@
 """/api/v2/places/: saved places in groups (your own groups plus public ones, read-only).
 
 Photo-derived features (photos here, visits, suggestions, most visited) read only the photos
-the user can see through `photos.api_v2.library` (which also leaves hidden photos out).
+the user can see through `photos.api_v2.library` (which also leaves hidden photos out), and an API key
+needs photos access for them as well as places access (apikeys.auth.require_also).
 """
 
 import datetime
@@ -414,6 +415,7 @@ def import_places(request, file: File[UploadedFile], group_id: Form[int], dry_ru
 @router.get("/suggestions", response=list[SuggestionOut],
             summary="Frequent photo spots (on 2+ days) that aren't near any place you can see")
 def suggestions(request, min_photos: int = Query(5, ge=2, le=1000), limit: int = Query(20, ge=1, le=100)):
+    require_also(request, "photos")  # where your photos were taken, and on which days
     clusters = [c for c in _clusters(_photo_cells(request.user))
                 if c["photos"] >= min_photos and c["days"] >= SUGGEST_MIN_DAYS]
     places = _index((float(la), float(lo)) for la, lo in Location.objects.filter(
@@ -432,6 +434,7 @@ def suggestions(request, min_photos: int = Query(5, ge=2, le=1000), limit: int =
 
 @router.get("/stats", response=StatsOut, summary="Your places by category and status, and the most visited")
 def stats(request):
+    require_also(request, "photos")  # most visited: the days you took photos at each place
     own = Location.objects.filter(group__owner=request.user)
     by_status = dict.fromkeys(STATUSES, 0)
     by_status.update({r["status"]: r["n"] for r in own.values("status").annotate(n=Count("id")).order_by()})

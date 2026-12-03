@@ -3,6 +3,7 @@ zone, so a 1:30 am photo belongs to the evening before. Every place that puts ph
 per-day counts and headers, on this day, the busiest-day rankings, stats by weekday and month, and searched dates."""
 
 import datetime
+import functools
 
 from django.db.models import DateField, F, Func
 
@@ -44,3 +45,17 @@ def photo_day(user, tz=None, field="date_taken"):
 def day_range(user, start: datetime.date, end: datetime.date, tz=None):
     """[from, to) covering the user's days start..end (inclusive), for an indexed date_taken filter."""
     return preferences.day_bounds(user, start, tz or user_tz(user), days=(end - start).days + 1)
+
+
+@functools.lru_cache(maxsize=64)
+def same_zone(a: str, b: str) -> bool:
+    """Whether two zone names keep the same clock: one zone under two names (Canada/Eastern is a link to
+    America/Toronto) has the same tz data. Unknown names are only the same as themselves."""
+    import pytz
+    if a == b:
+        return True
+    try:
+        with pytz.open_resource(a) as fa, pytz.open_resource(b) as fb:
+            return fa.read() == fb.read()
+    except (OSError, ValueError):
+        return False

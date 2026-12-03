@@ -15,11 +15,13 @@ from django.utils import timezone
 from ninja import Router, Schema
 from ninja.errors import HttpError
 
+from users import preferences as prefs
+
 from . import browse, signed
 from . import cache as photo_cache
 from .api_common import PhotoOut, daily, library
 from .days import photo_day, user_tz
-from .models import Album_Subscriber
+from .models import Album_Subscriber, Photo
 
 router = Router()  # tags come from photos.api_v2.router
 
@@ -76,11 +78,12 @@ class SuperlativesOut(Schema):
 
 
 def _pool(request):
+    """The library, less any file that is some photo's original or RAW imported again as its own item (counted
+    once, as its main photo; a copy of a hidden photo stays out too). Two equality tests, not one OR: Postgres
+    runs each as a hash anti-join, where the OR was a subquery per photo over its whole library."""
     qs = library(request.user, request, listing=True)
-    # A file that is some photo's original or RAW, imported again as its own item: count it once.
-    twin = qs.filter(Q(orig_filepath=OuterRef("filepath")) | Q(raw_filepath=OuterRef("filepath")),
-                     album_id=OuterRef("album_id"))
-    return qs.exclude(Exists(twin))
+    twin = lambda field: Exists(Photo.objects.filter(album_id=OuterRef("album_id"), **{field: OuterRef("filepath")}))  # noqa: E731
+    return qs.exclude(twin("orig_filepath")).exclude(twin("raw_filepath"))
 
 
 def _items(qs, category, limit):
@@ -193,11 +196,14 @@ def _stats(request):
         cur = qs.filter(date_taken__gte=now - datetime.timedelta(days=days)).count()
         prev = qs.filter(date_taken__gte=now - datetime.timedelta(days=2 * days), date_taken__lt=now - datetime.timedelta(days=days)).count()
         periods[key] = {"count": cur, "previous": prev}
-    ytd_start = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
-    year_ago = now.replace(year=now.year - 1, day=28) if (now.month, now.day) == (2, 29) else now.replace(year=now.year - 1)
-    periods["ytd"] = {"count": qs.filter(date_taken__gte=ytd_start).count(),
-                      "previous": qs.filter(date_taken__gte=ytd_start.replace(year=now.year - 1),
-                                            date_taken__lt=year_ago).count()}
+    # Year to date from the user's first day of the year, against the same stretch last year. Localized, not
+    # now.replace(): a pytz time keeps its own UTC offset, so in summer 1 January began an hour early.
+    year_start = lambda year: prefs.day_bounds(request.user, datetime.date(year, 1, 1), tz)[0]  # noqa: E731
+    wall = now.replace(tzinfo=None)
+    year_ago = tz.localize(wall.replace(year=now.year - 1, day=28) if (now.month, now.day) == (2, 29)
+                           else wall.replace(year=now.year - 1))
+    periods["ytd"] = {"count": qs.filter(date_taken__gte=year_start(now.year)).count(),
+                      "previous": qs.filter(date_taken__gte=year_start(now.year - 1), date_taken__lt=year_ago).count()}
     dated = qs.exclude(date_taken__isnull=True)
     live = dict(photos=Count("id", filter=Q(video=False)), videos=Count("id", filter=Q(video=True)),
                 length_s=Sum("length", filter=Q(video=True)))

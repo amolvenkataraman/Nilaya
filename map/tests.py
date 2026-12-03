@@ -57,6 +57,19 @@ class ScopeTests(PlacesTestCase):
         self.assertEqual(self.client.get(f"{API}/groups/{self.private.id}/export").status_code, 404)
         self.assertEqual(self.upload("a.geojson", b"{}", group_id=self.public.id).status_code, 404)
 
+    def test_photo_derived_endpoints_need_photos_access_on_a_key(self):
+        """Suggestions, stats (most visited) and photos here say where and when your photos were taken."""
+        from apikeys.models import ApiKey
+        place = self.place()
+        self.client.logout()
+        for scopes, status in ((["places:read"], 403), (["places:read", "photos:read"], 200)):
+            _, token = ApiKey.issue(self.amol, "k", scopes)
+            auth = {"HTTP_AUTHORIZATION": f"Bearer {token}"}
+            for url, params in ((f"{API}/suggestions", {}), (f"{API}/stats", {}), (f"{API}/{place.id}/photos", {}),
+                                (f"{API}/photos-near", {"latitude": 43.47, "longitude": -80.54})):
+                self.assertEqual(self.client.get(url, params, **auth).status_code, status, (scopes, url))
+            self.assertEqual(self.client.get(f"{API}/", **auth).status_code, 200)  # places alone are fine
+
 
 class StatusTests(PlacesTestCase):
     def test_status_visited_on_and_filters(self):

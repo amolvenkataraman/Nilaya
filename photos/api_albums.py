@@ -4,7 +4,7 @@ import datetime
 import uuid
 from typing import Literal, Optional
 
-from django.db.models import Count, Max, Min, OuterRef, Q, Subquery, Sum
+from django.db.models import Count, F, Max, Min, OuterRef, Q, Subquery, Sum, UUIDField
 from django.db.models.functions import Coalesce
 from django.shortcuts import get_object_or_404
 from ninja import Field, Router, Schema
@@ -30,20 +30,35 @@ def _album_totals(request):
             "last": Subquery(rows.annotate(d=Max("photo__date_taken")).values("d"))}
 
 
+def cover_id(album="pk"):
+    """A shared album's cover (album id from OuterRef(album)) as a subquery: the chosen cover while it's still in
+    the album and not hidden, else the newest photo that isn't hidden. Covers never show hidden photos, even in
+    show-hidden mode: the album's members see the same cover."""
+    from django.db.models.functions import Coalesce
+
+    from .models import ShareAlbum_Photo
+    shown = ShareAlbum_Photo.objects.filter(sharealbum=OuterRef(album), photo__hidden=False)
+    chosen = shown.filter(photo_id=OuterRef("cover_photo_id")).values("photo_id")[:1]
+    newest = shown.order_by(F("photo__date_taken").desc(nulls_last=True)).values("photo_id")[:1]
+    return Coalesce(Subquery(chosen), Subquery(newest), output_field=UUIDField())
+
+
+def album_cover(album):
+    """One shared album's cover Photo (see cover_id), or None when it has no photos to show."""
+    pid = ShareAlbum.objects.filter(pk=album.pk).annotate(c=cover_id()).values_list("c", flat=True).first()
+    return Photo.objects.select_related("album").filter(id=pid).first() if pid else None
+
+
 @router.get("/albums", response=list[ShareAlbumOut], summary="Shared albums you own or were added to")
 def albums(request):
-    qs = (ShareAlbum.objects.filter(Q(owner=request.user) | Q(sharealbum_users_subscribed__user=request.user))
-          .distinct().select_related("cover_photo__album", "owner").annotate(**_album_totals(request))
-          .order_by("name"))
-    out = []
-    for a in qs:
-        cover = a.cover_photo if a.cover_photo and not a.cover_photo.hidden else (
-            Photo.objects.filter(photo_in_sharealbum__sharealbum=a, hidden=False)
-            .select_related("album").order_by("-date_taken").first())
-        out.append({"id": a.id, "name": a.name, "description": a.description, "public": a.public,
-                    "mine": a.owner_id == request.user.id, "owner": a.owner.username, "count": a.count,
-                    "videos": a.videos, "size_kb": a.size_kb or 0, "first": a.first, "last": a.last, "cover": cover})
-    return out
+    qs = list(ShareAlbum.objects.filter(Q(owner=request.user) | Q(sharealbum_users_subscribed__user=request.user))
+              .distinct().select_related("owner").annotate(cover_id=cover_id(), **_album_totals(request))
+              .order_by("name"))
+    covers = Photo.objects.select_related("album").in_bulk({a.cover_id for a in qs if a.cover_id})
+    return [{"id": a.id, "name": a.name, "description": a.description, "public": a.public,
+             "mine": a.owner_id == request.user.id, "owner": a.owner.username, "count": a.count,
+             "videos": a.videos, "size_kb": a.size_kb or 0, "first": a.first, "last": a.last,
+             "cover": covers.get(a.cover_id)} for a in qs]
 
 
 class AlbumIn(Schema):
@@ -76,15 +91,13 @@ TYPE_TO_ROLE = {0: "owner", 1: "editor", 2: "viewer"}
 
 def _album_out(a, request):
     photos = Photo.objects.filter(photo_in_sharealbum__sharealbum=a)
-    cover = a.cover_photo if a.cover_photo_id and not a.cover_photo.hidden else \
-        photos.filter(hidden=False).select_related("album").order_by("-date_taken").first()
     agg = hidden_mode.visible(photos, request).aggregate(  # same as /albums
         n=Count("id"), videos=Count("id", filter=Q(video=True)), size=Sum("size_total"),
         first=Min("date_taken"), last=Max("date_taken"))
     return {"id": a.id, "name": a.name, "description": a.description, "public": a.public,
             "mine": a.owner_id == request.user.id, "owner": a.owner.username, "count": agg["n"],
             "videos": agg["videos"], "size_kb": agg["size"] or 0, "first": agg["first"], "last": agg["last"],
-            "cover": cover}
+            "cover": album_cover(a)}
 
 
 def _own_share_album(user, album_id):
@@ -205,4 +218,6 @@ def remove_from_album(request, album_id: uuid.UUID, payload: IdsIn):
     from .models import ShareAlbum_Photo
     album = _writable_share_album(request.user, album_id)
     removed, _ = ShareAlbum_Photo.objects.filter(sharealbum=album, photo_id__in=payload.ids).delete()
+    if album.cover_photo_id in payload.ids:  # back to the default cover (the newest photo)
+        ShareAlbum.objects.filter(id=album.id).update(cover_photo=None)
     return {"removed": removed}

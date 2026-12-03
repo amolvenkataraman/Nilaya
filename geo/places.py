@@ -18,6 +18,7 @@ import hashlib
 import math
 import re
 
+import numpy as np
 from django.core.cache import cache
 
 from . import service
@@ -32,7 +33,13 @@ NEIGHBOURHOOD_KM = 1.0
 # counts but the town behind it doesn't (placewise's own "near" reaches 5 km for the Great Lakes: most of Toronto).
 WATER_NEAR_MIN_KM, WATER_NEAR_MAX_KM = 0.2, 0.5
 WATER_NEAR_SCALE_KM = 20.0  # a lake this big (radius) or bigger gets the full 500 m
-WATER_MAX_POINTS = 50_000  # distinct spots looked up for one water search
+WATER_SPOT_DECIMALS = 4  # rows are looked up once per ~10 m spot
+WATER_SPOT_CACHE_S = 30 * 24 * 3600  # a spot's water: points don't move, so only new placewise data changes it
+WATER_LOOKUP_CHUNK = 2000  # spots per placewise batch; each is cached as soon as it's back
+# Slack when the outline decides which spots placewise needs to see: the edge is sampled every WATER_EDGE_STEP_KM
+# and distances are flat-earth, while placewise measures its own way.
+WATER_PAD_KM = 0.1
+WATER_EDGE_STEP_KM = 0.05
 CACHE_S = 24 * 3600
 
 
@@ -148,7 +155,9 @@ def _payload(entity, hits=()):
         dlon = near_km / (111.32 * max(math.cos(math.radians((south + north) / 2)), 0.01))
         box = [south - dlat, west - dlon, north + dlat, east + dlon]
         ids = sorted({e.place.id for e in waters})
-        return {"id": entity.place.id, "water": {"box": box, "ids": ids, "near_km": round(near_km, 3)}}, name
+        names = sorted({e.place.name for e in waters if e.place.name})
+        return {"id": entity.place.id, "water": {"box": box, "ids": ids, "names": names,
+                                                 "near_km": round(near_km, 3)}}, name
     if kind == "park" and (entity.radius_km or 0) >= AREA_MIN_KM:
         return {"id": entity.place.id, "named": name}, name  # big parks are stored as the photos' place
     near = {"kind": kind.replace("_", " "), "box": _box(entity)}
@@ -156,38 +165,204 @@ def _payload(entity, hits=()):
     return {"id": entity.place.id, "near": near}, label
 
 
-def ids_on_or_near_water(rows, data, *, lat="latitude", lon="longitude"):
+def ids_on_or_near_water(rows, data, *, lat="latitude", lon="longitude", place="location_city"):
     """Ids of the rows (any queryset with latitude/longitude fields) taken on or near the water body in `data`
-    (a water term): the rows in its padded box, looked up once per ~10 m spot, kept where placewise puts them on
-    that water or within the term's near_km of it (200-500 m by its size). [] when placewise isn't running."""
-    south, west, north, east = data["water"]["box"]
-    rows = (rows.filter(**{f"{lat}__range": (south, north), f"{lon}__range": (west, east)})
-            .values_list("id", lat, lon))
-    spots = {}
-    for pid, la, lo in rows.iterator():
+    (a water term): placewise puts their ~10 m spot on that water or within the term's near_km of it (200-500 m
+    by its size). Only the spots its outline says could be (_could_be_near), and the rows already named after it
+    (`place`, None if the table has no names: geo.naming names a photo on the water after it), go to placewise,
+    and each spot's answer is cached for every later search (water_near). [] when placewise isn't running."""
+    from django.db.models import Q
+
+    water = data["water"]
+    south, west, north, east = water["box"]
+    in_box = Q(**{f"{lat}__range": (south, north)}) & (
+        Q(**{f"{lon}__range": (west, east)}) if west <= east  # a box over the antimeridian (the Pacific) wraps
+        else Q(**{f"{lon}__gte": west}) | Q(**{f"{lon}__lte": east}))
+    names = set(water.get("names") or ())
+    spots, named = {}, set()
+    for pid, la, lo, *where in rows.filter(in_box).values_list("id", lat, lon, *([place] if place else [])).iterator():
         if la is None or lo is None:
             continue
-        lat_, lon_ = la, lo
-        spots.setdefault((round(lat_, 4), round(lon_, 4)), []).append(pid)
-        if len(spots) > WATER_MAX_POINTS:
-            break
+        spot = (round(la, WATER_SPOT_DECIMALS), round(lo, WATER_SPOT_DECIMALS))
+        spots.setdefault(spot, []).append(pid)
+        if where and where[0] in names:
+            named.add(spot)
     if not spots:
         return []
-    keys = list(spots)
+    wanted, near_km = set(water.get("ids") or [data["id"]]), water.get("near_km", WATER_NEAR_MAX_KM)
     try:
-        results = service.lookup_many([k[0] for k in keys], [k[1] for k in keys])
+        maybe = _could_be_near(list(spots), sorted(wanted), near_km) | named
+        found = water_near(maybe)
     except service.Unavailable:
         return []
-    wanted, out = set(data["water"].get("ids") or [data["id"]]), []
-    near_km = data["water"].get("near_km", WATER_NEAR_MAX_KM)
-    for key, r in zip(keys, results, strict=True):
-        found = set()
-        if r.water is not None and (r.water.relation.value in ("on", "over") or (r.water.distance_km or 0) <= near_km):
-            found.add(r.water.place.id)
-        found |= {n.place.id for n in r.near if n.place.kind.value == "water" and n.distance_km is not None
-                  and n.distance_km <= near_km}
-        if wanted & found:
-            out += spots[key]
+    return [pid for spot in maybe if any(found[spot].get(w, math.inf) <= near_km for w in wanted)
+            for pid in spots[spot]]
+
+
+def _water_facts(result):
+    """{water id: km} from a placewise Result: the water it's on or over (0), and each lake, sea or river it's near,
+    out to WATER_NEAR_MAX_KM (the farthest any search reaches)."""
+    facts = {}
+    w = result.water
+    if w is not None:
+        km = 0.0 if w.relation.value in ("on", "over") else (w.distance_km or 0.0)
+        if km <= WATER_NEAR_MAX_KM:
+            facts[w.place.id] = km
+    for n in result.near:
+        if n.place.kind.value == "water" and n.distance_km is not None and n.distance_km <= WATER_NEAR_MAX_KM:
+            facts[n.place.id] = min(facts.get(n.place.id, math.inf), n.distance_km)
+    return facts
+
+
+def water_near(spots):
+    """{spot: {water id: km}} for (lat, lon) spots (rounded to WATER_SPOT_DECIMALS): what placewise puts each on or
+    near (_water_facts). Cached per spot whatever was searched, so a spot is looked up once; the rest go to
+    placewise in chunks, each cached as it comes back. Raises service.Unavailable."""
+    spots = list(spots)
+    keys = {spot: "geo:water:%.*f,%.*f" % (WATER_SPOT_DECIMALS, spot[0], WATER_SPOT_DECIMALS, spot[1]) for spot in spots}
+    out = {}
+    for start in range(0, len(spots), WATER_LOOKUP_CHUNK * 5):
+        part = spots[start:start + WATER_LOOKUP_CHUNK * 5]
+        try:
+            got = cache.get_many([keys[spot] for spot in part])
+        except Exception:  # the cache is down: look everything up
+            got = {}
+        out.update((spot, got[keys[spot]]) for spot in part if keys[spot] in got)
+    missing = [spot for spot in spots if spot not in out]
+    for start in range(0, len(missing), WATER_LOOKUP_CHUNK):
+        part = missing[start:start + WATER_LOOKUP_CHUNK]
+        results = service.lookup_many([a for a, _ in part], [b for _, b in part])
+        fresh = {spot: _water_facts(r) for spot, r in zip(part, results, strict=True)}
+        out.update(fresh)
+        try:
+            cache.set_many({keys[spot]: facts for spot, facts in fresh.items()}, WATER_SPOT_CACHE_S)
+        except Exception:
+            pass
+    return out
+
+
+# ---------------------------------------------------------------- which spots could be on or near a water body
+# Most of a library inside a lake's or sea's box is nowhere near it (Lake Ontario's box holds all of Toronto), and
+# placewise looks up a few hundred points a second. The outline answers "nowhere near" for those in numpy.
+
+_KM_PER_DEG = 111.195  # mean Earth radius
+
+
+def _xy(lat, lon, lat0):
+    """Flat km around latitude lat0 (equirectangular: right for distances near lat0, so callers keep to a band)."""
+    lat, lon = np.asarray(lat, dtype=np.float64), np.asarray(lon, dtype=np.float64)
+    return lon * _KM_PER_DEG * math.cos(math.radians(lat0)), lat * _KM_PER_DEG
+
+
+def _could_be_near(spots, ids, near_km):
+    """The spots that may be on or within near_km of any of these water bodies by their outlines: within that
+    (plus WATER_PAD_KM) of an edge, or inside. placewise's answer for these decides; the others can't match.
+    Every spot when an outline isn't known."""
+    rings = []
+    for place_id in ids:
+        found = service.rings(place_id)
+        if not found:
+            return set(spots)
+        rings += [np.asarray(r, dtype=np.float64) for r in found if len(r) >= 3]
+    if not rings:
+        return set(spots)
+    lat, lon = np.array([p[0] for p in spots]), np.array([p[1] for p in spots])
+    reach = near_km + WATER_PAD_KM
+    segs = np.concatenate([np.column_stack([r, np.roll(r, -1, axis=0)]) for r in rings])  # [lat1, lon1, lat2, lon2]
+    low, high = np.minimum(segs[:, 0], segs[:, 2]), np.maximum(segs[:, 0], segs[:, 2])
+    keep = np.zeros(len(spots), dtype=bool)
+    margin = 2 * reach / _KM_PER_DEG
+    band = np.floor(lat)
+    for b in np.unique(band).tolist():  # one flat map per degree of latitude: distances stay within a few %
+        pts = np.flatnonzero(band == b)
+        mine = segs[(high >= b - margin) & (low <= b + 1 + margin)]
+        if len(mine):
+            keep[pts] = _near_edge(mine, lat[pts], lon[pts], reach, b + 0.5)
+    far = np.flatnonzero(~keep)
+    if len(far):  # far from every edge: inside or out, which a much simpler outline answers just as well
+        la, lo = lat[far], lon[far]
+        keep[far] = _inside(_simplify(_crossable(rings, la, lo), reach / 2), la, lo)
+    return {spot for spot, k in zip(spots, keep.tolist(), strict=True) if k}
+
+
+def _near_edge(segs, lat, lon, reach_km, lat0):
+    """Which points may be within reach_km of the edges (never misses one; may keep a few up to ~2x as far), in
+    flat km around lat0. The edges are sampled every WATER_EDGE_STEP_KM into a grid of reach_km/4 cells, and every
+    cell close enough to a sampled one is marked; first, a coarse pass keeps only the edges that come near any
+    point at all (the Pacific's coast is long)."""
+    px, py = _xy(lat, lon, lat0)
+    coarse = max(reach_km, 1.0)
+    near_points = _dilate(_cells(px, py, coarse), 2)  # a sample every coarse/2 is at most ~1.25 coarse from a point
+    x, y, edge = _sample(segs, coarse / 2, lat0)
+    segs = segs[np.unique(edge[np.isin(_cells(x, y, coarse), near_points)])]
+    if not len(segs):
+        return np.zeros(len(lat), dtype=bool)
+    fine = reach_km / 4
+    x, y, _ = _sample(segs, WATER_EDGE_STEP_KM, lat0)
+    k = int(math.ceil(reach_km / fine)) + 1
+    gaps = [(i, j) for i in range(-k, k + 1) for j in range(-k, k + 1)  # cells whose nearest corners are in reach
+            if math.hypot(max(abs(i) - 1, 0), max(abs(j) - 1, 0)) * fine <= reach_km]
+    return np.isin(_cells(px, py, fine), _dilate(_cells(x, y, fine), gaps=gaps))
+
+
+_SPAN = 1 << 32  # grid cell keys: column * _SPAN + row
+
+
+def _cells(x, y, size):
+    return np.floor(x / size).astype(np.int64) * _SPAN + np.floor(y / size).astype(np.int64)
+
+
+def _dilate(cells, k=0, gaps=None):
+    """The distinct cells, and those within k cells of them (or at the given (column, row) gaps)."""
+    cells = np.unique(cells)
+    gaps = gaps or [(i, j) for i in range(-k, k + 1) for j in range(-k, k + 1)]
+    return np.unique(np.concatenate([cells + i * _SPAN + j for i, j in gaps]))
+
+
+def _sample(segs, step_km, lat0):
+    """Points along each [lat1, lon1, lat2, lon2] edge at most step_km apart, as flat km around lat0 (x, y), with
+    the index of the edge each comes from."""
+    (ax, ay), (bx, by) = _xy(segs[:, 0], segs[:, 1], lat0), _xy(segs[:, 2], segs[:, 3], lat0)
+    steps = np.maximum(1, np.ceil(np.hypot(bx - ax, by - ay) / step_km)).astype(np.int64)
+    edge = np.repeat(np.arange(len(segs)), steps)
+    t = (np.arange(len(edge)) - np.repeat(np.cumsum(steps) - steps, steps)) / steps[edge]
+    return ax[edge] + (bx - ax)[edge] * t, ay[edge] + (by - ay)[edge] * t, edge
+
+
+def _crossable(rings, lat, lon):
+    """The rings an eastward ray from any of these points can cross (most of a big lake's islands aren't)."""
+    return [r for r in rings if r[:, 0].max() >= lat.min() and r[:, 0].min() <= lat.max() and r[:, 1].max() >= lon.min()]
+
+
+def _simplify(rings, tolerance_km, min_points=64):
+    """The rings with points dropped while they stay within tolerance_km (small ones as they are); a ring too thin
+    to keep goes."""
+    from placewise.geo.lines import simplify
+
+    out = [ring[simplify(ring, tolerance_km * 1000)] if len(ring) > min_points else ring for ring in rings]
+    return [ring for ring in out if len(ring) >= 3]
+
+
+def _inside(rings, lat, lon):
+    """Which points are inside the rings (even-odd over every ring, so islands are holes and several outlines
+    add up), in chunks of points against the edges their latitudes can cross."""
+    out = np.zeros(len(lat), dtype=bool)
+    if not rings or not len(lat):
+        return out
+    e = np.concatenate([np.column_stack([r, np.roll(r, -1, axis=0)]) for r in rings])
+    y1, x1, y2, x2 = e.T
+    e = e[(y1 != y2) & (np.maximum(y1, y2) >= lat.min()) & (np.minimum(y1, y2) <= lat.max())
+          & (np.maximum(x1, x2) >= lon.min())]
+    if not len(e):
+        return out
+    y1, x1, y2, x2 = (c[None, :] for c in e.T)
+    chunk = max(1, 2_000_000 // len(e))
+    for start in range(0, len(lat), chunk):
+        la, lo = lat[start:start + chunk, None], lon[start:start + chunk, None]
+        crosses = (y1 > la) != (y2 > la)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            x = x1 + (la - y1) * (x2 - x1) / (y2 - y1)
+        out[start:start + chunk] = np.count_nonzero(crosses & (lo < x), axis=1) % 2 == 1
     return out
 
 

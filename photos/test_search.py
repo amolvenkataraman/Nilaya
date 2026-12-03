@@ -110,3 +110,27 @@ class SearchApiTests(TestCase):
         self.assertNotIn("Somecity", places)
         r = self.client.get("/api/v2/photos/search", {"q": "somecity"}).json()
         self.assertEqual((r["items"], r["interpreted"][0]["type"]), ([], "text"))  # not a place you visited
+
+
+class WaterSearchScopeTests(TestCase):
+    def test_a_search_narrowed_to_a_library_does_not_stand_in_for_the_whole_library(self):
+        """Water matches are cached per searched set: "lake ontario phone library" first, then "lake ontario"."""
+        from types import SimpleNamespace as NS
+        user = ComptechUser.objects.create_user("lea", password="pw")
+        libs = [Album.objects.create(name=n, owner=user, location=f"/tmp/{n}/") for n in ("Camera", "Phone")]
+        shore = []
+        for lib in libs:
+            Album_Subscriber.objects.create(album=lib, user=user, subscribe_type=0)
+            shore.append(Photo.objects.create(owner=user, album=lib, filepath="s.jpg", orientation="1", latitude=43.63,
+                                              longitude=-79.4, date_taken=datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC)))
+        lake = {"id": "lake:ontario", "water": {"box": [43.1, -80, 44.5, -75.7], "ids": ["lake:ontario"], "near_km": 0.5}}
+        on = NS(water=NS(place=NS(id="lake:ontario", kind=NS(value="water")), relation=NS(value="on"), distance_km=1),
+                near=())
+        self.client.force_login(user)
+        with mock.patch("geo.places.resolve", side_effect=lambda phrase, prefer=None:
+                        (lake, "Lake Ontario") if phrase.casefold() == "lake ontario" else None), \
+                mock.patch("geo.places.service.rings", return_value=[]), \
+                mock.patch("geo.places.service.lookup_many", side_effect=lambda lats, lons: [on for _ in lats]):
+            ids = lambda q: {p["id"] for p in self.client.get("/api/v2/photos/search", {"q": q}).json()["items"]}  # noqa: E731
+            self.assertEqual(ids("lake ontario phone library"), {str(shore[1].id)})
+            self.assertEqual(ids("lake ontario"), {str(p.id) for p in shore})
