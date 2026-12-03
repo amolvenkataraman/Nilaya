@@ -58,7 +58,8 @@ class DeliveryTests(TestCase):
         send = lambda url: self.client.post("/api/v2/notifications/send", {"title": "Hi", "url": url},
                                             content_type="application/json", **auth)
         self.assertEqual(send("javascript:alert(1)").status_code, 400)
-        self.assertEqual(send("//evil.example/").status_code, 400)
+        for url in ("//evil.example/", "/\\evil.example", "/\t/evil.example"):
+            self.assertEqual(send(url).status_code, 400, repr(url))
         self.assertEqual(send("/tasks/").json()["url"], "/tasks/")
         self.assertEqual(notify(self.user, "x", url="JavaScript:alert(1)", deliver_now=False).url, "")
 

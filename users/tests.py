@@ -73,7 +73,8 @@ class SignInTests(TestCase):
     def test_sign_in_needs_csrf_and_only_goes_to_paths_on_this_site(self):
         creds = {"username": "eve", "password": "right-pass-1"}
         self.assertEqual(self.post("/api/v2/auth/login", creds, csrf=False).status_code, 403)
-        for nxt, expected in (("/tasks?view=today", "/tasks?view=today"), ("//evil.example/x", "/"),
+        for nxt, expected in (("/tasks?view=today", "/tasks?view=today"), ("//evil.example/x", "/evil.example/x"),
+                              ("/\\evil.example", "/evil.example"), ("/\t/evil.example", "/evil.example"),
                               ("https://evil.example/", "/"), ("javascript:alert(1)", "/")):
             r = self.post("/api/v2/auth/login", {**creds, "next": nxt})
             self.assertEqual((r.status_code, r.json()["next"]), (200, expected), nxt)

@@ -13,10 +13,11 @@ import time
 from django.contrib.auth import authenticate, login, logout
 from django.core.cache import cache
 from django.http import JsonResponse
-from django.utils.http import url_has_allowed_host_and_scheme
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 from ninja.utils import check_csrf
+
+from Comptech.utils import local_path
 
 router = Router(tags=["auth"])
 log = logging.getLogger(__name__)
@@ -55,16 +56,6 @@ def client_ip(request):
     if ip in ("127.0.0.1", "::1"):
         ip = request.META.get("HTTP_X_REAL_IP") or ip
     return ip
-
-
-def safe_next(request, url):
-    """Where to go after signing in: a path on this site, else "/" ("//evil", "https://evil" and
-    "javascript:" never pass)."""
-    url = (url or "").strip()
-    if url.startswith("/") and url_has_allowed_host_and_scheme(url, allowed_hosts={request.get_host()},
-                                                              require_https=request.is_secure()):
-        return url
-    return "/"
 
 
 def _csrf(request):
@@ -147,7 +138,7 @@ def sign_in(request, payload: LoginIn):
     _csrf(request)
     user = check_credentials(request, payload.username, payload.password)
     login(request, user)  # new session id and CSRF token
-    return {"next": safe_next(request, payload.next)}
+    return {"next": local_path(payload.next)}  # only a path on this site
 
 
 @router.post("/logout", auth=None, response={204: None}, summary="Sign out of this browser")

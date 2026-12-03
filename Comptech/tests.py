@@ -52,6 +52,18 @@ class SpaTests(TestCase):
                          ("/photos/geoguessr_ent/", "/photos/locate"), ("/accounts/profile/dan/", "/users/dan")):
             self.assertRedirects(self.client.get(old), new, status_code=301, fetch_redirect_response=False)
 
+    def test_redirects_never_leave_the_site(self):
+        from .utils import local_path
+        for path in ("/app//evil.com", "/app/%2F%2Fevil.com", "/app/\\evil.com", "/app/%5Cevil.com",
+                     "/app/%2F%5Cevil.com", "/app//%09/evil.com", "/app/%09//evil.com"):
+            r = self.client.get(path)
+            self.assertEqual(r.status_code, 301, path)
+            self.assertIn(r["Location"], ("/evil.com", "/"), path)
+        for url, expected in (("/tasks?a=//b", "/tasks?a=//b"), ("//evil.com", "/evil.com"), ("/\\evil.com", "/evil.com"),
+                              ("\\/evil.com", "/evil.com"), ("/\t/evil.com", "/evil.com"), ("/a\nb", "/"),
+                              ("https://evil.com", "/"), ("javascript:alert(1)", "/"), ("", "/")):
+            self.assertEqual(local_path(url), expected, repr(url))
+
     def test_reserved_prefixes_are_never_the_app(self):
         for path in ("/api/v2/nope", "/feeds/nope.ics", "/static/nope.js", "/.well-known/x"):
             self.assertEqual(self.client.get(path).status_code, 404, path)

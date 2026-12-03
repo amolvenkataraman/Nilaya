@@ -17,6 +17,8 @@ from urllib.parse import urlsplit
 from django.db import transaction
 from django.utils import timezone
 
+from Comptech.utils import local_path
+
 from .models import Notification, NotificationChannel, Priority
 from .quiet import quiet_until
 
@@ -32,7 +34,7 @@ def safe_url(url):
     if not url or len(url) > 512 or any(ord(c) < 32 or ord(c) == 127 for c in url):
         return ""
     if url.startswith("/"):
-        return "" if url[1:2] in ("/", "\\") else url
+        return url if local_path(url, "") == url else ""  # only paths that need no cleaning
     try:
         parts = urlsplit(url)
     except ValueError:
