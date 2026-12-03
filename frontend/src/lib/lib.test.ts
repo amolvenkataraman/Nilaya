@@ -1,13 +1,13 @@
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { api, apiUrl, ApiError, errorMessage, readCookie, safeHref, appRoute } from './api'
-import { groupByDue, groupByDay, monthGrid, dueLabel, fromLocalInput, toLocalInput } from './dates'
+import { groupByDue, groupByDay, monthGrid, dueLabel } from './dates'
 import { fmtDate, fmtHour, fmtLongDate, fmtNumericDay, fmtStamp, fmtTime } from './dates'
 import { DEFAULT_DISPLAY, type DisplayPrefs, setDisplayPrefs } from './display'
 import { fmtAltitude, fmtDistance } from './map/geo'
 import { parseTaskState, serializeTaskState, nextTaskState } from './qs'
 import { justify } from './justify'
 import { previewQuick } from './quick'
-import { contrast, readable, inkOn, SURFACE } from './colour'
+import { contrast, readable, SURFACE } from './colour'
 import { readPref, writePref } from './storage'
 
 const U = '462e4def-457f-4e97-9482-7eeaa1fdfd71'
@@ -116,12 +116,9 @@ describe('dates', () => {
     expect(grid[0][6].getDate()).toBe(1) // Nov 1 2026 is a Sunday
   })
 
-  it('labels due dates and round-trips datetime-local', () => {
+  it('labels due dates', () => {
     expect(dueLabel(new Date(2026, 10, 4, 23, 59).toISOString(), now)).toBe('Today')
     expect(dueLabel(new Date(2026, 10, 5, 23, 59).toISOString(), now)).toBe('Tomorrow')
-    const iso = fromLocalInput('2026-11-04T09:30')!
-    expect(toLocalInput(iso)).toBe('2026-11-04T09:30')
-    expect(fromLocalInput('')).toBeNull()
   })
 })
 
@@ -232,8 +229,6 @@ describe('contrast-aware colours', () => {
     const dim = readable('#1a1a40', SURFACE.dark)
     expect(contrast(dim, SURFACE.dark)).toBeGreaterThanOrEqual(3)
     expect(readable('nope', SURFACE.light)).toBe('#64748b')
-    expect(inkOn('#ffff99')).toBe('#111827')
-    expect(inkOn('#1e3a8a')).toBe('#ffffff')
   })
 })
 

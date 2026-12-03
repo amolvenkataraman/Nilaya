@@ -7,12 +7,10 @@ import type { components } from './api-schema'
 export type Schemas = components['schemas']
 type S = Schemas
 
-export type UUID = string
 export type ISODate = string // "2026-11-04"
 export type ISODateTime = string // "2026-11-04T15:00:00Z"
 
 // ---------- me / notifications
-export type GroupBrief = S['UsersGroupOut']
 export type Me = S['MeOut']
 export type MePatch = S['MePatch']
 

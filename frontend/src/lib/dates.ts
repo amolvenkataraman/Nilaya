@@ -212,21 +212,6 @@ export function greeting(now: Date = new Date()): string {
   return 'Good evening'
 }
 
-// ---------- <input type="datetime-local"> / "date" round-trips
-export function toLocalInput(iso: string | null | undefined): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  return `${dayKey(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`
-}
-export function fromLocalInput(value: string): string | null {
-  if (!value) return null
-  const d = new Date(value) // "YYYY-MM-DDTHH:mm" is parsed as local time
-  return Number.isNaN(d.getTime()) ? null : d.toISOString()
-}
-export function toDateInput(iso: string | null | undefined): string {
-  return iso ? dayKey(new Date(iso)) : ''
-}
-
 // ---------- grouping
 export type DueGroupKey = 'overdue' | 'today' | 'tomorrow' | 'later' | 'nodate' | `day:${string}`
 export interface Group<T> {
