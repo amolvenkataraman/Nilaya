@@ -82,27 +82,51 @@ class SignInTests(TestCase):
         self.assertEqual(self.post("/api/v2/auth/logout").status_code, 204)
         self.assertEqual(self.client.get("/api/v2/me").status_code, 401)
 
-    def test_wrong_passwords_are_400_and_limited_per_username(self):
-        for _ in range(10):
-            self.assertEqual(self.post("/api/v2/auth/login", {"username": "eve", "password": "x"}).status_code, 400)
-        r = self.post("/api/v2/auth/login", {"username": "EVE", "password": "right-pass-1"})
+    def login(self, username, password, ip):  # signing in rotates the CSRF token, so read it each time
+        return self.client.post("/api/v2/auth/login", {"username": username, "password": password},
+                                content_type="application/json",
+                                HTTP_X_CSRFTOKEN=self.client.cookies["csrftoken"].value, HTTP_X_REAL_IP=ip)
+
+    def test_remote_failures_lock_the_account_remotely_but_never_at_home(self):
+        from django.core.cache import cache
+
+        from .auth_api import USER_FAIL_LIMIT
+        botnet = [f"203.0.113.{i}" for i in range(USER_FAIL_LIMIT)]  # one guess each: no address limit trips
+        for ip in botnet:
+            self.assertEqual(self.login("eve", "x", ip).status_code, 400)
+        r = self.login("EVE", "right-pass-1", "198.51.100.2")  # any remote address, even with the password
         self.assertEqual(r.status_code, 429)
+        self.assertIn("this account", r.json()["detail"])
+        self.assertEqual(int(r["Retry-After"]), 60)
+        for home in ("192.168.1.20", "10.0.0.5", "100.101.102.103", "::1", "fd00::5"):  # LAN, Tailscale, this machine
+            self.assertEqual(self.login("eve", "right-pass-1", home).status_code, 200, home)
+
+        cache.delete("login-fail-user:remote:eve:until")  # the wait passes ...
+        self.assertEqual(self.login("eve", "x", botnet[0]).status_code, 400)  # ... and the next failure waits twice as long
+        self.assertEqual(int(self.login("eve", "x", botnet[0])["Retry-After"]), 120)
+
+    def test_local_addresses_skip_the_address_limit_but_not_the_account_limit(self):
+        from .auth_api import IP_FAIL_LIMIT, USER_FAIL_LIMIT
+        self.assertGreater(USER_FAIL_LIMIT - 1, IP_FAIL_LIMIT)
+        for _ in range(USER_FAIL_LIMIT - 1):
+            self.assertEqual(self.login("eve", "x", "192.168.1.20").status_code, 400)
+        self.assertEqual(self.login("eve", "right-pass-1", "192.168.1.20").status_code, 200)  # clears the count
+        for _ in range(USER_FAIL_LIMIT):
+            self.assertEqual(self.login("eve", "x", "192.168.1.20").status_code, 400)
+        self.assertEqual(self.login("eve", "right-pass-1", "192.168.1.21").status_code, 429)
+        self.assertEqual(self.login("eve", "right-pass-1", "198.51.100.2").status_code, 200)  # remote count is apart
 
     def test_failures_are_also_limited_per_address_across_usernames(self):
         from .auth_api import IP_FAIL_LIMIT
-        sprayer, other = {"HTTP_X_REAL_IP": "203.0.113.7"}, {"HTTP_X_REAL_IP": "198.51.100.2"}
-
-        def login(username, password, ip):  # signing in rotates the CSRF token, so read it each time
-            return self.client.post("/api/v2/auth/login", {"username": username, "password": password},
-                                    content_type="application/json",
-                                    HTTP_X_CSRFTOKEN=self.client.cookies["csrftoken"].value, **ip)
-        for i in range(IP_FAIL_LIMIT - 1):  # one guess per name: the per-username limit never trips
+        sprayer, other, login = "203.0.113.7", "198.51.100.2", self.login
+        for i in range(IP_FAIL_LIMIT - 1):  # one guess per name: the per-account limit never trips
             self.assertEqual(login(f"user{i}", "x", sprayer).status_code, 400)
         self.assertEqual(login("eve", "right-pass-1", sprayer).status_code, 200)  # a success doesn't count
         self.assertEqual(login("last", "x", sprayer).status_code, 400)
         r = login("eve", "right-pass-1", sprayer)
         self.assertEqual(r.status_code, 429)
         self.assertGreater(int(r["Retry-After"]), 0)
+        self.assertIn("your network", r.json()["detail"])
         self.assertEqual(login("eve", "right-pass-1", other).status_code, 200)  # another address is unaffected
 
 
