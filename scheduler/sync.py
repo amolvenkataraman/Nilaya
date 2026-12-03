@@ -15,7 +15,6 @@ from Comptech.api import *
 
 from dateutil import parser
 import bleach
-import contextlib
 import copy
 import datetime
 import functools
@@ -25,6 +24,7 @@ import requests
 import pytz
 
 from django.db import transaction
+from Comptech.utils import cache_lock as _cache_lock
 from django.utils import timezone
 from scheduler import recurrence as rec
 
@@ -155,23 +155,10 @@ def read_body(r, limit=None):
     return body
 
 
-@contextlib.contextmanager
 def cache_lock(key, seconds=SYNC_LOCK_SECONDS):
-    """Yields False when another run holds ``key``. Fails open (yields True) when the cache is down:
-    an overlapping sync is wasteful, not harmful."""
-    from django.core.cache import cache
-    try:
-        got = cache.add(key, 1, seconds)
-    except Exception:
-        got, key = True, None
-    try:
-        yield got
-    finally:
-        if got and key:
-            try:
-                cache.delete(key)
-            except Exception:
-                pass
+    """Comptech.utils.cache_lock: false when another sync holds ``key``; fails open when the cache is down
+    (an overlapping sync is wasteful, not harmful)."""
+    return _cache_lock(key, seconds)
 
 
 def _google_events_url(calendar_id):
