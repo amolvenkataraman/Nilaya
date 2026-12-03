@@ -56,8 +56,11 @@ class FeedTests(TestCase):
         Subscriber.objects.create(calendar=cal, user=self.user, subscribe_type=2)
         soon = timezone.now() + datetime.timedelta(days=3)
         Event.objects.create(calendar=cal, name="Therapy", location="Clinic", description="notes", startdate=soon,
-                             enddate=soon + datetime.timedelta(hours=1), visibility="private", created_by=other)
+                             enddate=soon + datetime.timedelta(hours=1), visibility="private", created_by=other,
+                             colour="#ab0001")
+        Subscriber.objects.filter(calendar=cal, user=self.user).update(colour="#00cc00")
         body = self.client.get("/" + self.make("calendar")).content.decode()
         self.assertIn("SUMMARY:Busy", body)
-        for secret in ("Therapy", "Clinic", "notes"):
+        for secret in ("Therapy", "Clinic", "notes", "#ab0001"):  # its own colour could tell what it is too
             self.assertNotIn(secret, body)
+        self.assertIn("COLOR:#00cc00", body)

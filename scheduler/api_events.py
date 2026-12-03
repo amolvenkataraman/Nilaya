@@ -151,6 +151,14 @@ class EventPatch(Schema):
 
 # ---------------------------------------------------------------- events: helpers
 
+# What a private event shown only as busy (service.masked_for) leaves out: everything but its times, status and
+# calendar. Its category, icon and colour say what it is ("Therapy"), its repeat rule and exceptions how it's kept;
+# occurrences come expanded and their ids still name the series (recurring, series_id).
+MASKED = {"name": "Busy", "description": None, "location": None, "place": None, "meeting_url": "", "tags": [],
+          "category_id": None, "category": None, "legacy_category": 0, "colour": None, "icon": None, "rrule": None,
+          "recurrence_text": "", "exdates": [], "rdates": [], "priority": 10, "completed": False, "created_by": None}
+
+
 def _event_out(e, sub_colour=None, masked=False, detail=False, user=None):
     cat = e.event_category if e.event_category_id else None
     place = e.place if e.place_id else None
@@ -175,8 +183,7 @@ def _event_out(e, sub_colour=None, masked=False, detail=False, user=None):
         "created_by": str(e.created_by_id) if e.created_by_id else None, "masked": masked,
     }
     if masked:
-        out.update({"name": "Busy", "description": None, "location": None, "place": None, "meeting_url": "",
-                    "tags": []})
+        out.update(MASKED, display_colour=e.display_colour(sub_colour, masked=True))
     if detail:
         src = e.recurrence_parent_id or e.pk  # occurrences share their series' reminders and attendees
         out["reminders"] = list(EventReminder.objects.filter(event_id=src).values_list("minutes_before", flat=True))

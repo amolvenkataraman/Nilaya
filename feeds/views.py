@@ -1,6 +1,5 @@
 import datetime
 
-import pytz
 from django.conf import settings
 from django.db.models import F
 from django.http import Http404, HttpResponse
@@ -11,6 +10,7 @@ from django.db.models import Q
 from scheduler import ical
 from scheduler.service import masked_for
 from scheduler.models import Event, Subscriber
+from users import preferences
 
 from . import ics
 from .models import Feed
@@ -27,7 +27,7 @@ def feed(request, token):
     Feed.objects.filter(pk=f.pk).update(fetches=F("fetches") + 1, last_fetched_on=timezone.now())
     now = timezone.now()
     site = _site(request)
-    tz = pytz.timezone(f.user.timezone) if f.user.timezone in pytz.all_timezones_set else timezone.get_current_timezone()
+    tz = preferences.zone(f.user)
     items = []
     if f.kind == "calendar":
         return _calendar_feed(f, now)
@@ -78,8 +78,9 @@ def _calendar_feed(f, now):
         if e.rrule or e.recurrence_parent_id:
             y = zones.setdefault(name, [tz, e.startdate.year, e.startdate.year])
             y[1] = min(y[1], e.startdate.year)
-        bodies.extend(ical.vevent(e, calendar_name=s.calendar.name, colour=e.display_colour(s.colour), tz=tz,
-                                  tzid=name, stamp=e.updated_on or now, masked=masked_for(e, f.user, s.role), **kw))
+        masked = masked_for(e, f.user, s.role)
+        bodies.extend(ical.vevent(e, calendar_name=s.calendar.name, colour=e.display_colour(s.colour, masked), tz=tz,
+                                  tzid=name, stamp=e.updated_on or now, masked=masked, **kw))
 
     for e in singles.iterator():
         add(e)

@@ -59,9 +59,20 @@ class CalendarApiTests(TestCase):
         self.assertEqual(r["totals"]["hours"], 3.5)
         self.assertEqual(r["totals"]["deadlines"], 1)
         self.assertEqual(r["totals"]["meeting_hours"], 2)
-        wed, thu = r["per_day"][2], r["per_day"][3]
+        self.assertEqual(r["start"], "2026-11-01")  # weeks begin on Sunday by default (Settings › Preferences)
+        wed, thu = r["per_day"][3], r["per_day"][4]
         self.assertEqual((wed["hours"], thu["hours"]), (1, 2.5))
         self.assertEqual(r["by_hour"][23], 1)
+        self.user.preferences = {"week_start": 1}
+        self.user.save()
+        r = self.client.get("/api/v2/calendar/insights?period=week&date=2026-11-04").json()
+        self.assertEqual((r["start"], r["end"], r["per_day"][2]["hours"]), ("2026-11-02", "2026-11-08", 1))
+
+    def test_a_week_across_the_dst_change_has_seven_days(self):
+        sat = TZ.localize(datetime.datetime(2026, 3, 14, 22))  # the week of Mar 8 (clocks go forward) is 167 hours
+        Event.objects.create(calendar=self.cal, name="Last", startdate=sat, enddate=sat + datetime.timedelta(hours=1))
+        r = self.client.get("/api/v2/calendar/insights?period=week&date=2026-03-09").json()
+        self.assertEqual((r["start"], len(r["per_day"]), r["per_day"][6]["hours"]), ("2026-03-08", 7, 1))
 
     def test_agenda_merges_events_and_todos_and_flags_copied_deadlines(self):
         from django.utils import timezone
@@ -239,6 +250,44 @@ class ReviewFixTests(TestCase):
         self.assertEqual(self.client.get(countdown).status_code, 404)  # private event, private calendar
         self.client.force_login(self.sub)  # a plain subscriber neither
         self.assertEqual(self.client.get(countdown).status_code, 404)
+
+    def test_busy_events_hide_their_category_colour_icon_and_rule_everywhere(self):
+        from django.utils import timezone
+        from .models import EventCategory
+        therapy = EventCategory.objects.create(owner=self.owner, name="Therapy", colour="#ff0000", icon="heart")
+        soon = timezone.now() + datetime.timedelta(hours=2)
+        s = Event.objects.create(calendar=self.cal, name="Doctor", visibility="private", event_category=therapy,
+                                 colour="#ab0001", icon="pill", startdate=soon, enddate=soon + datetime.timedelta(hours=1),
+                                 rrule="FREQ=WEEKLY;COUNT=3")
+        s.exdates = [(soon + datetime.timedelta(days=7)).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")]
+        s.save()
+        Calendar.objects.filter(id=self.cal.id).update(colour="#0000aa")
+        self.client.force_login(self.sub)
+        day = timezone.localtime(soon, TZ).date()
+        r = self.client.get("/api/v2/calendar/events", {"start": (soon - datetime.timedelta(days=1)).isoformat(),
+                                                         "end": (soon + datetime.timedelta(days=30)).isoformat()})
+        got = r.json()
+        self.assertEqual(len(got), 2)
+        for e in got + [self.client.get(f"/api/v2/calendar/events/{got[0]['id']}").json()]:
+            self.assertEqual({k: e[k] for k in ("name", "category_id", "category", "legacy_category", "colour", "icon",
+                                                "display_colour", "rrule", "recurrence_text", "exdates", "masked")},
+                             {"name": "Busy", "category_id": None, "category": None, "legacy_category": 0, "colour": None,
+                              "icon": None, "display_colour": "#0000aa", "rrule": None, "recurrence_text": "",
+                              "exdates": [], "masked": True})
+            self.assertTrue(e["recurring"])
+        item = next(i for i in self.client.get("/api/v2/calendar/agenda?days=2").json() if i["kind"] != "todo")
+        self.assertEqual((item["title"], item["icon"], item["colour"]), ("Busy", None, "#0000aa"))
+        cats = self.client.get(f"/api/v2/calendar/insights?period=week&date={day}").json()["by_category"]
+        self.assertEqual([(c["name"], c["events"]) for c in cats], [("Busy", 1)])
+        self.client.force_login(self.owner)  # the owner still sees it all
+        cats = self.client.get(f"/api/v2/calendar/insights?period=week&date={day}").json()["by_category"]
+        self.assertEqual([c["name"] for c in cats], ["Therapy"])
+
+    def test_public_events_take_times_without_a_zone_as_the_calendars(self):
+        Event.objects.create(calendar=self.cal, name="Picnic", startdate=at(5, 12), enddate=at(5, 14))
+        r = self.client.get(f"/api/v2/calendar/public/calendars/{self.cal.id}/events",
+                            {"start": "2026-11-05T13:00:00", "end": "2026-11-06T00:00:00"})
+        self.assertEqual((r.status_code, [e["name"] for e in r.json()]), (200, ["Picnic"]))
 
     def test_subscribing_to_a_public_calendar_by_id(self):
         other = ComptechUser.objects.create_user("lea", password="pw")
