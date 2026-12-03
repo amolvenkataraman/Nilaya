@@ -82,10 +82,10 @@ class SignInTests(TestCase):
         self.assertEqual(self.post("/api/v2/auth/logout").status_code, 204)
         self.assertEqual(self.client.get("/api/v2/me").status_code, 401)
 
-    def login(self, username, password, ip):  # signing in rotates the CSRF token, so read it each time
+    def login(self, username, password, ip, **extra):  # signing in rotates the CSRF token, so read it each time
         return self.client.post("/api/v2/auth/login", {"username": username, "password": password},
                                 content_type="application/json",
-                                HTTP_X_CSRFTOKEN=self.client.cookies["csrftoken"].value, HTTP_X_REAL_IP=ip)
+                                HTTP_X_CSRFTOKEN=self.client.cookies["csrftoken"].value, HTTP_X_REAL_IP=ip, **extra)
 
     def test_remote_failures_lock_the_account_remotely_but_never_at_home(self):
         from django.core.cache import cache
@@ -98,7 +98,7 @@ class SignInTests(TestCase):
         self.assertEqual(r.status_code, 429)
         self.assertIn("this account", r.json()["detail"])
         self.assertEqual(int(r["Retry-After"]), 60)
-        for home in ("192.168.1.20", "10.0.0.5", "100.101.102.103", "::1", "fd00::5"):  # LAN, Tailscale, this machine
+        for home in ("192.168.1.20", "10.0.0.5", "100.101.102.103", "fd00::5"):  # LAN and Tailscale
             self.assertEqual(self.login("eve", "right-pass-1", home).status_code, 200, home)
 
         cache.delete("login-fail-user:remote:eve:until")  # the wait passes ...
@@ -115,6 +115,23 @@ class SignInTests(TestCase):
             self.assertEqual(self.login("eve", "x", "192.168.1.20").status_code, 400)
         self.assertEqual(self.login("eve", "right-pass-1", "192.168.1.21").status_code, 429)
         self.assertEqual(self.login("eve", "right-pass-1", "198.51.100.2").status_code, 200)  # remote count is apart
+
+    def test_the_client_address_comes_only_from_trusted_proxies(self):
+        from django.test import RequestFactory, override_settings
+
+        from .auth_api import IP_FAIL_LIMIT, client_ip, is_local
+        get = lambda peer, real=None: RequestFactory().get("/", REMOTE_ADDR=peer, **({"HTTP_X_REAL_IP": real} if real else {}))
+        self.assertEqual(client_ip(get("127.0.0.1", "203.0.113.5")), "203.0.113.5")  # nginx on this machine
+        self.assertEqual(client_ip(get("198.51.100.2", "192.168.1.20")), "198.51.100.2")  # anyone else's header
+        self.assertFalse(is_local("127.0.0.1"))  # the proxy itself, without naming the client: could be anyone
+        with override_settings(TRUSTED_PROXIES=["172.18.0.0/16"]):  # nginx in Docker
+            self.assertTrue(is_local(client_ip(get("172.18.0.2", "192.168.1.20"))))
+            self.assertFalse(is_local(client_ip(get("172.18.0.2"))))  # the proxy's private address isn't exempt
+            docker = {"REMOTE_ADDR": "172.18.0.2"}
+            for _ in range(IP_FAIL_LIMIT):
+                self.assertEqual(self.login("x", "x", "203.0.113.5", **docker).status_code, 400)
+            self.assertEqual(self.login("eve", "right-pass-1", "203.0.113.5", **docker).status_code, 429)  # that visitor waits,
+            self.assertEqual(self.login("eve", "right-pass-1", "198.51.100.7", **docker).status_code, 200)  # not everyone
 
     def test_failures_are_also_limited_per_address_across_usernames(self):
         from .auth_api import IP_FAIL_LIMIT

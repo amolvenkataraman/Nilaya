@@ -10,6 +10,7 @@ import logging
 import math
 import time
 
+from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.cache import cache
 from django.http import JsonResponse
@@ -25,7 +26,7 @@ log = logging.getLogger(__name__)
 # Failed sign-ins are limited in two steps (check_credentials):
 # 1. Per client address, across all usernames, so a few passwords tried on many names (password spraying)
 #    hit a limit: 20 failures per fixed 15-minute window, then that address waits for the window to end.
-#    Addresses on the server's own networks (LOCAL_NETWORKS) are exempt: step 2 still covers them.
+#    Clients on the server's own networks (LOCAL_NETWORKS) are exempt: step 2 still covers them.
 # 2. Per account, counted apart for local and remote addresses: from the 30th failure on, each one makes
 #    the account wait (1, 2, 4 ... up to 60 minutes) before the next try from that side. It stops attackers
 #    spread over many addresses, and they can't lock the owner out at home. The count is forgotten an hour
@@ -62,29 +63,40 @@ def retry_after(view):
     return wrapper
 
 
+def _address(ip):
+    try:
+        ip = ipaddress.ip_address((ip or "").strip())
+    except ValueError:
+        return None
+    return getattr(ip, "ipv4_mapped", None) or ip  # ::ffff:192.168.1.5 is 192.168.1.5
+
+
+def _is_proxy(ip):
+    """True for one of settings.TRUSTED_PROXIES (nginx: loopback unless it runs elsewhere, e.g. in Docker)."""
+    ip = _address(ip)
+    return ip is not None and any(ip in ipaddress.ip_network(net, strict=False) for net in settings.TRUSTED_PROXIES)
+
+
 def client_ip(request):
-    """The caller's address. Behind nginx REMOTE_ADDR is loopback and nginx sets X-Real-IP to the real one
-    (overwriting anything the client sent); a direct caller's X-Real-IP is never trusted. X-Forwarded-For
-    isn't read at all: nginx appends to whatever the client sent, so its first entry can be anything."""
+    """The caller's address. Behind nginx REMOTE_ADDR is the proxy and nginx sets X-Real-IP to the real one
+    (overwriting anything the client sent); anyone else's X-Real-IP is never trusted. X-Forwarded-For isn't
+    read at all: nginx appends to whatever the client sent, so its first entry can be anything."""
     ip = request.META.get("REMOTE_ADDR")
-    if ip in ("127.0.0.1", "::1"):
+    if _is_proxy(ip):
         ip = request.META.get("HTTP_X_REAL_IP") or ip
     return ip
+
+
+def is_local(ip):
+    """True for a client on the server's own networks (LOCAL_NETWORKS). Never for a proxy's own address:
+    a request that came through it without naming the client could be from anywhere."""
+    address = _address(ip)
+    return address is not None and not _is_proxy(ip) and any(address in net for net in LOCAL_NETWORKS)
 
 
 def _csrf(request):
     if check_csrf(request) is not None:
         raise HttpError(403, "Your session expired. Reload the page and try again.")
-
-
-def is_local(ip):
-    """True for an address on the server's own networks (LOCAL_NETWORKS)."""
-    try:
-        ip = ipaddress.ip_address(ip or "")
-    except ValueError:
-        return False
-    ip = getattr(ip, "ipv4_mapped", None) or ip  # ::ffff:192.168.1.5 is 192.168.1.5
-    return any(ip in net for net in LOCAL_NETWORKS)
 
 
 def _user_fail_key(username, local):

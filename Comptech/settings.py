@@ -83,6 +83,11 @@ PLACEWISE_URL = os.environ.get("PLACEWISE_URL", "http://127.0.0.1:8770")
 
 INTERNAL_IPS = _site.get('internal_ips', ['127.0.0.1'])
 
+# Reverse proxies whose X-Real-IP header names the client (users/auth_api.py client_ip), as addresses or
+# networks: nginx on this machine by default. If nginx runs elsewhere (another host, a Docker network such
+# as "172.18.0.0/16"), list its address in site.json ("trusted_proxies"), or every visitor looks like it.
+TRUSTED_PROXIES = _site.get('trusted_proxies', ['127.0.0.1', '::1'])
+
 
 # Application definition
 
