@@ -3,19 +3,10 @@ pushes to the user's channels are held until they end (service.notify sets deliv
 
 import datetime
 from typing import Optional
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from django.conf import settings
 from django.utils import timezone
 
 from users import preferences
-
-
-def user_zone(user) -> ZoneInfo:
-    try:
-        return ZoneInfo(user.timezone)
-    except (ZoneInfoNotFoundError, ValueError, TypeError):  # a stale or blank zone name: the server's
-        return ZoneInfo(settings.TIME_ZONE)
 
 
 def quiet_until(user, now: Optional[datetime.datetime] = None) -> Optional[datetime.datetime]:
@@ -24,7 +15,7 @@ def quiet_until(user, now: Optional[datetime.datetime] = None) -> Optional[datet
     q = preferences.of(user).quiet_hours
     if not q.enabled or q.start == q.end:
         return None
-    zone = user_zone(user)
+    zone = preferences.zone(user)
     local = (now or timezone.now()).astimezone(zone)
     t, day = local.time(), local.date()
     if q.start < q.end:  # same-day window, e.g. 13:00–14:00
@@ -34,7 +25,7 @@ def quiet_until(user, now: Optional[datetime.datetime] = None) -> Optional[datet
         day += datetime.timedelta(days=1)
     elif t >= q.end:  # between the morning end and the evening start
         return None
-    return datetime.datetime.combine(day, q.end, tzinfo=zone)
+    return preferences.localize(zone, datetime.datetime.combine(day, q.end))
 
 
 def reschedule_held(user) -> int:
