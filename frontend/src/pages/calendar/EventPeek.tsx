@@ -4,30 +4,28 @@
 // (recurrence, attendees, tags, place, …) render when they arrive.
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
 import { Popover as BasePopover } from '@base-ui/react/popover'
-import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Icon, type IconName } from '../../components/Icon'
 import { useLayer } from '../../components/layers'
-import { Button, buttonClass, Menu, MenuItem, MenuSeparator, Popover, useIsPhone } from '../../components/ui'
+import { Button, buttonClass, Menu, MenuItem, useIsPhone } from '../../components/ui'
 import { toast } from '../../components/toast'
 import { safeHref } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { relTime } from '../../lib/dates'
 import type { CalEvent, Calendar, EventOrDetail } from '../../lib/types'
-import { eventDetailQuery, useDeleteEvent, useDuplicateEvent, useTaskFromEvent, useUpdateEvent, type Scope } from './api'
+import { eventDetailQuery, useDeleteEvent, useTaskFromEvent, useUpdateEvent, type Scope } from './api'
 import { dot, pill } from './chips'
 import { FALLBACK_COLOUR } from './colours'
 import { minutesText } from '../../lib/format'
 import { categoryName, eventIcon, homeWhen, whenLine } from './format'
 import { eventDayKey } from './range'
 import { useCalPrefs } from './zone'
+import { DuplicateMenu } from './DuplicateMenu'
 
 const MEETING_RE = /https:\/\/[^\s<>"]*(meet\.google\.com|zoom\.us|teams\.microsoft\.com|whereby\.com|jit\.si)[^\s<>"]*/i
 const RSVP: Record<string, string> = { accepted: 'going', declined: 'not going', tentative: 'maybe', needs_action: '' }
-/** Duplicate "N days later": up to ten years either way. */
-const MAX_DUP_DAYS = 3650
-
 const surface = 'overflow-auto bg-surface px-1.5 pt-1.5 pb-3.5 outline-none'
 
 export function EventPeek({
@@ -410,73 +408,5 @@ function PeekBody({
         </div>
       </div>
     </>
-  )
-}
-
-/** Duplicate: same time (then edit), next day, next week, or any number of days later or earlier. */
-function DuplicateMenu({ id, onEdit }: { id: string; onEdit: (copy: CalEvent) => void }) {
-  const duplicate = useDuplicateEvent()
-  const [days, setDays] = useState('1')
-  const n = Number(days)
-  const ok = Number.isInteger(n) && Math.abs(n) <= MAX_DUP_DAYS
-  return (
-    <Popover
-      label="Duplicate"
-      width="15rem"
-      trigger={(p) => (
-        <button
-          {...p}
-          type="button"
-          className={buttonClass({ variant: 'ghost', size: 'sm', icon: true })}
-          aria-label="Duplicate event"
-          title="Duplicate"
-        >
-          <Icon name="copy" />
-        </button>
-      )}
-    >
-      {(close) => {
-        const dup = (d: number, edit = false) => {
-          close()
-          duplicate.mutate({ id, days: d }, { onSuccess: (c) => edit && onEdit(c) })
-        }
-        return (
-          <>
-            <MenuItem icon="copy" onClick={() => dup(0, true)}>
-              Same time, then edit
-            </MenuItem>
-            <MenuItem icon="copy" onClick={() => dup(1)}>
-              Next day
-            </MenuItem>
-            <MenuItem icon="copy" onClick={() => dup(7)}>
-              Next week
-            </MenuItem>
-            <MenuSeparator />
-            <form
-              className="flex items-center gap-1.5 px-2 py-1"
-              onSubmit={(ev) => {
-                ev.preventDefault()
-                if (ok) dup(n)
-              }}
-            >
-              <input
-                className="h-7 w-18 rounded-sm border border-border bg-surface px-2.5 text-sm text-fg focus:border-accent focus:shadow-[0_0_0_3px_color-mix(in_srgb,var(--app-accent)_18%,transparent)] focus:outline-none"
-                type="number"
-                min={-MAX_DUP_DAYS}
-                max={MAX_DUP_DAYS}
-                step={1}
-                value={days}
-                onChange={(ev) => setDays(ev.target.value)}
-                aria-label="Days later (negative for earlier)"
-              />
-              <span className="text-xs text-muted">days later</span>
-              <Button type="submit" size="sm" disabled={!ok}>
-                Copy
-              </Button>
-            </form>
-          </>
-        )
-      }}
-    </Popover>
   )
 }
