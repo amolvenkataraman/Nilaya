@@ -15,6 +15,7 @@ from ninja.errors import HttpError
 
 from . import hidden as hidden_mode
 from . import signed
+from .api_albums import album_cover
 from .api_common import PageOut, _page
 from .models import Photo, ShareAlbum
 
@@ -57,8 +58,7 @@ def public_album(request, album_id: uuid.UUID):
     qs = _photos(request, album)
     agg = qs.aggregate(photos=Count("id", filter=Q(video=False)), videos=Count("id", filter=Q(video=True)),
                        size=Sum("size_total"), first=Min("date_taken"), last=Max("date_taken"))
-    cover = album.cover_photo if album.cover_photo_id and not album.cover_photo.hidden else \
-        qs.order_by("-date_taken").first()
+    cover = album_cover(album)
     owner = album.owner
     return {"id": album.id, "name": album.name, "description": album.description or "",
             "owner": owner.get_full_name() or owner.username, "public": album.public,
