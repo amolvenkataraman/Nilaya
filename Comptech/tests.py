@@ -69,6 +69,14 @@ class SpaTests(TestCase):
             self.assertEqual(self.client.get(path).status_code, 404, path)
         self.assertEqual(self.client.get("/admin/").status_code, 302)  # to the sign-in page
 
+    def test_production_cookies_are_https_only(self):
+        from Comptech import settings as production  # local testing (settings_local) runs on plain http
+        self.assertTrue(production.SESSION_COOKIE_SECURE and production.CSRF_COOKIE_SECURE)
+        with self.settings(SECURE_PROXY_SSL_HEADER=production.SECURE_PROXY_SSL_HEADER, CSRF_COOKIE_SECURE=True):
+            r = self.client.get("/login", HTTP_X_FORWARDED_PROTO="https")  # what nginx sends
+            self.assertTrue(r.wsgi_request.is_secure())
+            self.assertTrue(r.cookies["csrftoken"]["secure"])
+
     def test_the_admin_signs_in_through_the_app_and_still_needs_staff(self):
         r = self.client.get("/admin/", follow=True)
         self.assertEqual(r.redirect_chain[-1], ("/login?next=/admin/", 302))

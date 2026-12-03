@@ -119,6 +119,7 @@ git show "$(cat ~/comptech-previous-commit)":Comptech/settings.py | grep -E "SIT
 ```
 - `csrf_trusted_origins`: every address people open the site with, as `scheme://host` (no port, no path). `ALLOWED_HOSTS` is built from these plus `localhost` and `127.0.0.1`; any other Host gets 400.
 - `trusted_proxies` (optional, default `["127.0.0.1", "::1"]`): the addresses or networks of the reverse proxy whose `X-Real-IP` names the visitor. Only needed when nginx doesn't run on this machine, e.g. `["172.18.0.0/16"]` for nginx in Docker; otherwise every visitor looks like the proxy to the sign-in limits.
+- `secure_cookies` (optional, default `true`): the session and CSRF cookies are sent over HTTPS only. Set `false` only if people sign in over plain http (e.g. `http://<server>:8000` with `DAPHNE_BIND=0.0.0.0`); browsers drop secure cookies there, so sign-in wouldn't stick.
 - `upload_recipient_name` and `preferred_library_keyword` (in earlier versions of this guide) are no longer used: the upload page and the `photos/importables.py` shell helpers were removed. Delete them from `site.json` if you have them.
 - Every key is optional; a missing key uses the `example.com` default. A JSON syntax error stops the app at start-up with the file name, instead of running with the wrong hosts.
 ```bash

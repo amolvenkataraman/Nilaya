@@ -263,6 +263,13 @@ LOGIN_URL = '/login'  # the app's sign-in page (Comptech/spa.py)
 
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30 # 30 days
 
+# HTTPS only: nginx terminates TLS and tells Django in X-Forwarded-Proto (set by nginx, replacing any
+# value a client sent), so request.is_secure() is right and the session and CSRF cookies never travel
+# over plain http. site.json "secure_cookies": false keeps sign-in working for a site opened over http
+# (e.g. http://<server>:8000 on the LAN, docs/UPGRADE-phase-1.md step 9), at the cost of that protection.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = _site.get('secure_cookies', True)
+
 MEDIA_ROOT = '/www/media'
 MEDIA_URL = '/media/'
 
