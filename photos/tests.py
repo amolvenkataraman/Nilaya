@@ -64,6 +64,7 @@ class SuperlativesTests(TestCase):
         clip = mk("clip.mp4", video=True, length=90, size=1000, size_total=5000, orig_filepath="clip_orig.mov")
         mk("clip_orig.mov", video=True, length=90, size=4000, size_total=4000)  # the original, imported again
         raw = mk("p.jpg", size=200, size_total=900, raw_filepath="p.cr2", megapixels=24.0)
+        mk("p.cr2", size=700, size_total=700)  # the RAW, imported again
         self.client.force_login(user)
         get = lambda cat: self.client.get(f"/api/v2/photos/superlatives/{cat}", {"limit": 20}).json()
         self.assertEqual([i["id"] for i in get("biggest-files")["items"]], [str(clip.id), str(raw.id)])
@@ -72,6 +73,24 @@ class SuperlativesTests(TestCase):
         self.assertEqual(get("biggest-overhead")["summary"]["count"], 2)
         days = get("day-longest-video-time")["days"]
         self.assertEqual([(d["date"], d["videos"], d["length_s"]) for d in days], [("2024-05-01", 1, 90)])
+
+
+class YearToDateTests(TestCase):
+    def test_ytd_starts_on_the_users_first_day_of_the_year_in_summer_too(self):
+        import pytz
+        user = ComptechUser.objects.create_user("ytd", password="pw")  # Canada/Eastern, days begin at 5 am
+        album = Album.objects.create(name="Camera", owner=user, location="/tmp/")
+        Album_Subscriber.objects.create(album=album, user=user, subscribe_type=0)
+        tz = pytz.timezone("Canada/Eastern")
+        for i, wall in enumerate(((2025, 12, 31, 23, 30), (2026, 1, 1, 3, 0),  # last year's days
+                                  (2026, 1, 1, 6, 0), (2025, 1, 1, 6, 0), (2025, 7, 16, 9, 0))):
+            Photo.objects.create(owner=user, album=album, filepath=f"{i}.jpg", orientation="",
+                                 date_taken=tz.localize(datetime.datetime(*wall)))
+        self.client.force_login(user)
+        with mock.patch("photos.api_insights.timezone.now", return_value=tz.localize(datetime.datetime(2026, 7, 15, 12))):
+            ytd = self.client.get("/api/v2/photos/stats").json()["periods"]["ytd"]
+        # This year: 1 Jan 6 am only. Last year to 15 July: 1 Jan 2025 6 am, 31 Dec 23:30 isn't before 15 July.
+        self.assertEqual(ytd, {"count": 1, "previous": 1})
 
 
 class PublicAlbumTests(TestCase):
