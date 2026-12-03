@@ -83,9 +83,13 @@ class SignInTests(TestCase):
         from django.core.cache import cache
         from django.test import Client
 
+        from unittest import mock
+
         from Comptech.tests import built_app
         cache.clear()
         self.enterContext(built_app())
+        # Mid-window and still: a 15-minute window ending during a test would reset the address counts.
+        self.enterContext(mock.patch("users.auth_api.time.time", return_value=1_800_000_450.0))
         ComptechUser.objects.create_user("eve", password="right-pass-1")
         self.client = Client(enforce_csrf_checks=True)
         self.client.get("/login")  # sets the CSRF cookie
