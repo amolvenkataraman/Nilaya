@@ -202,18 +202,14 @@ def run(images, force_reindex=False, delay=0):
                 path = img.get_filepath()
                 if imaging.is_heif(path):  # YOLO reads files with OpenCV, which can't decode HEIF
                     from PIL import Image, ImageOps
-                    with Image.open(path) as im:
+                    with Image.open(path, formats=["HEIF"]) as im:
                         results = model(ImageOps.exif_transpose(im).convert("RGB"))
                 else:
                     results = model(path)
                 object_numbers = _collect_objects_from_results(results)
                 print(f"Photo {img.id} indexed with objects: {sorted(object_numbers)}")
 
-            if not hasattr(img, "ai_index_info") or img.ai_index_info is None:
-                img.ai_index_info = {}
-
-            img.ai_index_info = {**img.ai_index_info, "objects": list(object_numbers)}
-            img.save(update_fields=["ai_index_info"])
+            img.merge_ai_index_info(objects=list(object_numbers))
 
             if delay > 0:
                 time.sleep(delay)

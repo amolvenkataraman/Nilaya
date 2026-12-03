@@ -1,0 +1,315 @@
+import base64
+import datetime
+import os
+import shutil
+import struct
+import tempfile
+import zlib
+from unittest import mock
+
+from django.test import TestCase, override_settings
+from PIL import Image
+
+from users.models import ComptechUser
+
+from . import imaging, indeximg
+from .models import Album, Photo, delete_photos, read_exiftool
+
+
+def jpeg(path, colour=(200, 40, 40), taken="2024:05:06 07:08:09", make=None, model=None, size=(64, 48)):
+    """A small JPEG with an EXIF date (so dating it needs no exiftool) and optional camera."""
+    exif = Image.Exif()
+    exif.get_ifd(0x8769)[36867] = taken
+    if make:
+        exif[0x010F] = make
+    if model:
+        exif[0x0110] = model
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    Image.new("RGB", size, colour).save(path, "JPEG", exif=exif.tobytes())
+    return path
+
+
+class IngestCase(TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.dir)
+        thumbs = os.path.join(self.dir, "thumbs") + "/"
+        os.makedirs(thumbs)
+        settings = override_settings(PHOTOS_ROOT=self.dir + "/", THUMBNAIL_DIR=thumbs, PHOTOS_INGEST_HARDLINK=False,
+                                     PHOTOS_INGEST_RETENTION_DAYS=365, PHOTOS_INGEST_RAW_RETENTION_DAYS=365)
+        settings.enable()
+        self.addCleanup(settings.disable)
+        self.user = ComptechUser.objects.create_user("ivy", password="pw")
+        self.lib = os.path.join(self.dir, "lib") + "/"
+        self.ingest = self.lib + "Ingest/"
+        os.makedirs(self.ingest)
+        self.album = Album.objects.create(name="Phone", owner=self.user, location=self.lib)
+
+    def run_ingest(self, **settings):
+        with override_settings(**settings):
+            return indeximg.photo_ingest_for_album(self.album, self.user, refresh_matviews=False)
+
+    def paths(self):
+        return sorted(Photo.objects.values_list("filepath", flat=True))
+
+
+class DedupeByContentTests(IngestCase):
+    def test_a_second_camera_with_the_same_name_is_imported_under_a_numbered_one(self):
+        jpeg(self.ingest + "cam1/IMG_1234.JPG", (200, 0, 0))
+        jpeg(self.ingest + "cam2/IMG_1234.JPG", (0, 0, 200))
+        self.assertEqual(len(self.run_ingest()), 2)
+        self.assertEqual(self.paths(), ["2024/5/IMG_1234.JPG", "2024/5/IMG_1234_2.JPG"])
+        # Again: both are recognised by content, nothing new, and both stay in Ingest (recent).
+        self.assertEqual(self.run_ingest(), [])
+        self.assertEqual(Photo.objects.count(), 2)
+        self.assertTrue(os.path.isfile(self.ingest + "cam2/IMG_1234.JPG"))
+
+    def test_only_files_proven_identical_leave_ingest(self):
+        jpeg(self.ingest + "IMG_1.JPG", (10, 10, 10))
+        self.run_ingest()
+        # Same name and size, other bytes (what an MD5 collision would look like to a hash check): never a copy.
+        same = self.lib + "2024/5/IMG_1.JPG"
+        with open(same, "rb") as f:
+            data = bytearray(f.read())
+        data[-3] ^= 0xFF
+        other = self.ingest + "other/IMG_1.JPG"
+        os.makedirs(os.path.dirname(other))
+        with open(other, "wb") as f:
+            f.write(data)
+        self.assertEqual(len(self.run_ingest(PHOTOS_INGEST_RETENTION_DAYS=0)), 1)
+        self.assertTrue(os.path.isfile(other))  # imported as IMG_1_2.JPG, kept
+        self.assertFalse(os.path.exists(self.ingest + "IMG_1.JPG"))  # proven copy, past retention: gone
+        self.assertEqual(self.paths(), ["2024/5/IMG_1.JPG", "2024/5/IMG_1_2.JPG"])
+
+    def test_retention_counts_from_arrival_not_a_wrong_camera_clock(self):
+        jpeg(self.ingest + "OLD.JPG", taken="2001:01:01 00:00:00")
+        self.run_ingest()
+        self.run_ingest()  # taken 25 years "ago", but it only just arrived: stays
+        self.assertTrue(os.path.isfile(self.ingest + "OLD.JPG"))
+
+    def test_a_library_file_that_cant_be_read_is_not_taken_for_a_copy_or_replaced(self):
+        jpeg(self.ingest + "IMG_9.JPG")
+        Photo.objects.create(owner=self.user, album=self.album, filepath="2024/5/IMG_9.JPG", orientation="")
+        self.assertEqual(self.run_ingest(PHOTOS_INGEST_RETENTION_DAYS=0), [])
+        self.assertTrue(os.path.isfile(self.ingest + "IMG_9.JPG"))
+        self.assertEqual(Photo.objects.count(), 1)
+
+    def test_raw_files_pair_with_the_numbered_photo_and_unmatched_ones_stay(self):
+        jpeg(self.ingest + "a/IMG_7777.JPG", (200, 0, 0), taken="2024:05:06 07:00:00")
+        jpeg(self.ingest + "b/IMG_7777.JPG", (0, 200, 0), taken="2024:05:20 07:00:00")
+        self.run_ingest()
+        for folder, body in (("a", b"raw one"), ("b", b"raw two")):
+            with open(self.ingest + f"{folder}/IMG_7777.CR2", "wb") as f:
+                f.write(body)
+        with open(self.ingest + "LONELY.CR2", "wb") as f:
+            f.write(b"no jpeg")
+        when = {"a": datetime.datetime(2024, 5, 6, 7), "b": datetime.datetime(2024, 5, 20, 7)}
+        with mock.patch.object(indeximg, "_extract_date_taken",
+                               side_effect=lambda p: when.get(os.path.basename(os.path.dirname(p)), when["a"])):
+            self.run_ingest(PHOTOS_INGEST_RAW_RETENTION_DAYS=0)
+        raws = dict(Photo.objects.values_list("filepath", "raw_filepath"))
+        self.assertEqual(raws, {"2024/5/IMG_7777.JPG": "2024/5/IMG_7777.CR2", "2024/5/IMG_7777_2.JPG": "2024/5/IMG_7777_2.CR2"})
+        with open(self.lib + "2024/5/IMG_7777_2.CR2", "rb") as f:
+            self.assertEqual(f.read(), b"raw two")
+        self.assertTrue(os.path.isfile(self.ingest + "LONELY.CR2"))  # may be the only copy: never deleted
+
+    def test_long_names_are_shortened_to_fit_the_column(self):
+        name = "X" * 140 + ".JPG"
+        jpeg(self.ingest + name)
+        self.run_ingest()
+        path = Photo.objects.get().filepath
+        self.assertEqual(len(path), 128)
+        self.assertTrue(path.endswith("X.JPG") and os.path.isfile(self.lib + path))
+
+
+class DeleteTests(IngestCase):
+    def test_delete_removes_only_identical_ingest_copies_with_one_walk(self):
+        jpeg(self.ingest + "c1/IMG_5.JPG", (200, 0, 0))
+        jpeg(self.ingest + "c2/IMG_5.JPG", (0, 200, 0))
+        jpeg(self.ingest + "IMG_6.JPG", (0, 0, 200))
+        self.run_ingest()
+        jpeg(self.ingest + "c3/IMG_5.JPG", (90, 90, 90))  # same name, never imported: must survive
+        first = Photo.objects.get(filepath="2024/5/IMG_5.JPG")
+        numbered = Photo.objects.get(filepath="2024/5/IMG_5_2.JPG")
+        with mock.patch.object(indeximg, "ingest_files", wraps=indeximg.ingest_files) as walk:
+            delete_photos(list(Photo.objects.filter(id__in=[first.id, numbered.id]).select_related("album")))
+        self.assertEqual(walk.call_count, 1)
+        self.assertFalse(os.path.exists(self.ingest + "c1/IMG_5.JPG"))
+        self.assertFalse(os.path.exists(self.ingest + "c2/IMG_5.JPG"))  # found by content, not name
+        self.assertTrue(os.path.isfile(self.ingest + "c3/IMG_5.JPG"))
+        self.assertTrue(os.path.isfile(self.ingest + "IMG_6.JPG"))
+        self.assertEqual(self.paths(), ["2024/5/IMG_6.JPG"])
+
+
+class HostileFileTests(IngestCase):
+    def test_line_breaks_in_names_are_skipped_and_never_given_to_exiftool(self):
+        jpeg(self.ingest + "a\n-if\nsystem('touch pwned')\nz.jpg")
+        with mock.patch("exiftool.ExifToolHelper") as et:
+            self.assertEqual(self.run_ingest(), [])
+            self.assertIsNone(read_exiftool(self.ingest + "a\n-ver\nz.mp4"))
+            self.assertIsNone(read_exiftool("relative.mp4"))
+        et.assert_not_called()
+
+    def test_symlinks_are_not_followed_or_imported(self):
+        outside = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, outside)
+        jpeg(outside + "/secret.jpg")
+        jpeg(outside + "/folder/inner.jpg")
+        os.symlink(outside + "/secret.jpg", self.ingest + "link.jpg")
+        os.symlink(outside + "/folder", self.ingest + "linked_folder")
+        jpeg(self.ingest + "real.jpg")
+        self.run_ingest(PHOTOS_INGEST_RETENTION_DAYS=0)
+        self.assertEqual(self.paths(), ["2024/5/real.jpg"])
+        self.assertTrue(os.path.isfile(outside + "/secret.jpg") and os.path.isfile(outside + "/folder/inner.jpg"))
+
+    def test_a_symlink_swapped_in_is_not_copied_through(self):
+        outside = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, outside)
+        jpeg(outside + "/secret.jpg")
+        os.symlink(outside + "/secret.jpg", self.ingest + "late.jpg")
+        for hardlink in (False, True):
+            with override_settings(PHOTOS_INGEST_HARDLINK=hardlink), self.assertRaises(OSError):
+                indeximg._place(self.ingest + "late.jpg", self.lib + "copy.jpg")
+            self.assertFalse(os.path.lexists(self.lib + "copy.jpg"))
+
+    def test_postscript_named_jpg_never_reaches_ghostscript(self):
+        from PIL import EpsImagePlugin, UnidentifiedImageError
+        eps = b"%!PS-Adobe-3.0 EPSF-3.0\n%%BoundingBox: 0 0 10 10\nshowpage\n"
+        with open(self.ingest + "evil.jpg", "wb") as f:
+            f.write(eps)
+        jpeg(self.ingest + "fine.jpg")
+        self.assertIs(EpsImagePlugin.gs_binary, False)  # imaging.register, at start-up
+        with mock.patch.object(EpsImagePlugin, "subprocess") as gs:
+            with self.assertRaises(UnidentifiedImageError):
+                imaging.open_image(self.ingest + "evil.jpg")
+            with self.assertRaises(OSError):  # even code that opens it unrestricted: no Ghostscript
+                with Image.open(self.ingest + "evil.jpg") as img:
+                    img.load()
+            self.run_ingest()
+            self.client.force_login(self.user)
+            r = self.client.post("/api/v2/me/picture", {"data_url": "data:image/jpeg;base64," + base64.b64encode(eps).decode()},
+                                 content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+        self.assertFalse(gs.mock_calls)
+        # Named .jpg, the EPS is kept like any photo whose picture can't be read; the real one is imported.
+        self.assertEqual(len(self.paths()), 2)
+        self.assertIn("2024/5/fine.jpg", self.paths())
+
+    def test_big_phone_shots_open(self):
+        # A PNG header claiming 16320 x 12240 (a 200 MP phone): over Pillow's default limit, within Nilaya's.
+        def chunk(kind, data):
+            return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+        png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 16320, 12240, 8, 2, 0, 0, 0)) + chunk(b"IEND", b"")
+        path = self.dir + "/big.png"
+        with open(path, "wb") as f:
+            f.write(png)
+        with imaging.open_image(path) as img:
+            self.assertEqual(img.size, (16320, 12240))
+
+
+class RobustnessTests(IngestCase):
+    def test_one_bad_file_doesnt_stop_the_rest_and_long_text_is_cut(self):
+        jpeg(self.ingest + "A.JPG", make="Some Camera Maker With A Very Long Name Inc.", model="M" * 40)
+        jpeg(self.ingest + "B.JPG", (0, 90, 0))
+        real = Photo.gen_thumbnail
+
+        def thumbnail(photo, *a, **kw):
+            if photo.filepath.endswith("A.JPG"):
+                raise RuntimeError("decoder crashed")
+            return real(photo, *a, **kw)
+
+        with mock.patch.object(Photo, "gen_thumbnail", thumbnail):
+            new = self.run_ingest()
+        self.assertEqual(len(new), 2)
+        a = Photo.objects.get(filepath="2024/5/A.JPG")
+        self.assertEqual((len(a.camera_make), a.camera_model), (32, "M" * 32))
+        self.assertIsNotNone(a.photo_hash)  # later steps still ran
+        self.assertIsNotNone(Photo.objects.get(filepath="2024/5/B.JPG").thumbnail_width)
+
+    def test_a_failure_before_the_photo_is_saved_leaves_no_file_behind(self):
+        jpeg(self.ingest + "C.JPG")
+        with mock.patch.object(Photo, "save", side_effect=RuntimeError("db down")):
+            self.assertEqual(self.run_ingest(), [])
+        self.assertFalse(os.path.exists(self.lib + "2024/5/C.JPG"))
+        self.assertEqual(len(self.run_ingest()), 1)  # and the next ingest imports it
+
+    def test_a_second_ingest_of_the_album_is_skipped_while_one_runs(self):
+        from Comptech.utils import cache_lock
+        jpeg(self.ingest + "D.JPG")
+        with cache_lock(f"photos:ingest:{self.album.pk}", 60) as held:
+            self.assertTrue(held)
+            self.assertIsNone(self.run_ingest())
+        self.assertEqual(Photo.objects.count(), 0)
+        self.assertEqual(len(self.run_ingest()), 1)
+
+    def test_a_lock_is_released_only_by_its_holder(self):
+        from django.core.cache import cache
+
+        from Comptech.utils import CacheLock
+        first = CacheLock("test:lock", 60)
+        self.assertTrue(first.acquire())
+        cache.delete("test:lock")  # as if it expired...
+        second = CacheLock("test:lock", 60)
+        self.assertTrue(second.acquire())  # ...and another run took it
+        self.assertFalse(first.extend())
+        first.release()
+        self.assertFalse(CacheLock("test:lock", 60).acquire())  # still the second run's
+        second.release()
+        self.assertTrue(CacheLock("test:lock", 60).acquire())
+
+
+class VideoDateTests(TestCase):
+    def date(self, metadata, name="IMG_1234.MOV"):
+        with mock.patch.object(indeximg, "read_exiftool", return_value=metadata):
+            return indeximg._extract_date_taken(f"/nowhere/{name}")
+
+    def test_video_dates_come_from_their_metadata(self):
+        # Apple's local time with offset: its wall time, like photos' EXIF.
+        self.assertEqual(self.date({"QuickTime:CreationDate": "2024:05:06 07:08:09-07:00",
+                                    "QuickTime:CreateDate": "2024:05:06 14:08:09"}), datetime.datetime(2024, 5, 6, 7, 8, 9))
+        # QuickTime's UTC: the server's local time (Canada/Eastern, -4 in May).
+        self.assertEqual(self.date({"QuickTime:CreateDate": "2024:05:06 14:08:09"}), datetime.datetime(2024, 5, 6, 10, 8, 9))
+        # Blank dates are skipped; then the file name.
+        self.assertEqual(self.date({"QuickTime:CreateDate": "0000:00:00 00:00:00"}, "VID_20230102_030405.mp4"),
+                         datetime.datetime(2023, 1, 2, 3, 4, 5))
+
+    def test_real_files_through_exiftool(self):
+        import subprocess
+        if not (shutil.which("ffmpeg") and shutil.which("exiftool")):
+            self.skipTest("needs ffmpeg and exiftool")
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=32x32:d=1",
+                        "-metadata", "creation_time=2024-05-06T14:08:09Z", "-c:v", "mpeg4", f"{d}/clip.mov"], check=True)
+        self.assertEqual(indeximg._extract_date_taken(f"{d}/clip.mov"), datetime.datetime(2024, 5, 6, 10, 8, 9))
+        # A photo without an EXIF date that exiftool can date (XMP in a PNG)
+        Image.new("RGB", (4, 4)).save(f"{d}/p.png")
+        subprocess.run(["exiftool", "-q", "-overwrite_original", "-XMP-xmp:CreateDate=2020:02:03 04:05:06",
+                        "-XMP-photoshop:DateCreated=2020:02:03 04:05:06", f"{d}/p.png"], check=True)
+        self.assertEqual(indeximg._extract_date_taken(f"{d}/p.png"), datetime.datetime(2020, 2, 3, 4, 5, 6))
+
+
+class BackgroundSaveTests(IngestCase):
+    def test_thumbnails_and_ai_runs_dont_undo_other_changes(self):
+        jpeg(self.ingest + "E.JPG")
+        photo = self.run_ingest()[0]
+        stale = Photo.objects.get(id=photo.id)
+        Photo.objects.filter(id=photo.id).update(hidden=True, latitude=1.5, longitude=2.5,
+                                                 ai_index_info={"objects": [92]})
+        stale.gen_thumbnail()
+        stale.merge_ai_index_info(blur_score=12.0)
+        fresh = Photo.objects.get(id=photo.id)
+        self.assertEqual((fresh.hidden, fresh.latitude, fresh.longitude), (True, 1.5, 2.5))
+        self.assertEqual(fresh.ai_index_info, {"objects": [92], "blur_score": 12.0})
+        self.assertEqual(fresh.thumb_version, 1)
+
+    def test_quality_and_objects_keep_each_others_keys(self):
+        from .AI import quality
+        jpeg(self.ingest + "F.JPG")
+        photo = self.run_ingest()[0]
+        stale = Photo.objects.get(id=photo.id)
+        Photo.objects.filter(id=photo.id).update(ai_index_info={"objects": [5]})
+        quality.run([stale])
+        info = Photo.objects.get(id=photo.id).ai_index_info
+        self.assertEqual(info["objects"], [5])
+        self.assertIn("blur_score", info)

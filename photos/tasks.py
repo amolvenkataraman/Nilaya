@@ -32,10 +32,14 @@ def ingest_all_photos(user_id=None):
 
     all_new_photos = []
     per_user = {}  # who to tell: the user who started it, else each album's owner
+    busy = []  # albums another ingest is working on: left to it
     for album in albums:
         logger.info(f"Ingesting photos for album {album.name} (ID: {album.id})")
         task_user = user if user_id else album.owner
         new_photos = photo_ingest_for_album(album, task_user, False)
+        if new_photos is None:
+            busy.append(album.name)
+            continue
         all_new_photos.extend(new_photos)
         if new_photos:
             per_user.setdefault(task_user, []).append(f"{len(new_photos)} in {album.name}")
@@ -53,7 +57,9 @@ def ingest_all_photos(user_id=None):
         notify(who, f"Ingest finished: {total} new photo{'s' if total != 1 else ''}", ", ".join(parts),
                source="Photos", url="/photos")
     if user_id and not per_user:
-        notify(user, "Ingest finished: nothing new", "No new files were found in your Ingest folders.",
+        notify(user, "Ingest finished: nothing new", "No new files were found in your Ingest folders."
+               + (f" {', '.join(busy)} {'was' if len(busy) == 1 else 'were'} already being ingested; that run adds"
+                  " what's new there." if busy else ""),
                source="Photos", url="/photos", priority=0)
 
     logger.info("Photo ingestion and location cache refresh complete.")

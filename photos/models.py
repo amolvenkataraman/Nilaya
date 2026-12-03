@@ -1,8 +1,8 @@
 import datetime
+import logging
 import os
 import uuid
 import hashlib
-from pathlib import Path
 from django.db import models, connection
 from django.contrib.postgres.indexes import GinIndex
 from users.models import *
@@ -15,6 +15,7 @@ from PIL import Image
 
 from photos import imaging
 
+logger = logging.getLogger(__name__)
 
 
 # The camera details the API shows, by their field name, and the EXIF tag each is read from.
@@ -40,9 +41,24 @@ def read_gps(path, img=None):
     try:
         if img is not None:
             return imaging.gps(img)
-        with Image.open(path) as opened:
+        with imaging.open_image(path) as opened:
             return imaging.gps(opened)
     except Exception:
+        return None
+
+
+def read_exiftool(path):
+    """{"Group:Tag": value} of what exiftool reads in a file (numbers as numbers: -n), or None when it can't.
+    PyExifTool hands exiftool its arguments one per line, so a line break in a file name would start new arguments of
+    the name's choosing (-if runs Perl): such names are refused. Only absolute paths, so a name can't start with -."""
+    if "\n" in path or "\r" in path or not os.path.isabs(path):
+        logger.warning("Not reading %r with exiftool: line break in the name, or not an absolute path", path)
+        return None
+    try:
+        with exiftool.ExifToolHelper() as et:
+            return et.get_metadata(path)[0]
+    except Exception as exc:  # exiftool missing, or a file it can't read
+        logger.info("exiftool couldn't read %s: %s", path, exc)
         return None
 
 
@@ -160,6 +176,34 @@ class Photo(models.Model):
     def __str__(self):
         return f"{self.id}, taken on {str(self.date_taken)}"
 
+    # Text read from the files (and placewise's names for their GPS): cut to fit their columns. Postgres refuses a
+    # longer value (a camera with a 40-character model name would fail its photo's ingest); SQLite would store it.
+    FILE_TEXT = ("camera_make", "camera_model", "mimetype", "orientation", "location_city", "location_admin1",
+                 "location_country")
+
+    def save(self, *args, **kwargs):
+        for name in self.FILE_TEXT:
+            value, limit = getattr(self, name), self._meta.get_field(name).max_length
+            if value is not None and len(str(value)) > limit:
+                setattr(self, name, str(value)[:limit])
+        super().save(*args, **kwargs)
+
+    def save_fields(self, fields):
+        """Save only `fields`: background jobs (thumbnails, metadata) work from copies that may be minutes or hours
+        old, and a full save would undo what was edited meanwhile (a location, hiding). A new photo saves whole."""
+        self.save(update_fields=None if self._state.adding else fields)
+
+    def merge_ai_index_info(self, **values):
+        """Set these ai_index_info keys, keeping the others: object detection and blur scoring each write their own
+        key from copies that may be hours old, and writing back the whole copy would drop the other's. The row is
+        re-read under a lock (Postgres; SQLite writes one at a time), so two runs at once keep both keys too."""
+        from django.db import transaction
+        with transaction.atomic():
+            current = Photo.objects.select_for_update().filter(pk=self.pk) \
+                .values_list("ai_index_info", flat=True).first()
+            self.ai_index_info = {**(current or {}), **values}
+            self.save(update_fields=["ai_index_info"])
+
     @property
     def has_raw(self):
         if self.raw_filepath and self.album and self.album.location:
@@ -228,56 +272,34 @@ class Photo(models.Model):
                 if altitude is not None:
                     self.altitude = altitude
                 self.refresh_city_data()
-            self.save()
+            self.save_fields(["latitude", "longitude", "altitude"])
         except Exception: pass
 
     def update_info_exiftool(self, orig=False, update_location=True):
+        metadata = read_exiftool(self.album.location + (self.orig_filepath if orig else self.filepath))
+        if metadata is None:
+            return
+        for field, tag in (("camera_make", "QuickTime:AndroidManufacturer"), ("camera_model", "QuickTime:AndroidModel"),
+                           ("mimetype", "File:MIMEType"), ("megapixels", "Composite:Megapixels")):
+            if tag in metadata:
+                setattr(self, field, metadata[tag])
         try:
-            fp = self.album.location + (self.orig_filepath if orig else self.filepath)
-            with exiftool.ExifToolHelper() as et:
-                try:
-                    metadata = et.get_metadata(fp)
-                except exiftool.exceptions.ExifToolExecuteError: return
-                updategps = False
+            self.bitrate = metadata["Composite:AvgBitrate"]
+        except KeyError:
+            try:
+                self.bitrate = metadata["MPEG:VideoBitrate"] + metadata["MPEG:AudioBitrate"]
+            except KeyError: pass
 
-                try:
-                    self.camera_make = metadata[0]["QuickTime:AndroidManufacturer"]
-                except KeyError: pass
-                try:
-                    self.camera_model = metadata[0]["QuickTime:AndroidModel"]
-                except KeyError: pass
-                try:
-                    self.mimetype = metadata[0]["File:MIMEType"]
-                except KeyError: pass
+        if update_location and "Composite:GPSLatitude" in metadata and "Composite:GPSLongitude" in metadata:
+            self.latitude, self.longitude = metadata["Composite:GPSLatitude"], metadata["Composite:GPSLongitude"]
+            self.altitude = metadata.get("Composite:GPSAltitude", self.altitude)
+            self.refresh_city_data()
 
-                if update_location:
-                    try:
-                        self.latitude = metadata[0]["Composite:GPSLatitude"]
-                        self.longitude = metadata[0]["Composite:GPSLongitude"]
-                        updategps = True
-                        try:
-                            self.altitude = metadata[0]["Composite:GPSAltitude"]
-                        except KeyError: pass
-                    except KeyError: pass
+        self.save_fields(["camera_make", "camera_model", "mimetype", "megapixels", "bitrate",
+                          "latitude", "longitude", "altitude"])
 
-                try:
-                    self.bitrate = metadata[0]["Composite:AvgBitrate"]
-                except KeyError:
-                    try:
-                        self.bitrate = metadata[0]["MPEG:VideoBitrate"] + metadata[0]["MPEG:AudioBitrate"]
-                    except KeyError: pass
-                
-                try:
-                    self.megapixels = metadata[0]["Composite:Megapixels"]
-                except KeyError: pass
-
-                if updategps: self.refresh_city_data()
-
-            self.save()
-
-            if self.orig_filepath and not orig:
-                self.update_info_exiftool(True, update_location)
-        except FileNotFoundError: pass
+        if self.orig_filepath and not orig:
+            self.update_info_exiftool(True, update_location)
 
     def update_info_video(self, orig=False, update_location=True):
         """Extract metadata for video files using ExifTool."""
@@ -306,47 +328,51 @@ class Photo(models.Model):
 
     def update_info_photo(self):
         """Extract dimensions, megapixels, GPS data, and EXIF tags for photo files using PIL and GPSPhoto."""
-        from PIL import Image, UnidentifiedImageError
+        from PIL import UnidentifiedImageError
         from PIL.ExifTags import TAGS
 
         f = self.get_filepath()
         try:
-            img = Image.open(f)
-            self.width, self.height = img.size
-            # EXIF orientations 5-8 mean the camera stored the image rotated 90 degrees:
-            # record the size as displayed (the thumbnail is already exif_transpose'd).
-            if (img.getexif() or {}).get(0x0112, 1) in (5, 6, 7, 8):
-                self.width, self.height = self.height, self.width
-            self.calculate_megapixels()
+            with imaging.open_image(f) as img:
+                self.width, self.height = img.size
+                # EXIF orientations 5-8 mean the camera stored the image rotated 90 degrees:
+                # record the size as displayed (the thumbnail is already exif_transpose'd).
+                if (img.getexif() or {}).get(0x0112, 1) in (5, 6, 7, 8):
+                    self.width, self.height = self.height, self.width
+                self.calculate_megapixels()
 
-            found = read_gps(f, img)
-            if found:
-                self.latitude, self.longitude, altitude = found
-                if altitude is not None:
-                    self.altitude = altitude
+                found = read_gps(f, img)
+                if found:
+                    self.latitude, self.longitude, altitude = found
+                    if altitude is not None:
+                        self.altitude = altitude
 
-            self.orientation = 1
+                self.orientation = 1
 
-            try:
-                exif = imaging.exif(img)
-                if exif is not None:
-                    exif1 = {TAGS.get(key, key): value for key, value in exif.items()}
-                    exif = exif1
+                try:
+                    exif = imaging.exif(img)
+                    if exif is not None:
+                        exif1 = {TAGS.get(key, key): value for key, value in exif.items()}
+                        exif = exif1
 
-                    def _clean_str(val):
-                        if isinstance(val, str):
-                            return val.replace('\x00', '').replace('\00', '').replace('\0', '')
-                        return str(val) if val is not None else None
+                        def _clean_str(val):
+                            if isinstance(val, str):
+                                return val.replace('\x00', '').replace('\00', '').replace('\0', '')
+                            return str(val) if val is not None else None
 
-                    if 'Make' in exif:
-                        self.camera_make = _clean_str(exif['Make'])
-                    if 'Model' in exif:
-                        self.camera_model = _clean_str(exif['Model'])
-                    self.photo_exif_tags = exif_tags(exif, _clean_str)
-                    if 'Orientation' in exif:
-                        self.orientation = _clean_str(exif['Orientation'])
-            except (AttributeError, TypeError, KeyError): pass
+                        if 'Make' in exif:
+                            self.camera_make = _clean_str(exif['Make'])
+                        if 'Model' in exif:
+                            self.camera_model = _clean_str(exif['Model'])
+                        self.photo_exif_tags = exif_tags(exif, _clean_str)
+                        if 'Orientation' in exif:
+                            self.orientation = _clean_str(exif['Orientation'])
+                except (AttributeError, TypeError, KeyError): pass
         except (UnidentifiedImageError, OSError): pass
+
+    # What update_all_metadata may change: saved by name, so an edit made meanwhile (location, hidden) stays.
+    METADATA_FIELDS = ["size", "size_total", "width", "height", "megapixels", "latitude", "longitude", "altitude",
+                       "orientation", "camera_make", "camera_model", "photo_exif_tags", "mimetype", "bitrate", "md5_hash"]
 
     def update_all_metadata(self, orig=False, update_location=True):
         """Extract and save file size, EXIF/video metadata, GPS, city location info, and MD5 hash."""
@@ -364,7 +390,7 @@ class Photo(models.Model):
             self.md5_hash = md5_hash(self.get_filepath())
         except Exception: pass
 
-        self.save()
+        self.save_fields(self.METADATA_FIELDS)
 
     def regen_hashes(self):
         fp = (self.album.location + self.filepath + SALT).replace(settings.PHOTOS_ROOT, "")
@@ -374,41 +400,45 @@ class Photo(models.Model):
 
         self.photo_hash = hash_
         self.thumbnail_hash = hash1_
-        self.save()
+        self.save_fields(["photo_hash", "thumbnail_hash"])
 
     def gen_thumbnail(self, only_get_dims=False):
         from PIL import Image, ImageOps, UnidentifiedImageError
 
+        thumb_path = settings.THUMBNAIL_DIR + str(self.id) + '.webp'
+        fields = ["thumb_version", "thumbnail_width", "thumbnail_height", "main_color"]
         try:
             if not only_get_dims:
-                if os.path.exists(settings.THUMBNAIL_DIR + str(self.id) + '.webp'):
+                if os.path.exists(thumb_path):
                     self.thumb_version = (self.thumb_version or 0) + 1  # a new URL for the new thumbnail
                 if self.video == False:
-                    u = self.album.location + self.filepath
-                    img = Image.open(u)               
-                    img = ImageOps.exif_transpose(img)
-                    img.thumbnail((500, 200), Image.Resampling.LANCZOS)
-                    img.save(settings.THUMBNAIL_DIR + str(self.id) + '.webp', "WEBP", quality=85)
+                    with imaging.open_image(self.album.location + self.filepath) as original:
+                        # JPEGs decode straight at 1/2-1/8 of their size: a 200 MP shot is 600 MB in full.
+                        original.draft(None, (1000, 1000))
+                        img = ImageOps.exif_transpose(original)
+                        img.thumbnail((500, 200), Image.Resampling.LANCZOS)
+                        img.save(thumb_path, "WEBP", quality=85)
 
                 else:
                     self.width, self.height, self.length, self.framerate = generate_video_thumbnail(self.album.location + self.filepath, settings.THUMBNAIL_DIR, self.id)
+                    fields += ["width", "height", "length", "framerate"]
 
             # Open the saved thumbnail and get dimensions
-            thumb = Image.open(settings.THUMBNAIL_DIR + str(self.id) + '.webp')
-            self.thumbnail_width = thumb.size[0]
-            self.thumbnail_height = thumb.size[1]
-            
-            # Get dominant color
-            thumb = thumb.resize((1, 1))  # Resize to 1x1 to get average color
-            dominant_color = thumb.getpixel((0, 0))
+            with Image.open(thumb_path, formats=["WEBP"]) as thumb:
+                self.thumbnail_width = thumb.size[0]
+                self.thumbnail_height = thumb.size[1]
+
+                # Get dominant color
+                dominant_color = thumb.resize((1, 1)).getpixel((0, 0))  # average colour
             self.main_color = '#{:02x}{:02x}{:02x}'.format(*dominant_color)
-            
-            self.save()
+
+            self.save_fields(fields)
             self.regen_hashes()
 
         except (FileNotFoundError, UnidentifiedImageError, OSError):
             print("Error generating thumbnail for: " + str(self.id))
             pass
+
 
 class ShareAlbum(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, verbose_name='ID')
@@ -490,40 +520,49 @@ def generate_video_thumbnail(video_path, output_path, video_id):
 
     return width, height, duration, fps
 
+def delete_photos(photos):
+    """Delete photos with their files (main, original, RAW) and thumbnails. Copies of those files still in the
+    library's Ingest folder go too, or the next ingest would bring them back; but only copies with the same bytes,
+    compared before the library file goes: another photo that happens to have the same name stays."""
+    from photos.indeximg import ingest_by_size, copies_in
+    ingest = {}  # album location: its Ingest folder's files by size, walked once however many photos go
+    for p in photos:
+        location = p.album.location
+        if location not in ingest:
+            ingest[location] = ingest_by_size(location)
+        files = [location + f for f in (p.filepath, p.orig_filepath, p.raw_filepath) if f]
+        copies = [c for f in files if os.path.isfile(f) for c in copies_in(f, ingest[location])]
+
+        try:
+            os.remove(settings.THUMBNAIL_DIR + str(p.id) + '.webp')
+        except FileNotFoundError: pass
+
+        try:
+            os.remove(p.album.location + p.filepath)
+        except FileNotFoundError: pass
+
+        try:
+            if p.orig_filepath != None:
+                if os.path.exists(p.album.location + p.orig_filepath):
+                    os.remove(p.album.location + p.orig_filepath)
+                Photo.objects.filter(album=p.album, filepath=p.orig_filepath).delete()
+            if p.raw_filepath != None:
+                if os.path.exists(p.album.location + p.raw_filepath):
+                    os.remove(p.album.location + p.raw_filepath)
+                Photo.objects.filter(album=p.album, filepath=p.raw_filepath).delete()
+        except FileNotFoundError: pass
+
+        for copy in copies:
+            try:
+                os.remove(copy)
+            except OSError:
+                pass
+
+        p.delete()
+
+
 def delete_photo(p):
-    try:
-        os.remove(settings.THUMBNAIL_DIR + str(p.id) + '.webp')
-    except FileNotFoundError: pass
-
-    try:
-        os.remove(p.album.location + p.filepath)
-    except FileNotFoundError: pass
-
-    try:
-        if p.orig_filepath != None:
-            if os.path.exists(p.album.location + p.orig_filepath):
-                os.remove(p.album.location + p.orig_filepath)
-            Photo.objects.filter(album=p.album, filepath=p.orig_filepath).delete()
-        if p.raw_filepath != None:
-            if os.path.exists(p.album.location + p.raw_filepath):
-                os.remove(p.album.location + p.raw_filepath)
-            Photo.objects.filter(album=p.album, filepath=p.raw_filepath).delete()
-    except FileNotFoundError: pass
-
-    try:
-        basename = os.path.basename(p.filepath)
-        ingest_dir = Path(p.album.location) / "Ingest"
-        if ingest_dir.exists():
-            for match in ingest_dir.rglob(basename):
-                if match.is_file():
-                    try:
-                        os.remove(match)
-                    except OSError:
-                        pass
-    except Exception:
-        pass
-
-    p.delete()
+    delete_photos([p])
 
 
 class PhotoLocationCache(models.Model):

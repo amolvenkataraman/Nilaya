@@ -14,8 +14,10 @@ def blur_score(path: str):
     if img is None:  # formats OpenCV can't read (HEIF): decode with Pillow
         try:
             import numpy as np
-            from PIL import Image, ImageOps
-            with Image.open(path) as im:
+            from PIL import ImageOps
+
+            from photos import imaging
+            with imaging.open_image(path) as im:
                 img = np.asarray(ImageOps.exif_transpose(im).convert("L"))
         except Exception:
             return None
@@ -45,10 +47,7 @@ def run(photos, force_reindex=False, delay=0):
 
         try:
             score = blur_score(photo.get_filepath())
-            if photo.ai_index_info is None:
-                photo.ai_index_info = {}
-            photo.ai_index_info = {**photo.ai_index_info, "blur_score": score}
-            photo.save(update_fields=["ai_index_info"])
+            photo.merge_ai_index_info(blur_score=score)
             print(f"Photo {photo.id} blur_score={score:.1f}" if score is not None else f"Photo {photo.id} blur_score=None")
         except Exception as e:
             print(f"Photo {photo.id} quality scoring failed: {e}")

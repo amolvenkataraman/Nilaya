@@ -484,12 +484,11 @@ class HiddenModeIn(Schema):
 
 @router.post("/delete", summary="Delete photos (removes the files; library owners/editors only)")
 def delete_photos(request, payload: IdsIn):
-    from .models import delete_photo
+    from . import models
     if isinstance(getattr(request, "auth", None), __import__("apikeys.models", fromlist=["ApiKey"]).ApiKey):
         raise HttpError(403, "Deleting photos needs a signed-in browser session")
     photos = list(_editable_library(request.user).filter(id__in=payload.ids).select_related("album").distinct())
-    for p in photos:
-        delete_photo(p)
+    models.delete_photos(photos)  # one walk of each library's Ingest folder for them all
     if photos:
         from django.db import transaction
         transaction.on_commit(photo_cache.schedule_matview_refresh)  # per-day counts and the heat map
