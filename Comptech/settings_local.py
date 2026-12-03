@@ -19,6 +19,7 @@ ONLINE_MODE = False  # no calendar sync or other outbound calls from a test inst
 PLACEWISE_URL = os.environ.get("PLACEWISE_URL", "http://127.0.0.1:8771")
 ALLOWED_HOSTS = ["localhost", "127.0.0.1", "[::1]"]
 CSRF_TRUSTED_ORIGINS = ["http://localhost:8000", "http://127.0.0.1:8000"]
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = False  # plain http
 INTERNAL_IPS = ["127.0.0.1"]
 
 DATABASES = {

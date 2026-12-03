@@ -83,6 +83,11 @@ PLACEWISE_URL = os.environ.get("PLACEWISE_URL", "http://127.0.0.1:8770")
 
 INTERNAL_IPS = _site.get('internal_ips', ['127.0.0.1'])
 
+# Reverse proxies whose X-Real-IP header names the client (users/auth_api.py client_ip), as addresses or
+# networks: nginx on this machine by default. If nginx runs elsewhere (another host, a Docker network such
+# as "172.18.0.0/16"), list its address in site.json ("trusted_proxies"), or every visitor looks like it.
+TRUSTED_PROXIES = _site.get('trusted_proxies', ['127.0.0.1', '::1'])
+
 
 # Application definition
 
@@ -257,6 +262,13 @@ STORAGES = {
 LOGIN_URL = '/login'  # the app's sign-in page (Comptech/spa.py)
 
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30 # 30 days
+
+# HTTPS only: nginx terminates TLS and tells Django in X-Forwarded-Proto (set by nginx, replacing any
+# value a client sent), so request.is_secure() is right and the session and CSRF cookies never travel
+# over plain http. site.json "secure_cookies": false keeps sign-in working for a site opened over http
+# (e.g. http://<server>:8000 on the LAN, docs/UPGRADE-phase-1.md step 9), at the cost of that protection.
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = _site.get('secure_cookies', True)
 
 MEDIA_ROOT = '/www/media'
 MEDIA_URL = '/media/'

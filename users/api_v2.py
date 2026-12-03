@@ -166,7 +166,7 @@ def change_password(request, payload: PasswordIn):
         raise HttpError(400, " ".join(exc.messages)) from exc
     user.set_password(payload.new)
     user.save(update_fields=["password"])
-    update_session_auth_hash(request, user)  # stay signed in
+    update_session_auth_hash(request, user)  # stay signed in here (ComptechUser.save signs the phones out)
     return 204, None
 
 

@@ -147,8 +147,11 @@ class DeviceTests(TestCase):
     def test_sign_in_failures_are_limited_per_address(self):
         from django.core.cache import cache
 
+        from unittest import mock
+
         from users.auth_api import IP_FAIL_LIMIT
         cache.clear()
+        self.enterContext(mock.patch("users.auth_api.time.time", return_value=1_800_000_450.0))  # mid-window
         ComptechUser.objects.create_user("kim", password="pw")
         ip = {"HTTP_X_REAL_IP": "203.0.113.9"}
         body = {"device_name": "Pixel 8", "app": "photos", "password": "x"}

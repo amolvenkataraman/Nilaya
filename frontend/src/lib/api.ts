@@ -136,10 +136,13 @@ export const del = (path: string, query?: Query) => api<void>(path, { method: 'D
 export const upload = <T>(path: string, form: FormData, query?: Query) => api<T>(path, { method: 'POST', body: form, query })
 export const getText = (path: string, query?: Query, signal?: AbortSignal) => api<string>(path, { query, signal, as: 'text' })
 
-/** Only same-site paths ("/x", not "//x") and http(s) URLs may become links. Everything else is text. */
+/** Only same-site paths ("/x", not "//x") and http(s) URLs may become links. Everything else is text.
+ *  Control characters never pass: browsers drop tabs and newlines, so "/\t/x" would open "//x". */
 export function safeHref(url: string | null | undefined): string | null {
   if (!url) return null
   const u = url.trim()
+  // biome-ignore lint/suspicious/noControlCharactersInRegex: matching them is the point
+  if (/[\u0000-\u001f\u007f]/.test(u)) return null
   if (/^\/(?![/\\])/.test(u)) return u
   if (/^https?:\/\/[^\s]+$/i.test(u)) return u
   return null

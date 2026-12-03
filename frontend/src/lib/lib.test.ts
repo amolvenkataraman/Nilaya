@@ -64,6 +64,8 @@ describe('api client', () => {
     expect(safeHref('javascript:alert(1)')).toBeNull()
     expect(safeHref('//evil.example')).toBeNull()
     expect(safeHref('/\\evil.example')).toBeNull()
+    expect(safeHref('/\t/evil.example')).toBeNull() // browsers drop the tab: "//evil.example"
+    expect(safeHref('/\n/evil.example')).toBeNull()
     expect(appRoute('/tasks/?task=abc')).toBe('/tasks/?task=abc') // the router ignores the trailing slash
     expect(appRoute('/contacts?person=1')).toBe('/contacts?person=1')
     for (const serverSide of [

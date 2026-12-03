@@ -52,7 +52,47 @@ class SpaTests(TestCase):
                          ("/photos/geoguessr_ent/", "/photos/locate"), ("/accounts/profile/dan/", "/users/dan")):
             self.assertRedirects(self.client.get(old), new, status_code=301, fetch_redirect_response=False)
 
+    def test_redirects_never_leave_the_site(self):
+        from .utils import local_path
+        for path in ("/app//evil.com", "/app/%2F%2Fevil.com", "/app/\\evil.com", "/app/%5Cevil.com",
+                     "/app/%2F%5Cevil.com", "/app//%09/evil.com", "/app/%09//evil.com"):
+            r = self.client.get(path)
+            self.assertEqual(r.status_code, 301, path)
+            self.assertIn(r["Location"], ("/evil.com", "/"), path)
+        for url, expected in (("/tasks?a=//b", "/tasks?a=//b"), ("//evil.com", "/evil.com"), ("/\\evil.com", "/evil.com"),
+                              ("\\/evil.com", "/evil.com"), ("/\t/evil.com", "/evil.com"), ("/a\nb", "/"),
+                              ("https://evil.com", "/"), ("javascript:alert(1)", "/"), ("", "/")):
+            self.assertEqual(local_path(url), expected, repr(url))
+
     def test_reserved_prefixes_are_never_the_app(self):
         for path in ("/api/v2/nope", "/feeds/nope.ics", "/static/nope.js", "/.well-known/x"):
             self.assertEqual(self.client.get(path).status_code, 404, path)
-        self.assertEqual(self.client.get("/admin/").status_code, 302)  # Django admin's own sign-in
+        self.assertEqual(self.client.get("/admin/").status_code, 302)  # to the sign-in page
+
+    def test_production_cookies_are_https_only(self):
+        from Comptech import settings as production  # local testing (settings_local) runs on plain http
+        self.assertTrue(production.SESSION_COOKIE_SECURE and production.CSRF_COOKIE_SECURE)
+        with self.settings(SECURE_PROXY_SSL_HEADER=production.SECURE_PROXY_SSL_HEADER, CSRF_COOKIE_SECURE=True):
+            r = self.client.get("/login", HTTP_X_FORWARDED_PROTO="https")  # what nginx sends
+            self.assertTrue(r.wsgi_request.is_secure())
+            self.assertTrue(r.cookies["csrftoken"]["secure"])
+
+    def test_the_admin_signs_in_through_the_app_and_still_needs_staff(self):
+        r = self.client.get("/admin/", follow=True)
+        self.assertEqual(r.redirect_chain[-1], ("/login?next=/admin/", 302))
+        for nxt in ("//evil.com", "https://evil.com/", "/tasks"):  # only somewhere in the admin
+            r = self.client.get("/admin/login/", {"next": nxt})
+            self.assertRedirects(r, "/login?next=/admin/", fetch_redirect_response=False)
+        self.assertRedirects(self.client.get("/admin/password_change/"), "/settings#set-password",
+                             fetch_redirect_response=False)
+
+        self.client.force_login(ComptechUser.objects.create_user("amy", password="pw"))
+        r = self.client.get("/admin/", follow=True)  # signed in, not staff: refused, not sent round again
+        self.assertEqual(r.status_code, 403)
+
+        self.client.force_login(ComptechUser.objects.create_user("root", password="pw", is_staff=True, is_superuser=True))
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+        self.assertRedirects(self.client.get("/admin/login/", {"next": "/admin/users/"}), "/admin/users/",
+                             fetch_redirect_response=False)
+        self.assertEqual(self.client.post("/admin/logout/").status_code, 200)
+        self.assertEqual(self.client.get("/api/v2/me").status_code, 401)
