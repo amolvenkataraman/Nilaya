@@ -5,32 +5,18 @@
 // (GET /places/here: the place, state and country, parks, water, airport, time zone, nearby) and outlines the
 // smallest area the point is in; a search result is outlined the same way.
 import { useEffect, useRef, useState } from 'react'
-import { Icon } from '../../components/Icon'
-import { buttonClass } from '../../components/ui'
-import { cn } from '../../lib/cn'
-import { fmtTime } from '../../lib/dates'
-import { iconMarkup } from '../../lib/favicon'
 import { countMarker } from '../../lib/map/countMarker'
-import { type Box, directionsUrl, fmtCoords } from '../../lib/map/geo'
+import { type Box, fmtCoords } from '../../lib/map/geo'
 import { gridCluster } from '../../lib/map/gridCluster'
 import { useHeatLayer } from '../../lib/map/heat'
-import { HeatRamp } from '../../lib/map/HeatFilters'
 import L from '../../lib/map/leaflet'
 import type { HeatPoint } from '../../lib/map/points'
 import { useLeafletMap } from '../../lib/map/useLeafletMap'
 import { useViewportBox } from '../../lib/map/useViewportBox'
-import {
-  categoryIcon,
-  fetchHere,
-  fetchOutline,
-  type Here,
-  type Pin as Place,
-  type PlaceStatus,
-  STATUSES,
-  type Suggestion,
-  stars,
-} from './api'
+import { fetchHere, fetchOutline, type Here, type Pin as Place, type Suggestion } from './api'
 import { placeText } from '../../lib/format'
+import { MapLegend } from './MapLegend'
+import { el, hereLines, pinIcon, placePopup, pop, statusLabel } from './placeMarkers'
 
 interface Props {
   places: Place[]
@@ -74,69 +60,6 @@ function accentColour(): string {
 }
 const CLUSTER_PX = 44
 const USER_DOT = '#2563eb'
-
-/** Teardrop outline on a 28x36 box (the classic map's shape); the tip is at (14, 35). */
-export const PIN_PATH = 'M14 1C6.8 1 1 6.7 1 13.7 1 23.2 14 35 14 35s13-11.8 13-21.3C27 6.7 21.2 1 14 1z'
-const glyph = (inner: string) =>
-  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${inner}</svg>`
-const DOT = '<circle cx="12" cy="12" r="3.5" fill="currentColor" stroke="none"/>'
-const statusLabel = (s: PlaceStatus) => STATUSES.find((x) => x.key === s)?.label ?? 'Saved'
-
-/** One divIcon per (category, status, selected), built once: the HTML is constants only (Icon path data and
- *  fixed class names from lib/map/map.css; unknown categories get a dot), so no place text reaches innerHTML. */
-const pinIcons = new Map<string, L.DivIcon>()
-function pinIcon(category: string, st: PlaceStatus, selected: boolean): L.DivIcon {
-  const name = categoryIcon(category)
-  const key = `${name ?? ''}|${st}|${selected ? 1 : 0}`
-  let icon = pinIcons.get(key)
-  if (!icon) {
-    const badge = st === 'visited' ? `<span class="map-pin-badge">${glyph(iconMarkup('check'))}</span>` : ''
-    icon = L.divIcon({
-      className: 'map-pin-icon',
-      html:
-        `<div class="map-pin st-${st}${selected ? ' is-selected' : ''}"><svg class="map-pin-shape" viewBox="0 0 28 36" aria-hidden="true" focusable="false"><path d="${PIN_PATH}"/></svg>` +
-        `<span class="map-pin-glyph">${glyph(name ? iconMarkup(name) : DOT)}</span>${badge}</div>`,
-      iconSize: [28, 36],
-      iconAnchor: [14, 35],
-      tooltipAnchor: [0, -30],
-      popupAnchor: [0, -32],
-    })
-    pinIcons.set(key, icon)
-  }
-  return icon
-}
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag)
-  e.className = cls
-  if (text !== undefined) e.textContent = text
-  return e
-}
-// Popup content classes. `.leaflet-container a` colours links, so the Directions button restates its colour.
-const pop = {
-  wrap: 'grid gap-1',
-  title: 'pr-4 text-sm font-semibold [overflow-wrap:anywhere]',
-  meta: 'text-xs text-muted',
-  text: 'text-xs whitespace-pre-line [overflow-wrap:anywhere]',
-  actions: 'mt-1.5 flex gap-1.5',
-  button: buttonClass({ size: 'sm', className: 'text-fg! hover:no-underline' }),
-  primary: buttonClass({ size: 'sm', variant: 'primary', className: 'text-accent-fg!' }),
-}
-
-/** What a map click learned, as short lines: parks, water, airport, local time, nearby. */
-function hereLines(h: Here): string[] {
-  const out: string[] = []
-  const extraParks = h.parks.map((p) => p.name).filter((n) => n && !(h.place ?? '').includes(n))
-  if (extraParks.length) out.push(`In ${extraParks.map(placeText).join(', ')}`)
-  if (h.water) out.push(`${h.water.relation === 'near' ? 'Near' : 'On'} ${h.water.name}`)
-  if (h.airport) out.push(`At ${h.airport.name}`)
-  if (h.tz) {
-    out.push(`${fmtTime(new Date(), h.tz)} local time · ${h.tz.replace(/_/g, ' ')}`)
-  }
-  const near = h.nearby.filter((n) => n.kind !== 'locality').slice(0, 3)
-  if (near.length) out.push(`Nearby: ${near.map((n) => n.name).join(', ')}`)
-  return out
-}
 
 export function PlaceMap({
   places,
@@ -281,7 +204,15 @@ export function PlaceMap({
         })
         // Leaflet treats string content as HTML, so tooltips and popups always get DOM nodes.
         mk.once('mouseover', () => mk.bindTooltip(el('span', '', p.name), { direction: 'top' }).openTooltip())
-        mk.bindPopup(() => popup(p), { autoPanPadding: [24, 24] })
+        mk.bindPopup(
+          () =>
+            placePopup(p, {
+              categoryLabel: cb.current.categoryLabel,
+              onDetails: () => cb.current.onSelect(p.id),
+              onEdit: cb.current.canEdit(p) ? () => cb.current.onEdit(p) : undefined,
+            }),
+          { autoPanPadding: [24, 24] },
+        )
         mk.on('click', () => cb.current.onSelect(p.id))
         mk.on('keydown', (e: L.LeafletKeyboardEvent) => {
           if (e.originalEvent.key !== 'Enter' && e.originalEvent.key !== ' ') return
@@ -472,86 +403,10 @@ export function PlaceMap({
     }
   }, [selected, places, map])
 
-  function popup(p: Place): HTMLElement {
-    const wrap = el('div', pop.wrap)
-    wrap.append(el('div', pop.title, p.name))
-    const st =
-      p.status === 'visited' ? `Visited${p.visited_on ? ` ${p.visited_on}` : ''}` : p.status === 'want_to_go' ? 'Want to go' : 'Saved'
-    const meta = [cb.current.categoryLabel(p.category), st, stars(p.rating)].filter(Boolean).join(' · ')
-    if (meta) wrap.append(el('div', pop.meta, meta))
-    if (p.address) wrap.append(el('div', pop.text, p.address))
-    if (p.description) wrap.append(el('div', pop.text, p.description))
-    if (p.notes) wrap.append(el('div', pop.meta, p.notes))
-    const details = el('button', pop.button, 'Details')
-    details.type = 'button'
-    details.addEventListener('click', () => cb.current.onSelect(p.id))
-    const actions = el('div', pop.actions)
-    const dir = el('a', pop.button, 'Directions')
-    dir.href = directionsUrl(p.latitude, p.longitude)
-    dir.target = '_blank'
-    dir.rel = 'noopener noreferrer'
-    actions.append(details, dir)
-    if (cb.current.canEdit(p)) {
-      const edit = el('button', pop.button, 'Edit')
-      edit.type = 'button'
-      edit.addEventListener('click', () => cb.current.onEdit(p))
-      actions.append(edit)
-    }
-    wrap.append(actions)
-    return wrap
-  }
-
-  const pinFill = { saved: 'fill-accent', want_to_go: 'fill-warning', visited: 'fill-success' } as const
-  const dot = 'size-2.5 flex-none rounded-full border-[1.5px]'
   return (
     <>
       <section ref={box} className="absolute inset-0 bg-surface-2" aria-label="Map of places" />
-      <ul
-        className="absolute bottom-3 left-3 z-500 m-0 flex max-w-[calc(100%-6rem)] flex-wrap gap-x-3 gap-y-1 rounded-md bg-[color-mix(in_srgb,var(--app-surface)_92%,transparent)] px-2.5 py-1.5 text-xs text-fg shadow-pop max-md:hidden"
-        aria-label="Map legend"
-      >
-        {STATUSES.map((s) => (
-          <li key={s.key} className="inline-flex items-center gap-1.5">
-            <span className={cn('relative inline-block h-3.5 w-2.75 flex-none', s.key === 'visited' && 'mr-0.75')} aria-hidden="true">
-              <svg
-                viewBox="0 0 28 36"
-                className={cn(
-                  'block size-full overflow-visible stroke-white stroke-2 drop-shadow-[0_0_0.5px_rgba(0,0,0,0.5)]',
-                  pinFill[s.key],
-                )}
-              >
-                <path d={PIN_PATH} />
-              </svg>
-              {s.key === 'visited' && (
-                <span className="absolute -top-0.5 -right-1 box-border flex size-[7px] rounded-full bg-white p-[0.5px] text-success shadow-[0_0_0_1px_var(--app-success)] [&>svg]:size-full">
-                  <Icon name="check" size={7} />
-                </span>
-              )}
-            </span>
-            {s.label}
-          </li>
-        ))}
-        {suggestions && suggestions.length > 0 && (
-          <li className="inline-flex items-center gap-1.5">
-            <span className={cn(dot, 'border-dashed border-accent bg-transparent')} />
-            Suggested
-          </li>
-        )}
-        <li className="inline-flex items-center gap-1.5">
-          <span className="inline-grid h-4 min-w-4 place-items-center rounded-full bg-fg px-1 text-3xs text-bg">3</span>Group
-        </li>
-        {userPos && (
-          <li className="inline-flex items-center gap-1.5">
-            <span className={cn(dot, 'border-white bg-[#2563eb] shadow-[0_0_0_1px_var(--app-border)]')} />
-            You
-          </li>
-        )}
-        {heat && (
-          <li className="inline-flex items-center gap-1.5">
-            Photos <HeatRamp /> more
-          </li>
-        )}
-      </ul>
+      <MapLegend suggested={!!suggestions?.length} you={!!userPos} heat={!!heat} />
     </>
   )
 }
