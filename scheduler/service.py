@@ -95,16 +95,23 @@ def parse_ident(ident):
 
 
 def resolve(ident, qs=None):
-    """(row, original_start). For an override's own uuid, returns its series and its original start."""
+    """(row, original_start). For an override's own uuid, returns its series and its original start. A changed
+    occurrence left behind by a series that no longer repeats is its own row (original None), never the series:
+    editing or deleting it must not edit or delete the whole event."""
     try:
         eid, original = parse_ident(ident)
     except (ValueError, TypeError):
         return None, None
     e = (qs if qs is not None else Event.objects).select_related("calendar").filter(id=eid).first()
     if e is not None and e.recurrence_parent_id and original is None:
-        original = e.original_start
-        e = Event.objects.select_related("calendar").get(id=e.recurrence_parent_id)
+        series = Event.objects.select_related("calendar").get(id=e.recurrence_parent_id)
+        if not series.rrule:
+            return e, None
+        e, original = series, e.original_start
     if e is not None and original is not None and not e.rrule:
+        left = override_for(e, original) if not e.recurrence_parent_id else None
+        if left is not None:
+            return left, None
         original = None  # a plain event addressed with a time: it's just the event
     return e, original
 
@@ -159,9 +166,18 @@ def make_override(series, original):
     return o
 
 
+def lock_series(series):
+    """Re-read a series' recurrence under a row lock (call inside a transaction): two quick edits of one series, like
+    deleting two occurrences, would otherwise each save their own copy of its exdates and lose the other's."""
+    fresh = Event.objects.select_for_update().only("rrule", "exdates", "rdates").get(pk=series.pk)
+    series.rrule, series.exdates, series.rdates = fresh.rrule, fresh.exdates, fresh.rdates
+    return series
+
+
 def cancel_occurrence(series, original):
     """Delete one occurrence: an EXDATE on the series (and its override row goes)."""
     with transaction.atomic():
+        lock_series(series)
         Event.objects.filter(recurrence_parent=series, original_start=original).delete()
         k = rec.key(original)
         if k not in (series.exdates or []):
@@ -175,17 +191,18 @@ def split(series, original):
     tz = rec.event_zone(series)
     if original <= series.startdate:
         return series
-    occ = rec.occurrence_at(series, original, tz)
-    if occ is None:
-        raise LookupError("No such occurrence")
-    k = rec.key(original)
-    p = rec.parts(series.rrule)
-    rule = series.rrule
-    if "COUNT" in p:
-        done = rec.rule_count_before(series, tz, original)  # RDATEs don't count towards COUNT
-        p["COUNT"] = str(max(1, int(p["COUNT"]) - done))
-        rule = ";".join([f"FREQ={p.pop('FREQ')}"] + [f"{a}={b}" for a, b in p.items()])
     with transaction.atomic():
+        lock_series(series)
+        occ = rec.occurrence_at(series, original, tz)
+        if occ is None:
+            raise LookupError("No such occurrence")
+        k = rec.key(original)
+        p = rec.parts(series.rrule)
+        rule = series.rrule
+        if "COUNT" in p:
+            done = rec.rule_count_before(series, tz, original)  # RDATEs don't count towards COUNT
+            p["COUNT"] = str(max(1, int(p["COUNT"]) - done))
+            rule = ";".join([f"FREQ={p.pop('FREQ')}"] + [f"{a}={b}" for a, b in p.items()])
         new = _clone(series, startdate=occ.startdate, enddate=occ.enddate, start_date=occ.start_date,
                      end_date=occ.end_date, rrule=rule,
                      exdates=[x for x in (series.exdates or []) if x >= k],
@@ -230,11 +247,69 @@ def shift_series(series, delta):
         Event.objects.filter(pk=o.pk).update(original_start=move(o.original_start), **times)
 
 
+def drop_stale_exceptions(series):
+    """After a series' rule or times change for all (or following) occurrences: changed occurrences and EXDATEs that
+    no longer fall on an occurrence are dropped, as Google does, instead of staying behind as ghosts (listed, but
+    belonging to nothing). One that still matches keeps its changes. A series that no longer repeats keeps none.
+    Sets series.exdates/rdates in memory (the caller saves the series)."""
+    overrides = Event.objects.filter(recurrence_parent=series)
+    if not series.rrule:
+        overrides.delete()
+        series.exdates, series.rdates = [], []
+        return
+    if not rec.well_formed(series.rrule):  # an old row's unusable rule: no occurrence would match, keep everything
+        return
+    tz = rec.event_zone(series)
+    exists = lambda m: rec.occurrence_at(series, m, tz) is not None  # noqa: E731
+    series.exdates = [k for k in series.exdates or [] if exists(rec.parse_moment(k))]
+    stale = [pk for pk, original in overrides.values_list("pk", "original_start") if not exists(original)]
+    Event.objects.filter(pk__in=stale).delete()
+
+
+def rezone_calendar(cal, old_tz):
+    """After a calendar's time zone changed (``cal`` has the new one): all-day events' times become the new zone's
+    midnights (their dates are the truth), and series repeating in the calendar's zone (no zone of their own) move
+    their exdates, rdates and changed occurrences to the same wall-clock occurrences in the new zone, as
+    shift_series does for a move, so deleted and changed occurrences stay deleted and changed. Timed events keep
+    their instants."""
+    new_tz = cal.tz
+    if str(new_tz) == str(old_tz):
+        return
+    naive = lambda m, tz: m.astimezone(tz).replace(tzinfo=None)  # noqa: E731
+    midnight = lambda d: dt.datetime.combine(d, dt.time())  # noqa: E731
+    with transaction.atomic():
+        series = list(Event.objects.select_for_update().filter(calendar=cal, recurrence_parent__isnull=True,
+                                                               time_zone="").exclude(rrule="").select_related("calendar"))
+        for s in series:
+            # The same occurrence = the same wall-clock distance from the series' start.
+            all_day = s.kind == "all_day" and s.start_date
+            old0 = midnight(s.start_date) if all_day else naive(s.startdate, old_tz)
+            new0 = midnight(s.start_date) if all_day else naive(s.startdate, new_tz)
+            move = lambda m: (new0 + (naive(m, old_tz) - old0)).replace(tzinfo=new_tz).astimezone(rec.UTC)  # noqa: E731
+            s.exdates = [rec.key(move(rec.parse_moment(x))) for x in s.exdates or []]
+            s.rdates = [rec.key(move(rec.parse_moment(x))) for x in s.rdates or []]
+            s.calendar = cal
+            s.save(update_fields=["exdates", "rdates"])  # recurrence_end and all-day times follow (normalize)
+            rows = list(Event.objects.filter(recurrence_parent=s).order_by("original_start")
+                        .values_list("pk", "original_start"))
+            moved = [(pk, move(o)) for pk, o in rows]
+            if moved and moved[0][1] > rows[0][1]:  # from the far end, so no key lands on one not yet moved
+                moved.reverse()
+            for pk, o in moved:
+                Event.objects.filter(pk=pk).update(original_start=o)
+        days = list(Event.objects.filter(calendar=cal, kind="all_day", start_date__isnull=False))
+        for e in days:
+            e.startdate = rec.local_midnight(e.start_date, new_tz)
+            e.enddate = rec.local_midnight(e.end_date or e.start_date + dt.timedelta(days=1), new_tz)
+        Event.objects.bulk_update(days, ["startdate", "enddate"], batch_size=500)
+
+
 def delete_following(series, original):
     if original <= series.startdate:
         series.delete()
         return
     with transaction.atomic():
+        lock_series(series)
         Event.objects.filter(recurrence_parent=series, original_start__gte=original).delete()
         series.rrule = rec.until_rule(series.rrule, original)
         series.save()
