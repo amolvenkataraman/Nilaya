@@ -129,9 +129,9 @@ export function Viewer({
 
   // Prefetch only the next original, when idle and on a fast connection; never more than one.
   const prefetch = useRef<HTMLImageElement | null>(null)
-  const currentSrc = photo && !photo.video ? safeHref(photo.url) : null
+  const currentSrc = photo && !photo.video ? safeHref(photo.view_url) : null
   useEffect(() => {
-    const src = next && !next.video ? safeHref(next.url) : null
+    const src = next && !next.video ? safeHref(next.view_url) : null
     const old = prefetch.current
     if (old && old.src !== (src && new URL(src, location.href).href)) {
       // Cancel an unfinished prefetch we no longer need (unless it is the photo now on screen).
@@ -449,7 +449,7 @@ function Media({
   fit: Fit | null
   onNatural: (w: number, h: number) => void
 }) {
-  const full = safeHref(photo.url)
+  const full = safeHref(photo.view_url) // a HEIF photo comes as a JPEG; downloads keep the original
   const thumb = safeHref(photo.thumb_url)
   const [loaded, setLoaded] = useState(false)
   const ratio = photo.aspect > 0 ? photo.aspect : 1

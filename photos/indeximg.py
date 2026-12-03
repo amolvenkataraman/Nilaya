@@ -2,6 +2,7 @@ from django.conf import settings
 from django.utils import timezone
 from photos.models import *
 from users.models import *
+from photos import imaging
 
 from PIL import Image
 import datetime
@@ -11,10 +12,10 @@ import shutil
 
 def _extract_date_taken(filepath) -> datetime.datetime:
     import re
-    # 1. Try to read from EXIF using PIL
+    # 1. Try to read from EXIF using PIL (photos/imaging.py: any format, HEIF included)
     try:
         with Image.open(filepath) as img:
-            exif = img._getexif()
+            exif = imaging.exif(img)
             if exif:
                 # Try tags in order: 36867 (DateTimeOriginal), 306 (DateTime), 36868 (DateTimeDigitized)
                 for tag in (36867, 306, 36868):
@@ -70,7 +71,7 @@ def photo_ingest_for_album(album, user, refresh_matviews=True) -> list:
 
     # Everything under Ingest/, at any depth (previously only files exactly one folder down).
     all_files = list(glob.glob(f"{album.location}Ingest/**/*.*", recursive=True))
-    normal_extensions = ["jpg", "jpeg", "png", "mp4", "mpg", "m4v", "mov", "mod", "avi", "3gp", "mkv", "gif", "heic"]
+    normal_extensions = ["jpg", "jpeg", "png", "mp4", "mpg", "m4v", "mov", "mod", "avi", "3gp", "mkv", "gif", "heic", "heif", "hif"]
     raw_extensions = ["dng", "cr2", "cr3", "nef", "arw", "srw", "orf", "rw2", "raf", "pef", "3fr", "erf", "mef", "mos", "crw", "kdc", "sr2", "x3f", "mrw"]
     
     normal_files = []

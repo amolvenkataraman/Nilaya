@@ -5886,6 +5886,8 @@ export interface components {
             url: string;
             /** Video */
             video: boolean;
+            /** View Url */
+            view_url: string;
             /** Width */
             width: number | null;
         };
@@ -5942,6 +5944,8 @@ export interface components {
             url: string;
             /** Video */
             video: boolean;
+            /** View Url */
+            view_url: string;
             /** Width */
             width: number | null;
         };

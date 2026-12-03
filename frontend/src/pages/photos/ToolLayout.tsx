@@ -39,7 +39,7 @@ export const skipKey = (e: KeyboardEvent) =>
 
 /** The photo, filling its panel; the thumbnail shows until the original has decoded. */
 export function PhotoShot({ photo }: { photo: Photo }) {
-  const full = safeHref(photo.url)
+  const full = safeHref(photo.view_url)
   const thumb = safeHref(photo.thumb_url)
   const [ready, setReady] = useState(false)
   const media = 'size-full min-h-0 object-contain [grid-area:1/1]'

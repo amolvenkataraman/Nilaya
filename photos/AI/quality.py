@@ -11,8 +11,14 @@ def blur_score(path: str):
     Returns None if the file cannot be read (e.g. unsupported format).
     """
     img = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
-    if img is None:
-        return None
+    if img is None:  # formats OpenCV can't read (HEIF): decode with Pillow
+        try:
+            import numpy as np
+            from PIL import Image, ImageOps
+            with Image.open(path) as im:
+                img = np.asarray(ImageOps.exif_transpose(im).convert("L"))
+        except Exception:
+            return None
     return float(cv2.Laplacian(img, cv2.CV_64F).var())
 
 

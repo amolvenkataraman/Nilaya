@@ -17,7 +17,8 @@ from .models import Album_Subscriber, Photo
 class PhotoOut(Schema):
     id: uuid.UUID
     thumb_url: str
-    url: str
+    url: str       # the library file (downloads, "open original")
+    view_url: str  # what to show: the same file, or a JPEG of a HEIF photo (photos/imaging.py)
     width: Optional[int]
     height: Optional[int]
     aspect: float
@@ -45,6 +46,10 @@ class PhotoOut(Schema):
     @staticmethod
     def resolve_url(obj):
         return signed.file_url(obj)
+
+    @staticmethod
+    def resolve_view_url(obj):
+        return signed.view_url(obj)
 
     @staticmethod
     def resolve_aspect(obj):

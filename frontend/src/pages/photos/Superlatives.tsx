@@ -158,6 +158,7 @@ const asPhoto = (p: RankedItem): Photo => ({
   id: p.id,
   thumb_url: p.thumb_url,
   url: '',
+  view_url: '',
   width: p.width,
   height: p.height,
   aspect: p.width && p.height ? p.width / p.height : 1,

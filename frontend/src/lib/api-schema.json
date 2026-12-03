@@ -8034,6 +8034,10 @@
             "title": "Video",
             "type": "boolean"
           },
+          "view_url": {
+            "title": "View Url",
+            "type": "string"
+          },
           "width": {
             "anyOf": [
               {
@@ -8050,6 +8054,7 @@
           "id",
           "thumb_url",
           "url",
+          "view_url",
           "width",
           "height",
           "aspect",
@@ -8273,6 +8278,10 @@
             "title": "Video",
             "type": "boolean"
           },
+          "view_url": {
+            "title": "View Url",
+            "type": "string"
+          },
           "width": {
             "anyOf": [
               {
@@ -8289,6 +8298,7 @@
           "id",
           "thumb_url",
           "url",
+          "view_url",
           "width",
           "height",
           "aspect",

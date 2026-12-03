@@ -1,5 +1,6 @@
 import datetime
 import os
+import shutil
 import tempfile
 from unittest import mock
 
@@ -211,3 +212,86 @@ class SignedMediaUrlTests(TestCase):
                 r = self.client.get(url)
                 self.assertEqual((r.status_code, b"".join(r.streaming_content)), (200, body), url)
             self.assertEqual(self.client.get(item["thumb_url"].replace("v=2", "v=3")).status_code, 404)
+
+
+@override_settings(PHOTOS_ROOT=tempfile.gettempdir() + "/")
+class HeifTests(TestCase):
+    """HEIF photos (photos/imaging.py): ingest reads their date, camera and location; browsers get a JPEG."""
+
+    @classmethod
+    def setUpTestData(cls):
+        from PIL import Image, TiffImagePlugin
+
+        from . import imaging
+        imaging.register()
+        cls.dir = tempfile.mkdtemp()
+        cls.addClassCleanup(shutil.rmtree, cls.dir)
+        cls.user = ComptechUser.objects.create_user("hana", password="pw")
+        cls.album = Album.objects.create(name="iPhone", owner=cls.user, location=cls.dir + "/")
+        exif = Image.Exif()
+        exif[0x010F], exif[0x0110] = "Apple", "iPhone 15"
+        exif.get_ifd(0x8769)[36867] = "2024:05:06 07:08:09"  # DateTimeOriginal
+        r = TiffImagePlugin.IFDRational
+        exif.get_ifd(0x8825).update({1: "N", 2: (r(43), r(28), r(12)), 3: "W", 4: (r(80), r(32), r(24)),
+                                     5: b"\x00", 6: r(331)})
+        # Upright 300x200 (wide) picture, as a phone stores it: sideways pixels plus an orientation to turn them.
+        img = Image.new("RGB", (300, 200), (200, 40, 40))
+        img.paste((40, 40, 200), (0, 0, 150, 200))
+        exif[0x0112] = 6
+        img.transpose(Image.Transpose.ROTATE_90).save(f"{cls.dir}/IMG_0001.HEIC", quality=90, exif=exif.tobytes())
+        cls.photo = Photo.objects.create(owner=cls.user, album=cls.album, filepath="IMG_0001.HEIC", orientation="")
+
+    def test_date_camera_location_and_size(self):
+        from .indeximg import _extract_date_taken
+        self.assertEqual(_extract_date_taken(self.photo.get_filepath()), datetime.datetime(2024, 5, 6, 7, 8, 9))
+        p = self.photo
+        p.update_info_photo()
+        self.assertEqual((p.camera_make, p.camera_model), ("Apple", "iPhone 15"))
+        self.assertAlmostEqual(p.latitude, 43 + 28 / 60 + 12 / 3600, places=5)
+        self.assertAlmostEqual(p.longitude, -(80 + 32 / 60 + 24 / 3600), places=5)
+        self.assertAlmostEqual(p.altitude, 331)
+        self.assertEqual((p.width, p.height), (300, 200))  # turned once, not twice
+
+    def test_thumbnail_and_blur(self):
+        from .AI.quality import blur_score
+        with tempfile.TemporaryDirectory() as thumbs, override_settings(THUMBNAIL_DIR=thumbs + "/"):
+            self.photo.gen_thumbnail()
+            self.assertEqual((self.photo.thumbnail_width, self.photo.thumbnail_height), (300, 200))
+        self.assertIsNotNone(blur_score(self.photo.get_filepath()))
+
+    def test_browsers_get_a_jpeg_and_downloads_the_original(self):
+        from io import BytesIO
+
+        from PIL import Image
+
+        from . import signed
+        url = signed.view_url(self.photo)
+        self.assertTrue(url.startswith("/photo_view/"), url)
+        self.assertEqual(signed.file_url(self.photo).split("/", 3)[3], url.split("/", 3)[3])
+        r = self.client.get(url)  # no sign-in: the signature is the permission, as for /photo_cdn/
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/jpeg"))
+        self.assertIn("immutable", r["Cache-Control"])
+        with Image.open(BytesIO(r.content)) as jpeg:
+            self.assertEqual(jpeg.size, (300, 200))
+            self.assertFalse(jpeg.getexif())  # no location or camera details
+            left, right = jpeg.getpixel((20, 100)), jpeg.getpixel((280, 100))
+            self.assertGreater(left[2], left[0])   # blue half on the left: upright
+            self.assertGreater(right[0], right[2])
+
+    def test_view_refuses_bad_signatures_other_files_and_escapes(self):
+        from . import signed
+        path = signed.view_url(self.photo).split("/", 3)[3]
+        self.assertEqual(self.client.get(f"/photo_view/{'0' * 32}/{path}").status_code, 404)
+        jpg = signed.signed_url("photo_view", self.photo.get_path().replace(".HEIC", ".jpg"))
+        self.assertEqual(self.client.get(jpg).status_code, 404)  # only HEIF is converted
+        escape = signed.signed_url("photo_view", "../etc/x.heic")
+        self.assertEqual(self.client.get(escape).status_code, 404)
+        from PIL import Image
+        Image.new("RGB", (8, 8)).save(f"{self.dir}/fake.heic", "PNG")  # not HEIF inside: refused, not decoded
+        fake = Photo(album=self.album, filepath="fake.heic")
+        self.assertEqual(self.client.get(signed.view_url(fake)).status_code, 404)
+
+    def test_other_photos_are_shown_as_they_are(self):
+        from . import signed
+        jpeg = Photo(album=self.album, filepath="2024/5/a.jpg")
+        self.assertEqual(signed.view_url(jpeg), signed.file_url(jpeg))

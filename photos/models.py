@@ -11,6 +11,9 @@ from django.conf import settings as _settings
 SALT = _settings.SALT
 from GPSPhoto import gpsphoto
 import exiftool
+from PIL import Image
+
+from photos import imaging
 
 
 
@@ -23,6 +26,24 @@ EXIF_FIELDS = {
 EXIF_SKIP = frozenset({"Make", "Model", "GPSInfo", "ExifOffset", "InteropOffset", "MakerNote", "UserComment",
                        "PrintImageMatching", "JPEGInterchangeFormat", "JPEGInterchangeFormatLength"})
 EXIF_MAX_TEXT = 256  # longer values are file data, not details
+
+
+def read_gps(path, img=None):
+    """(latitude, longitude, altitude or None) of a photo file, or None. GPSPhoto first (JPEGs, as before); Pillow's
+    reading (photos/imaging.py) when GPSPhoto finds nothing or can't parse the file (HEIF)."""
+    try:
+        data = gpsphoto.getGPSData(path)
+        if data.get("Latitude") is not None and data.get("Longitude") is not None:
+            return data["Latitude"], data["Longitude"], data.get("Altitude")
+    except Exception:
+        pass
+    try:
+        if img is not None:
+            return imaging.gps(img)
+        with Image.open(path) as opened:
+            return imaging.gps(opened)
+    except Exception:
+        return None
 
 
 def exif_tags(exif, clean):
@@ -201,19 +222,14 @@ class Photo(models.Model):
 
     def refresh_gps_data(self):
         try:
-            gpsdata = gpsphoto.getGPSData(self.album.location + self.filepath)
-            try:
-                self.latitude = gpsdata['Latitude']
-                self.longitude = gpsdata['Longitude']
-                try:
-                    self.altitude = gpsdata['Altitude']
-                except: pass
-
+            found = read_gps(self.album.location + self.filepath)
+            if found:
+                self.latitude, self.longitude, altitude = found
+                if altitude is not None:
+                    self.altitude = altitude
                 self.refresh_city_data()
-            except: pass
-
             self.save()
-        except: pass
+        except Exception: pass
 
     def update_info_exiftool(self, orig=False, update_location=True):
         try:
@@ -303,21 +319,16 @@ class Photo(models.Model):
                 self.width, self.height = self.height, self.width
             self.calculate_megapixels()
 
-            try:
-                gpsdata = gpsphoto.getGPSData(f)
-                try:
-                    self.latitude = gpsdata['Latitude']
-                    self.longitude = gpsdata['Longitude']
-                    try:
-                        self.altitude = gpsdata['Altitude']
-                    except Exception: pass
-                except Exception: pass
-            except Exception: pass
+            found = read_gps(f, img)
+            if found:
+                self.latitude, self.longitude, altitude = found
+                if altitude is not None:
+                    self.altitude = altitude
 
             self.orientation = 1
 
             try:
-                exif = img._getexif()
+                exif = imaging.exif(img)
                 if exif is not None:
                     exif1 = {TAGS.get(key, key): value for key, value in exif.items()}
                     exif = exif1

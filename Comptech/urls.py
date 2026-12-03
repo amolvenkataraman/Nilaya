@@ -13,6 +13,7 @@ from django.urls import include, path, re_path
 
 from Comptech import spa
 from Comptech.api_v2 import api as api_v2
+from photos.imaging import heif_as_jpeg
 
 admin.site.site_header = admin.site.site_title = "Nilaya admin"
 admin.site.index_title = "Administration"
@@ -23,6 +24,7 @@ urlpatterns = [
     path("admin/", admin.site.urls),
     path("feeds/", include("feeds.urls")),
     path("favicon.ico", spa.favicon),
+    path("photo_view/<str:signature>/<path:path>", heif_as_jpeg),  # HEIF photos as JPEG (photos/imaging.py)
 ]
 
 if settings.DEBUG:

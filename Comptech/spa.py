@@ -21,7 +21,7 @@ from django.middleware.csrf import get_token
 INDEX = Path(settings.BASE_DIR) / "static_files" / "static" / "app" / "index.html"
 
 # Never served by the app (Comptech/urls.py keeps them out of the catch-all): unknown paths there 404.
-RESERVED = ("api", "admin", "static", "media", "private", "photo_cdn", "feeds", ".well-known", "dav")
+RESERVED = ("api", "admin", "static", "media", "private", "photo_cdn", "photo_view", "feeds", ".well-known", "dav")
 
 # Removed pages: a plain 404 rather than the app (or, signed out, the sign-in page).
 GONE = re.compile(r"^/photos/upload/?$")

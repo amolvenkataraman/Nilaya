@@ -44,3 +44,11 @@ def thumb_url(photo):
 def file_url(photo):
     """The library file as ingested (the bytes `md5_hash` was taken of)."""
     return signed_url("photo_cdn", photo.get_path())
+
+
+def view_url(photo):
+    """What a browser shows: the library file, or for HEIF (which only Safari decodes) a JPEG of it made when
+    asked for (photos/imaging.py heif_as_jpeg)."""
+    from .imaging import is_heif
+    path = photo.get_path()
+    return signed_url("photo_view", path) if is_heif(path) else file_url(photo)

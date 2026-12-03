@@ -8,6 +8,7 @@ os.environ["YOLO_OFFLINE"] = "true"  # no online check, analytics, update checks
 os.environ["YOLO_AUTOINSTALL"] = "false"
 
 from photos.models import *  # noqa: E402
+from photos import imaging  # noqa: E402
 
 WEIGHTS = "models/yolo11n_object365.pt"
 
@@ -198,7 +199,13 @@ def run(images, force_reindex=False, delay=0):
                 print(f"Photo {img.id} (video, {duration}s, {len(frames)} frames) indexed with objects: {sorted(object_numbers)}")
 
             else:
-                results = model(img.get_filepath())
+                path = img.get_filepath()
+                if imaging.is_heif(path):  # YOLO reads files with OpenCV, which can't decode HEIF
+                    from PIL import Image, ImageOps
+                    with Image.open(path) as im:
+                        results = model(ImageOps.exif_transpose(im).convert("RGB"))
+                else:
+                    results = model(path)
                 object_numbers = _collect_objects_from_results(results)
                 print(f"Photo {img.id} indexed with objects: {sorted(object_numbers)}")
 

@@ -264,6 +264,7 @@ function Lightbox({ items, index, onGo, onClose }: { items: Photo[]; index: numb
     }
   }, [])
   const full = safeHref(p.url)
+  const shown = safeHref(p.view_url) // a HEIF photo comes as a JPEG; "Open original" keeps the file
   const thumb = safeHref(p.thumb_url)
   const place = placeText([p.city, p.country].filter(Boolean).join(', '))
   return (
@@ -313,7 +314,7 @@ function Lightbox({ items, index, onGo, onClose }: { items: Photo[]; index: numb
         {p.video ? (
           full && <video key={p.id} src={full} poster={thumb ?? undefined} controls autoPlay playsInline />
         ) : (
-          <img key={p.id} src={full ?? thumb ?? ''} alt="" style={thumb ? { backgroundImage: `url("${thumb}")` } : undefined} />
+          <img key={p.id} src={shown ?? thumb ?? ''} alt="" style={thumb ? { backgroundImage: `url("${thumb}")` } : undefined} />
         )}
       </div>
       {prev !== null && (
