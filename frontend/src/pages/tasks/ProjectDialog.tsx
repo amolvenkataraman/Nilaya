@@ -145,10 +145,12 @@ function ProjectForm({ open, project, parentId, projects, onClose, onCreated }: 
             options={LAYOUTS.map((l) => ({ value: l.value, label: l.label, icon: l.icon }))}
           />
         </FieldGroup>
-        <fieldset className="grid gap-3 border-t border-border pt-3">
-          <legend className="float-left mb-1 text-sm font-semibold">Reminders</legend>
+        <section className="grid gap-3 border-t border-border pt-3" aria-labelledby="project-reminders-h">
+          <h3 id="project-reminders-h" className="text-sm font-semibold">
+            Reminders
+          </h3>
           <ProjectRemindersFields value={reminders ?? loaded} onChange={setReminders} />
-        </fieldset>
+        </section>
       </form>
     </Dialog>
   )

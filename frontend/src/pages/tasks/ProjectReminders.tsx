@@ -44,7 +44,7 @@ export function ProjectRemindersFields({
         max={5}
         disabled={!value}
         empty="Each person's own"
-        hint="Before a task is due, for tasks without reminders of their own. With none, each person's Notifications › Reminders setting applies."
+        hint="For tasks without reminders of their own. None: each person's Notifications › Reminders setting."
         onChange={(m) => onChange({ ...r, reminder_minutes: m })}
       />
     </>
