@@ -67,4 +67,24 @@ class SpaTests(TestCase):
     def test_reserved_prefixes_are_never_the_app(self):
         for path in ("/api/v2/nope", "/feeds/nope.ics", "/static/nope.js", "/.well-known/x"):
             self.assertEqual(self.client.get(path).status_code, 404, path)
-        self.assertEqual(self.client.get("/admin/").status_code, 302)  # Django admin's own sign-in
+        self.assertEqual(self.client.get("/admin/").status_code, 302)  # to the sign-in page
+
+    def test_the_admin_signs_in_through_the_app_and_still_needs_staff(self):
+        r = self.client.get("/admin/", follow=True)
+        self.assertEqual(r.redirect_chain[-1], ("/login?next=/admin/", 302))
+        for nxt in ("//evil.com", "https://evil.com/", "/tasks"):  # only somewhere in the admin
+            r = self.client.get("/admin/login/", {"next": nxt})
+            self.assertRedirects(r, "/login?next=/admin/", fetch_redirect_response=False)
+        self.assertRedirects(self.client.get("/admin/password_change/"), "/settings#set-password",
+                             fetch_redirect_response=False)
+
+        self.client.force_login(ComptechUser.objects.create_user("amy", password="pw"))
+        r = self.client.get("/admin/", follow=True)  # signed in, not staff: refused, not sent round again
+        self.assertEqual(r.status_code, 403)
+
+        self.client.force_login(ComptechUser.objects.create_user("root", password="pw", is_staff=True, is_superuser=True))
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+        self.assertRedirects(self.client.get("/admin/login/", {"next": "/admin/users/"}), "/admin/users/",
+                             fetch_redirect_response=False)
+        self.assertEqual(self.client.post("/admin/logout/").status_code, 200)
+        self.assertEqual(self.client.get("/api/v2/me").status_code, 401)

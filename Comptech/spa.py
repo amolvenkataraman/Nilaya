@@ -8,6 +8,8 @@ This view also:
   public calendars, countdowns, availability and public shared albums);
 - answers 404 for the removed upload portal (/photos/upload), signed in or not;
 - sets the CSRF cookie (the sign-in form posts with it) and a strict Content-Security-Policy.
+
+admin_login replaces Django admin's own sign-in page (Comptech/urls.py).
 """
 
 import re
@@ -15,7 +17,9 @@ from pathlib import Path
 from urllib.parse import quote
 
 from django.conf import settings
-from django.http import HttpResponse, HttpResponseNotFound, HttpResponsePermanentRedirect, HttpResponseRedirect
+from django.contrib import admin
+from django.http import (HttpResponse, HttpResponseForbidden, HttpResponseNotFound, HttpResponsePermanentRedirect,
+                         HttpResponseRedirect)
 from django.middleware.csrf import get_token
 
 from Comptech.utils import local_path
@@ -136,6 +140,20 @@ def index(request):
     response["Cache-Control"] = "no-cache"
     response["Content-Security-Policy"] = CSP
     return response
+
+
+def admin_login(request):
+    """Django admin's sign-in page, replaced by the app's, so a password is only ever checked by the
+    app's sign-in, which limits failed attempts (users/auth_api.py). The admin itself still lets in only
+    active staff: anyone else signed in gets a 403 here instead of a loop back to /login."""
+    target = local_path(request.GET.get("next"), "/admin/")
+    if not target.startswith("/admin/"):
+        target = "/admin/"
+    if not request.user.is_authenticated:
+        return HttpResponseRedirect("/login?next=" + quote(target, safe="/"))
+    if not admin.site.has_permission(request):
+        return HttpResponseForbidden("Your account can't open the admin.", content_type="text/plain")
+    return HttpResponseRedirect(target)
 
 
 def favicon(request):
