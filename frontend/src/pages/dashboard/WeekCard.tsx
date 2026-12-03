@@ -2,7 +2,8 @@
 import { Columns, HBars } from '../../components/charts'
 import { Icon } from '../../components/Icon'
 import { CardBody, CardLink, ErrorBox } from '../../components/ui'
-import { addDays, dayKey, startOfWeek, weekdayName } from '../../lib/dates'
+import { addDays, dayKey, inWeekOrder, startOfWeek, weekdayName } from '../../lib/dates'
+import { usePreferences } from '../../lib/preferences'
 import { useInsights } from '../../lib/queries'
 import { DashCard } from './DashCard'
 
@@ -12,9 +13,10 @@ export function WeekCard({ now }: { now: Date }) {
   const ins = useInsights('week', dayKey(now))
   const d = ins.data
   const delta = d ? d.totals.hours - d.previous.hours : 0
-  const weekStart = startOfWeek(now)
+  const firstDay = usePreferences().week_start
+  const weekStart = startOfWeek(now, firstDay)
   const dayLabels = Array.from({ length: 7 }, (_, i) => weekdayName(addDays(weekStart, i), 'short').slice(0, 2))
-  const todayIdx = (now.getDay() + 6) % 7
+  const todayIdx = (now.getDay() - firstDay + 7) % 7
   return (
     <DashCard
       title="This week"
@@ -44,7 +46,14 @@ export function WeekCard({ now }: { now: Date }) {
                 {hours(Math.abs(delta))} vs last week
               </span>
             </div>
-            <Columns title="Hours per day" values={d.by_weekday} labels={dayLabels} highlight={todayIdx} format={hours} height={76} />
+            <Columns
+              title="Hours per day"
+              values={inWeekOrder(d.by_weekday, firstDay)}
+              labels={dayLabels}
+              highlight={todayIdx}
+              format={hours}
+              height={76}
+            />
             {d.by_category.length > 0 ? (
               <HBars
                 items={d.by_category.slice(0, 5).map((c) => ({

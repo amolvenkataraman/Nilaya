@@ -141,10 +141,11 @@ describe('task helpers', () => {
     expect(roots.map((t) => t.id)).toEqual(['a', 'c'])
     expect(kids.get('a')!.map((t) => t.id)).toEqual(['b'])
   })
-  it('reschedules keeping the time and the start offset; month window starts on Monday', () => {
+  it('reschedules keeping the time and the start offset; month window starts on the first day of the week', () => {
     const r = rescheduleTo({ due: at(6, 17), start: at(5, 9) }, new Date(2026, 10, 10))!
     expect([new Date(r.due).getDate(), new Date(r.due).getHours(), new Date(r.start!).getDate()]).toEqual([10, 17, 9])
-    expect(calendarRange(new Date(2026, 10, 1)).start.getDay()).toBe(1)
+    expect(calendarRange(new Date(2026, 10, 1), 1).start.getDay()).toBe(1)
+    expect(calendarRange(new Date(2026, 10, 1), 0).start.getDate()).toBe(1) // Nov 1 2026 is a Sunday
   })
   it('drops projects in the tree, never into their own subtree', () => {
     const p = (id: string, parent: string | null, position: number) =>

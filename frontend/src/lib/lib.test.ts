@@ -110,7 +110,7 @@ describe('dates', () => {
       ['2026-08-01', 2],
       ['2026-07-30', 1],
     ])
-    const grid = monthGrid(new Date(2026, 10, 15))
+    const grid = monthGrid(new Date(2026, 10, 15), 1)
     expect(grid).toHaveLength(6)
     expect(grid[0][0].getDay()).toBe(1)
     expect(grid[0][6].getDate()).toBe(1) // Nov 1 2026 is a Sunday

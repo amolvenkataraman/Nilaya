@@ -6,7 +6,7 @@ import { ChartTooltip, PlotColumns as Columns, useSize, type ChartTip } from '..
 import { Icon } from '../../components/Icon'
 import { Button, QueryView, Segmented } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { addDays, dayKey, fmtDate, fmtHour, parseDayKey } from '../../lib/dates'
+import { addDays, dayKey, type FirstDay, fmtDate, fmtHour, inWeekOrder, parseDayKey } from '../../lib/dates'
 import { plural } from '../../lib/format'
 import { useInsights } from '../../lib/queries'
 import type { Insights as InsightsData } from '../../lib/types'
@@ -64,7 +64,6 @@ function Bars({ rows }: { rows: { label: string; value: number; colour?: string;
 
 const WEEKDAYS = Array.from({ length: 7 }, (_, i) => fmtDate(new Date(2026, 10, 2 + i), { weekday: 'short' }))
 /** Monday-first weekday data (as the server sends it) in the user's week order. */
-const inWeekOrder = <T,>(a: T[], weekStart: 0 | 1): T[] => (weekStart === 0 && a.length === 7 ? [a[6], ...a.slice(0, 6)] : a)
 
 const WEEK = [0, 1, 2, 3, 4, 5, 6]
 const DAY_HOURS = Array.from({ length: 24 }, (_, h) => h)
@@ -168,7 +167,7 @@ function periodLabel(d: InsightsData): string {
 export function InsightsPanel({
   period,
   date,
-  weekStart = 1,
+  weekStart,
   inDrawer,
   onPeriod,
   onDate,
@@ -176,7 +175,7 @@ export function InsightsPanel({
 }: {
   period: InsightsPeriod
   date: Date
-  weekStart?: 0 | 1
+  weekStart: FirstDay
   /** In the narrow-screen drawer: full width, no side border. */
   inDrawer?: boolean
   onPeriod: (p: InsightsPeriod) => void

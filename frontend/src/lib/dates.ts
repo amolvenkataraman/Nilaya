@@ -1,5 +1,5 @@
-// Date helpers in the browser's local time. Weeks start on Monday (same as /calendar/insights) unless
-// a caller passes another first day (the calendar's Sunday/Monday setting).
+// Date helpers in the browser's local time. Week helpers take the first day of the week, the account's
+// preference (usePreferences().week_start), so no caller silently gets Monday or Sunday weeks.
 import { displayPrefs, onDisplayChange } from './display'
 
 export const DAY_MS = 86_400_000
@@ -31,14 +31,22 @@ export function parseDayKey(key: string): Date {
   const [y, m, d] = key.split('-').map(Number)
   return new Date(y, (m || 1) - 1, d || 1)
 }
-/** The first day of d's week; `weekStart` 0 = Sunday, 1 = Monday. */
-export function startOfWeek(d: Date, weekStart = 1): Date {
+/** The first day of the week: 0 Sunday, 1 Monday (Preferences['week_start']). */
+export type FirstDay = 0 | 1
+
+/** The first day of d's week. */
+export function startOfWeek(d: Date, weekStart: FirstDay): Date {
   const x = startOfDay(d)
   return addDays(x, -((x.getDay() - weekStart + 7) % 7))
 }
 
+/** Seven per-weekday values the server sends Monday first (insights, habit stats), in the order of a week that
+ *  starts on `weekStart`. */
+export const inWeekOrder = <T>(mondayFirst: readonly T[], weekStart: FirstDay): T[] =>
+  weekStart === 0 && mondayFirst.length === 7 ? [mondayFirst[6], ...mondayFirst.slice(0, 6)] : [...mondayFirst]
+
 /** The 6x7 grid of days shown for the month containing `d`. */
-export function monthGrid(d: Date, weekStart = 1): Date[][] {
+export function monthGrid(d: Date, weekStart: FirstDay): Date[][] {
   const first = new Date(d.getFullYear(), d.getMonth(), 1)
   let cur = startOfWeek(first, weekStart)
   const weeks: Date[][] = []

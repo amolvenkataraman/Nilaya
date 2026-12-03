@@ -11,7 +11,19 @@ import { toast } from '../../components/toast'
 import { Button, ErrorBox, fieldClass, Input } from '../../components/ui'
 import { get } from '../../lib/api'
 import { cn } from '../../lib/cn'
-import { addDays, dayKey, fmtDate, fmtTime, isEndOfDay, isSameDay, parseDayKey, startOfDay, startOfWeek } from '../../lib/dates'
+import {
+  addDays,
+  dayKey,
+  type FirstDay,
+  fmtDate,
+  fmtTime,
+  isEndOfDay,
+  isSameDay,
+  parseDayKey,
+  startOfDay,
+  startOfWeek,
+} from '../../lib/dates'
+import { usePreferences } from '../../lib/preferences'
 import { keys, useCreateTask, useUpdateTask, type TaskQuery } from '../../lib/queries'
 import { previewQuick } from '../../lib/quick'
 import type { Label, Task, TaskPage } from '../../lib/types'
@@ -26,9 +38,9 @@ const AGENDA_MAX = 200 // rows in the selected day's agenda before "Show all"
 const PAGE = 500
 const MAX_PAGES = 8 // per range: 4000 tasks
 
-/** The 6-week window shown for `month` (weeks start on Monday, like the rest of the app). */
-export function calendarRange(month: Date): { start: Date; end: Date } {
-  const start = startOfWeek(new Date(month.getFullYear(), month.getMonth(), 1))
+/** The 6-week window shown for `month`, in weeks that start on `weekStart` (the account's preference). */
+export function calendarRange(month: Date, weekStart: FirstDay): { start: Date; end: Date } {
+  const start = startOfWeek(new Date(month.getFullYear(), month.getMonth(), 1), weekStart)
   return { start, end: addDays(start, 42) }
 }
 
@@ -98,7 +110,7 @@ export function Calendar({
   const [agendaAll, setAgendaAll] = useState(false)
   const update = useUpdateTask()
   const create = useCreateTask()
-  const { start, end } = calendarRange(month)
+  const { start, end } = calendarRange(month, usePreferences().week_start)
   // Loaded ranges for these filters; the window's missing part becomes one new range.
   const baseKey = JSON.stringify(base)
   const [ranges, setRanges] = useState<{ base: string; list: [number, number][] }>({ base: baseKey, list: [] })

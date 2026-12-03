@@ -1,7 +1,9 @@
 // The habit page's two charts, plain SVG in the habit's colour (--hc): a GitHub-style year heat map (one
-// column per week, Monday first, four steps plus skipped / not scheduled) and habit strength over time.
+// column per week, from the account's first day of the week, four steps plus skipped / not scheduled) and habit
+// strength over time.
 import { useMemo, useState } from 'react'
 import { addDays, fmtDate, parseDayKey } from '../../lib/dates'
+import { usePreferences } from '../../lib/preferences'
 import type { Habit, Stats } from './api'
 import { fmtNum } from './habitRules'
 
@@ -15,11 +17,14 @@ const LEVEL: Record<string, string> = {
   o: 'fill-transparent stroke-border stroke-[0.75]',
 }
 const axisLabel = 'fill-muted font-sans [font-size:8px]'
+/** Row labels by Date#getDay (only Monday, Wednesday and Friday are shown). */
+const DAY_LETTER: Record<number, string> = { 1: 'M', 3: 'W', 5: 'F' }
 
 export function Heatmap({ stats, habit }: { stats: Stats; habit: Habit }) {
   const { start, levels, values } = stats.heatmap
   const first = parseDayKey(start)
-  const lead = (first.getDay() + 6) % 7 // rows are Mon..Sun
+  const firstDay = usePreferences().week_start
+  const lead = (first.getDay() - firstDay + 7) % 7 // row 0 is the week's first day
   const weeks = Math.ceil((lead + levels.length) / 7)
   const C = 11
   const G = 2
@@ -56,11 +61,14 @@ export function Heatmap({ stats, habit }: { stats: Stats; habit: Habit }) {
             {m.label}
           </text>
         ))}
-        {[0, 2, 4].map((r) => (
-          <text key={r} x={0} y={top + r * (C + G) + 9} className={axisLabel}>
-            {['M', '', 'W', '', 'F'][r]}
-          </text>
-        ))}
+        {/* Monday, Wednesday and Friday, wherever the week puts them */}
+        {[0, 1, 2, 3, 4, 5, 6]
+          .filter((r) => [1, 3, 5].includes((firstDay + r) % 7))
+          .map((r) => (
+            <text key={r} x={0} y={top + r * (C + G) + 9} className={axisLabel}>
+              {DAY_LETTER[(firstDay + r) % 7]}
+            </text>
+          ))}
         {Array.from(levels).map((ch, i) => {
           if (ch === '-') return null
           const n = i + lead
