@@ -157,6 +157,30 @@ class PhotosApiTests(TestCase):
                 days = self.client.get("/api/v2/photos/days", {"start": fri, "end": sat}).json()
                 self.assertEqual({d: v["photos"] for d, v in days.items()}, {day: 1})
 
+    def test_per_day_view_only_for_the_zone_and_day_start_it_was_built_with(self):
+        """Canada/Eastern, its link America/Toronto (and other names for the same zone) and a blank or unknown zone
+        (the server's) read the per-day view; another zone or day start reads the live table, and gets its own days."""
+        from types import SimpleNamespace
+
+        from .api_common import daily
+        uses_view = lambda: daily(SimpleNamespace(user=self.user)) is not None  # noqa: E731
+        for zone, prefs, expected in (("Canada/Eastern", {}, True), ("America/Toronto", {}, True), ("", {}, True),
+                                      ("Not/AZone", {}, True), ("America/Vancouver", {}, False),
+                                      ("Europe/London", {}, False), ("America/Toronto", {"day_starts_at": "04:00:00"}, False)):
+            self.user.timezone, self.user.preferences = zone, prefs
+            with self.subTest(zone=zone, prefs=prefs):
+                self.assertEqual(uses_view(), expected)
+        morning = datetime.datetime(2019, 6, 15, 7, tzinfo=ZoneInfo("America/Toronto"))  # 4 am in Vancouver
+        Photo.objects.create(owner=self.user, album=self.photos[0].album, filepath="am.jpg", orientation="1", date_taken=morning)
+        refresh_photo_matviews()
+        self.client.force_login(self.user)
+        for zone, day in (("America/Toronto", "2019-06-15"), ("America/Vancouver", "2019-06-14")):
+            self.user.timezone, self.user.preferences = zone, {}
+            self.user.save(update_fields=["timezone", "preferences"])
+            with self.subTest(zone=zone):
+                got = self.client.get("/api/v2/photos/counts", {"start": "2019-06-14", "end": "2019-06-15"}).json()
+                self.assertEqual(got, {day: 1})
+
     def test_points_days_and_album_size(self):
         p = self.photos[0]
         Photo.objects.filter(id=p.id).update(latitude=43.47, longitude=-80.54, size_total=500, size=400)

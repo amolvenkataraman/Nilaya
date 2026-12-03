@@ -163,13 +163,14 @@ def library(user, request=None, listing=False):
 def daily(request):
     """The per-day rollup view for this user's libraries, or None when it can't be used: show-hidden mode needs
     the live table, and the view's days are in settings.TIME_ZONE and begin at PhotoDaily.DAY_OFFSET (the default
-    day start), so another time zone or day start reads the live table."""
+    day start), so another time zone or day start reads the live table (days.photo_day)."""
     from django.conf import settings
 
     from users.preferences import day_offset
 
+    from .days import same_zone, user_tz
     from .models import PhotoDaily
-    if hidden_mode.show_hidden(request) or request.user.timezone not in ("", settings.TIME_ZONE, "Canada/Eastern", "America/Toronto"):
+    if hidden_mode.show_hidden(request) or not same_zone(user_tz(request.user).zone, settings.TIME_ZONE):
         return None
     if day_offset(request.user) != PhotoDaily.DAY_OFFSET:
         return None
