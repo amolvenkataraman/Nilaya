@@ -116,7 +116,10 @@ def set_picture(request, payload: PictureIn):
     from Comptech.utils import random_characters
 
     try:
-        img = Image.open(io.BytesIO(base64.b64decode(payload.data_url.split(",", 1)[1], validate=True)))
+        # Formats a browser's crop can produce: Image.open goes by content, and must not reach Ghostscript (EPS) or
+        # Pillow's other decoders.
+        img = Image.open(io.BytesIO(base64.b64decode(payload.data_url.split(",", 1)[1], validate=True)),
+                         formats=["JPEG", "PNG", "GIF", "WEBP"])
         if img.width * img.height > 40_000_000:  # checked before decoding: a small file can expand hugely
             raise HttpError(400, "That image is too large (over 40 megapixels)")
         img.draft("RGB", (2048, 2048))  # JPEG: decode at a reduced size straight away
@@ -163,7 +166,7 @@ def change_password(request, payload: PasswordIn):
         raise HttpError(400, " ".join(exc.messages)) from exc
     user.set_password(payload.new)
     user.save(update_fields=["password"])
-    update_session_auth_hash(request, user)  # stay signed in
+    update_session_auth_hash(request, user)  # stay signed in here (ComptechUser.save signs the phones out)
     return 204, None
 
 

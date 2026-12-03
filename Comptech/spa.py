@@ -8,6 +8,8 @@ This view also:
   public calendars, countdowns, availability and public shared albums);
 - answers 404 for the removed upload portal (/photos/upload), signed in or not;
 - sets the CSRF cookie (the sign-in form posts with it) and a strict Content-Security-Policy.
+
+admin_login replaces Django admin's own sign-in page (Comptech/urls.py).
 """
 
 import re
@@ -15,8 +17,12 @@ from pathlib import Path
 from urllib.parse import quote
 
 from django.conf import settings
-from django.http import HttpResponse, HttpResponseNotFound, HttpResponsePermanentRedirect, HttpResponseRedirect
+from django.contrib import admin
+from django.http import (HttpResponse, HttpResponseForbidden, HttpResponseNotFound, HttpResponsePermanentRedirect,
+                         HttpResponseRedirect)
 from django.middleware.csrf import get_token
+
+from Comptech.utils import local_path
 
 INDEX = Path(settings.BASE_DIR) / "static_files" / "static" / "app" / "index.html"
 
@@ -88,10 +94,10 @@ def _with_query(target, request, drop=()):
 
 
 def legacy_target(request):
-    """The new URL for an old one, or None."""
+    """The new URL for an old one, or None. Always a path on this site: /app//evil.com goes to /evil.com."""
     path = request.path
     if path == "/app" or path.startswith("/app/"):
-        return _with_query(path[4:] or "/", request)
+        return local_path(_with_query(path[4:] or "/", request))
     if path in LEGACY:
         return _with_query(LEGACY[path], request)
     for pattern, build in LEGACY_PATTERNS:
@@ -122,7 +128,7 @@ def index(request):
         return HttpResponseNotFound("This page no longer exists.", content_type="text/plain")
     signed_in = request.user.is_authenticated
     if not signed_in and not PUBLIC.match(request.path):
-        return HttpResponseRedirect("/login?next=" + quote(request.get_full_path(), safe="/"))
+        return HttpResponseRedirect("/login?next=" + quote(local_path(request.get_full_path()), safe="/"))
     if not INDEX.exists():
         return HttpResponse("The interface isn't built on this server yet: run frontend/build.sh.",
                             status=503, content_type="text/plain")
@@ -134,6 +140,20 @@ def index(request):
     response["Cache-Control"] = "no-cache"
     response["Content-Security-Policy"] = CSP
     return response
+
+
+def admin_login(request):
+    """Django admin's sign-in page, replaced by the app's, so a password is only ever checked by the
+    app's sign-in, which limits failed attempts (users/auth_api.py). The admin itself still lets in only
+    active staff: anyone else signed in gets a 403 here instead of a loop back to /login."""
+    target = local_path(request.GET.get("next"), "/admin/")
+    if not target.startswith("/admin/"):
+        target = "/admin/"
+    if not request.user.is_authenticated:
+        return HttpResponseRedirect("/login?next=" + quote(target, safe="/"))
+    if not admin.site.has_permission(request):
+        return HttpResponseForbidden("Your account can't open the admin.", content_type="text/plain")
+    return HttpResponseRedirect(target)
 
 
 def favicon(request):

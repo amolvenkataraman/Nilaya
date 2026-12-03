@@ -440,8 +440,11 @@ class Event(models.Model):
                 ow.update(calendar_id=self.calendar_id)
         self._loaded = {f: self.__dict__.get(f) for f in _SNAPSHOT}
 
-    def display_colour(self, sub_colour=None):
-        """event colour → category colour → your colour for the calendar → calendar colour."""
+    def display_colour(self, sub_colour=None, masked=False):
+        """event colour → category colour → your colour for the calendar → calendar colour. A private event
+        shown only as busy (masked) takes the calendar's: its own or its category's colour could tell what it is."""
+        if masked:
+            return sub_colour or self.calendar.colour
         cat = self.event_category if self.event_category_id else None
         return self.colour or (cat.colour if cat else "") or sub_colour or self.calendar.colour
 

@@ -10,6 +10,8 @@ from django.utils import timezone
 
 
 class Project(models.Model):
+    REMIND = [("both", "The creator and the assignees"), ("creator", "The creator"), ("assignees", "The assignees")]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="task_projects")
     parent = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True, related_name="children")
@@ -21,6 +23,11 @@ class Project(models.Model):
     favorite = models.BooleanField(default=False)
     position = models.FloatField(default=0)
     default_view = models.CharField(max_length=8, default="list")  # list | board | table | calendar
+    # Reminders for the list's tasks, as a calendar has for its events: who gets them (service.reminder_recipients),
+    # and lead times for tasks without reminders of their own, which replace each person's
+    # ReminderSettings.todo_minutes as an event's own reminders replace event_minutes ([] = theirs).
+    remind = models.CharField(max_length=9, choices=REMIND, default="both")
+    reminder_minutes = models.JSONField(default=list, blank=True)
     created_on = models.DateTimeField(default=timezone.now)
     updated_on = models.DateTimeField(auto_now=True)
 

@@ -23,9 +23,19 @@ from django.views.decorators.http import require_safe
 from PIL import ExifTags, Image, ImageOps
 
 HEIF_EXTENSIONS = (".heic", ".heif", ".hif")
+# What Pillow may decode for a library file. Image.open goes by the file's content, not its name, so without this
+# list a PostScript file renamed .jpg would be handed to Ghostscript (EPS), or to any other decoder Pillow has.
+# JPEG covers MPO (JPEGs carrying a second picture: 3D and some phone cameras); WEBP: the thumbnails.
+FORMATS = ("JPEG", "PNG", "GIF", "WEBP", "HEIF")
+# Pillow refuses pictures over twice its default (about 179 MP) as decompression bombs, which 200 MP phone shots
+# and stitched panoramas are. Allow those; still refuse a header claiming billions of pixels (memory).
+MAX_PIXELS = 300_000_000
 
 
 def register():
+    from PIL import EpsImagePlugin
+    EpsImagePlugin.gs_binary = False  # never run Ghostscript, whichever code opens an image (GPSPhoto, ...)
+    Image.MAX_IMAGE_PIXELS = MAX_PIXELS // 2  # Pillow warns above this and refuses above twice it
     try:
         from pillow_heif import register_heif_opener
     except ImportError:  # code updated before `pip install -r requirements.txt`: run without HEIF, don't fail
@@ -33,6 +43,12 @@ def register():
         logging.getLogger(__name__).warning("pillow-heif isn't installed: HEIF photos (.heic, .hif) can't be read")
         return
     register_heif_opener()
+
+
+def open_image(path) -> Image.Image:
+    """Image.open, for the formats Nilaya keeps (FORMATS) only."""
+    Image.init()  # loads Pillow's plugins once: `formats` may only name loaded ones (HEIF is missing without pillow-heif)
+    return Image.open(path, formats=[f for f in FORMATS if f in Image.OPEN])
 
 
 def is_heif(path: str) -> bool:

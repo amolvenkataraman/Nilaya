@@ -6,6 +6,8 @@ from typing import Literal, Optional
 from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
+from users import preferences
+
 from . import service as svc
 from .models import Subscriber
 
@@ -33,12 +35,6 @@ class AgendaItem(Schema):
     end_date: Optional[datetime.date] = None
 
 
-def _user_tz(user):
-    import pytz
-    from django.utils import timezone as tz_
-    return pytz.timezone(user.timezone) if user.timezone in pytz.all_timezones_set else tz_.get_current_timezone()
-
-
 class Span(Schema):
     start: datetime.datetime
     end: datetime.datetime
@@ -55,7 +51,6 @@ class AvailabilityOut(Schema):
 
 
 def _working(user, date: datetime.date, tz) -> list[dict]:
-    from users import preferences
     p = preferences.of(user)
     if (date.weekday() + 1) % 7 not in p.work_days:  # Python's Monday = 0; the preference's Sunday = 0
         return []
@@ -67,20 +62,17 @@ def _working(user, date: datetime.date, tz) -> list[dict]:
             summary="Someone's busy times and working hours on a day, only from calendars they share as busy "
                     "(times only; no sign-in needed)")
 def availability(request, username: str, date: datetime.date):
-    import pytz
     from django.db.models import Q
 
     from users.models import ComptechUser
 
-    from . import service as svc_
     user = get_object_or_404(ComptechUser, username=username, is_active=True)
-    tz = pytz.timezone(user.timezone) if user.timezone in pytz.all_timezones_set else pytz.timezone("America/Toronto")
-    day = tz.localize(datetime.datetime.combine(date, datetime.time()))
+    tz = preferences.zone(user)
     subs = Subscriber.objects.filter(user=user, calendar__active=True, display_busy__in=[1, 2])
     some = [s.calendar_id for s in subs if s.display_busy == 1]  # only "busy" kinds of events
     every = [s.calendar_id for s in subs if s.display_busy == 2]
     busy_categories = [1, 2, 4, 5, 6, 7, 9]
-    evs = svc_.events_in_range(some + every, day, day + datetime.timedelta(days=1), related=("calendar",), extra=(
+    evs = svc.events_in_range(some + every, *preferences.midnight_bounds(date, tz), related=("calendar",), extra=(
         Q(transparency="busy", enddate__isnull=False, kind="event")  # timed events only: not all-day or deadlines
         & (Q(calendar__in=every) | Q(calendar__in=some, category__in=busy_categories))))
     return {"username": user.username, "name": user.get_full_name() or user.username, "date": date,
@@ -95,10 +87,9 @@ def agenda(request, days: int = 14, include_overdue: bool = True):
     from scheduler.models import Todo
 
     days = max(1, min(days, 90))
-    tz = _user_tz(request.user)
+    tz = preferences.zone(request.user)
     now = tz_.now()
-    start = tz_.localtime(now, tz).replace(hour=0, minute=0, second=0, microsecond=0)
-    end = start + datetime.timedelta(days=days)
+    start, end = preferences.midnight_bounds(tz_.localtime(now, tz).date(), tz, days)
     subs = {s.calendar_id: s for s in Subscriber.objects.filter(user=request.user, visible=True, calendar__active=True)
             .select_related("calendar")}
     todo_events = set(Todo.objects.filter(user=request.user, custom_info__has_key="event_id")
@@ -109,10 +100,11 @@ def agenda(request, days: int = 14, include_overdue: bool = True):
             continue  # already over
         s = subs[e.calendar_id]
         masked = svc.masked_for(e, request.user, s.role)
-        icon = e.icon or (e.event_category.icon if e.event_category_id else None) or None
+        icon = None if masked else (e.icon or (e.event_category.icon if e.event_category_id else None) or None)
         items.append({"kind": e.kind, "id": e.ident(), "title": "Busy" if masked else e.name, "start": e.startdate,
-                      "end": e.enddate, "colour": e.display_colour(s.colour), "calendar": s.calendar.name,
-                      "location": None if masked else e.location, "done": e.completed, "priority": e.priority,
+                      "end": e.enddate, "colour": e.display_colour(s.colour, masked), "calendar": s.calendar.name,
+                      "location": None if masked else e.location, "done": e.completed and not masked,
+                      "priority": 10 if masked else e.priority,
                       "has_todo": e.ident() in todo_events, "series_id": str(e.series()) if e.series() else None,
                       "status": e.status, "icon": icon, "start_date": e.start_date, "end_date": e.end_date})
     todos = Todo.objects.filter(user=request.user, completed=False, complete_by__lt=end)
@@ -159,7 +151,7 @@ def _period_stats(user, start, end, tz):
     colours = {s.calendar_id: (s.colour or s.calendar.colour, s.calendar.name) for s in cals}
     roles = {s.calendar_id: s.role for s in cals}
     events = svc.events_in_range(list(colours), start, end, related=("calendar", "event_category"))
-    days = (end - start).days
+    days = (end.astimezone(tz).date() - start.astimezone(tz).date()).days  # a week with a DST change isn't 7 × 24 h
     per_day = [0.0] * days
     per_day_n = [0] * days
     by_weekday, by_hour = [0.0] * 7, [0.0] * 24
@@ -191,25 +183,30 @@ def _period_stats(user, start, end, tz):
             starts.append(ls.hour * 60 + ls.minute)
             ends.append(le.hour * 60 + le.minute)
             lengths.append((e.enddate - e.startdate).total_seconds() / 60)
-        ec = e.event_category if e.event_category_id else None
-        # Categories belong to each calendar's owner: merge same-named ones (e.g. your "Meeting" and a
-        # shared calendar's "meeting") into one row, shown with your own category's id/colour/icon if you have one.
-        name = ec.name if ec else "Uncategorized"
-        c = cat.setdefault(name.strip().casefold(), {
-            "id": e.event_category_id, "label": name, "name": name,
-            "colour": ec.colour if ec else "", "icon": ec.icon if ec else "",
-            "legacy_id": ec.legacy_id if ec else 0, "hours": 0, "events": 0})
-        if ec and ec.owner_id == user.id and c["id"] != ec.id:
-            c.update(id=ec.id, label=ec.name, name=ec.name, colour=ec.colour, icon=ec.icon, legacy_id=ec.legacy_id)
+        masked = svc.masked_for(e, user, roles.get(e.calendar_id))
+        if masked:  # others' private events: times only, so one "Busy" row (their category would say what it is)
+            c = cat.setdefault(None, {"id": None, "label": "Busy", "name": "Busy", "colour": "", "icon": "",
+                                      "legacy_id": None, "hours": 0, "events": 0})
+        else:
+            ec = e.event_category if e.event_category_id else None
+            # Categories belong to each calendar's owner: merge same-named ones (e.g. your "Meeting" and a shared
+            # calendar's "meeting") into one row, shown with your own category's id/colour/icon if you have one.
+            name = ec.name if ec else "Uncategorized"
+            c = cat.setdefault(name.strip().casefold(), {
+                "id": e.event_category_id, "label": name, "name": name,
+                "colour": ec.colour if ec else "", "icon": ec.icon if ec else "",
+                "legacy_id": ec.legacy_id if ec else 0, "hours": 0, "events": 0})
+            if ec and ec.owner_id == user.id and c["id"] != ec.id:
+                c.update(id=ec.id, label=ec.name, name=ec.name, colour=ec.colour, icon=ec.icon, legacy_id=ec.legacy_id)
+            lid = ec.legacy_id if ec else e.category
+            legacy_hours[lid] = legacy_hours.get(lid, 0) + h_total  # meeting/focus hours
         c["hours"] += h_total
         c["events"] += 1
-        lid = ec.legacy_id if ec else e.category
-        legacy_hours[lid] = legacy_hours.get(lid, 0) + h_total
         colour, name = colours[e.calendar_id]
         k = cal.setdefault(e.calendar_id, {"id": e.calendar_id, "name": name, "colour": colour, "hours": 0, "events": 0})
         k["hours"] += h_total
         k["events"] += 1
-        if e.location and not svc.masked_for(e, user, roles.get(e.calendar_id)):  # others' private events: times only
+        if e.location and not masked:
             loc[e.location] = loc.get(e.location, 0) + 1
 
     def median_clock(values):
@@ -251,18 +248,17 @@ def insights(request, period: Literal["week", "month"] = "week", date: Optional[
     from photos.api_v2 import library
     from scheduler.models import Todo
 
-    tz = _user_tz(request.user)
+    tz = preferences.zone(request.user)
     day = date or tz_.localtime(tz_.now(), tz).date()
-    if period == "week":
-        first = day - datetime.timedelta(days=day.weekday())
+    if period == "week":  # the user's week (Settings › Preferences), as the calendar shows it
+        first = preferences.week_of(day, preferences.first_weekday(request.user))
         last = first + datetime.timedelta(days=7)
         prev_first = first - datetime.timedelta(days=7)
     else:
         first = day.replace(day=1)
         last = (first + datetime.timedelta(days=32)).replace(day=1)
         prev_first = (first - datetime.timedelta(days=1)).replace(day=1)
-    loc = lambda d: tz.localize(datetime.datetime.combine(d, datetime.time()))
-    start, end, prev_start = loc(first), loc(last), loc(prev_first)
+    start, end, prev_start = (preferences.midnight_bounds(d, tz)[0] for d in (first, last, prev_first))
     cur = _period_stats(request.user, start, end, tz)
     prev = _period_stats(request.user, prev_start, start, tz)
     todos = Todo.objects.filter(user=request.user)

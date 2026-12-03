@@ -67,6 +67,22 @@ class ProjectPatch(Schema):
     default_view: Optional[Literal["list", "board", "table", "calendar"]] = None
 
 
+Remind = Literal["both", "creator", "assignees"]
+
+
+class ProjectRemindersOut(Schema):
+    """Reminders for a list's tasks. remind: who gets them (only people who can still open the task; "assignees" on
+    a task nobody is assigned reminds its creator). reminder_minutes: lead times before the due date for tasks
+    without reminders of their own; [] = each person's own setting (/notifications/reminders todo_minutes)."""
+    remind: Remind
+    reminder_minutes: list[int]
+
+
+class ProjectRemindersPatch(Schema):
+    remind: Optional[Remind] = None
+    reminder_minutes: Optional[list[int]] = Field(None, max_length=20)  # cleaned to at most 5 of 1–40320, sorted
+
+
 class MemberOut(Schema):
     id: int
     user: UserBrief

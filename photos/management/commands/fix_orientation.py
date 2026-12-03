@@ -11,8 +11,8 @@ Files on disk are never modified; only DB fields and thumbnail cache files.
 """
 
 from django.core.management.base import BaseCommand
-from PIL import Image
 
+from photos import imaging
 from photos.models import Photo
 
 
@@ -30,7 +30,7 @@ class Command(BaseCommand):
             "id", "filepath", "width", "height", "album__location")
         for p in photos.iterator(chunk_size=500):
             try:
-                with Image.open(p.get_filepath()) as img:  # reads the header only
+                with imaging.open_image(p.get_filepath()) as img:  # reads the header only
                     rotated = (img.getexif() or {}).get(0x0112, 1) in (5, 6, 7, 8)
                     raw_w, raw_h = img.size
             except Exception:

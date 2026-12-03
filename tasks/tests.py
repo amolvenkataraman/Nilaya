@@ -367,3 +367,110 @@ class PagingBoardBulkTests(TestCase):
         self.assertEqual(str(Todo.objects.get(id=ids[0]).project_id), other["id"])
         self.api("post", "bulk", {"ids": ids, "action": "delete"})
         self.assertFalse(Todo.objects.filter(id__in=ids).exists())
+
+
+class ReminderTests(TestCase):
+    """Task reminders: who gets them, the list's settings, sending each one once."""
+
+    def setUp(self):
+        from django.utils import timezone
+
+        from .models import ProjectMember, Reminder
+        from .service import create_project
+        self.owner = ComptechUser.objects.create_user("rex", password="pw", timezone="America/Toronto")
+        self.helper = ComptechUser.objects.create_user("sid", password="pw", timezone="America/Toronto")
+        self.p = create_project(self.owner, "Chores")
+        ProjectMember.objects.create(project=self.p, user=self.helper, role=ProjectMember.Role.WRITE)
+        self.now = timezone.now()
+        self.t = Todo.objects.create(user=self.owner, name="Bins", project=self.p,
+                                     complete_by=self.now + datetime.timedelta(hours=1))
+        self.t.assignees.add(self.helper)
+        self.r = Reminder.objects.create(todo=self.t, at=self.now - datetime.timedelta(minutes=1),
+                                         fire_at=self.now - datetime.timedelta(minutes=1))
+
+    def sent_to(self):
+        from notifications.models import Notification
+        return sorted(Notification.objects.filter(title="Reminder: Bins").values_list("user__username", flat=True))
+
+    def test_creator_and_assignees_are_reminded_once_each_while_they_can_open_the_task(self):
+        from notifications.models import Notification
+
+        from .models import ProjectMember
+        from .tasks import send_due_reminders
+        self.t.assignees.add(self.owner)  # the creator assigned too: still one reminder
+        self.assertEqual(send_due_reminders(), 2)
+        self.assertEqual(self.sent_to(), ["rex", "sid"])
+        self.assertTrue(all(Notification.objects.values_list("expires_on", flat=True)))  # stale once it's due
+        self.assertEqual(send_due_reminders(), 0)  # claimed: never twice
+        self.r.sent_at = None
+        self.r.save()
+        self.client.force_login(self.owner)  # removed from the list (and so unassigned): no more reminders
+        m = ProjectMember.objects.get(user=self.helper)
+        self.client.delete(f"/api/v2/tasks/projects/{self.p.id}/members/{m.id}")
+        send_due_reminders()
+        self.assertEqual(self.sent_to(), ["rex", "rex", "sid"])
+
+    def test_the_lists_setting_picks_who_and_archived_lists_stay_quiet(self):
+        from .service import reminder_recipients
+        names = lambda: [u.username for u in reminder_recipients(Todo.objects.get(id=self.t.id))]
+        self.assertEqual(names(), ["rex", "sid"])
+        for who, expected in (("creator", ["rex"]), ("assignees", ["sid"])):
+            self.p.remind = who
+            self.p.save()
+            self.assertEqual(names(), expected)
+        self.t.assignees.clear()
+        self.assertEqual(names(), ["rex"])  # nobody assigned: the creator rather than nobody
+        theirs = Todo.objects.create(user=self.helper, name="Theirs", project=self.p)
+        self.p.members.all().delete()  # its creator left the list
+        self.assertEqual(reminder_recipients(theirs), [])
+        self.p.archived = True
+        self.p.save()
+        self.assertEqual(names(), [])
+
+    def test_a_failing_reminder_does_not_stop_the_others(self):
+        from unittest import mock
+
+        from . import tasks as jobs
+        from .models import Reminder
+        other = Todo.objects.create(user=self.owner, name="Bins", project=self.p)
+        Reminder.objects.create(todo=other, at=self.r.at, fire_at=self.r.fire_at)
+        real, calls = jobs.send_reminder, []
+
+        def flaky(t):
+            calls.append(t.id)
+            if len(calls) == 1:
+                raise RuntimeError("boom")
+            return real(t)
+        with mock.patch.object(jobs, "send_reminder", flaky), self.assertLogs("tasks.tasks", "ERROR"):
+            jobs.send_due_reminders()
+        self.assertEqual(len(calls), 2)
+        self.assertFalse(Reminder.objects.filter(sent_at__isnull=True).exists())
+
+    def test_list_reminder_settings_api(self):
+        url = f"/api/v2/tasks/projects/{self.p.id}/reminders"
+        self.client.force_login(self.helper)
+        self.assertEqual(self.client.get(url).json(), {"remind": "both", "reminder_minutes": []})
+        r = self.client.patch(url, {"remind": "creator"}, content_type="application/json")
+        self.assertEqual(r.status_code, 403)  # admins only
+        self.client.force_login(self.owner)
+        r = self.client.patch(url, {"remind": "assignees", "reminder_minutes": [60, 1440, 60, 0, 99999]},
+                              content_type="application/json")
+        self.assertEqual(r.json(), {"remind": "assignees", "reminder_minutes": [60, 1440]})
+        self.assertEqual(self.client.patch(url, {"remind": "everyone"}, content_type="application/json").status_code, 422)
+        self.client.force_login(ComptechUser.objects.create_user("zed", password="pw"))
+        self.assertEqual(self.client.get(url).status_code, 404)
+
+    def test_today_and_upcoming_end_at_local_midnight_across_dst(self):
+        from unittest import mock
+
+        from django.utils import timezone
+        self.client.force_login(self.owner)
+        now = TZ.localize(datetime.datetime(2026, 11, 1, 0, 30))  # EDT; clocks go back at 2 am
+        late = Todo.objects.create(user=self.owner, name="Late", project=self.p,
+                                   complete_by=TZ.localize(datetime.datetime(2026, 11, 1, 23, 30)))
+        nextday = Todo.objects.create(user=self.owner, name="Next", project=self.p,
+                                      complete_by=TZ.localize(datetime.datetime(2026, 11, 2, 0, 15)))
+        with mock.patch.object(timezone, "now", return_value=now):
+            ids = {t["id"] for t in self.client.get("/api/v2/tasks/?view=today").json()["items"]}
+        self.assertIn(str(late.id), ids)
+        self.assertNotIn(str(nextday.id), ids)

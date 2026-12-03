@@ -448,7 +448,38 @@ def labels_by_name(user, names):
     return out
 
 
-# ---------------------------------------------------------------- reminders job
+# ---------------------------------------------------------------- reminders
+
+MAX_LEAD_MINUTES = 40320  # 4 weeks, as for calendar events
+
+
+def clean_leads(minutes):
+    """Lead times in minutes: unique, at most 5 of up to 4 weeks, shortest first (as an event's reminders)."""
+    return sorted({int(m) for m in minutes or [] if 0 < int(m) <= MAX_LEAD_MINUTES})[:5]
+
+
+def reminder_recipients(todo):
+    """Who a task's reminders go to: its creator and/or its assignees, as its list's `remind` setting says (both by
+    default; "assignees" on a task nobody is assigned falls back to the creator), once each, and only those who can
+    still open the task (a creator removed from the list gets nothing). Nobody for a task in an archived list."""
+    project = todo.project if todo.project_id else None
+    if project is not None and project.archived:
+        return []
+    who = project.remind if project is not None else "both"
+    assignees = list(todo.assignees.all()) if who != "creator" else []
+    people = ([todo.user] if who != "assignees" or not assignees else []) + assignees
+    out, seen = [], set()
+    for u in people:
+        if u.id not in seen and u.is_active and can_view_task(u, todo):
+            seen.add(u.id)
+            out.append(u)
+    return out
+
+
+def reminder_leads(todo):
+    """The task list's lead times for a task without reminders of its own; [] = each person's own setting."""
+    return list(todo.project.reminder_minutes or []) if todo.project_id else []
+
 
 def due_reminders(now=None):
     now = now or timezone.now()
