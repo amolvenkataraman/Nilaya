@@ -11,7 +11,6 @@ import datetime
 import uuid
 from typing import Optional
 
-from django.conf import settings
 from django.db.models import Q
 from django.utils import timezone
 from ninja import Router, Schema
@@ -55,13 +54,10 @@ def _schemas():
 
 
 def _tz(user):
+    """The user's zone (users.preferences.zone) as a ZoneInfo: search builds dates with tzinfo=, which a pytz
+    zone gets wrong (its first, local-mean-time offset)."""
     from zoneinfo import ZoneInfo
-    for name in (getattr(user, "timezone", ""), settings.TIME_ZONE):
-        try:
-            return ZoneInfo(name)
-        except Exception:
-            continue
-    return datetime.timezone.utc
+    return ZoneInfo(preferences.zone(user).zone)
 
 
 def vocab(request):
