@@ -1,4 +1,4 @@
-"""Who sees and controls what."""
+"""Who sees and controls what: shared-album covers, hiding photos after leaving a library, API key scopes."""
 
 import datetime
 
@@ -63,3 +63,37 @@ class AlbumCoverTests(TestCase):
             self.client.get("/api/v2/photos/albums")
         self.assertEqual(len(few), len(more))
 
+
+class HideAfterLeavingTests(TestCase):
+    def setUp(self):
+        self.owner = ComptechUser.objects.create_user("olga", password="pw")
+        self.editor = ComptechUser.objects.create_user("eddie", password="pw")
+        self.lib = Album.objects.create(name="Family", owner=self.owner, location="/f/")
+        Album_Subscriber.objects.create(album=self.lib, user=self.owner, subscribe_type=0)
+        self.sub = Album_Subscriber.objects.create(album=self.lib, user=self.editor, subscribe_type=1)
+        self.photo = Photo.objects.create(owner=self.editor, album=self.lib, filepath="e.jpg", orientation="1",
+                                          date_taken=timezone.now())
+
+    def hide(self, user):
+        self.client.force_login(user)
+        return self.client.post("/api/v2/photos/hide", {"ids": [str(self.photo.id)], "hidden": True},
+                                content_type="application/json").json()["changed"]
+
+    def test_an_editor_can_hide_what_they_imported(self):
+        self.assertEqual(self.hide(self.editor), 1)
+
+    def test_after_leaving_or_becoming_a_viewer_they_cannot(self):
+        self.sub.subscribe_type = 2
+        self.sub.save()
+        self.assertEqual(self.hide(self.editor), 0)
+        self.sub.delete()
+        self.assertEqual(self.hide(self.editor), 0)
+        self.assertFalse(Photo.objects.get(id=self.photo.id).hidden)
+        self.assertEqual(self.hide(self.owner), 1)  # the library's owner always can
+
+    def test_mine_flag_follows_the_same_rule(self):
+        from . import hidden
+        self.assertTrue(hidden.can_control(self.photo, self.editor))
+        self.sub.delete()
+        self.assertFalse(hidden.can_control(self.photo, self.editor))
+        self.assertTrue(hidden.can_control(self.photo, self.owner))
