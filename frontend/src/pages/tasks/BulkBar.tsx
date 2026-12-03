@@ -13,16 +13,17 @@ import { useDeleteWithUndo } from './deleteUndo'
 import { PRIORITY_OPTIONS, prioTone } from './priority'
 import { canEditIn, projectName } from './task'
 
-/** Put on <body> while the bar shows, so toasts rise above it (the toast stack is outside this page). */
-const LIFT_TOASTS = '[&_.toasts]:bottom-19!'
+/** Put on <body> while the bar shows, so toasts rise above it (the toast stack is outside this page; this selector
+ *  is more specific than the stack's own bottom, phones included). */
+const LIFT_TOASTS = '[&_.toasts]:bottom-19'
 const sep = <span className="mx-1 h-5 w-px flex-none bg-border" />
-/** A bar action: a ghost button whose label phones drop (the icon stays, as a square button). */
-const act = 'gap-1.5! text-fg! [&>svg]:text-muted max-md:w-8 max-md:justify-center max-md:px-0!'
+/** A bar action: a ghost button whose label phones drop (the icon stays, as a square button, named by aria-label). */
+const act = '[&>svg]:text-muted max-md:w-8 max-md:px-0'
 const choice = 'flex items-center gap-2'
 
 function Action({ icon, label, ...p }: TriggerProps & { icon: IconName; label: string }) {
   return (
-    <Button variant="ghost" size="sm" className={act} {...p}>
+    <Button variant="ghost" tone="fg" size="sm" className={act} aria-label={label} {...p}>
       <Icon name={icon} size={14} />
       <span className="max-md:hidden">{label}</span>
     </Button>
@@ -64,7 +65,6 @@ export function BulkBar({
   const due = (d: Date | null) => ops.setDue(target, tasks, d)
   const targets = (projects ?? []).filter((p) => canEditIn(p) && !p.archived).sort((a, b) => Number(b.is_inbox) - Number(a.is_inbox))
   const allDone = tasks.every((t) => t.done)
-  const match = 'whitespace-nowrap text-accent! max-md:px-2!'
 
   return (
     <div
@@ -77,12 +77,12 @@ export function BulkBar({
     >
       <span className="mr-1 font-semibold whitespace-nowrap tabular-nums">{n.toLocaleString()} selected</span>
       {matchTotal != null && onMatch && (
-        <Button variant="ghost" size="sm" className={match} onClick={onMatch} title="Select every task in this list, loaded or not">
+        <Button variant="ghost" tone="accent" size="sm" onClick={onMatch} title="Select every task in this list, loaded or not">
           Select all {matchTotal.toLocaleString()}
         </Button>
       )}
       {byFilter && onUnmatch && (
-        <Button variant="ghost" size="sm" className={match} onClick={onUnmatch} title="Back to the loaded rows only">
+        <Button variant="ghost" tone="accent" size="sm" onClick={onUnmatch} title="Back to the loaded rows only">
           Only {tasks.length.toLocaleString()} loaded
         </Button>
       )}
@@ -213,26 +213,23 @@ export function BulkBar({
           </>
         )}
       </Menu>
-      <Button
-        variant="ghost"
-        size="sm"
-        className={act}
+      <Action
+        icon="trash"
+        label="Delete"
         onClick={() => {
           if (byFilter) return setConfirm(true)
           deleteLater(tasks)
           onClear()
         }}
         title={byFilter ? 'Delete every matching task' : 'Delete (undo for 6 s)'}
-      >
-        <Icon name="trash" size={14} />
-        <span className="max-md:hidden">Delete</span>
-      </Button>
+      />
       {sep}
       <Button
         variant="ghost"
+        tone="fg"
         size="sm"
         icon
-        className="text-fg! max-md:w-8 [&>svg]:text-muted"
+        className="max-md:w-8 [&>svg]:text-muted"
         onClick={onClear}
         aria-label="Clear selection"
         title="Clear selection (Esc)"

@@ -1,17 +1,18 @@
 // Calendar insights (week / month) from /calendar/insights, drawn as plain SVG sized in real pixels
 // (measured), so marks stay crisp: thin columns with rounded data ends, a one-hue heat map,
 // bars in calendar colours for identity. Text always uses text tokens; marks carry the colour.
-import { useState, type ReactNode } from 'react'
-import { ChartTooltip, PlotColumns as Columns, useSize, type ChartTip } from '../../components/charts'
+import type { ReactNode } from 'react'
+import { PlotColumns as Columns } from '../../components/charts'
 import { Icon } from '../../components/Icon'
 import { Button, QueryView, Segmented } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { addDays, dayKey, fmtDate, fmtHour, parseDayKey } from '../../lib/dates'
+import { addDays, dayKey, type FirstDay, fmtDate, inWeekOrder, parseDayKey } from '../../lib/dates'
 import { plural } from '../../lib/format'
 import { useInsights } from '../../lib/queries'
 import type { Insights as InsightsData } from '../../lib/types'
 import { pill } from './chips'
 import type { InsightsPeriod } from './range'
+import { Bars, Heat, hours } from './InsightsCharts'
 
 /** Signed delta label: "+9.8 h", "−2 h" (dir 0: no change). */
 function delta(cur: number, prev: number, unit = ''): { text: string; dir: 1 | -1 | 0 } {
@@ -20,118 +21,7 @@ function delta(cur: number, prev: number, unit = ''): { text: string; dir: 1 | -
   return { text: `${d > 0 ? '+' : '−'}${Math.abs(d)}${unit}`, dir: d > 0 ? 1 : -1 }
 }
 
-/** Hours as people say them: "0 h", "45 min", "9.8 h". */
-function hours(h: number): string {
-  if (h === 0) return '0 h'
-  if (h < 1) return `${Math.round(h * 60)} min`
-  return `${Math.round(h * 10) / 10} h`
-}
-
-/** Horizontal bar with the right (data) end rounded. */
-function barPath(x: number, y: number, w: number, h: number, r = 3): string {
-  if (w <= 0) return ''
-  const rr = Math.min(r, h / 2, w)
-  return `M${x},${y}H${x + w - rr}Q${x + w},${y} ${x + w},${y + rr}V${y + h - rr}Q${x + w},${y + h} ${x + w - rr},${y + h}H${x}Z`
-}
-
-function Bars({ rows }: { rows: { label: string; value: number; colour?: string; tip: string }[] }) {
-  const [ref, { w }] = useSize<HTMLDivElement>()
-  const max = Math.max(0.0001, ...rows.map((r) => r.value))
-  return (
-    <div className="grid gap-2" ref={ref}>
-      {rows.map((r) => (
-        <div key={r.label} className="grid grid-cols-[minmax(0,1fr)_auto] gap-y-1 text-sm" title={r.tip}>
-          <span className="flex min-w-0 items-center gap-1.5 pr-2">
-            {r.colour && <span className="size-2 flex-none rounded-full" style={{ background: r.colour }} />}
-            <span className="min-w-0 truncate">{r.label}</span>
-          </span>
-          <span className="text-xs text-muted tabular-nums">{hours(r.value)}</span>
-          {w > 0 && (
-            <svg width={w} height={6} className="col-span-full block" aria-hidden="true">
-              <rect x={0} y={0} width={w} height={6} rx={3} className="fill-surface-2" />
-              <path
-                d={barPath(0, 0, Math.max(3, (r.value / max) * w), 6)}
-                className="fill-accent"
-                style={r.colour ? { fill: r.colour } : undefined}
-              />
-            </svg>
-          )}
-        </div>
-      ))}
-    </div>
-  )
-}
-
 const WEEKDAYS = Array.from({ length: 7 }, (_, i) => fmtDate(new Date(2026, 10, 2 + i), { weekday: 'short' }))
-/** Monday-first weekday data (as the server sends it) in the user's week order. */
-const inWeekOrder = <T,>(a: T[], weekStart: 0 | 1): T[] => (weekStart === 0 && a.length === 7 ? [a[6], ...a.slice(0, 6)] : a)
-
-const WEEK = [0, 1, 2, 3, 4, 5, 6]
-const DAY_HOURS = Array.from({ length: 24 }, (_, h) => h)
-
-function Heat({ heat, labels }: { heat: number[][]; labels: string[] }) {
-  const [ref, { w }] = useSize<HTMLDivElement>()
-  const [tip, setTip] = useState<ChartTip | null>(null)
-  const max = Math.max(0.0001, ...heat.flat())
-  const gap = 2
-  const cw = w ? (w - gap * 23) / 24 : 0
-  const ch = Math.min(Math.max(cw, 8), 16)
-  const step = (v: number) => (v <= 0 ? 0 : [0.18, 0.34, 0.52, 0.74, 1][Math.min(4, Math.floor((v / max) * 5 - 1e-9))])
-  return (
-    <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-1.5">
-      <div
-        className="grid items-center text-3xs text-muted"
-        aria-hidden="true"
-        style={{ gridTemplateRows: `repeat(7, ${ch}px)`, rowGap: gap }}
-      >
-        {labels.map((d) => (
-          <span key={d}>{d}</span>
-        ))}
-      </div>
-      <div className="grid min-w-0 gap-1">
-        {/* biome-ignore lint/a11y/noStaticElementInteractions: the hover tooltip only repeats each cell's <title> */}
-        <div ref={ref} className="relative" onMouseLeave={() => setTip(null)}>
-          {w > 0 && (
-            <svg width={w} height={7 * ch + 6 * gap} role="img" aria-label="Busy hours by weekday" className="block overflow-visible">
-              {WEEK.map((d) =>
-                DAY_HOURS.map((hr) => {
-                  const v = heat[d]?.[hr] ?? 0
-                  const text = `${labels[d]} ${fmtHour(new Date(2000, 0, 1, hr))}: ${hours(v)}`
-                  const x = hr * (cw + gap)
-                  const y = d * (ch + gap)
-                  return (
-                    // biome-ignore lint/a11y/noStaticElementInteractions: hover shows the cell's <title> as a tooltip
-                    <rect
-                      key={`${d}-${hr}`}
-                      x={x}
-                      y={y}
-                      width={cw}
-                      height={ch}
-                      rx={2}
-                      className={v > 0 ? 'fill-accent' : 'fill-surface-2'}
-                      style={v > 0 ? { fillOpacity: step(v) } : undefined}
-                      onMouseEnter={() => setTip({ x: x + cw / 2, y, text })}
-                    >
-                      <title>{text}</title>
-                    </rect>
-                  )
-                }),
-              )}
-            </svg>
-          )}
-          <ChartTooltip tip={tip} width={w} />
-        </div>
-        <div className="relative h-3.5 text-3xs text-muted" aria-hidden="true">
-          {[0, 6, 12, 18].map((h) => (
-            <span key={h} className="absolute top-0" style={{ left: `${(h / 24) * 100}%` }}>
-              {fmtHour(new Date(2000, 0, 1, h))}
-            </span>
-          ))}
-        </div>
-      </div>
-    </div>
-  )
-}
 
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
@@ -168,7 +58,7 @@ function periodLabel(d: InsightsData): string {
 export function InsightsPanel({
   period,
   date,
-  weekStart = 1,
+  weekStart,
   inDrawer,
   onPeriod,
   onDate,
@@ -176,7 +66,7 @@ export function InsightsPanel({
 }: {
   period: InsightsPeriod
   date: Date
-  weekStart?: 0 | 1
+  weekStart: FirstDay
   /** In the narrow-screen drawer: full width, no side border. */
   inDrawer?: boolean
   onPeriod: (p: InsightsPeriod) => void

@@ -6,7 +6,7 @@ import { useSearchParams } from 'react-router'
 import { dayKey, isSameDay } from '../../lib/dates'
 import type { CalEvent, Task } from '../../lib/types'
 import { eventDayKey, parseCalState, type CalView, type InsightsPeriod } from './range'
-import { zoneDay, type Zone } from './zone'
+import { zoneDay, type Zone } from '../../lib/zones'
 
 export interface CalChange {
   view?: CalView

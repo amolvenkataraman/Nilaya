@@ -2,7 +2,8 @@
 // fetch for them, stepping and titles, and which days an event covers. Pure, so it's unit-tested.
 import { addDays, addMonths, dayKey, fmtDate, monthGrid, parseDayKey, startOfDay, startOfWeek } from '../../lib/dates'
 import type { CalEvent } from '../../lib/types'
-import { dayStartIn, zoneDay, zoneDayKey, type WeekStart, type Zone } from './zone'
+import type { WeekStart } from './zone'
+import { dayStartIn, zoneDay, zoneDayKey, type Zone } from '../../lib/zones'
 
 export type CalView = 'month' | 'week' | 'day' | 'agenda'
 export type InsightsPeriod = 'week' | 'month'

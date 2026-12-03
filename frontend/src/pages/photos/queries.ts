@@ -1,9 +1,13 @@
 // Photos read queries used from more than one screen, as queryOptions factories so every caller shares one
 // cache entry (and one request): a photo's details (viewer actions + info panel), per-day totals (timeline
-// day headers + the day page), browse lists (filters drawer + Browse), one photo by id (deep links).
-import { queryOptions } from '@tanstack/react-query'
+// day headers + the day page), browse lists (filters drawer + Browse), one photo by id (deep links), the library
+// summary (sidebar + timeline).
+import { queryOptions, useQuery } from '@tanstack/react-query'
 import { get } from '../../lib/api'
-import type { Photo, Schemas, YearGroup } from '../../lib/types'
+import { photoSummaryQuery } from '../../lib/photoQueries'
+import type { Photo, PhotoSummary, Schemas, YearGroup } from '../../lib/types'
+
+export const usePhotoSummary = () => useQuery(photoSummaryQuery<PhotoSummary>())
 
 export type PhotoDetails = Schemas['PhotoDetailOut']
 

@@ -1,10 +1,23 @@
 // Photos filters drawer (like the classic Filters panel) and the timeline's month scrubber. The drawer edits a
 // draft of the FILTER_KEYS params and writes them all on "Show photos".
 import { useQuery } from '@tanstack/react-query'
-import { type ReactNode, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Icon } from '../../components/Icon'
-import { Button, buttonClass, chipClass, Drawer, DrawerBody, DrawerHead, Field, FieldRow, Input, Select, Switch } from '../../components/ui'
+import {
+  Button,
+  buttonClass,
+  chipClass,
+  Drawer,
+  DrawerBody,
+  DrawerHead,
+  Field,
+  FieldGroup,
+  FieldRow,
+  Input,
+  Select,
+  Switch,
+} from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { fmtDate } from '../../lib/dates'
 import { browseQuery } from './queries'
@@ -31,16 +44,6 @@ export function FiltersButton() {
       </button>
       {open && <FiltersDrawer onClose={() => setOpen(false)} />}
     </>
-  )
-}
-
-/** A labelled group of buttons (a <label> would send clicks to its first button). */
-function Group({ label, children }: { label: ReactNode; children: ReactNode }) {
-  return (
-    <div className="grid gap-1.25">
-      <span className="text-xs font-medium text-muted">{label}</span>
-      {children}
-    </div>
   )
 }
 
@@ -121,7 +124,7 @@ function FiltersDrawer({ onClose }: { onClose: () => void }) {
             </Select>
           </Field>
         </FieldRow>
-        <Group label="Objects">
+        <FieldGroup label="Objects">
           {objects.length === 0 ? (
             <span className="text-xs text-muted">No objects detected in your library yet.</span>
           ) : (
@@ -142,8 +145,8 @@ function FiltersDrawer({ onClose }: { onClose: () => void }) {
               })}
             </div>
           )}
-        </Group>
-        <Group label="Sharpness (blur score: higher is sharper; photos only)">
+        </FieldGroup>
+        <FieldGroup label="Sharpness (blur score: higher is sharper; photos only)">
           <div className="flex flex-wrap gap-1">
             {SHARPNESS.map(([label, lo, hi]) => {
               const on = f.min_blur === lo && f.max_blur === hi
@@ -168,9 +171,9 @@ function FiltersDrawer({ onClose }: { onClose: () => void }) {
               <Input inputMode="decimal" value={f.max_blur} placeholder="Any" onChange={(e) => set('max_blur', num(e.target.value))} />
             </Field>
           </FieldRow>
-        </Group>
+        </FieldGroup>
         {area && (
-          <Group label="Map area">
+          <FieldGroup label="Map area">
             <span className="flex items-center gap-2">
               <span className={chipClass({ tone: 'accent' })}>
                 <Icon name="map" size={12} />
@@ -180,7 +183,7 @@ function FiltersDrawer({ onClose }: { onClose: () => void }) {
                 Remove
               </Button>
             </span>
-          </Group>
+          </FieldGroup>
         )}
         <p className="text-xs text-muted">Free text (places, things, cameras, dates) goes in the search box at the top.</p>
         <p className="text-xs text-muted">Libraries: switch them on or off, or pick "Only", in the sidebar.</p>

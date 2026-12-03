@@ -2,7 +2,7 @@
 // outside clicks close only the topmost one (a Confirm opened from a dialog closes alone).
 // On phones a dialog is a bottom sheet.
 import { Dialog as Base } from '@base-ui/react/dialog'
-import { useRef, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cn } from '../../lib/cn'
 import { Icon } from '../Icon'
 import { useLayer } from '../layers'
@@ -33,13 +33,29 @@ export interface DialogProps {
   /** CSS width on desktop, e.g. "26rem" (default 32rem). */
   width?: string
   className?: string
+  /** Unsaved input: closing (Escape, a click outside, the X, DialogCancel) asks before throwing it away, and so does
+   *  leaving the page. A string says what would be lost ("This event hasn't been saved."). */
+  dirty?: boolean | string
 }
 
-export function Dialog({ open, onClose, title, children, footer, width, className }: DialogProps) {
+export function Dialog({ open, onClose, title, children, footer, width, className, dirty = false }: DialogProps) {
   const popup = useRef<HTMLDivElement>(null)
   useLayer('dialog', open)
+  const [askDiscard, setAskDiscard] = useState(false)
+  const guarded = open && !!dirty
+  useEffect(() => {
+    if (!guarded) return
+    const h = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', h)
+    return () => window.removeEventListener('beforeunload', h)
+  }, [guarded])
+  const requestClose = () => {
+    if (askDiscard) return // Escape while the question is open closes only the question
+    if (guarded) setAskDiscard(true)
+    else onClose()
+  }
   return (
-    <Base.Root open={open} onOpenChange={(next) => !next && onClose()}>
+    <Base.Root open={open} onOpenChange={(next) => !next && requestClose()}>
       <Base.Portal>
         <Base.Backdrop className={cn(backdrop, 'z-70 in-[body:has(.viewer)]:z-86')} />
         <Base.Popup
@@ -70,10 +86,25 @@ export function Dialog({ open, onClose, title, children, footer, width, classNam
               {footer}
             </div>
           )}
+          {dirty && (
+            <Confirm
+              open={askDiscard}
+              title="Discard your changes?"
+              body={typeof dirty === 'string' ? dirty : "Your changes haven't been saved."}
+              confirmLabel="Discard"
+              onConfirm={onClose}
+              onClose={() => setAskDiscard(false)}
+            />
+          )}
         </Base.Popup>
       </Base.Portal>
     </Base.Root>
   )
+}
+
+/** A dialog footer's Cancel: closes the dialog it's in the way Escape does, so a dirty one asks first. */
+export function DialogCancel({ children = 'Cancel' }: { children?: ReactNode }) {
+  return <Base.Close render={<Button />}>{children}</Base.Close>
 }
 
 /** A yes/no question. Danger-styled by default (most are deletes). */

@@ -5,7 +5,7 @@
 // One writer: lib/preferences' followDisplayPrefs keeps it in step with the cached /me, synchronously, so the
 // formatters already see a change when React re-renders. One reader for React: Shell keys the routed page by
 // useDisplayVersion(), so a change rebuilds every memoized row and cached label at once. That remount happens only
-// when someone changes these three settings (or /me first arrives with non-default ones), which is rare.
+// when someone changes these three settings, which is rare (Shell holds the page until /me first arrives).
 import { useSyncExternalStore } from 'react'
 import type { Preferences } from './preferences'
 

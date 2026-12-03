@@ -5,7 +5,7 @@ import { Icon } from '../../components/Icon'
 import { buttonClass, Confirm, Menu, MenuItem } from '../../components/ui'
 import { toast } from '../../components/toast'
 import type { Calendar } from '../../lib/types'
-import { useLeaveCalendar, useSyncCalendar } from './api'
+import { useLeaveCalendar, useSyncCalendar } from './calendarsApi'
 
 /** The public page (read-only month view, anyone with the link, signed in or not). */
 export const publicUrl = (id: number) => `${window.location.origin}/calendar/public/${id}`

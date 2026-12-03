@@ -6,6 +6,7 @@ import { toast } from '../../components/toast'
 import { cn } from '../../lib/cn'
 import { addDays, dayDiff, fmtDate, startOfDay, startOfWeek } from '../../lib/dates'
 import { plural } from '../../lib/format'
+import { usePreferences } from '../../lib/preferences'
 import { useUpdateTask } from '../../lib/queries'
 import type { Task, TaskPatch } from '../../lib/types'
 import { prioColour } from './priority'
@@ -67,7 +68,8 @@ const handle =
 
 export function Timeline({ tasks, onOpen, selected }: { tasks: Task[]; onOpen: (t: Task) => void; selected: string | null }) {
   const today = startOfDay(new Date())
-  const home = addDays(startOfWeek(today), -7)
+  const firstDay = usePreferences().week_start
+  const home = addDays(startOfWeek(today, firstDay), -7)
   const [start, setStart] = useState(home)
   const end = addDays(start, DAYS)
   const update = useUpdateTask()
@@ -242,12 +244,12 @@ export function Timeline({ tasks, onOpen, selected }: { tasks: Task[]; onOpen: (
             })}
             {days.map(
               (d, i) =>
-                (d.getDay() === 0 || d.getDay() === 6 || d.getDay() === 1) && (
+                (d.getDay() === 0 || d.getDay() === 6 || d.getDay() === firstDay) && (
                   <div
                     key={`c${d.getTime()}`}
                     className={cn(
                       'pointer-events-none row-[3/-1]',
-                      d.getDay() === 1
+                      d.getDay() === firstDay
                         ? 'shadow-[inset_1px_0_0_var(--app-border)]'
                         : 'bg-[color-mix(in_srgb,var(--app-surface-2)_70%,transparent)]',
                     )}

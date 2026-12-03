@@ -7,7 +7,7 @@ import { photoSummaryQuery } from '../../lib/photoQueries'
 import type { PhotoSummary } from '../../lib/types'
 import { Icon, type IconName } from '../../components/Icon'
 import { layerOpen } from '../../components/layers'
-import { buttonClass, isTyping, pageClass, PageHead } from '../../components/ui'
+import { buttonClass, pageClass, PageHead, usePageHotkey } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { PhotoStream, type Zoom } from './PhotoStream'
 import { countLabel, dropSpan, type SearchPage, type SearchTerm } from './searchTerms'
@@ -25,20 +25,20 @@ export function SearchBox({ inline = false }: { inline?: boolean }) {
   const [text, setText] = useState(current)
   useEffect(() => setText(current), [current]) // follow the URL (a removed term, Back)
   const input = useRef<HTMLInputElement>(null)
-  // "/" focuses the box. Capture phase, so it wins over the app-wide "/" (command palette) while the box is shown.
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => {
-      const el = input.current
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || isTyping(e) || !el || el.offsetParent === null) return
-      if (layerOpen(['dialog', 'viewer', 'drawer', 'palette'])) return
-      e.preventDefault()
-      e.stopImmediatePropagation()
-      el.focus()
-      el.select()
-    }
-    window.addEventListener('keydown', h, true)
-    return () => window.removeEventListener('keydown', h, true)
-  }, [])
+  // "/" focuses the box instead of opening the app-wide palette, while the box is shown.
+  usePageHotkey(
+    (e) =>
+      e.key === '/' &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !!input.current?.offsetParent &&
+      !layerOpen(['dialog', 'viewer', 'drawer', 'palette']),
+    () => {
+      input.current?.focus()
+      input.current?.select()
+    },
+  )
   const submit = () => {
     const t = text.trim().replace(/\s+/g, ' ')
     navigate(href(t))
@@ -163,12 +163,12 @@ export function SearchResults({ zoom }: { zoom: Zoom }) {
         </Link>
       </PageHead>
       <Interpretation q={q} page={page} />
-      <PhotoStream
+      <PhotoStream<SearchPage>
         queryKey={['photos', 'search']}
         path="photos/search"
         params={{ q }}
         zoom={zoom}
-        onFirstPage={(p) => setMeta({ q, page: p as unknown as SearchPage })}
+        onFirstPage={(page) => setMeta({ q, page })}
         empty={<NoResults q={q} page={page} />}
       />
     </div>

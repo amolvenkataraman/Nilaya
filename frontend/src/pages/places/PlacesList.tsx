@@ -1,4 +1,4 @@
-// The right panel's lists: your places (filter summary, rows rendered in pages of 500 so a big set doesn't make
+// The right panel's tabs (Places, Suggested, Stats) and its lists: your places (filter summary, rows rendered in pages of 500 so a big set doesn't make
 // every map move janky, an edit button per row you can change) and the photo-derived suggestions.
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
@@ -7,6 +7,7 @@ import { cn } from '../../lib/cn'
 import { distanceM, fmtDistance } from '../../lib/map/geo'
 import { type Pin, STATUSES, type Suggestion, stars } from './api'
 import type { Pos } from './PlaceDetail'
+import type { Tab } from './usePlaceFilters'
 import { fmtDay } from './placeText'
 import { StatusDot } from './StatusDot'
 
@@ -205,5 +206,40 @@ export function SuggestedTab({
         </li>
       ))}
     </ul>
+  )
+}
+
+const tabClass = (on: boolean) =>
+  cn(
+    '-mb-px inline-flex h-9 items-center gap-1.5 border-0 border-b-2 bg-transparent px-2.5 text-sm font-medium whitespace-nowrap',
+    on ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg',
+  )
+
+/** Places, Suggested and Stats, with the places and suggestions counts. */
+export function PanelTabs({ tab, places, suggested, onTab }: { tab: Tab; places: number; suggested: number; onTab: (t: Tab) => void }) {
+  return (
+    <div className="m-0 flex flex-none gap-1 overflow-x-auto border-b border-border px-2" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === 'places'}
+        className={tabClass(tab === 'places')}
+        onClick={() => onTab('places')}
+      >
+        Places <span className="text-muted">{places}</span>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={tab === 'suggested'}
+        className={tabClass(tab === 'suggested')}
+        onClick={() => onTab('suggested')}
+      >
+        Suggested{suggested > 0 && <span className="text-muted"> {suggested}</span>}
+      </button>
+      <button type="button" role="tab" aria-selected={tab === 'stats'} className={tabClass(tab === 'stats')} onClick={() => onTab('stats')}>
+        Stats
+      </button>
+    </div>
   )
 }

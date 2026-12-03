@@ -3,7 +3,8 @@
 import { fmtDate, isSameDay } from '../../lib/dates'
 import type { CalEvent, CategoryRef } from '../../lib/types'
 import { eventDays } from './range'
-import { HOME_ZONE, fmtDateIn, fmtTimeIn, gmtLabel, zoneCity, zoneDayKey, type Zone } from './zone'
+import { fmtDateIn, fmtTimeIn, gmtLabel, zoneCity } from './zone'
+import { HOME_ZONE, zoneDayKey, type Zone } from '../../lib/zones'
 import { asIcon, type IconName } from '../../components/Icon'
 
 /** The category every user has and events fall back to; it's never shown as a label. */
@@ -18,15 +19,6 @@ export const categoryName = (e: Pick<CalEvent, 'category'>) => (isUncategorized(
 export const eventIcon = (e: Pick<CalEvent, 'icon' | 'category'>): IconName | undefined => {
   const name = e.icon || e.category?.icon
   return name ? asIcon(name) : undefined
-}
-
-/** A reminder offset in minutes: "At the start", "10 min before", "2 days before". */
-export function minutesText(m: number): string {
-  if (m === 0) return 'At the start'
-  if (m % 10080 === 0) return `${m / 10080} week${m === 10080 ? '' : 's'} before`
-  if (m % 1440 === 0) return `${m / 1440} day${m === 1440 ? '' : 's'} before`
-  if (m % 60 === 0) return `${m / 60} hour${m === 60 ? '' : 's'} before`
-  return `${m} min before`
 }
 
 /** When an event happens, in the display zone `tz` (all-day events by their own dates). */

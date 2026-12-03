@@ -24,7 +24,9 @@ import {
 } from '../../components/ui'
 import { toast } from '../../components/toast'
 import type { Calendar } from '../../lib/types'
-import { useCalendarDetail, useCalendarIcons, useDeleteCalendar, useLeaveCalendar, useSaveCalendar } from './api'
+import { allZones } from '../../lib/zones'
+import { useCalendarDetail, useCalendarIcons } from './api'
+import { useDeleteCalendar, useLeaveCalendar, useSaveCalendar } from './calendarsApi'
 import { codeClass, Invites, Subscribers } from './CalendarPeople'
 import { publicUrl } from './CalendarMenu'
 import { ColourChoice } from './ColourChoice'
@@ -32,14 +34,6 @@ import { FALLBACK_COLOUR } from './colours'
 import { IconPicker } from './IconPicker'
 import { SyncSection } from './SyncSection'
 import { type CalendarDetail, type CalendarPatchBody, personName } from './types'
-
-const ZONES: string[] = (() => {
-  try {
-    return (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? []
-  } catch {
-    return []
-  }
-})()
 
 /** A calendar's icon on a soft tile of its colour. */
 export function CalendarIconGlyph({ icon, colour, size = 1 }: { icon?: string | null; colour: string; size?: number }) {
@@ -250,7 +244,7 @@ function General({ d, onSave }: { d: CalendarDetail; onSave: (b: CalendarPatchBo
             onBlur={() => tz.trim() !== (d.time_zone ?? '') && onSave({ time_zone: tz.trim() })}
           />
           <datalist id="cal-zones">
-            {ZONES.map((z) => (
+            {allZones().map((z) => (
               <option key={z} value={z} />
             ))}
           </datalist>

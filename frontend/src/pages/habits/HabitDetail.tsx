@@ -19,7 +19,8 @@ import {
   useHotkey,
 } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { fmtDate, fmtTime, parseDayKey } from '../../lib/dates'
+import { fmtDate, fmtTime, inWeekOrder, parseDayKey } from '../../lib/dates'
+import { usePreferences } from '../../lib/preferences'
 import { useArchiveHabit, useDeleteHabit, useHabits, usePauseHabit, useStats, useToday, type Habit } from './api'
 import { DayDialog, type DayTarget } from './DayEditor'
 import { HabitBadge, HabitIcon, hc } from './HabitBadge'
@@ -50,6 +51,7 @@ export function HabitDetail({ id, onEdit }: { id: string; onEdit: (h: Habit) => 
   const navigate = useNavigate()
   const [confirm, setConfirm] = useState(false)
   const [day, setDay] = useState<DayTarget | null>(null)
+  const firstDay = usePreferences().week_start
   useHotkey(
     (e) => e.key === 'e' && !e.metaKey && !e.ctrlKey && !e.altKey && !!habit && !layerOpen(['dialog', 'palette', 'menu']),
     (e) => {
@@ -200,8 +202,11 @@ export function HabitDetail({ id, onEdit }: { id: string; onEdit: (h: Habit) => 
               {s.weekdays.some((w) => w.judged) ? (
                 <Columns
                   title="Completion by weekday"
-                  values={s.weekdays.map((w) => (w.rate ?? 0) * 100)}
-                  labels={WEEKDAY_LETTERS}
+                  values={inWeekOrder(
+                    s.weekdays.map((w) => (w.rate ?? 0) * 100),
+                    firstDay,
+                  )}
+                  labels={inWeekOrder(WEEKDAY_LETTERS, firstDay)}
                   format={(v) => `${Math.round(v)}%`}
                   height={96}
                 />

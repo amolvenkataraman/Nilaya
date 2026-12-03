@@ -11,7 +11,8 @@ import { toast } from '../../components/toast'
 import { Button, ErrorBox, fieldClass, Input } from '../../components/ui'
 import { get } from '../../lib/api'
 import { cn } from '../../lib/cn'
-import { addDays, dayKey, fmtDate, fmtTime, isEndOfDay, isSameDay, parseDayKey, startOfDay, startOfWeek } from '../../lib/dates'
+import { addDays, dayKey, fmtDate, fmtTime, isEndOfDay, isSameDay, parseDayKey, startOfDay } from '../../lib/dates'
+import { usePreferences } from '../../lib/preferences'
 import { keys, useCreateTask, useUpdateTask, type TaskQuery } from '../../lib/queries'
 import { previewQuick } from '../../lib/quick'
 import type { Label, Task, TaskPage } from '../../lib/types'
@@ -19,41 +20,12 @@ import { allowDrop, beginDrag, draggedId, leftTarget } from './dnd'
 import { prioColour } from './priority'
 import { RangeHeader } from './RangeHeader'
 import { isOverdue, isTempId, rescheduleTo } from './task'
+import { calendarRange, calendarParams, rangeGaps } from './calendarRange'
 
 const MAX = 4 // chips in a day cell
 const OPEN_MAX = 60 // chips in an expanded day (the agenda below lists the rest)
 const AGENDA_MAX = 200 // rows in the selected day's agenda before "Show all"
-const PAGE = 500
 const MAX_PAGES = 8 // per range: 4000 tasks
-
-/** The 6-week window shown for `month` (weeks start on Monday, like the rest of the app). */
-export function calendarRange(month: Date): { start: Date; end: Date } {
-  const start = startOfWeek(new Date(month.getFullYear(), month.getMonth(), 1))
-  return { start, end: addDays(start, 42) }
-}
-
-/** A range query for a list: its filters without the date-window views, and done tasks included. */
-export function calendarParams(base: TaskQuery, start: Date, end: Date): TaskQuery {
-  const p: TaskQuery = { ...base, due_after: start.toISOString(), due_before: end.toISOString(), limit: PAGE, sort: 'due' }
-  delete p.top_level
-  if (p.done === false && p.project) delete p.done
-  if (['today', 'upcoming', 'overdue', 'nodate'].includes(String(p.view))) delete p.view
-  return p
-}
-
-/** Parts of [a, b) not covered by `have` (ranges as ms). */
-export function rangeGaps(have: [number, number][], a: number, b: number): [number, number][] {
-  const out: [number, number][] = []
-  let at = a
-  for (const [s, e] of [...have].sort((x, y) => x[0] - y[0])) {
-    if (e <= at || s >= b) continue
-    if (s > at) out.push([at, s])
-    at = Math.max(at, e)
-    if (at >= b) break
-  }
-  if (at < b) out.push([at, b])
-  return out
-}
 
 /** One range, all its pages (bounded), as one cached list. */
 const fetchRange = async (p: TaskQuery, signal: AbortSignal): Promise<TaskPage> => {
@@ -98,7 +70,7 @@ export function Calendar({
   const [agendaAll, setAgendaAll] = useState(false)
   const update = useUpdateTask()
   const create = useCreateTask()
-  const { start, end } = calendarRange(month)
+  const { start, end } = calendarRange(month, usePreferences().week_start)
   // Loaded ranges for these filters; the window's missing part becomes one new range.
   const baseKey = JSON.stringify(base)
   const [ranges, setRanges] = useState<{ base: string; list: [number, number][] }>({ base: baseKey, list: [] })

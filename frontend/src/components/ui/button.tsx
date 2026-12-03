@@ -5,6 +5,8 @@ import { cn } from '../../lib/cn'
 
 export type ButtonVariant = 'default' | 'primary' | 'danger' | 'solid-danger' | 'ghost'
 export type ButtonSize = 'sm' | 'md'
+/** A ghost button's text: muted (the default), full strength (actions in a toolbar) or accent (a link-like action). */
+export type ButtonTone = 'muted' | 'fg' | 'accent'
 
 const base =
   'inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-sm border text-sm font-medium transition-colors ' +
@@ -26,8 +28,9 @@ const variants: Record<ButtonVariant, string> = {
   danger:
     'border-border bg-surface text-danger hover:not-disabled:border-[color-mix(in_srgb,var(--app-danger)_35%,var(--app-border))] hover:not-disabled:bg-danger-soft',
   'solid-danger': 'border-danger bg-danger text-danger-fg hover:not-disabled:brightness-95',
-  ghost: 'border-transparent bg-transparent text-muted hover:not-disabled:bg-hover hover:not-disabled:text-fg',
+  ghost: 'border-transparent bg-transparent hover:not-disabled:bg-hover hover:not-disabled:text-fg',
 }
+const ghostTones: Record<ButtonTone, string> = { muted: 'text-muted', fg: 'text-fg', accent: 'text-accent' }
 
 const sizes: Record<ButtonSize, { text: string; icon: string }> = {
   md: { text: 'h-8 px-3', icon: 'size-8' },
@@ -39,6 +42,7 @@ export function buttonClass({
   size = 'md',
   icon = false,
   pressed = false,
+  tone = 'muted',
   className,
 }: {
   variant?: ButtonVariant
@@ -46,9 +50,12 @@ export function buttonClass({
   icon?: boolean
   /** Shows a toggle or filter as on (default and ghost variants). Pair it with aria-pressed on a toggle. */
   pressed?: boolean
+  /** Ghost buttons only. */
+  tone?: ButtonTone
   className?: string
 } = {}): string {
-  return cn(base, (pressed && pressedClass[variant]) || variants[variant], icon ? sizes[size].icon : sizes[size].text, className)
+  const look = (pressed && pressedClass[variant]) || cn(variants[variant], variant === 'ghost' && ghostTones[tone])
+  return cn(base, look, icon ? sizes[size].icon : sizes[size].text, className)
 }
 
 export interface ButtonProps extends ComponentPropsWithRef<'button'> {
@@ -58,8 +65,10 @@ export interface ButtonProps extends ComponentPropsWithRef<'button'> {
   icon?: boolean
   /** Shown as switched on (see buttonClass). */
   pressed?: boolean
+  /** A ghost button's text colour. */
+  tone?: ButtonTone
 }
 
-export function Button({ variant, size, icon, pressed, className, type = 'button', ...props }: ButtonProps) {
-  return <button type={type} className={buttonClass({ variant, size, icon, pressed, className })} {...props} />
+export function Button({ variant, size, icon, pressed, tone, className, type = 'button', ...props }: ButtonProps) {
+  return <button type={type} className={buttonClass({ variant, size, icon, pressed, tone, className })} {...props} />
 }

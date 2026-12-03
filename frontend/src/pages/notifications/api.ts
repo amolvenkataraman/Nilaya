@@ -13,7 +13,7 @@ import {
 import { toast } from '../../components/toast'
 import { del, get, patch, post } from '../../lib/api'
 import { plural } from '../../lib/format'
-import { useMarkRead, useReadAll } from '../../lib/queries'
+import { cancelRefetches, useMarkRead, useReadAll } from '../../lib/queries'
 import type { Channel, ChannelType, Inbox, Notification, ReminderSettings } from '../../lib/types'
 
 export const INBOX_PAGE = 30
@@ -139,7 +139,7 @@ export function useChannelPatch() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: ChannelPatch }) => patch<Channel>(`notifications/channels/${id}`, body),
     onMutate: async ({ id, body }) => {
-      await qc.cancelQueries({ queryKey: key })
+      await cancelRefetches(qc, key)
       const prev = qc.getQueryData<Channel[]>(key)
       if (!body.config) qc.setQueryData<Channel[]>(key, (old) => old?.map((c) => (c.id === id ? ({ ...c, ...body } as Channel) : c)))
       return { prev }

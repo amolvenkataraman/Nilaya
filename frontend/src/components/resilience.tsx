@@ -120,7 +120,9 @@ function clearSavedCache() {
   }
 }
 
-/** Paint the last data immediately after a reload; it is stale, so it refetches as usual. */
+/** Paint the last data immediately after a reload. All of it is marked stale, so every query refetches when first
+ *  used, whatever its staleTime: what changed elsewhere meanwhile (preferences or categories set on the phone) shows
+ *  after a reload. It keeps its original fetch time, which the banner uses to say it's a saved copy. */
 export function restoreCache(qc: QueryClient) {
   try {
     const raw = sessionStorage.getItem(STORE)
@@ -129,6 +131,8 @@ export function restoreCache(qc: QueryClient) {
     // Only the signed-in user's own copy (owner.ts wipes it on a new login or another user).
     if (!saved?.q || Date.now() - saved.at > 6 * 3600_000 || !saved.u || saved.u !== ownerId()) return clearSavedCache()
     for (const [key, data, at] of saved.q) qc.setQueryData(key, data, { updatedAt: at })
+    // Nothing is mounted yet, so this only marks them; no request starts here.
+    qc.invalidateQueries({ refetchType: 'none' })
     restoredAt = saved.at
   } catch {
     clearSavedCache()

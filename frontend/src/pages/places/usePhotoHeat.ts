@@ -18,3 +18,5 @@ export function usePhotoHeat() {
   const total = useMemo(() => (points ?? NONE).reduce((t, p) => t + p.count, 0), [points])
   return { on, toggle: () => setOn((v) => !v), filter, setFilter, box, setBox, points, total, fetching: query.isFetching }
 }
+
+export type PhotoHeat = ReturnType<typeof usePhotoHeat>

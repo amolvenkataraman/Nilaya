@@ -8,7 +8,8 @@ import { cn } from '../../lib/cn'
 import { dayDiff, dayKey, fmtDate, groupByDay, isEndOfDay, placedStart } from '../../lib/dates'
 import { useAgenda } from '../../lib/queries'
 import type { AgendaItem } from '../../lib/types'
-import { dayStartIn, fmtDateIn, fmtTimeIn, toZoneInput, useCalPrefs, zoneDay, type Zone } from './zone'
+import { fmtDateIn, fmtTimeIn, toZoneInput, useCalPrefs } from './zone'
+import { dayStartIn, zoneDay, type Zone } from '../../lib/zones'
 
 const AGENDA_DAYS = 14
 const page = 'mx-auto w-full max-w-208 px-4 pt-3 pb-8'

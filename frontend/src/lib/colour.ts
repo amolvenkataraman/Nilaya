@@ -52,9 +52,4 @@ export function readable(hex: string, surface: string, min = 3): string {
   return target ? '#ffffff' : '#000000'
 }
 
-/** Text colour (near-black or white) for a filled background of `hex`. */
-export function inkOn(hex: string): string {
-  return contrast(hex, '#ffffff') >= contrast(hex, '#111827') ? '#ffffff' : '#111827'
-}
-
 export const SURFACE = { light: '#ffffff', dark: '#171e26' } // --app-surface in theme.css

@@ -3,6 +3,8 @@
 import { Fragment, Suspense, createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { useHotkey } from './ui'
+import { type LayerKind, layerOpen } from './layers'
+import { useMe } from '../lib/queries'
 import { CommandPalette } from './CommandPalette'
 import { QuickAddDialog } from './QuickAdd'
 import { post } from '../lib/api'
@@ -29,6 +31,9 @@ export function usePageTitle(title: string) {
   }, [title])
 }
 
+// Every overlay, the task drawer included: q and / belong to whatever is open.
+const OVERLAYS: readonly LayerKind[] = ['dialog', 'menu', 'drawer', 'viewer', 'palette']
+
 interface Globals {
   openPalette: () => void
   openQuickAdd: () => void
@@ -52,14 +57,14 @@ export function Shell() {
     true,
   )
   useHotkey(
-    (e) => e.key === '/' && !e.metaKey && !e.ctrlKey,
+    (e) => e.key === '/' && !e.metaKey && !e.ctrlKey && !layerOpen(OVERLAYS),
     (e) => {
       e.preventDefault()
       setPalette(true)
     },
   )
   useHotkey(
-    (e) => e.key === 'q' && !e.metaKey && !e.ctrlKey && !e.altKey,
+    (e) => e.key === 'q' && !e.metaKey && !e.ctrlKey && !e.altKey && !layerOpen(OVERLAYS),
     (e) => {
       e.preventDefault()
       setQuickAdd(true)
@@ -94,12 +99,20 @@ export function Shell() {
   // made, and a remount would take focus away from the control just used.
   const version = useDisplayVersion()
   const display = location.pathname.startsWith('/settings') ? 'settings' : version
+  // The page waits for /me the first time (a new tab; a reload has it from the saved cache), so it mounts once, in the
+  // account's formats, instead of again when /me arrives. If /me fails it goes ahead with the browser's.
+  const me = useMe()
+  const loading = <div className="app-loading" aria-busy="true" />
   return (
     <GlobalsContext.Provider value={globals}>
-      <Suspense fallback={<div className="app-loading" aria-busy="true" />}>
-        <Fragment key={display}>
-          <Outlet />
-        </Fragment>
+      <Suspense fallback={loading}>
+        {me.data || me.isError ? (
+          <Fragment key={display}>
+            <Outlet />
+          </Fragment>
+        ) : (
+          loading
+        )}
       </Suspense>
       {/* Mounted only while open, so their queries (projects, task search) cost nothing on other pages. */}
       {palette && (

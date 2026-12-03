@@ -2,7 +2,7 @@
 // whether the view is the plain timeline, and the timeline turns the params into its API filter, its heading
 // ("Camera: Pixel 7 · In this map area") and where the stream starts.
 import { addDays, parseDayKey } from '../../lib/dates'
-import { userDayStart } from '../../lib/preferences'
+import { type DayRule, userDayStart } from '../../lib/preferences'
 import { placeText } from '../../lib/format'
 
 /** Params the filters drawer owns (it rewrites all of them on Apply). */
@@ -60,8 +60,8 @@ export interface TimelineState {
   startBefore: string | undefined
 }
 
-/** dayStartMin: when the user's day begins (photo days run from it to the next day's). */
-export function parseTimelineState(params: URLSearchParams, dayStartMin: number): TimelineState {
+/** `rule`: when the user's days begin (photo days run from it to the next day's). */
+export function parseTimelineState(params: URLSearchParams, rule: DayRule): TimelineState {
   const str = (k: string, max: number) => (params.get(k) ?? '').slice(0, max)
   const num = (k: string) => {
     const v = params.get(k)
@@ -95,7 +95,7 @@ export function parseTimelineState(params: URLSearchParams, dayStartMin: number)
   if (minBlur !== undefined) filter.min_blur = minBlur
   if (maxBlur !== undefined) filter.max_blur = maxBlur
   if (oldest) filter.order = 'oldest'
-  const rangeStart = after ?? (fromKey ? userDayStart(parseDayKey(fromKey), dayStartMin) : null)
+  const rangeStart = after ?? (fromKey ? userDayStart(parseDayKey(fromKey), rule) : null)
   if (rangeStart) filter.after = rangeStart.toISOString()
 
   const sharp =
@@ -113,7 +113,7 @@ export function parseTimelineState(params: URLSearchParams, dayStartMin: number)
     .filter(Boolean)
     .join(' · ')
   // Oldest first pages forward in time from the start of the range (the cursor is the last item shown).
-  const dayEnd = day ? userDayStart(addDays(day, 1), dayStartMin) : null
+  const dayEnd = day ? userDayStart(addDays(day, 1), rule) : null
   const startBefore = oldest ? undefined : (before ?? dayEnd)?.toISOString()
   return {
     videos,

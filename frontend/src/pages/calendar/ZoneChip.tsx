@@ -1,7 +1,8 @@
 // The temporary display zone, shown while it's on: "Tokyo · GMT+9", click to change, × to go home.
 import { Icon } from '../../components/Icon'
 import { cn } from '../../lib/cn'
-import { HOME_ZONE, gmtLabel, zoneCity } from './zone'
+import { gmtLabel, zoneCity } from './zone'
+import { HOME_ZONE } from '../../lib/zones'
 
 const part =
   'inline-flex cursor-pointer items-center gap-1.5 bg-transparent whitespace-nowrap text-current hover:bg-[color-mix(in_srgb,currentColor_10%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent'

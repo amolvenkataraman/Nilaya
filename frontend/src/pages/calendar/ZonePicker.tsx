@@ -5,7 +5,8 @@ import { Icon } from '../../components/Icon'
 import { Button, Dialog, MenuLabel } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { pill } from './chips'
-import { HOME_ZONE, allZones, fmtTimeIn, gmtText, offsetMs, validZone, zoneCity, type Zone } from './zone'
+import { fmtTimeIn, gmtText, zoneCity } from './zone'
+import { HOME_ZONE, allZones, offsetMs, validZone, type Zone } from '../../lib/zones'
 
 interface Meta {
   id: string

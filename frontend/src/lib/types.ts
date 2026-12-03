@@ -7,12 +7,10 @@ import type { components } from './api-schema'
 export type Schemas = components['schemas']
 type S = Schemas
 
-export type UUID = string
 export type ISODate = string // "2026-11-04"
 export type ISODateTime = string // "2026-11-04T15:00:00Z"
 
 // ---------- me / notifications
-export type GroupBrief = S['UsersGroupOut']
 export type Me = S['MeOut']
 export type MePatch = S['MePatch']
 
@@ -99,6 +97,7 @@ export type UserBrief = S['TasksUserBrief']
 export type Overview = S['TasksOverviewOut']
 export type Project = S['ProjectOut']
 export type Member = S['MemberOut']
+export type ProjectReminders = S['ProjectRemindersOut']
 export type Bucket = S['BucketOut']
 export type Label = S['LabelOut']
 /** filters: URL query values (the server stores a plain dict). */

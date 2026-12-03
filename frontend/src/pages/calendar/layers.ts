@@ -9,7 +9,7 @@ import { useTasks } from '../../lib/queries'
 import { readPref, usePref, writePref } from '../../lib/storage'
 import type { Task } from '../../lib/types'
 import type { Birthday } from './types'
-import { zoneDayKey, type Zone } from './zone'
+import { zoneDayKey, type Zone } from '../../lib/zones'
 
 const DAY_MS = 86_400_000
 const rangeOf = (days: Date[]) => ({ start: dayKey(days[0]), end: dayKey(days[days.length - 1]) })
@@ -59,7 +59,6 @@ const readBdays = (): BdayCache => {
 export function useBirthdays(days: Date[], enabled: boolean) {
   const { start, end } = rangeOf(days)
   const range = `${start}/${end}`
-  const cached = readBdays()[range]
   const q = useQuery({
     queryKey: ['contacts', 'birthdays', start, end],
     queryFn: async ({ signal }) => {
@@ -76,8 +75,9 @@ export function useBirthdays(days: Date[], enabled: boolean) {
     },
     enabled,
     staleTime: DAY_MS,
-    initialData: cached?.items,
-    initialDataUpdatedAt: cached?.at,
+    // Functions, so localStorage is read only when the query is first made, not on every render.
+    initialData: () => readBdays()[range]?.items,
+    initialDataUpdatedAt: () => readBdays()[range]?.at,
     placeholderData: keepPreviousData,
   })
   const list = enabled ? q.data : undefined

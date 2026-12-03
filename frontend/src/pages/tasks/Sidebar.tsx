@@ -1,18 +1,20 @@
 // Tasks sidebar: smart views with counts, the project tree (collapse, favourites first, drag to reorder
-// or nest, drop tasks onto a project to move them), labels and saved views (rename, update, reorder, delete).
+// or nest, drop tasks onto a project to move them), labels and saved views (their menus are SavedViews.tsx's).
 import { useState, type DragEvent, type ReactNode } from 'react'
 import { SideItem, SideSection } from '../../components/AppShell'
 import { Icon, type IconName } from '../../components/Icon'
-import { Button, Confirm, Menu, MenuItem, MenuSeparator } from '../../components/ui'
+import { Button } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import type { SmartView } from '../../lib/qs'
 import { usePref } from '../../lib/storage'
 import type { Label, Overview, Project, SavedView } from '../../lib/types'
-import { useDeleteView, useSaveProject, useSaveView } from './api'
+import { useSaveProject } from './api'
 import { allowDrop, beginDrag } from './dnd'
-import { LabelMenu, sideMore } from './Labels'
+import { LabelMenu } from './Labels'
 import { between } from './order'
-import { ProjectMenu } from './ProjectDialog'
+import { ProjectMenu } from './ProjectMenu'
+import { ViewMenu } from './SavedViews'
+import type { DialogState } from './TasksDialogs'
 import { isProjectAdmin } from './task'
 
 export const VIEWS: { id: SmartView; label: string; icon: IconName; count?: (o: Overview) => number; hint?: string }[] = [
@@ -95,16 +97,9 @@ export function TasksSidebar({
   onProject,
   onLabel,
   onSaved,
-  onNewProject,
-  onEditProject,
-  onAddSub,
-  onShare,
+  openDialog,
   onProjectDeleted,
-  onNewLabel,
-  onEditLabel,
   onLabelDeleted,
-  onSaveView,
-  onRenameView,
   onUpdateView,
   onViewDeleted,
 }: {
@@ -123,16 +118,10 @@ export function TasksSidebar({
   onProject: (p: Project) => void
   onLabel: (l: Label) => void
   onSaved: (v: SavedView) => void
-  onNewProject: () => void
-  onEditProject: (p: Project) => void
-  onAddSub: (p: Project) => void
-  onShare: (p: Project) => void
+  /** New, edit and share: the page owns the dialogs. */
+  openDialog: (d: DialogState) => void
   onProjectDeleted: (p: Project) => void
-  onNewLabel: () => void
-  onEditLabel: (l: Label) => void
   onLabelDeleted: (l: Label) => void
-  onSaveView: () => void
-  onRenameView: (v: SavedView) => void
   onUpdateView?: (v: SavedView) => void
   onViewDeleted: (v: SavedView) => void
 }) {
@@ -234,9 +223,9 @@ export function TasksSidebar({
           />
           <ProjectMenu
             project={p}
-            onEdit={() => onEditProject(p)}
-            onShare={() => onShare(p)}
-            onAddSub={() => onAddSub(p)}
+            onEdit={() => openDialog({ kind: 'project', project: p })}
+            onShare={() => openDialog({ kind: 'share', project: p })}
+            onAddSub={() => openDialog({ kind: 'project', project: null, parent: p.id })}
             onDeleted={() => onProjectDeleted(p)}
           />
         </div>,
@@ -278,7 +267,10 @@ export function TasksSidebar({
           )
         })}
       </SideSection>
-      <SideSection title="Projects" action={<AddButton label="New project" title="New project" onClick={onNewProject} />}>
+      <SideSection
+        title="Projects"
+        action={<AddButton label="New project" title="New project" onClick={() => openDialog({ kind: 'project', project: null })} />}
+      >
         {all.filter((p) => !p.is_inbox).length === 0 && <div className={sideEmpty}>No projects yet.</div>}
         {tree(null, 0)}
         <button
@@ -289,7 +281,10 @@ export function TasksSidebar({
           {showArchived ? 'Hide archived' : 'Show archived'}
         </button>
       </SideSection>
-      <SideSection title="Labels" action={<AddButton label="New label" title="New label" onClick={onNewLabel} />}>
+      <SideSection
+        title="Labels"
+        action={<AddButton label="New label" title="New label" onClick={() => openDialog({ kind: 'label', label: null })} />}
+      >
         {!labels?.length && <div className={sideEmpty}>Type *label in quick add.</div>}
         {labels?.map((l) => (
           <div key={l.id} className={sideRow}>
@@ -299,118 +294,34 @@ export function TasksSidebar({
               active={labelFilter.split(',').includes(String(l.id))}
               onClick={() => onLabel(l)}
             />
-            <LabelMenu label={l} onEdit={() => onEditLabel(l)} onDeleted={() => onLabelDeleted(l)} />
+            <LabelMenu label={l} onEdit={() => openDialog({ kind: 'label', label: l })} onDeleted={() => onLabelDeleted(l)} />
           </div>
         ))}
       </SideSection>
       <SideSection
         title="Saved views"
-        action={<AddButton label="Save current view" title="Save the current list and filters as a view" onClick={onSaveView} />}
+        action={
+          <AddButton
+            label="Save current view"
+            title="Save the current list and filters as a view"
+            onClick={() => openDialog({ kind: 'view', view: null })}
+          />
+        }
       >
         {!views?.length && <div className={sideEmpty}>Filter a list, then save it with +.</div>}
-        {views?.map((v, i) => (
+        {views?.map((v) => (
           <div key={v.id} className={sideRow}>
             <SideItem icon="filter" label={v.name} active={active.saved === v.id} onClick={() => onSaved(v)} />
             <ViewMenu
               view={v}
-              prev={views[i - 1]}
-              next={views[i + 1]}
-              after={views[i + 2]}
-              before={views[i - 2]}
-              onRename={() => onRenameView(v)}
+              views={views}
+              onRename={() => openDialog({ kind: 'view', view: v })}
               onUpdate={onUpdateView && active.saved === v.id ? () => onUpdateView(v) : undefined}
               onDeleted={() => onViewDeleted(v)}
             />
           </div>
         ))}
       </SideSection>
-    </>
-  )
-}
-
-/** Saved view options: rename, save the current filters into it, move up/down, delete. */
-export function ViewMenu({
-  view,
-  prev,
-  next,
-  before,
-  after,
-  onRename,
-  onUpdate,
-  onDeleted,
-  header,
-}: {
-  view: SavedView
-  prev?: SavedView
-  next?: SavedView
-  before?: SavedView
-  after?: SavedView
-  onRename: () => void
-  onUpdate?: () => void
-  onDeleted?: () => void
-  header?: boolean
-}) {
-  const save = useSaveView()
-  const remove = useDeleteView()
-  const [confirm, setConfirm] = useState(false)
-  const moveTo = (position: number) => save.mutate({ id: view.id, body: { position } })
-  return (
-    <>
-      <Menu
-        align="end"
-        label={`${view.name} options`}
-        trigger={(p) =>
-          header ? (
-            <Button {...p} variant="ghost" size="sm" icon aria-label="View options" title="View options">
-              <Icon name="more" size={16} />
-            </Button>
-          ) : (
-            <Button {...p} variant="ghost" size="sm" icon className={sideMore} aria-label={`${view.name} options`}>
-              <Icon name="more" size={14} />
-            </Button>
-          )
-        }
-      >
-        {(close) => {
-          const act = (fn: () => void) => () => {
-            close()
-            fn()
-          }
-          return (
-            <>
-              <MenuItem icon="edit" onClick={act(onRename)}>
-                Rename…
-              </MenuItem>
-              {onUpdate && (
-                <MenuItem icon="filter" onClick={act(onUpdate)}>
-                  Save current filters to this view
-                </MenuItem>
-              )}
-              {prev && (
-                <MenuItem icon="arrowUp" onClick={act(() => moveTo(between(before?.position, prev.position)))}>
-                  Move up
-                </MenuItem>
-              )}
-              {next && (
-                <MenuItem icon="arrowDown" onClick={act(() => moveTo(between(next.position, after?.position)))}>
-                  Move down
-                </MenuItem>
-              )}
-              <MenuSeparator />
-              <MenuItem icon="trash" danger onClick={act(() => setConfirm(true))}>
-                Delete view
-              </MenuItem>
-            </>
-          )
-        }}
-      </Menu>
-      <Confirm
-        open={confirm}
-        title={`Delete "${view.name}"?`}
-        body="Only the saved filters are deleted; the tasks stay."
-        onConfirm={() => remove.mutate(view.id, { onSuccess: onDeleted })}
-        onClose={() => setConfirm(false)}
-      />
     </>
   )
 }

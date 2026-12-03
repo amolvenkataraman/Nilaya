@@ -39,6 +39,11 @@ function spaFallback(): Plugin {
   }
 }
 
+// The overlays (Dialog, Drawer, Menu, Popover: everything on Base UI) have no side effects of their own. Telling
+// Rollup so lets a page that imports only plain primitives from the components/ui barrel, like the public ones
+// (sign-in, shared album, public calendar), skip them and vendor-ui under them.
+const OVERLAYS = /\/src\/components\/ui\/(dialog|menu)\.tsx$/
+
 export default defineConfig({
   base: '/static/app/',
   plugins: [react(), tailwindcss(), spaFallback()],
@@ -49,6 +54,7 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 600,
     rollupOptions: {
+      treeshake: { moduleSideEffects: (id) => !OVERLAYS.test(id) },
       output: {
         // Libraries in their own chunks: they change far less often than the app, so a deploy doesn't make
         // browsers download them again (hashed names, cached for a year).
@@ -58,6 +64,8 @@ export default defineConfig({
           if (id.includes('/node_modules/react-router/')) return 'vendor-router'
           if (id.includes('/node_modules/@tanstack/')) return 'vendor-query'
           if (id.includes('/node_modules/@base-ui/')) return 'vendor-ui'
+          // Only the map pages (Places, photo map and tools) load it, so it shouldn't ride in a shared chunk.
+          if (/\/node_modules\/leaflet(\.heat)?\//.test(id)) return 'vendor-leaflet'
         },
       },
     },

@@ -32,7 +32,8 @@ import { useCalendarHotkeys } from './useCalendarHotkeys'
 import { useCalendarUrl } from './useCalendarUrl'
 import { WeekView } from './WeekView'
 import { ZoneChip } from './ZoneChip'
-import { CalPrefsContext, fmtDateIn, fmtTimeIn, useDisplayZone, useWeekStart, zoneDay, zoneMinutes } from './zone'
+import { CalPrefsContext, fmtDateIn, fmtTimeIn, useDisplayZone, useWeekStart } from './zone'
+import { zoneDay, zoneMinutes } from '../../lib/zones'
 
 // The Tasks app's drawer, loaded only when a task chip is opened.
 const TaskDrawer = lazy(() => import('../tasks/TaskDrawer').then((m) => ({ default: m.TaskDrawer })))

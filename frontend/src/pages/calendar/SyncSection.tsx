@@ -5,7 +5,7 @@ import { Icon } from '../../components/Icon'
 import { Button, Confirm, Field, FieldRow, Input, PanelRow, PanelSection, Switch } from '../../components/ui'
 import { toast } from '../../components/toast'
 import { shortStamp } from '../../lib/dates'
-import { useSaveCalendar, useSyncCalendar } from './api'
+import { useSaveCalendar, useSyncCalendar } from './calendarsApi'
 import {
   clampMonths,
   MAX_SYNC_MONTHS,

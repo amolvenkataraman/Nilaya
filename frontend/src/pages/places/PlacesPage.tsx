@@ -1,19 +1,16 @@
 // Places: the map (pins, suggestions, the photo heat layer) and a right panel (list / Suggested / Stats, or a
 // place's or suggestion's details), with the sidebar's groups and filters. Groups are hidden by default (per
 // person, on the server): the map loads only the groups turned on, and filters and counts run over that set.
-// State lives in small hooks (usePlaceFilters, usePhotoHeat, useDismissedSuggestions); dialogs in PlaceDialogs.
+// State lives in small hooks (usePlaceFilters, usePhotoHeat, useDismissedSuggestions); dialogs in PlaceDialog,
+// GroupDialog and ImportDialog; the map's floating controls in MapOverlays.
 import { useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router'
 import { AppShell } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { layerOpen } from '../../components/layers'
 import { toast } from '../../components/toast'
-import { Button, buttonClass, Confirm, useHotkey } from '../../components/ui'
-import { cn } from '../../lib/cn'
-import { HeatFilterControls } from '../../lib/map/HeatFilters'
+import { Button, Confirm, useHotkey } from '../../components/ui'
 import { usePref } from '../../lib/storage'
-import { photosInArea } from '../photos/util'
 import {
   type Group,
   type Pin,
@@ -30,9 +27,12 @@ import {
   visiblePinsQuery,
 } from './api'
 import { PlaceDetail, type Pos, SuggestionDetail } from './PlaceDetail'
-import { type Draft, GroupDialog, ImportDialog, PlaceDialog } from './PlaceDialogs'
+import { GroupDialog } from './GroupDialog'
+import { ImportDialog } from './ImportDialog'
+import { type Draft, PlaceDialog } from './PlaceDialog'
+import { MapOverlays } from './MapOverlays'
 import { type MapFocus, PlaceMap } from './PlaceMap'
-import { PlacesList, SuggestedTab } from './PlacesList'
+import { PanelTabs, PlacesList, SuggestedTab } from './PlacesList'
 import { PlacesSidebar } from './PlacesSidebar'
 import { StatsTab } from './PlaceStats'
 import { PlaceSearch } from './Search'
@@ -155,12 +155,6 @@ export default function PlacesPage() {
     )
   }
 
-  const tabClass = (on: boolean) =>
-    cn(
-      '-mb-px inline-flex h-9 items-center gap-1.5 border-0 border-b-2 bg-transparent px-2.5 text-sm font-medium whitespace-nowrap',
-      on ? 'border-accent text-fg' : 'border-transparent text-muted hover:text-fg',
-    )
-
   return (
     <AppShell
       app="places"
@@ -264,58 +258,12 @@ export default function PlacesPage() {
             userPos={pos}
             fit={fit}
           />
-          {heat.on && (
-            <fieldset
-              className="absolute top-3 left-3 z-500 m-0 grid min-w-52 gap-1.5 rounded-md border-0 bg-[color-mix(in_srgb,var(--app-surface)_94%,transparent)] px-3 py-2 shadow-pop max-md:top-2 max-md:right-12 max-md:left-2"
-              aria-label="Photo heat map"
-            >
-              <strong className="text-xs">Photo heat map</strong>
-              {heat.fetching && <span className="spinner absolute top-2 right-2" role="status" aria-label="Loading" />}
-              <HeatFilterControls f={heat.filter} set={heat.setFilter} enabled={heat.on} />
-              <span className="text-xs text-muted tabular-nums">{heat.total.toLocaleString()} photos in view</span>
-            </fieldset>
-          )}
-          <p
-            className={cn(
-              'absolute bottom-13 left-1/2 z-500 -translate-x-1/2 rounded-full px-2.5 py-1 text-xs whitespace-nowrap shadow-pop max-md:hidden',
-              addMode
-                ? 'bg-accent font-medium text-accent-fg'
-                : 'pointer-events-none bg-[color-mix(in_srgb,var(--app-surface)_90%,transparent)] text-muted',
-            )}
-          >
-            {addMode ? (
-              <>
-                Click the map to place the pin ·{' '}
-                <button
-                  type="button"
-                  className="cursor-pointer border-0 bg-transparent p-0 text-inherit underline"
-                  onClick={() => setAddMode(false)}
-                >
-                  Cancel (Esc)
-                </button>
-              </>
-            ) : groups.data && !anyVisible && groups.data.length ? (
-              'Turn on a group to see its places'
-            ) : (
-              'Click the map to add a place'
-            )}
-          </p>
-          {heat.box && (
-            <Link
-              className={buttonClass({
-                size: 'sm',
-                className: cn(
-                  'absolute top-3 right-3 z-500 bg-surface shadow-pop hover:no-underline max-md:w-8 max-md:justify-center max-md:px-0',
-                  heat.on && 'max-md:top-auto max-md:bottom-3',
-                ),
-              })}
-              to={photosInArea(heat.box.north, heat.box.south, heat.box.east, heat.box.west)}
-              title="Photos taken in the visible area"
-            >
-              <Icon name="photo" size={14} />
-              <span className={label}>Photos in this area</span>
-            </Link>
-          )}
+          <MapOverlays
+            heat={heat}
+            addMode={addMode}
+            onCancelAdd={() => setAddMode(false)}
+            hint={groups.data?.length && !anyVisible ? 'Turn on a group to see its places' : 'Click the map to add a place'}
+          />
         </div>
         <section className="flex min-h-0 flex-col border-l border-border bg-surface max-md:border-t max-md:border-l-0" aria-label="Places">
           {sug && tab === 'suggested' && !sel ? (
@@ -339,35 +287,12 @@ export default function PlacesPage() {
             />
           ) : (
             <>
-              <div className="m-0 flex flex-none gap-1 overflow-x-auto border-b border-border px-2" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'places'}
-                  className={tabClass(tab === 'places')}
-                  onClick={() => setParam('tab', null)}
-                >
-                  Places <span className="text-muted">{f.places.length}</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'suggested'}
-                  className={tabClass(tab === 'suggested')}
-                  onClick={() => setParam('tab', 'suggested')}
-                >
-                  Suggested{suggestions && suggestions.length > 0 && <span className="text-muted"> {suggestions.length}</span>}
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={tab === 'stats'}
-                  className={tabClass(tab === 'stats')}
-                  onClick={() => setParam('tab', 'stats')}
-                >
-                  Stats
-                </button>
-              </div>
+              <PanelTabs
+                tab={tab}
+                places={f.places.length}
+                suggested={suggestions?.length ?? 0}
+                onTab={(t) => setParam('tab', t === 'places' ? null : t)}
+              />
               {tab === 'suggested' ? (
                 <SuggestedTab
                   items={suggestions}

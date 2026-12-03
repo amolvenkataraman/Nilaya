@@ -2,64 +2,45 @@
 // subtasks, inline rename and subtask add), board, table, calendar and timeline layouts; natural-language
 // quick add; a detail drawer (?task=<id>); bulk actions; the classic keyboard shortcuts and focus mode.
 // The URL holds the state (useTasksUrl); this file wires the pieces together.
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { AppShell } from '../../components/AppShell'
 import { QuickAddInput } from '../../components/QuickAdd'
 import { toast } from '../../components/toast'
-import { Confirm, QueryView, SkeletonRows, useMediaQuery } from '../../components/ui'
+import { SkeletonRows, useMediaQuery } from '../../components/ui'
 import { startOfDay } from '../../lib/dates'
-import { plural } from '../../lib/format'
 import { keys, useLabels, useMe, useOverview, useProjects, useSavedViews, useSetDone, useUpdateTask } from '../../lib/queries'
 import type { Sort } from '../../lib/qs'
 import { usePref } from '../../lib/storage'
 import { cachedTask, fitsList } from '../../lib/taskLists'
-import type { Label, Project, SavedView, Task } from '../../lib/types'
+import type { Project, SavedView, Task } from '../../lib/types'
 import { bulkFilter, useBulkOps, type BulkTarget } from './bulk'
 import { BulkBar } from './BulkBar'
 import { useDeleteWithUndo, useHiddenTasks } from './deleteUndo'
 import { groupTasks, nestTasks } from './grouping'
-import { LabelDialog } from './Labels'
 import { ListRow, type RowActions } from './ListRow'
 import { ListView, type VItem } from './ListView'
-import { useSaveView } from './api'
-import { ProjectDialog, ProjectMenu, SaveViewDialog, viewFilters } from './ProjectDialog'
-import { ShareDialog } from './ProjectShare'
+import { ProjectMenu } from './ProjectMenu'
+import { useUpdateSavedView, ViewMenu } from './SavedViews'
 import { useSelection } from './selection'
-import { ShortcutsDialog } from './Shortcuts'
-import { TasksSidebar, VIEWS, ViewMenu } from './Sidebar'
-import { canEditIn, canEditTask, isTempId, projectName } from './task'
+import { TasksSidebar, VIEWS } from './Sidebar'
+import { canEditIn, canEditTask, isTempId, projectName, projectPaths } from './task'
 import { TaskDrawer } from './TaskDrawer'
 import { TaskSearch } from './TaskSearch'
+import { type DialogState, TasksDialogs } from './TasksDialogs'
+import { TaskLayouts } from './TaskLayouts'
 import { TasksHeader } from './TasksHeader'
 import { filterChips, TasksToolbar } from './TasksToolbar'
-import { TaskTable } from './TaskTable'
 import { useListData } from './useListData'
 import { useListDrop } from './useListDrop'
 import { useTaskCommands } from './useTaskCommands'
+import { useCollapsed } from './useCollapsed'
 import { useTasksUrl } from './useTasksUrl'
 import { useLoadMore } from './virtual'
 import { applyPatch, meAsUser } from '../../lib/taskPatch'
 
-// Layouts other than the list load on demand.
-const Board = lazy(() => import('./Board').then((m) => ({ default: m.Board })))
-const Timeline = lazy(() => import('./Timeline').then((m) => ({ default: m.Timeline })))
-const Calendar = lazy(() => import('./Calendar').then((m) => ({ default: m.Calendar })))
-
-/** Rows whose subtasks are folded, remembered on this device (the newest 500). */
-const COLLAPSED_TASKS = 'app.tasks.collapsedTasks'
 /** Classes put on <body> while focus mode is on: the sidebar is AppShell's, outside this page's tree. */
 const FOCUS_BODY = '[&_.app-sidebar]:hidden!'
-
-/** The one dialog open at a time (the drawer and confirms aside). */
-type DialogState =
-  | { kind: 'project'; project: Project | null; parent?: string | null }
-  | { kind: 'label'; label: Label | null }
-  | { kind: 'share'; project: Project }
-  | { kind: 'view'; view: SavedView | null }
-  | { kind: 'help' }
-  | { kind: 'deleteMatching' }
-  | null
 
 export default function TasksPage() {
   const qc = useQueryClient()
@@ -103,9 +84,6 @@ export default function TasksPage() {
   const [selected, setSelected] = useState<string | null>(null) // keyboard cursor
   const [editing, setEditing] = useState<string | null>(null)
   const [addingSub, setAddingSub] = useState<string | null>(null)
-  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(() => new Set())
-  const [collapsedTasks, setCollapsedTasks] = usePref<string[]>(COLLAPSED_TASKS, [])
-  const collapsedSet = useMemo(() => new Set(collapsedTasks), [collapsedTasks])
   const [focus, setFocus] = useState(false)
   const sel = useSelection()
   // "Select all N matching": the selection as it was when chosen; any other change drops back to ids.
@@ -116,14 +94,12 @@ export default function TasksPage() {
 
   // A new list (or filter, or layout) starts with nothing selected, no open sections collapsed, no focus mode.
   const listId = `${state.project}|${state.view}|${state.saved}`
+  const collapsed = useCollapsed(listId)
   const { clear: clearSel } = sel
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the list, its filters or the layout change
   useEffect(() => clearSel(), [listId, state.q, url.labelFilter, url.prioMin, url.assignee, layout, clearSel])
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the list changes
-  useEffect(() => {
-    setCollapsedSections(new Set())
-    setSelected(null)
-  }, [listId])
+  useEffect(() => setSelected(null), [listId])
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when the list or layout changes
   useEffect(() => {
     if (!isList) setFocus(false)
@@ -139,16 +115,7 @@ export default function TasksPage() {
       ? (saved?.name ?? 'Saved view')
       : (VIEWS.find((v) => v.id === state.view)?.label ?? 'Tasks')
   const byId = useMemo(() => new Map((projects ?? []).map((p) => [p.id, p])), [projects])
-  const pathOf = useMemo(() => {
-    const m = new Map<string, string>()
-    for (const p of projects ?? []) {
-      const parts = [p.name]
-      let cur = p.parent_id ? byId.get(p.parent_id) : undefined
-      for (let i = 0; cur && i < 5; i++, cur = cur.parent_id ? byId.get(cur.parent_id) : undefined) parts.unshift(cur.name)
-      m.set(p.id, parts.join(' › '))
-    }
-    return m
-  }, [projects, byId])
+  const pathOf = useMemo(() => projectPaths(byId), [byId])
   const nested = useMemo(() => nestTasks(projectList ? open : items), [projectList, open, items])
   const groups = useMemo(
     () =>
@@ -167,10 +134,10 @@ export default function TasksPage() {
   /** Row order on screen, for Shift-click ranges, Ctrl+A and j/k. */
   const order = useMemo(() => {
     const visible = (list: Task[]): Task[] =>
-      list.flatMap((t) => [t, ...(collapsedSet.has(t.id) ? [] : visible(nested.kids.get(t.id) ?? []))])
-    const flat = groups.filter((g) => !collapsedSections.has(g.key)).flatMap((g) => (doneView ? g.items : visible(g.items)))
+      list.flatMap((t) => [t, ...(collapsed.tasks.has(t.id) ? [] : visible(nested.kids.get(t.id) ?? []))])
+    const flat = groups.filter((g) => !collapsed.sections.has(g.key)).flatMap((g) => (doneView ? g.items : visible(g.items)))
     return [...flat, ...(showDone ? doneList : [])].map((t) => t.id)
-  }, [groups, collapsedSections, collapsedSet, nested, doneView, showDone, doneList])
+  }, [groups, collapsed.sections, collapsed.tasks, nested, doneView, showDone, doneList])
   const tableTasks = useMemo(
     () => (doneView ? items : [...open, ...(showDone ? doneList : [])]),
     [doneView, items, open, showDone, doneList],
@@ -193,21 +160,6 @@ export default function TasksPage() {
   const bulkTarget = (ids: string[]): BulkTarget => (matchingOn && params ? { filter: bulkFilter(params), total } : ids)
 
   const toggle = (t: Task) => setDone.mutate({ task: t, done: !t.done })
-  // Keep each task's time of day, move the date to today (an earlier time today becomes "today", 23:59).
-  // One bulk request per distinct new due time (not one per task).
-  const rescheduleToToday = (list: Task[]) => {
-    const now = new Date()
-    const byDue = new Map<string, string[]>()
-    for (const t of list) {
-      if (!t.due) continue
-      const d = new Date(t.due)
-      d.setFullYear(now.getFullYear(), now.getMonth(), now.getDate())
-      if (d < now) d.setHours(23, 59, 0, 0)
-      byDue.set(d.toISOString(), [...(byDue.get(d.toISOString()) ?? []), t.id])
-    }
-    for (const [due, ids] of byDue) ops.update(ids, { due })
-    toast.show(`Moved ${plural(list.length, 'task')} to today`)
-  }
   const openTask = (t: Task) => {
     if (isTempId(t.id)) return
     setSelected(t.id)
@@ -278,11 +230,8 @@ export default function TasksPage() {
   })
 
   // ---------------------------------------------------------------- list rows
-  const toggleCollapsedTask = (id: string) =>
-    setCollapsedTasks((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id].slice(-500)))
   // Rows are memoized (ListRow); their handlers go through this ref, so they always see the latest page state.
-  const rowActs = useRef<RowActions>(null as unknown as RowActions)
-  rowActs.current = {
+  const acts: RowActions = {
     sel,
     order,
     toggle,
@@ -294,13 +243,15 @@ export default function TasksPage() {
       setEditing(null)
       if (v && v !== t.title) updateTask.mutate({ id: t.id, body: { title: v } })
     },
-    addSub: (t, collapsed) => {
+    addSub: (t, folded) => {
       setAddingSub(t.id)
-      if (collapsed) toggleCollapsedTask(t.id)
+      if (folded) collapsed.toggleTask(t.id)
     },
-    toggleCollapsed: toggleCollapsedTask,
+    toggleCollapsed: collapsed.toggleTask,
   }
-  const firstRoot = focus ? groups.find((g) => g.items.length && !collapsedSections.has(g.key))?.items[0]?.id : undefined
+  const rowActs = useRef(acts)
+  rowActs.current = acts
+  const firstRoot = focus ? groups.find((g) => g.items.length && !collapsed.sections.has(g.key))?.items[0]?.id : undefined
   const renderRow = (it: Extract<VItem, { kind: 'row' }>): ReactNode => {
     const t = it.t
     const editable = canEditTask(t, me, projects) && !isTempId(t.id)
@@ -312,7 +263,7 @@ export default function TasksPage() {
         nKids={it.nKids}
         root={it.root}
         showProject={it.showProject}
-        collapsed={collapsedSet.has(t.id)}
+        collapsed={collapsed.tasks.has(t.id)}
         project={t.project_id ? byId.get(t.project_id) : undefined}
         projectPath={t.project_id ? pathOf.get(t.project_id) : undefined}
         labels={labels}
@@ -340,7 +291,7 @@ export default function TasksPage() {
   const filtersActive = !!(url.labelFilter || url.prioMin || url.assignee || state.q)
   const savedDirty =
     !!saved && (!!url.labelFilter || !!url.prioMin || !!url.assignee || url.sortChosen || (!!state.q && state.q !== saved.filters.q))
-  const saveView = useUpdateSavedView(params, url.reset)
+  const saveView = useUpdateSavedView(params, (v) => url.reset({ saved: v.id }))
   const updateSaved = (v: SavedView) => saveView.mutate(v)
   const doneTodayN = overview?.done_today ?? 0 // "X of Y done today" (from the overview, no extra request)
   const totalOpen = doneView ? 0 : total
@@ -373,18 +324,11 @@ export default function TasksPage() {
       // Like the classic label page: every open task with that label (click again to clear).
       onLabel={(l) => (url.labelFilter === String(l.id) ? url.setKeys({ label: null }) : url.reset({ view: 'all', label: String(l.id) }))}
       onSaved={(v) => update({ saved: v.id, task: null })}
-      onNewProject={() => setDialog({ kind: 'project', project: null })}
-      onEditProject={(p) => setDialog({ kind: 'project', project: p })}
-      onAddSub={(p) => setDialog({ kind: 'project', project: null, parent: p.id })}
-      onShare={(p) => setDialog({ kind: 'share', project: p })}
+      openDialog={setDialog}
       onProjectDeleted={(p) => state.project === p.id && update({ view: 'today' })}
-      onNewLabel={() => setDialog({ kind: 'label', label: null })}
-      onEditLabel={(l) => setDialog({ kind: 'label', label: l })}
       onLabelDeleted={(l) =>
         url.labelIds.includes(String(l.id)) && url.setKeys({ label: url.labelIds.filter((x) => x !== String(l.id)).join(',') || null })
       }
-      onSaveView={() => setDialog({ kind: 'view', view: null })}
-      onRenameView={(v) => setDialog({ kind: 'view', view: v })}
       onUpdateView={savedDirty ? updateSaved : undefined}
       onViewDeleted={(v) => state.saved === v.id && update({ view: 'today' })}
     />
@@ -402,11 +346,9 @@ export default function TasksPage() {
     </div>
   )
 
-  const savedIndex = saved && views ? views.findIndex((v) => v.id === saved.id) : -1
   const share = (p: Project) => setDialog({ kind: 'share', project: p })
   const wide = layout === 'timeline' || layout === 'calendar' || isTable
-  const sharing = dialog?.kind === 'share' ? dialog.project : null
-  const tableLoading = !params || tasks.isPending
+  const listProject = state.project ?? (state.view === 'inbox' ? (overview?.inbox_id ?? null) : null)
   return (
     <AppShell app="tasks" pageTitle={title} topbar={topbar} sidebar={sidebar} fullHeight>
       <div
@@ -441,10 +383,7 @@ export default function TasksPage() {
               <ViewMenu
                 header
                 view={saved}
-                prev={views[savedIndex - 1]}
-                next={views[savedIndex + 1]}
-                before={views[savedIndex - 2]}
-                after={views[savedIndex + 2]}
+                views={views}
                 onRename={() => setDialog({ kind: 'view', view: saved })}
                 onUpdate={savedDirty ? () => updateSaved(saved) : undefined}
                 onDeleted={() => update({ view: 'today' })}
@@ -477,7 +416,7 @@ export default function TasksPage() {
           <div className="tasks-quick mb-2">
             <QuickAddInput
               key={(state.project ?? state.view ?? state.saved ?? '') + layout}
-              projectId={state.project ?? (state.view === 'inbox' ? overview?.inbox_id : null)}
+              projectId={listProject}
               defaultToday={state.view === 'today'}
               listKey={isBoard ? undefined : listKey} // a board add lands in its first column's list via the settle
               onCreated={quickCreated}
@@ -491,66 +430,32 @@ export default function TasksPage() {
         )}
 
         <Suspense fallback={<SkeletonRows rows={8} />}>
-          {isBoard && state.project ? (
-            <Board
+          {layout !== 'list' ? (
+            <TaskLayouts
+              layout={layout}
+              data={data}
               projectId={state.project}
-              labels={labels}
+              listProject={listProject}
               q={state.q}
-              onOpen={openTask}
-              writable={writable}
+              task={state.task}
+              selected={state.task ?? selected}
+              labels={labels}
               hidden={hidden}
               sel={sel}
-              selected={state.task ?? selected}
-              orderRef={boardOrder}
+              writable={writable}
+              boardOrder={boardOrder}
+              table={{
+                tasks: tableTasks,
+                total: total + (showDone ? (doneTotal ?? 0) : 0),
+                pathOf,
+                sort: doneView ? undefined : (params?.sort as Sort | undefined),
+                onSort: doneView ? undefined : url.setSort,
+                moreRef,
+                doneMoreRef,
+              }}
+              onOpen={openTask}
+              onToggle={toggle}
             />
-          ) : layout === 'calendar' ? (
-            !params ? (
-              <SkeletonRows rows={8} />
-            ) : (
-              <Calendar
-                base={params}
-                labels={labels}
-                projectId={state.project ?? (state.view === 'inbox' ? (overview?.inbox_id ?? null) : null)}
-                hidden={hidden}
-                onOpen={openTask}
-                selected={state.task}
-              />
-            )
-          ) : layout === 'timeline' ? (
-            !params ? (
-              <SkeletonRows rows={8} />
-            ) : (
-              <QueryView query={data.timeline} skeleton={<SkeletonRows rows={8} />}>
-                {() => <Timeline tasks={tlItems} onOpen={openTask} selected={state.task ?? selected} />}
-              </QueryView>
-            )
-          ) : isTable ? (
-            tableLoading ? (
-              <SkeletonRows rows={8} />
-            ) : (
-              <QueryView query={tasks} skeleton={<SkeletonRows rows={8} />}>
-                {() => (
-                  <>
-                    <TaskTable
-                      tasks={tableTasks}
-                      total={total + (showDone ? (doneTotal ?? 0) : 0)}
-                      more={!!tasks.hasNextPage || !!done.hasNextPage}
-                      labels={labels}
-                      pathOf={pathOf}
-                      onOpen={openTask}
-                      onToggle={toggle}
-                      selected={state.task ?? selected}
-                      sel={sel}
-                      sort={doneView ? undefined : (params?.sort as Sort | undefined)}
-                      onSort={doneView ? undefined : url.setSort}
-                    />
-                    <div ref={moreRef} aria-hidden="true" />
-                    {(tasks.isFetchingNextPage || done.isFetchingNextPage) && <SkeletonRows rows={3} />}
-                    <div ref={doneMoreRef} aria-hidden="true" />
-                  </>
-                )}
-              </QueryView>
-            )
           ) : (
             <ListView
               title={title}
@@ -566,16 +471,9 @@ export default function TasksPage() {
               q={state.q}
               groups={groups}
               kids={nested.kids}
-              collapsedSections={collapsedSections}
-              toggleSection={(key) =>
-                setCollapsedSections((s) => {
-                  const n = new Set(s)
-                  if (n.has(key)) n.delete(key)
-                  else n.add(key)
-                  return n
-                })
-              }
-              collapsedTasks={collapsedSet}
+              collapsedSections={collapsed.sections}
+              toggleSection={collapsed.toggleSection}
+              collapsedTasks={collapsed.tasks}
               addingSub={addingSub}
               stopAddingSub={() => setAddingSub(null)}
               listKey={listKey}
@@ -598,7 +496,7 @@ export default function TasksPage() {
               moreRef={moreRef}
               doneMoreRef={doneMoreRef}
               hint={canReorder && open.length > 1 && !touch}
-              onReschedule={rescheduleToToday}
+              onReschedule={ops.toToday}
               onShowCompleted={() => url.setKeys({ done: '1' })}
             />
           )}
@@ -619,60 +517,23 @@ export default function TasksPage() {
           onUnmatch={matchingOn ? () => setMatching(null) : undefined}
         />
       )}
-      <Confirm
-        open={dialog?.kind === 'deleteMatching'}
-        title={`Delete ${plural(total, 'task')}?`}
-        body="Every task matching this list is deleted, with its subtasks. This can't be undone."
-        confirmLabel="Delete"
-        onConfirm={() => {
+      <TaskDrawer id={state.task} onClose={() => update({ task: null })} onOpen={(id) => update({ task: id })} />
+      <TasksDialogs
+        dialog={dialog}
+        onClose={closeDialog}
+        projects={projects}
+        byId={byId}
+        views={views}
+        params={params}
+        currentProject={state.project}
+        matchingTotal={total}
+        onDeleteMatching={() => {
           ops.remove(bulkTarget([]))
           sel.clear()
           setMatching(null)
         }}
-        onClose={closeDialog}
+        go={update}
       />
-      <TaskDrawer id={state.task} onClose={() => update({ task: null })} onOpen={(id) => update({ task: id })} />
-      <ProjectDialog
-        open={dialog?.kind === 'project'}
-        project={dialog?.kind === 'project' ? dialog.project : null}
-        parentId={dialog?.kind === 'project' ? dialog.parent : undefined}
-        projects={projects}
-        onClose={closeDialog}
-        onCreated={(p) => update({ project: p.id, task: null })}
-      />
-      <LabelDialog open={dialog?.kind === 'label'} label={dialog?.kind === 'label' ? dialog.label : null} onClose={closeDialog} />
-      <ShareDialog
-        project={sharing && (byId.get(sharing.id) ?? sharing)}
-        onClose={closeDialog}
-        onLeft={() => state.project === sharing?.id && update({ view: 'today' })}
-      />
-      <SaveViewDialog
-        open={dialog?.kind === 'view'}
-        view={dialog?.kind === 'view' ? dialog.view : undefined}
-        params={params}
-        position={(views?.at(-1)?.position ?? 0) + 1}
-        onClose={closeDialog}
-        onSaved={(v) => dialog?.kind === 'view' && !dialog.view && update({ saved: v.id, task: null })}
-      />
-      <ShortcutsDialog open={dialog?.kind === 'help'} onClose={closeDialog} />
     </AppShell>
   )
-}
-
-/** "Update view": store the list's current filters in the saved view, then show it as saved. */
-function useUpdateSavedView(params: ReturnType<typeof useListData>['params'], reset: (p: Record<string, string>) => void) {
-  const save = useSaveView()
-  return {
-    isPending: save.isPending,
-    mutate: (v: SavedView) =>
-      save.mutate(
-        { id: v.id, body: { filters: viewFilters(params) } },
-        {
-          onSuccess: () => {
-            toast.show('View updated')
-            reset({ saved: v.id })
-          },
-        },
-      ),
-  }
 }
