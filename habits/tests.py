@@ -66,7 +66,22 @@ class LogicTests(TestCase):
         log(h, WED)
         self.assertEqual(self.stats(h)["current_streak"], 4)
 
+    def test_weeks_begin_on_the_users_week_start(self):
+        h = mk(self.u, target=2, period="week", start_date=D(2026, 10, 4))  # a Sunday
+        entries = {D(2026, 10, 10): (1.0, False), D(2026, 10, 11): (1.0, False)}  # Saturday and Sunday
+        units = service.evaluate(h, entries, D(2026, 10, 17))
+        self.assertEqual([(u.start, u.status) for u in units],  # Sunday weeks (the default): one in each
+                         [(D(2026, 10, 4), service.MISSED), (D(2026, 10, 11), service.PENDING)])
+        self.u.preferences = {"week_start": 1}
+        self.u.save()
+        h = Habit.objects.get(id=h.id)
+        units = service.evaluate(h, entries, D(2026, 10, 17))
+        self.assertEqual([(u.start, u.status) for u in units][1:],  # Monday weeks: both in the week of Oct 5
+                         [(D(2026, 10, 5), service.DONE), (D(2026, 10, 12), service.PENDING)])
+
     def test_weekly_goal_streak_counts_weeks_and_skips_scale_the_target(self):
+        self.u.preferences = {"week_start": 1}  # Monday weeks
+        self.u.save()
         h = mk(self.u, target=3, period="week", start_date=D(2026, 10, 5))   # week of Oct 5: nothing -> missed
         log(h, D(2026, 10, 12), D(2026, 10, 13), D(2026, 10, 15))             # met
         log(h, D(2026, 10, 19))                                               # 1 of ceil(3*2/7)=1: met

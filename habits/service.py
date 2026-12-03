@@ -1,8 +1,8 @@
 """Habit rules: local days, schedules, goals, streaks, completion rates, score and stats.
 
 Vocabulary
-- A *unit* is what a goal is judged on: one day for `period=day`, one Monday-first week for `week`,
-  one calendar month for `month`. Streaks count units (days, weeks or months).
+- A *unit* is what a goal is judged on: one day for `period=day`, one week for `week` (from the owner's week
+  start, Settings › Preferences), one calendar month for `month`. Streaks count units (days, weeks or months).
 - Each unit is DONE, MISSED, SKIPPED (excused), OFF (not scheduled, paused, or a period with nothing
   required) or PENDING (today / this period, goal not reached yet, nothing lost).
 - Streaks count DONE units in a row; only MISSED breaks them. SKIPPED, OFF and PENDING are neutral.
@@ -61,17 +61,26 @@ def local_today(user, now=None):
     return preferences.today(user, user_tz(user), now)
 
 
-def period_start(period, day):
+def week_start(h):
+    """The weekday (Monday = 0) a habit's weeks begin on: its owner's week start (Settings › Preferences), so a weekly
+    goal covers the same week the calendar and Insights show."""
+    if not hasattr(h, "_week_start"):
+        h._week_start = preferences.first_weekday(h.user)
+    return h._week_start
+
+
+def period_start(period, day, first=0):
+    """The first day of the day/week/month `day` is in; weeks begin on weekday `first` (Monday = 0)."""
     if period == Habit.Period.WEEK:
-        return day - dt.timedelta(days=day.weekday())
+        return preferences.week_of(day, first)
     if period == Habit.Period.MONTH:
         return day.replace(day=1)
     return day
 
 
-def period_end(period, day):
+def period_end(period, day, first=0):
     if period == Habit.Period.WEEK:
-        return period_start(period, day) + dt.timedelta(days=6)
+        return period_start(period, day, first) + dt.timedelta(days=6)
     if period == Habit.Period.MONTH:
         return day.replace(day=calendar.monthrange(day.year, day.month)[1])
     return day
@@ -230,9 +239,9 @@ def _evaluate_periods(h, entries, today, first, last):
     at_most = h.goal == Habit.Goal.AT_MOST
     whole = h.kind == Habit.Kind.YESNO
     dates = sorted(entries)
-    ps = period_start(h.period, first)
+    ps = period_start(h.period, first, week_start(h))
     while ps <= last:
-        pe = period_end(h.period, ps)
+        pe = period_end(h.period, ps, week_start(h))
         full = avail = 0
         total = 0.0
         i = bisect.bisect_left(dates, ps)
@@ -346,7 +355,7 @@ def today_state(h, entries, today, units=None):
                   logged towards a week/month goal). A weekly habit can be done_today and not goal_met.
     - status:     one word for widgets: done, partial, pending, kept, over, skipped, off
     """
-    units = evaluate(h, entries, today, period_start(h.period, today)) if units is None else units
+    units = evaluate(h, entries, today, period_start(h.period, today, week_start(h))) if units is None else units
     value, skipped = entries.get(today, (0.0, False))
     live = (not h.archived and not h.paused and h.start_date <= today
             and (not h.end_date or today <= h.end_date))
@@ -380,12 +389,13 @@ def today_state(h, entries, today, units=None):
 
 
 def _since(h, today):
-    return period_start(h.period, today - dt.timedelta(days=WINDOW_DAYS))
+    return period_start(h.period, today - dt.timedelta(days=WINDOW_DAYS), week_start(h))
 
 
 def fetch_since(today):
+    """Where entries for any habit's history window begin (a week from any week start, or the month)."""
     edge = today - dt.timedelta(days=WINDOW_DAYS)
-    return min(period_start(Habit.Period.WEEK, edge), period_start(Habit.Period.MONTH, edge))
+    return min(edge - dt.timedelta(days=6), period_start(Habit.Period.MONTH, edge))
 
 
 def today_row(h, entries, today, note=""):
@@ -417,6 +427,9 @@ def today_summary(user, now=None, habits=None):
     today = local_today(user, now)
     if habits is None:
         habits = list(Habit.objects.filter(user=user, archived=False))
+    for h in habits:  # week_start reads their owner's preferences: no query per habit
+        if h.user_id == user.id:
+            h.user = user
     entries = fetch_entries(habits, fetch_since(today))
     notes = dict(Entry.objects.filter(habit__in=habits, date=today).exclude(note="").values_list("habit_id", "note"))
     rows = [today_row(h, entries[h.pk], today, notes.get(h.pk, "")) for h in habits]
@@ -473,7 +486,7 @@ def habit_stats(h, today):
         if point >= h.start_date - dt.timedelta(days=7):
             trend.append({"date": point, "score": round(s, 1)})
 
-    heat_start = period_start(Habit.Period.WEEK, today) - dt.timedelta(weeks=HEAT_WEEKS - 1)
+    heat_start = period_start(Habit.Period.WEEK, today, week_start(h)) - dt.timedelta(weeks=HEAT_WEEKS - 1)
     by_day = {u.start: u for u in units} if h.period == Habit.Period.DAY else {}
     heat_days = list(_days(heat_start, today))
     heat = {"start": heat_start, "end": today,
@@ -512,7 +525,7 @@ def habit_stats(h, today):
         w["average"] = sums[n] / counts[n] if counts[n] else None
 
     logged = [(d, v) for d, (v, sk) in entries.items() if not sk and d <= today and v > 0]
-    week0, month0 = period_start("week", today), today.replace(day=1)
+    week0, month0 = period_start(Habit.Period.WEEK, today, week_start(h)), today.replace(day=1)
     totals = {"total": sum(v for _, v in logged), "week": sum(v for d, v in logged if d >= week0),
               "month": sum(v for d, v in logged if d >= month0), "days": len(logged),
               "average": (sum(v for _, v in logged) / len(logged)) if logged else None,
