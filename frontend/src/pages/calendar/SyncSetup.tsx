@@ -6,7 +6,7 @@ import { Icon } from '../../components/Icon'
 import { Button, Dialog, Field, Input, Segmented, Select } from '../../components/ui'
 import { fmtDate, fmtTime } from '../../lib/dates'
 import { plural } from '../../lib/format'
-import { syncError, useSyncCalendar, usePreviewSource, type Preview } from './api'
+import { syncError, useSyncCalendar, usePreviewSource, type Preview } from './calendarsApi'
 
 export type SourceType = 1 | 2 | 50
 export const SOURCES: { type: SourceType; label: string; field: string; placeholder: string }[] = [
