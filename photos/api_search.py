@@ -80,15 +80,21 @@ def names(request):
     return search.names_vocab(list(albums), list(libs))
 
 
+def _named(terms):
+    """The libraries and shared albums the query names (sorted ids): they narrow what it searches."""
+    libs = sorted({i for t in terms if t.type == "library" for i in t.data["ids"]})
+    albums = sorted({str(i) for t in terms if t.type == "album" for i in t.data["ids"]})
+    return libs, albums
+
+
 def base_queryset(request, terms):
     """Photos the user may see: their visible libraries; a named library (even if switched off in Sources);
     a named shared album (its photos, from any library)."""
     from .api_v2 import library
-    libs = {i for t in terms if t.type == "library" for i in t.data["ids"]}
-    albums = {i for t in terms if t.type == "album" for i in t.data["ids"]}
-    qs = library(request.user, request).filter(album_id__in=sorted(libs)) if libs else None
+    libs, albums = _named(terms)
+    qs = library(request.user, request).filter(album_id__in=libs) if libs else None
     if albums:
-        inside = Q(id__in=ShareAlbum_Photo.objects.filter(sharealbum_id__in=sorted(albums)).values("photo_id"))
+        inside = Q(id__in=ShareAlbum_Photo.objects.filter(sharealbum_id__in=albums).values("photo_id"))
         qs = qs.filter(inside) if qs is not None else hidden_mode.visible(Photo.objects.filter(inside), request)
     return qs if qs is not None else library(request.user, request, listing=True)
 
@@ -128,7 +134,8 @@ def search_photos(request, q: str = "", before: Optional[datetime.datetime] = No
         if t.type == "place" and "water" in t.data:
             from geo.places import ids_on_or_near_water
             found = lambda t=t: ids_on_or_near_water(base.exclude(BROKEN_GPS), t.data)  # noqa: E731
-            t.data["ids"] = photo_cache.cached(request, "water", found, t.data["id"])
+            # Per searched set: a named library or album narrows `base` (the per-spot answers behind it are shared).
+            t.data["ids"] = photo_cache.cached(request, "water:v2", found, t.data["id"], _named(terms))
     qs = base.filter(search.filters(terms, v["city_countries"], day_start, photo_day(request.user, tz)))
     page = _page(qs, before, limit, before_id)
     count = None

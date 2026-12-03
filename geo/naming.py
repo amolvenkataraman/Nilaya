@@ -5,7 +5,7 @@
   Area, San Francisco"). Census-designated places inside parks (Yosemite Valley) don't count as cities.
   Outside every town, the park the point is in ("Sierra National Forest") or the nearest town.
   On the water (a boat, a ferry, a pier at a lake's edge), the lake, bay or sea ("Lake Ontario"). A photo on
-  the shore keeps its town; searching the lake still finds it (geo.places.water_photo_ids).
+  the shore keeps its town; searching the lake still finds it (geo.places.ids_on_or_near_water).
 - location_admin1: the state or province, so search understands "Ontario".
 - location_country: the country, for stats."""
 

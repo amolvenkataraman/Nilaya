@@ -1,6 +1,8 @@
 from types import SimpleNamespace as NS
+from unittest import mock
 
-from django.test import SimpleTestCase
+from django.core.cache import cache
+from django.test import SimpleTestCase, TestCase
 
 from . import naming, places
 
@@ -51,3 +53,87 @@ class SearchTermTests(SimpleTestCase):
         self.assertIsNotNone(places._pick([self.hit("Golden Gate Bridge", 0.7)], "golden gate"))  # words in the name
         self.assertIsNone(places._pick([self.hit("Baia Mare Airport", 0.5, "airport", {"iata": "BAY"})], "bay"))
         self.assertIsNotNone(places._pick([self.hit("North Pacific Ocean", 0.26, "water")], "pacific ocean"))
+
+
+# A square lake 0.2 degrees across (about 22 km north-south, 16 km east-west at 43.5 N), with a small island.
+LAKE = [[[43.4, -79.6], [43.4, -79.4], [43.6, -79.4], [43.6, -79.6]],
+        [[43.49, -79.51], [43.49, -79.49], [43.51, -79.49], [43.51, -79.51]]]
+TERM = {"id": "lake:1", "water": {"box": [43.39, -79.61, 43.61, -79.39], "ids": ["lake:1"], "names": ["Square Lake"],
+                                  "near_km": 0.3}}
+
+
+def _answer(lat, lon):
+    """What placewise would say of a point by LAKE: on it inside, near it within 1 km of its outer edge."""
+    edge_km = min(abs(lat - 43.4), abs(lat - 43.6)) * 111.2, min(abs(lon + 79.6), abs(lon + 79.4)) * 80.6
+    inside = 43.4 < lat < 43.6 and -79.6 < lon < -79.4
+    lake = NS(id="lake:1", kind=NS(value="water"))
+    km = min(edge_km) if inside else max(
+        (43.4 - lat if lat < 43.4 else lat - 43.6 if lat > 43.6 else 0) * 111.2,
+        (-79.6 - lon if lon < -79.6 else lon + 79.4 if lon > -79.4 else 0) * 80.6)
+    if 43.49 < lat < 43.51 and -79.51 < lon < -79.49:  # on the island
+        return NS(water=None, near=(NS(place=lake, distance_km=0.8),))
+    if inside:
+        return NS(water=NS(place=lake, relation=NS(value="on"), distance_km=km), near=())
+    return NS(water=None, near=(NS(place=lake, distance_km=km),) if km <= 1 else ())
+
+
+class WaterSearchTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        from photos.models import Album, Photo
+        from users.models import ComptechUser
+        user = ComptechUser.objects.create_user("wes", password="pw")
+        album = Album.objects.create(name="Camera", owner=user, location="/w/")
+        mk = lambda lat, lon, **kw: Photo.objects.create(  # noqa: E731
+            owner=user, album=album, filepath=f"{lat},{lon}.jpg", orientation="1", latitude=lat, longitude=lon, **kw)
+        self.boat = mk(43.55, -79.55)  # far out on the lake
+        self.shore = mk(43.6020, -79.50)  # ~220 m north of the shore
+        self.town = mk(43.6100, -79.50)  # ~1.1 km inland: the town behind it
+        self.island = mk(43.50, -79.50)  # on the island: ~1 km from its shore, inside the lake's box
+        self.ferry = mk(43.70, -79.30, location_city="Square Lake")  # outside the box, named on it: still not in it
+        self.photos = Photo.objects.all()
+
+    def search(self):
+        with mock.patch.object(places.service, "rings", return_value=LAKE), \
+                mock.patch.object(places.service, "lookup_many",
+                                  side_effect=lambda lats, lons: [_answer(a, b) for a, b in zip(lats, lons)]) as look:
+            found = set(places.ids_on_or_near_water(self.photos, TERM))
+        return found, sum(len(c.args[0]) for c in look.call_args_list)
+
+    def test_on_or_near_and_only_likely_spots_are_looked_up_once(self):
+        found, looked_up = self.search()
+        self.assertEqual(found, {self.boat.id, self.shore.id})
+        # The boat (inside) and the shore (near the edge) go to placewise; the town, ~1.1 km inland, doesn't, and
+        # nor does the island: ~1 km from every shore, inside a hole of the outline.
+        self.assertEqual(looked_up, 2)
+        again, looked_up = self.search()  # each spot's answer is kept
+        self.assertEqual((again, looked_up), (found, 0))
+
+    def test_a_row_named_after_the_water_is_asked_about(self):
+        from photos.models import Photo
+        Photo.objects.filter(id=self.town.id).update(location_city="Square Lake")  # geo.naming put it on the water
+        found, looked_up = self.search()
+        self.assertEqual((found, looked_up), ({self.boat.id, self.shore.id}, 3))  # placewise still decides
+
+    def test_no_outline_looks_up_everything_in_the_box(self):
+        with mock.patch.object(places.service, "rings", return_value=[]), \
+                mock.patch.object(places.service, "lookup_many",
+                                  side_effect=lambda lats, lons: [_answer(a, b) for a, b in zip(lats, lons)]) as look:
+            found = set(places.ids_on_or_near_water(self.photos, TERM))
+        self.assertEqual(found, {self.boat.id, self.shore.id})
+        self.assertEqual(len(look.call_args.args[0]), 4)
+
+    def test_a_box_across_the_antimeridian(self):
+        from photos.models import Photo
+        fiji = Photo.objects.create(owner=self.boat.owner, album=self.boat.album, filepath="fiji.jpg", orientation="1",
+                                    latitude=-17.0, longitude=179.9)
+        sea = NS(id="sea:1", kind=NS(value="water"))
+        term = {"id": "sea:1", "water": {"box": [-60, 128, 58, -120], "ids": ["sea:1"], "near_km": 0.5}}
+        with mock.patch.object(places.service, "rings", return_value=[]), \
+                mock.patch.object(places.service, "lookup_many", side_effect=lambda lats, lons: [
+                    NS(water=NS(place=sea, relation=NS(value="on"), distance_km=5), near=()) for _ in lats]):
+            self.assertEqual(places.ids_on_or_near_water(self.photos.all(), term), [fiji.id])
+
+    def test_placewise_down_finds_nothing(self):
+        with mock.patch.object(places.service, "rings", side_effect=places.service.Unavailable("down")):
+            self.assertEqual(places.ids_on_or_near_water(self.photos, TERM), [])
