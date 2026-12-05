@@ -18,7 +18,6 @@ import datetime
 import logging
 from collections import defaultdict
 
-import pytz
 from django.db import IntegrityError
 from django.db.models import Count, Max, Q
 from django.utils import timezone
@@ -27,6 +26,8 @@ from notifications.models import ReminderSettings, SentReminder
 from notifications.service import Priority, notify
 from scheduler.models import Calendar, EventReminder, Subscriber, Todo
 from scheduler.service import events_in_range, masked_for
+from tasks.service import reminder_leads, reminder_recipients
+from users import preferences
 
 log = logging.getLogger(__name__)
 DEFAULTS = ReminderSettings()  # field defaults, for users who never opened the settings
@@ -39,8 +40,7 @@ def _settings(cache, user_id):
     return cache[user_id]
 
 
-def _tz(user):
-    return pytz.timezone(user.timezone) if user.timezone in pytz.all_timezones_set else timezone.get_current_timezone()
+_tz = preferences.zone
 
 
 def _once(user, key):
@@ -92,23 +92,39 @@ def event_reminders(now, cache):
                 name = "Busy" if masked else e.name
                 title = f"Due {_when(e.startdate, user)}: {name}" if deadline else f"{name} · {_when(e.startdate, user)}"
                 body = " · ".join(filter(None, [e.calendar.name, None if masked else e.location]))
+                # Stale once the event is over (a deadline: once it's due): quiet hours won't push it afterwards.
                 notify(user, title, body, source="Calendar", url="/calendar",
-                       priority=Priority.HIGH if deadline or e.priority >= 15 else Priority.NORMAL)
+                       priority=Priority.HIGH if deadline or e.priority >= 15 else Priority.NORMAL,
+                       expires_in=(e.enddate or e.startdate) - now)
                 sent += 1
     return sent
 
 
 def todo_reminders(now, cache):
+    """Tasks due soon without reminders of their own: to the creator and assignees who can still open them
+    (tasks.service.reminder_recipients), at the list's lead times if it has any, else each person's todo_minutes."""
+    from tasks.models import Project
     sent = 0
-    todos = (Todo.objects.filter(completed=False, complete_by__gt=now, complete_by__lte=now + LOOKAHEAD)
-             .annotate(n_rem=Count("reminders")).filter(n_rem=0).select_related("user"))
+    longest = max((max(m) for m in Project.objects.exclude(reminder_minutes=[]).values_list("reminder_minutes", flat=True)
+                   if m), default=0)
+    horizon = now + max(LOOKAHEAD, datetime.timedelta(minutes=longest))
+    todos = (Todo.objects.filter(completed=False, complete_by__gt=now, complete_by__lte=horizon)
+             .exclude(project__archived=True).annotate(n_rem=Count("reminders")).filter(n_rem=0)
+             .select_related("user", "project").prefetch_related("assignees"))
     for t in todos:
-        lead = _settings(cache, t.user_id).todo_minutes
-        if lead and t.complete_by - datetime.timedelta(minutes=lead) <= now and \
-                _once(t.user, f"todo:{t.id}:{t.complete_by.isoformat()}"):
-            notify(t.user, f"Due {_when(t.complete_by, t.user)}: {t.name}", source="Tasks", url=f"/tasks?task={t.id}",
-                   priority=Priority.HIGH if t.priority >= 15 else Priority.NORMAL)
-            sent += 1
+        leads = reminder_leads(t)
+        base = f"todo:{t.id}:{t.complete_by.isoformat()}"
+        for user in reminder_recipients(t):
+            if leads:  # the list's leads replace everyone's own, as an event's reminders do
+                keys = [f"{base}:{m}" for m in leads if t.complete_by - datetime.timedelta(minutes=m) <= now]
+            else:
+                lead = _settings(cache, user.id).todo_minutes
+                keys = [base] if lead and t.complete_by - datetime.timedelta(minutes=lead) <= now else []
+            if keys and sum(_once(user, k) for k in keys):
+                notify(user, f"Due {_when(t.complete_by, user)}: {t.name}", source="Tasks", url=f"/tasks?task={t.id}",
+                       priority=Priority.HIGH if t.priority >= 15 else Priority.NORMAL,
+                       expires_in=t.complete_by - now)
+                sent += 1
     return sent
 
 
@@ -117,19 +133,18 @@ def daily_agendas(now):
     for st in ReminderSettings.objects.filter(daily_agenda=True).select_related("user"):
         user, tz = st.user, _tz(st.user)
         local = timezone.localtime(now, tz)
-        start = datetime.datetime.combine(local.date(), st.agenda_time)
-        start = tz.localize(start) if hasattr(tz, "localize") else start.replace(tzinfo=tz)
+        start = preferences.localize(tz, datetime.datetime.combine(local.date(), st.agenda_time))
         if not (start <= now < start + datetime.timedelta(hours=3)):
             continue
         if not _once(user, f"agenda:{local.date().isoformat()}"):
             continue
-        day_end = start.replace(hour=23, minute=59)
+        # Local midnights: replace(hour=…) keeps the morning's UTC offset, an hour off on a DST day.
+        day_start, day_end = preferences.midnight_bounds(local.date(), tz)
         roles = {s.calendar_id: s.role for s in Subscriber.objects.filter(
             user=user, visible=True, calendar__active=True).select_related("calendar")}
-        day_start = start.replace(hour=0, minute=0)
         events = [e for e in events_in_range(list(roles), day_start, day_end, related=("calendar",))
                   if e.startdate >= day_start][:20]
-        due = Todo.objects.filter(user=user, completed=False, complete_by__lte=day_end)
+        due = Todo.objects.filter(user=user, completed=False, complete_by__lt=day_end)
         overdue = due.filter(complete_by__lt=now).count()
         lines = [f"{timezone.localtime(e.startdate, tz).strftime('%-I:%M %p') if not e.allday else 'All day'} · "
                  f"{'Busy' if masked_for(e, user, roles.get(e.calendar_id)) else e.name}" for e in events[:6]]
@@ -143,8 +158,8 @@ def daily_agendas(now):
 
 
 def deadlines_to_todos(now):
-    from tasks.service import ensure_inbox
     from tasks.models import Reminder
+    from tasks.service import ensure_inbox
 
     made = 0
     for st in ReminderSettings.objects.filter(deadlines_to_todos=True).select_related("user"):
