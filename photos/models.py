@@ -2,18 +2,15 @@ import datetime
 import logging
 import os
 import uuid
-import hashlib
 from django.db import models, connection
 from django.contrib.postgres.indexes import GinIndex
 from users.models import *
 from django.conf import settings
-from django.conf import settings as _settings
-SALT = _settings.SALT
 from GPSPhoto import gpsphoto
 import exiftool
 from PIL import Image
 
-from photos import imaging
+from photos import imaging, signed
 
 logger = logging.getLogger(__name__)
 
@@ -266,7 +263,7 @@ class Photo(models.Model):
 
     def refresh_gps_data(self):
         try:
-            found = read_gps(self.album.location + self.filepath)
+            found = read_gps(self.get_filepath())
             if found:
                 self.latitude, self.longitude, altitude = found
                 if altitude is not None:
@@ -392,27 +389,27 @@ class Photo(models.Model):
 
         self.save_fields(self.METADATA_FIELDS)
 
-    def regen_hashes(self):
-        fp = (self.album.location + self.filepath + SALT).replace(settings.PHOTOS_ROOT, "")
-        fp1 = f"photo_cache/thumbnail/{self.id}.webp{SALT}"
-        hash_ = hashlib.md5(fp.encode('utf-8')).hexdigest()
-        hash1_ = hashlib.md5(fp1.encode('utf-8')).hexdigest()
+    def get_thumb_filepath(self):
+        return settings.THUMBNAIL_DIR + f"{self.id}.webp"
 
-        self.photo_hash = hash_
-        self.thumbnail_hash = hash1_
+    def regen_hashes(self):
+        """The file's and the thumbnail's URL signatures (photos/signed.py), kept for fast lookups. The thumbnail's
+        is its unversioned URL's (no ?v=)."""
+        self.photo_hash = signed.stored_signature(self.get_path())
+        self.thumbnail_hash = signed.stored_signature(signed.thumb_path(self))
         self.save_fields(["photo_hash", "thumbnail_hash"])
 
     def gen_thumbnail(self, only_get_dims=False):
         from PIL import Image, ImageOps, UnidentifiedImageError
 
-        thumb_path = settings.THUMBNAIL_DIR + str(self.id) + '.webp'
+        thumb_path = self.get_thumb_filepath()
         fields = ["thumb_version", "thumbnail_width", "thumbnail_height", "main_color"]
         try:
             if not only_get_dims:
                 if os.path.exists(thumb_path):
                     self.thumb_version = (self.thumb_version or 0) + 1  # a new URL for the new thumbnail
                 if self.video == False:
-                    with imaging.open_image(self.album.location + self.filepath) as original:
+                    with imaging.open_image(self.get_filepath()) as original:
                         # JPEGs decode straight at 1/2-1/8 of their size: a 200 MP shot is 600 MB in full.
                         original.draft(None, (1000, 1000))
                         img = ImageOps.exif_transpose(original)
@@ -420,7 +417,7 @@ class Photo(models.Model):
                         img.save(thumb_path, "WEBP", quality=85)
 
                 else:
-                    self.width, self.height, self.length, self.framerate = generate_video_thumbnail(self.album.location + self.filepath, settings.THUMBNAIL_DIR, self.id)
+                    self.width, self.height, self.length, self.framerate = generate_video_thumbnail(self.get_filepath(), thumb_path)
                     fields += ["width", "height", "length", "framerate"]
 
             # Open the saved thumbnail and get dimensions
@@ -472,7 +469,7 @@ class ShareAlbum_Subscriber(models.Model):
         return f"{self.user.username} subscribed to {self.album.name}"
 
 
-def generate_video_thumbnail(video_path, output_path, video_id):
+def generate_video_thumbnail(video_path, thumb_path):
     import cv2
     from PIL import Image
 
@@ -516,7 +513,7 @@ def generate_video_thumbnail(video_path, output_path, video_id):
     img.thumbnail((500, 200), Image.Resampling.LANCZOS)
 
     # Save thumbnail
-    img.save(f"{output_path}/{video_id}.webp", "WEBP", quality=85)
+    img.save(thumb_path, "WEBP", quality=85)
 
     return width, height, duration, fps
 
@@ -534,11 +531,11 @@ def delete_photos(photos):
         copies = [c for f in files if os.path.isfile(f) for c in copies_in(f, ingest[location])]
 
         try:
-            os.remove(settings.THUMBNAIL_DIR + str(p.id) + '.webp')
+            os.remove(p.get_thumb_filepath())
         except FileNotFoundError: pass
 
         try:
-            os.remove(p.album.location + p.filepath)
+            os.remove(p.get_filepath())
         except FileNotFoundError: pass
 
         try:

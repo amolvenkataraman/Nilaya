@@ -34,11 +34,24 @@ def verify(signature, path, query=""):
     return hmac.compare_digest(_sign(_tail(path, query)), signature)
 
 
+def stored_signature(path):
+    """The signature of `path` as written, not percent-encoded: what Photo.photo_hash and thumbnail_hash keep, for
+    clients that build /<prefix>/<hash>/<path> URLs themselves from the stored hash and the raw path. The same as
+    signed_url's for paths of safe characters only; others (e.g. Samsung's `20260723_000439(1).jpg`) differ, and
+    changing what's stored would break those clients' links."""
+    return _sign(path)
+
+
+def thumb_path(photo):
+    """The thumbnail's path under PRIVATE_ROOT (settings.THUMBNAIL_DIR), as /private/ URLs name it."""
+    return f"photo_cache/thumbnail/{photo.id}.webp"
+
+
 def thumb_url(photo):
     """The thumbnail. `?v=` changes whenever the thumbnail is made again (Photo.thumb_version), so the
     URL can be cached forever; thumbnails made once (almost all) have no query at all."""
     v = photo.thumb_version
-    return signed_url("private", f"photo_cache/thumbnail/{photo.id}.webp", f"v={v}" if v else "")
+    return signed_url("private", thumb_path(photo), f"v={v}" if v else "")
 
 
 def file_url(photo):

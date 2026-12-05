@@ -11,13 +11,13 @@ the task more than once a day is harmless.
 
 import datetime
 
-import pytz
 from django.db import IntegrityError
 from django.db.models import Q
 from django.utils import timezone
 
 from notifications.models import SentReminder
 from notifications.service import Priority, notify
+from users import preferences
 
 from .models import ContactSettings, Person
 
@@ -26,8 +26,8 @@ DEFAULTS = ContactSettings()
 
 
 def _today(user):
-    tz = pytz.timezone(user.timezone) if user.timezone in pytz.all_timezones_set else timezone.get_current_timezone()
-    return timezone.localtime(timezone.now(), tz).date()
+    """The calendar date in the user's zone (midnight to midnight: birthdays don't follow the day start)."""
+    return timezone.localtime(timezone.now(), preferences.zone(user)).date()
 
 
 def _once(user, key):

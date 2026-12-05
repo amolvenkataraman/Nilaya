@@ -232,6 +232,21 @@ class SignedMediaUrlTests(TestCase):
                 self.assertEqual((r.status_code, b"".join(r.streaming_content)), (200, body), url)
             self.assertEqual(self.client.get(item["thumb_url"].replace("v=2", "v=3")).status_code, 404)
 
+    def test_stored_hashes_sign_the_raw_path_and_the_unversioned_thumbnail(self):
+        """photo_hash/thumbnail_hash are what clients outside Nilaya build links from (raw path, no ?v=): pinned to
+        md5(path + SALT) so moving code around can't change them under those links."""
+        import hashlib
+
+        from django.conf import settings
+        user = ComptechUser.objects.create_user("kim", password="pw")
+        album = Album.objects.create(name="Phone", owner=user, location=settings.PHOTOS_ROOT + "Camera/")
+        photo = Photo(owner=user, album=album, filepath="2026/7/20260723_000439(1).jpg", thumb_version=3)
+        photo.save()
+        photo.regen_hashes()
+        md5 = lambda s: hashlib.md5((s + settings.SALT).encode()).hexdigest()  # noqa: E731, S324
+        self.assertEqual(photo.photo_hash, md5("Camera/2026/7/20260723_000439(1).jpg"))
+        self.assertEqual(photo.thumbnail_hash, md5(f"photo_cache/thumbnail/{photo.id}.webp"))
+
 
 @override_settings(PHOTOS_ROOT=tempfile.gettempdir() + "/")
 class HeifTests(TestCase):
