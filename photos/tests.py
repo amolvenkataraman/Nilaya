@@ -254,25 +254,16 @@ class HeifTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        from PIL import Image, TiffImagePlugin
-
         from . import imaging
         imaging.register()
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
         cls.user = ComptechUser.objects.create_user("hana", password="pw")
         cls.album = Album.objects.create(name="iPhone", owner=cls.user, location=cls.dir + "/")
-        exif = Image.Exif()
-        exif[0x010F], exif[0x0110] = "Apple", "iPhone 15"
-        exif.get_ifd(0x8769)[36867] = "2024:05:06 07:08:09"  # DateTimeOriginal
-        r = TiffImagePlugin.IFDRational
-        exif.get_ifd(0x8825).update({1: "N", 2: (r(43), r(28), r(12)), 3: "W", 4: (r(80), r(32), r(24)),
-                                     5: b"\x00", 6: r(331)})
-        # Upright 300x200 (wide) picture, as a phone stores it: sideways pixels plus an orientation to turn them.
-        img = Image.new("RGB", (300, 200), (200, 40, 40))
-        img.paste((40, 40, 200), (0, 0, 150, 200))
-        exif[0x0112] = 6
-        img.transpose(Image.Transpose.ROTATE_90).save(f"{cls.dir}/IMG_0001.HEIC", quality=90, exif=exif.tobytes())
+        # testdata/IMG_0001.HEIC, made once with pillow-heif's encoder (pi-heif only decodes): an upright 300x200
+        # (wide) picture as a phone stores it, sideways pixels plus orientation 6; Apple iPhone 15, taken
+        # 2024:05:06 07:08:09, GPS 43°28'12"N 80°32'24"W at 331 m.
+        shutil.copy(os.path.join(os.path.dirname(__file__), "testdata", "IMG_0001.HEIC"), cls.dir)
         cls.photo = Photo.objects.create(owner=cls.user, album=cls.album, filepath="IMG_0001.HEIC", orientation="")
 
     def test_date_camera_location_and_size(self):

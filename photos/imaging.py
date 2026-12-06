@@ -1,8 +1,9 @@
 """Reading photos of every format Nilaya ingests, HEIF included (iPhones' .heic, Sony and Canon's .hif).
 
-pillow-heif teaches Pillow to open HEIF (`register`, run once at start-up: PhotosConfig.ready). It applies the
-file's own rotation as it decodes and resets the EXIF orientation to 1, so `ImageOps.exif_transpose` and the
-stored width/height don't turn the picture a second time.
+pi-heif teaches Pillow to open HEIF (`register`, run once at start-up: PhotosConfig.ready). It's pillow-heif's
+decode-only build: pillow-heif's wheels bundle the x265 encoder, which is GPL. It applies the file's own rotation
+as it decodes and resets the EXIF orientation to 1, so `ImageOps.exif_transpose` and the stored width/height
+don't turn the picture a second time.
 
 HEIF files have no JPEG-style `_getexif()`, so `exif()` builds the same flat {tag id: value} from Pillow's
 standard calls, and `gps()` reads the GPS block the same way (GPSPhoto, used for JPEGs, can't parse HEIF).
@@ -37,17 +38,17 @@ def register():
     EpsImagePlugin.gs_binary = False  # never run Ghostscript, whichever code opens an image (GPSPhoto, ...)
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS // 2  # Pillow warns above this and refuses above twice it
     try:
-        from pillow_heif import register_heif_opener
+        from pi_heif import register_heif_opener
     except ImportError:  # code updated before `pip install -r requirements.txt`: run without HEIF, don't fail
         import logging
-        logging.getLogger(__name__).warning("pillow-heif isn't installed: HEIF photos (.heic, .hif) can't be read")
+        logging.getLogger(__name__).warning("pi-heif isn't installed: HEIF photos (.heic, .hif) can't be read")
         return
     register_heif_opener()
 
 
 def open_image(path) -> Image.Image:
     """Image.open, for the formats Nilaya keeps (FORMATS) only."""
-    Image.init()  # loads Pillow's plugins once: `formats` may only name loaded ones (HEIF is missing without pillow-heif)
+    Image.init()  # loads Pillow's plugins once: `formats` may only name loaded ones (HEIF is missing without pi-heif)
     return Image.open(path, formats=[f for f in FORMATS if f in Image.OPEN])
 
 

@@ -48,7 +48,7 @@ AI object detection                [photos/AI/objects.py]
 Files matching these extensions are processed:
 `jpg`, `jpeg`, `png`, `mp4`, `mpg`, `m4v`, `mov`, `mod`, `avi`, `3gp`, `mkv`, `gif`, `heic`, `heif`, `hif`
 
-HEIF photos (`heic` from iPhones, `hif` from Sony and Canon cameras) are read through pillow-heif
+HEIF photos (`heic` from iPhones, `hif` from Sony and Canon cameras) are read through pi-heif (pillow-heif's decode-only build, without the GPL x265 encoder)
 (`photos/imaging.py`): date, camera, GPS, thumbnail, blur score and object detection work as for JPEG. Browsers
 other than Safari can't show HEIF, so the viewer, photo tools and shared albums load `view_url`, a JPEG made when
 asked for at `/photo_view/<signature>/<path>` (signed like `/photo_cdn/`, never stored, cached by the browser);
