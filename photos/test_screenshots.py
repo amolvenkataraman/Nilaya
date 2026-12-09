@@ -226,7 +226,8 @@ class FindTests(ScreenshotCase):
         self.assertEqual(found["by_reason"], {"strong: name": 1, "medium: screen-sized png": 1, "strong: android exif": 1})
         self.assertFalse(ScreenshotCandidate.objects.exists())
         moves.find_in_photo_libraries(list_them=True)
-        self.assertEqual(ScreenshotCandidate.objects.count(), 3)
+        self.assertEqual(sorted(ScreenshotCandidate.objects.values_list("reason", flat=True)),
+                         ["android exif", "name", "screen-sized png"])  # as ingest lists them
         self.assertEqual(moves.find_in_photo_libraries()["found"], 0)  # listed once
 
 

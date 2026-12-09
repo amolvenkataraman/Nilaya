@@ -9,12 +9,14 @@ import { Icon } from '../../../components/Icon'
 import { Button, EmptyState, pageClass, PageHead, QueryView, SkeletonRows } from '../../../components/ui'
 import { safeHref } from '../../../lib/api'
 import { fmtDate } from '../../../lib/dates'
+import { videoBadge } from '../PhotoStream'
+import { fmtDuration } from '../util'
 import { type Candidate, keepAsPhotos, moveToScreenshots, reviewQuery } from './api'
 
 const REASONS: Record<string, string> = {
   'screen-sized png': 'A PNG the size of a screen',
   'tall png': 'A very tall PNG',
-  name: 'Named like a screenshot',
+  name: 'Named like a screenshot or recording',
   folder: 'In a Screenshots folder',
   'android exif': 'Android screenshot EXIF',
 }
@@ -24,8 +26,18 @@ function Card({ c, busy, onMove, onKeep }: { c: Candidate; busy: boolean; onMove
   const when = c.date_taken ? new Date(c.date_taken) : null
   return (
     <li className="grid content-start gap-1.5 rounded-md border border-border bg-surface p-2">
-      <Link to={`/photos?photo=${c.id}`} className="block aspect-[3/4] overflow-hidden rounded-sm bg-surface-2" title="Open in Photos">
+      <Link
+        to={`/photos?photo=${c.id}`}
+        className="relative block aspect-[3/4] overflow-hidden rounded-sm bg-surface-2"
+        title="Open in Photos"
+      >
         {src && <img src={src} alt="" loading="lazy" className="size-full object-cover object-top" />}
+        {c.video && (
+          <span className={videoBadge}>
+            <Icon name="play" size={10} />
+            {fmtDuration(c.length)}
+          </span>
+        )}
       </Link>
       <div className="min-w-0 text-xs">
         <div className="truncate font-medium">{REASONS[c.reason] ?? c.reason}</div>

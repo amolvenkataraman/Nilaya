@@ -123,13 +123,13 @@ def find_in_photo_libraries(list_them=False, progress=None):
             signal = detect.by_facts(png, w, h, make or model, software)
         if signal.strength:
             why = f"{signal.strength}: {signal.reason}"
-            found.append((pid, why))
+            found.append((pid, signal.reason))  # the review list shows the reason; the report counts by strength too
             reasons[why] = reasons.get(why, 0) + 1
             samples.setdefault(why, []).append(os.path.basename(path))
         if progress and n % 2000 == 0:
             progress(n, total)
     if list_them:
-        ScreenshotCandidate.objects.bulk_create([ScreenshotCandidate(photo_id=pid, reason=why) for pid, why in found],
+        ScreenshotCandidate.objects.bulk_create([ScreenshotCandidate(photo_id=pid, reason=r) for pid, r in found],
                                                 ignore_conflicts=True)
     return {"checked": total, "found": len(found), "by_reason": reasons,
             "samples": {why: names[:8] for why, names in samples.items()}}
