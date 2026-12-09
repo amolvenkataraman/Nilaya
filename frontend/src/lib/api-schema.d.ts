@@ -2093,6 +2093,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/photos/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your people (faces grouped in your photos), most photos first */
+        get: operations["photos_api_people_list_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Name, link to a contact, hide or pick the cover */
+        patch: operations["photos_api_people_update_person"];
+        trace?: never;
+    };
+    "/api/v2/photos/people/{person_id}/faces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One person's faces (to confirm or reject), newest photo first */
+        get: operations["photos_api_people_person_faces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/{person_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge this person into another of yours */
+        post: operations["photos_api_people_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/{person_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photos of one of your people, newest first */
+        get: operations["photos_api_people_person_photos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/faces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm faces as a person (moving them there), or reject them from one */
+        post: operations["photos_api_people_place_faces"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/switch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Switch faces on (looks for faces in your photos) or off (deletes all your face data) */
+        post: operations["photos_api_people_switch"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/photos/points": {
         parameters: {
             query?: never;
@@ -2155,7 +2274,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search photos by place, object, camera, date, type, album; newest first */
+        /** Search photos by person, place, object, camera, date, type, album; newest first */
         get: operations["photos_api_search_search_photos"];
         put?: never;
         post?: never;
@@ -4549,6 +4668,49 @@ export interface components {
             /** Visibility */
             visibility?: ("default" | "public" | "private") | null;
         };
+        /** FaceOut */
+        FaceOut: {
+            /** Aspect */
+            aspect: number;
+            /** Box */
+            box: number[];
+            /** Id */
+            id: number;
+            /**
+             * Photo Id
+             * Format: uuid
+             */
+            photo_id: string;
+            /** Thumb Url */
+            thumb_url: string;
+        };
+        /** FacesIn */
+        FacesIn: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "confirm" | "reject";
+            /** Ids */
+            ids: number[];
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+            /** Person */
+            person?: number | null;
+        };
+        /** FacesSwitchIn */
+        FacesSwitchIn: {
+            /** On */
+            on: boolean;
+        };
+        /** FacesSwitchOut */
+        FacesSwitchOut: {
+            /** Enabled */
+            enabled: boolean;
+        };
         /** FeedIn */
         FeedIn: {
             /**
@@ -5686,6 +5848,29 @@ export interface components {
              */
             updated_on: string;
         };
+        /** PersonFaceOut */
+        PersonFaceOut: {
+            /** Aspect */
+            aspect: number;
+            /** Box */
+            box: number[];
+            /** Date Taken */
+            date_taken: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Photo Id
+             * Format: uuid
+             */
+            photo_id: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "auto" | "confirmed" | "rejected";
+            /** Thumb Url */
+            thumb_url: string;
+        };
         /** PersonIn */
         PersonIn: {
             /**
@@ -5812,6 +5997,11 @@ export interface components {
              */
             username?: string;
         };
+        /** PersonMergeIn */
+        PersonMergeIn: {
+            /** Into */
+            into: number;
+        };
         /** PersonPage */
         PersonPage: {
             /** Items */
@@ -5847,6 +6037,8 @@ export interface components {
             date_taken: string | null;
             /** Exposure */
             exposure: string | null;
+            /** Faces */
+            faces: components["schemas"]["PhotoFaceOut"][];
             /** Filename */
             filename: string;
             /** Flash */
@@ -5909,6 +6101,19 @@ export interface components {
             /** Width */
             width: number | null;
         };
+        /** PhotoFaceOut */
+        PhotoFaceOut: {
+            /** Box */
+            box: number[];
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number | null;
+            /** Source */
+            source: ("auto" | "confirmed") | null;
+        };
         /** PhotoOut */
         PhotoOut: {
             /** Album Id */
@@ -5967,6 +6172,42 @@ export interface components {
             /** Width */
             width: number | null;
         };
+        /** PhotoPeopleOut */
+        PhotoPeopleOut: {
+            /** Enabled */
+            enabled: boolean;
+            /** People */
+            people: components["schemas"]["PhotoPersonOut"][];
+            /** Unavailable */
+            unavailable: string | null;
+        };
+        /** PhotoPersonOut */
+        PhotoPersonOut: {
+            /** Contact Id */
+            contact_id: string | null;
+            cover: components["schemas"]["FaceOut"] | null;
+            /** Faces */
+            faces: number;
+            /** Hidden */
+            hidden: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Photos */
+            photos: number;
+        };
+        /** PhotoPersonPatch */
+        PhotoPersonPatch: {
+            /** Contact Id */
+            contact_id?: string | null;
+            /** Cover Id */
+            cover_id?: number | null;
+            /** Hidden */
+            hidden?: boolean | null;
+            /** Name */
+            name?: string | null;
+        };
         /** IdsIn */
         PhotosIdsIn: {
             /** Ids */
@@ -6019,6 +6260,13 @@ export interface components {
             status: "saved" | "want_to_go" | "visited";
             /** Visited On */
             visited_on: string | null;
+        };
+        /** PlacedOut */
+        PlacedOut: {
+            /** Count */
+            count: number;
+            /** Person */
+            person: number | null;
         };
         /** PlacePatch */
         PlacePatch: {
@@ -6074,6 +6322,11 @@ export interface components {
              * @default 05:00:00
              */
             day_starts_at: string;
+            /**
+             * Faces
+             * @default false
+             */
+            faces: boolean;
             quiet_hours: components["schemas"]["QuietHours-Output"];
             /**
              * Time Format
@@ -11386,6 +11639,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["YearGroup"][];
+                };
+            };
+        };
+    };
+    photos_api_people_list_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPeopleOut"];
+                };
+            };
+        };
+    };
+    photos_api_people_update_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoPersonPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPersonOut"];
+                };
+            };
+        };
+    };
+    photos_api_people_person_faces: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonFaceOut"][];
+                };
+            };
+        };
+    };
+    photos_api_people_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PersonMergeIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPersonOut"];
+                };
+            };
+        };
+    };
+    photos_api_people_person_photos: {
+        parameters: {
+            query?: {
+                before?: string | null;
+                before_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageOut"];
+                };
+            };
+        };
+    };
+    photos_api_people_place_faces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacesIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacedOut"];
+                };
+            };
+        };
+    };
+    photos_api_people_switch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacesSwitchIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FacesSwitchOut"];
                 };
             };
         };

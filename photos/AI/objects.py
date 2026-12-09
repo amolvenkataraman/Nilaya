@@ -1,8 +1,8 @@
 """Object detection for Photos: D-FINE-N trained on COCO (80 classes), run with ONNX Runtime (photos/AI/dfine.py).
 
 Optional: it needs `pip install -r requirements-ai.txt` (onnxruntime) and the model file (PHOTOS_OBJECTS_MODEL,
-fetched once with `manage.py fetch_object_model`; docs/photos/ETL_PIPELINES.md). Without either, run() logs one
-line and returns: photos get no object tags and everything else works. Nothing here downloads anything.
+fetched once with `manage.py fetch_object_model`; docs/photos/ETL_PIPELINES.md). Without either, start() logs one
+line and returns None: photos get no object tags and everything else works. Nothing here downloads anything.
 
 Which model, and what its labels mean, is data: objects.json next to this file.
 - "model": the file, where `manage.py fetch_object_model` gets it (pinned revision) and its sha256.
@@ -11,18 +11,17 @@ Which model, and what its labels mean, is data: objects.json next to this file.
   Objects365 models stored, so tags from before keep their meaning; names are the ones those tags had.
 - "synonyms" and "groups": more search words for those names (photos/search.py).
 
+Runs as a step of photos/AI/pipeline.py (one decode per photo, shared with faces).
 Stored: ai_index_info["objects"] = the ids found, ai_index_info["objects_model"] = the model file's name.
 """
 
 import json
 import logging
-import time
 from pathlib import Path
 
 from django.conf import settings
 
-from photos.models import Photo
-from photos import imaging
+from photos.AI.dfine import INPUT_SIZE as DFINE_INPUT
 
 logger = logging.getLogger(__name__)
 
@@ -137,49 +136,36 @@ def _extract_video_frames(filepath, duration_seconds=None):
     return frames
 
 
-def run(images, force_reindex=False, delay=0):
-    if type(images) is Photo:
-        images = [images]
+class Step:
+    """The objects step of photos/AI/pipeline.py: photos (decoded at least 640 x 640) and videos (sampled frames)."""
+    name = "objects"
+    decode = DFINE_INPUT
 
+    def __init__(self, detector, force):
+        self.detector, self.force = detector, force
+
+    def wants(self, photo):
+        return self.force or not (photo.ai_index_info or {}).get("objects")  # an empty list is tried again
+
+    def index(self, photo, image):
+        if photo.video:
+            frames = _extract_video_frames(photo.get_filepath(), photo.length or None)
+            if not frames:
+                print(f"Photo {photo.id} could not extract frames, skipping.")
+                return
+        else:
+            frames = [image]
+        found = set()
+        for frame in frames:
+            found |= detect_ids(self.detector, frame)
+        print(f"Photo {photo.id}{' (video, %d frames)' % len(frames) if photo.video else ''} "
+              f"indexed with objects: {sorted(found)}")
+        photo.merge_ai_index_info(objects=sorted(found), objects_model=getattr(self.detector, "name", None))
+
+    def finish(self):
+        pass
+
+
+def start(force=False):
     detector = load_detector()
-    if detector is None:
-        return
-
-    for img in images:
-
-        already_indexed = (
-            hasattr(img, "ai_index_info") and
-            img.ai_index_info is not None and
-            img.ai_index_info.get("objects")  # non-empty list only
-        )
-        if already_indexed and not force_reindex:
-            print(f"Photo {img.id} already indexed, skipping.")
-            continue
-
-        try:
-            if img.video:
-                duration = img.length or None
-                frames = _extract_video_frames(img.get_filepath(), duration)
-                if not frames:
-                    print(f"Photo {img.id} could not extract frames, skipping.")
-                    continue
-
-                object_numbers = set()
-                for frame in frames:
-                    object_numbers |= detect_ids(detector, frame)
-
-                print(f"Photo {img.id} (video, {duration}s, {len(frames)} frames) indexed with objects: {sorted(object_numbers)}")
-
-            else:
-                from photos.AI.dfine import load_image
-                object_numbers = detect_ids(detector, load_image(img.get_filepath(), imaging.open_image))
-                print(f"Photo {img.id} indexed with objects: {sorted(object_numbers)}")
-
-            img.merge_ai_index_info(objects=sorted(object_numbers), objects_model=getattr(detector, "name", None))
-
-            if delay > 0:
-                time.sleep(delay)
-
-        except Exception as e:
-            print(f"Photo {img.id} failed to index: {e}")
-            continue
+    return Step(detector, force) if detector is not None else None

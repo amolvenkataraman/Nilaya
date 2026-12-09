@@ -13,13 +13,16 @@ parse(q, vocab, now) reads the query left to right, longest phrase first (up to 
 - cameras: makes, models, model prefixes ("pixel 7", "iphone", "canon eos"), Galaxy names for Samsung codes;
 - objects: the classes the object detector tags (photos/AI/objects.json), with plurals and synonyms (puppies -> dog, kids -> person,
   food, animals...);
-- shared albums and libraries by name ("highlights", "phone library").
-A phrase found in several vocabularies goes to the first of: place, camera, object, album, library
+- shared albums and libraries by name ("highlights", "phone library");
+- people the account named in Photos › People (photos/people.py), by name, and by their linked contact's first name
+  and nickname.
+A phrase found in several vocabularies goes to the first of: person, place, camera, object, album, library
 ("orange" is a city if you have photos there, else the fruit). Words that match nothing get a fuzzy try
 (typos, difflib ratio >= FUZZY_CUTOFF); the rest are reported as not understood, never dropped silently.
 When nothing at all is understood, the words are looked up in file names and folders instead.
 
 Semantics: OR within a type, AND across types: "dog cat 2019 2021" = (dog or cat) and (2019 or 2021).
+People are the exception: "alice bob" = photos with both of them in.
 Places are the exception that makes sense: a country next to one of its cities narrows it
 ("waterloo canada" = Waterloo in Canada, not all of Canada). Media words are attributes, so they AND
 ("raw photos"); "photos and videos" cancels out. A shared album or library term searches that album or
@@ -45,8 +48,8 @@ MAX_NAME_WORDS = 8          # album/library names may be longer
 FUZZY_CUTOFF = 0.84
 FUZZY_MIN_LEN = 4
 
-PRIORITY = ("place", "camera", "object", "album", "library")
-KIND = {"place": "Place", "camera": "Camera", "object": "Object", "album": "Album", "library": "Library",
+PRIORITY = ("person", "place", "camera", "object", "album", "library")
+KIND = {"person": "Person", "place": "Place", "camera": "Camera", "object": "Object", "album": "Album", "library": "Library",
         "media": "Type", "date": "Date", "text": "File name"}
 
 STOP = {
@@ -266,9 +269,13 @@ def _cut(name, phrase):
     return phrase.title()
 
 
-def names_vocab(albums, libraries):
-    """Shared albums and libraries the user can see: [(id, name)] each."""
+def names_vocab(albums, libraries, people=()):
+    """Shared albums and libraries the user can see: [(id, name)] each; the account's people: [(id, name,
+    [other words for them])]."""
     e = {}
+    for i, name, aliases in people:
+        for phrase in {norm(name), *(norm(a) for a in aliases if a)}:
+            _add(e, phrase, "person", "ids", {i}, name)
     for i, name in albums:
         _add(e, norm(name), "album", "ids", {str(i)}, name)
     for i, name in libraries:
@@ -730,6 +737,11 @@ def filters(terms, city_countries, day_start, day):
                 for k in t.data.get("countries", ()):
                     pq |= Q(location_country=k)
         q &= pq & ~Q(altitude__gte=PLANE_ALTITUDE_M)  # a flyover isn't a visit (like the Places lists)
+    for t in by.get("person", []):  # each person in the photo (AND), unlike the other types
+        from .models import FaceAssignment
+        from .people import PLACED
+        q &= Q(id__in=FaceAssignment.objects.filter(person_id__in=sorted(t.data["ids"]), source__in=PLACED)
+               .values("face__photo_id"))
     if by.get("object"):
         q &= objects_q(set().union(*(t.data["ids"] for t in by["object"])))
     if by.get("camera"):

@@ -308,6 +308,11 @@ PHOTOS_AI_INDEX_ON_INGEST = True
 # "" to switch object detection off. docs/photos/ETL_PIPELINES.md
 PHOTOS_OBJECTS_MODEL = BASE_DIR / "models" / "dfine_n_coco.onnx"
 PHOTOS_AI_THREADS = 1  # CPU threads per detection; each Celery worker process runs its own
+# Faces (Photos › People) need the AI install too and the two model files in this folder (`python manage.py
+# fetch_object_model --faces`); "" switches faces off for everyone. Each account still switches them on for itself.
+PHOTOS_FACE_MODELS = BASE_DIR / "models"
+# AI indexing runs in its own queue, served by one worker process (Comptech.sh): the face models take ~1 GB.
+CELERY_TASK_ROUTES = {"photos.tasks.ai_index_photos": {"queue": "ai"}, "photos.tasks.faces_for_account": {"queue": "ai"}}
 
 # Allow cross-origin requests to include the Referer header (required by OSM tile servers)
 SECURE_REFERRER_POLICY = "strict-origin-when-cross-origin"

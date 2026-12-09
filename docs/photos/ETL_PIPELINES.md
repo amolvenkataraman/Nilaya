@@ -26,7 +26,8 @@ photo_ingest_for_album()          [photos/indeximg.py]
 ai_index_photos                    [photos/tasks.py, photos/AI/]
         ├── duplicates: md5         → Photo.md5_hash
         ├── quality: blur score     → ai_index_info.blur_score
-        └── objects: D-FINE (ONNX)  → ai_index_info.objects   (optional install)
+        ├── objects: D-FINE (ONNX)  → ai_index_info.objects   (optional install)  ┐ one decode per photo
+        └── faces: YuNet + AuraFace → Face rows, people       (optional, opt-in)  ┘ (photos/AI/pipeline.py)
 ```
 
 ---
@@ -228,7 +229,8 @@ if refresh_matviews:
 ## 2. AI indexing — `photos/AI/` and `ai_index_photos`
 
 After an ingest that found new files, `ingest_all_photos` queues `ai_index_photos(photo_ids)` (when
-`PHOTOS_AI_INDEX_ON_INGEST` is on, the default). It runs three steps, **each on its own**: a step that fails (a
+`PHOTOS_AI_INDEX_ON_INGEST` is on, the default), in the `ai` queue, which one worker process serves (`Comptech.sh`
+window 5: the models take ~1.2 GB). It runs four steps, **each on its own**: a step that fails (a
 missing library or model, a bug, an unreadable file) is logged with its traceback and the others still run. The
 cheap ones go first:
 
@@ -237,9 +239,30 @@ cheap ones go first:
 | duplicates | `photos/AI/duplicates.py` | `Photo.md5_hash` | nothing extra |
 | quality | `photos/AI/quality.py` | `ai_index_info["blur_score"]` (Laplacian variance; images only) | OpenCV (base install) |
 | objects | `photos/AI/objects.py` | `ai_index_info["objects"]` (+ `"objects_model"`) | **the optional AI install** and the model file |
+| faces | `photos/AI/faces.py` | `Face` rows, `ai_index_info["faces"]` (the model id: done) | the AI install, the two face model files, and an account that switched faces on (Photos › People) |
 
-`python manage.py index_photos [--feature=duplicates|quality|objects] [--force] [--sleep=0.1]` runs the same
+objects and faces look at the picture: `photos/AI/pipeline.py` runs them photo by photo and decodes each photo
+once, at the larger size either wants (faces: both sides >= 1024, so ~2000 px for a 12 MP JPEG).
+
+`python manage.py index_photos [--feature=duplicates|quality|objects|faces] [--force] [--sleep=0.1]` runs the same
 steps over the whole library (resumable: done photos are skipped unless `--force`).
+
+### Faces (Photos › People)
+
+YuNet 2023mar (OpenCV Zoo, MIT, 230 KB, through OpenCV's `FaceDetectorYN`) finds faces at 640 px, and again at
+1280 px on photos where it found anything; faces scoring >= 0.8, >= 40 px wide in the decoded picture and sharp
+enough (Laplacian variance >= 30 of the aligned face) are kept. Each is aligned on five landmarks (112 x 112) and
+embedded by AuraFace v1 (`glintr100.onnx` from fal/AuraFace-v1, Apache-2.0, 261 MB, ONNX Runtime): 512 numbers,
+stored as int8 + a float16 scale (0.5 KB a face). Only that file of the AuraFace repo is used: its other files are
+InsightFace's (non-commercial). Thresholds and model pins are data: `photos/AI/faces.json`.
+
+Faces are only looked for in libraries an account with faces switched on can see (`users.preferences` `faces`,
+off by default; switched with `POST /api/v2/photos/people/switch`). Each such account's faces are grouped into its
+own people (`photos/people.py`): new faces join the nearest person centroid at cosine >= 0.5; the rest are
+clustered (mutual 10-nearest neighbours at cosine >= 0.4, connected components, numpy only) and groups of 3+ become
+people. People, names and assignments (`Person`, `FaceAssignment`) are per account and never shared; `Face` rows are
+shared and deleted once no account with faces on can see their photo. Face pictures are cut from the thumbnail by
+the browser. `python manage.py fetch_object_model --faces` fetches and checks the two files (`PHOTOS_FACE_MODELS`).
 
 ### Object detection
 
@@ -295,9 +318,10 @@ photos get no object tags, object search finds nothing new, and duplicates, blur
 
 | Setting | Default | |
 |---|---|---|
-| `PHOTOS_AI_INDEX_ON_INGEST` | `True` (`False` in `settings_local`) | run the three steps after each ingest |
+| `PHOTOS_AI_INDEX_ON_INGEST` | `True` (`False` in `settings_local`) | run the AI steps after each ingest |
 | `PHOTOS_OBJECTS_MODEL` | `BASE_DIR / "models" / "dfine_n_coco.onnx"` | the model file; `""` switches object detection off. Another D-FINE COCO export (e.g. `dfine_s_coco`) works too: same 80 labels |
 | `PHOTOS_AI_THREADS` | `1` | ONNX Runtime threads per worker process |
+| `PHOTOS_FACE_MODELS` | `BASE_DIR / "models"` | the folder with the two face model files; `""` switches faces off for everyone |
 
 ### Querying AI-Indexed Photos
 
@@ -341,8 +365,10 @@ def ingest_all_photos(user_id=None):
 
 `Comptech.sh` starts the worker with `--concurrency` = the CPU cores less one (left for Daphne and Postgres), at
 least 1 and at most 4: 2 cores → 1, a 4-core Pi → 3, 8 or more → 4. Set `CELERY_CONCURRENCY` in the environment
-of `Comptech.sh` to choose (`CELERY_CONCURRENCY=2 ./Comptech.sh`). Every worker process that tags photos
-loads its own copy of the detector (~200 MB), with `PHOTOS_AI_THREADS` threads.
+of `Comptech.sh` to choose (`CELERY_CONCURRENCY=2 ./Comptech.sh`). AI indexing (`ai_index_photos`,
+`faces_for_account`) is routed to the `ai` queue (`CELERY_TASK_ROUTES`), served by a separate worker with
+concurrency 1 (window 5), so the models (~200 MB objects, ~1 GB faces) are loaded once, with `PHOTOS_AI_THREADS`
+threads.
 
 ---
 
@@ -389,5 +415,5 @@ clock offsets) were removed. Use the management commands instead: `index_photos`
 | ExifTool errors | `ExifToolExecuteError` caught; returns early without updating |
 | Reverse geocoding | Bare `except`; photo saved without city/country |
 | Video capture | `FileNotFoundError` raised if OpenCV cannot open file |
-| AI indexing | Each step (duplicates, quality, objects) in its own `try`: a failure is logged with its traceback and the next step runs; inside a step, a photo that fails is printed and skipped |
+| AI indexing | Each step (duplicates, quality, objects, faces) in its own `try`: a failure is logged with its traceback and the next step runs; inside a step, a photo that fails is printed and skipped |
 | Object detection unavailable | No onnxruntime, no model file or `PHOTOS_OBJECTS_MODEL = ""`: one log line, the step returns, no tags written |

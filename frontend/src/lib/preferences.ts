@@ -23,6 +23,7 @@ export const DEFAULT_PREFS: Preferences = {
   work_start: '09:00:00',
   work_end: '17:00:00',
   quiet_hours: { enabled: false, start: '22:00:00', end: '07:00:00' },
+  faces: false,
 }
 
 export function usePreferences(): Preferences {

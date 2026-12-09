@@ -192,6 +192,31 @@ Connects a user to a share album with an access role.
 
 ---
 
+### `Face`, `Person`, `FaceAssignment` (Photos › People)
+
+Faces found in photos (`photos/AI/faces.py`) and who they are, per account (`photos/people.py`). Biometric data:
+only made for photos an account with faces switched on can see, and deleted when none can any more.
+
+| Model | Field | Type | Notes |
+|-------|-------|------|-------|
+| `Face` | `photo` | FK → Photo | CASCADE; one row per face, shared by every account (never copied per account) |
+| | `x`, `y`, `w`, `h` | PositiveSmallIntegerField | the box in the upright photo, 1/10000ths of its width/height (the thumbnail's too) |
+| | `score` | PositiveSmallIntegerField | detector confidence × 1000 |
+| | `model` | PositiveSmallIntegerField | `photos/AI/faces.json` "id" |
+| | `embedding` | BinaryField | 512 int8 (AuraFace) |
+| | `scale` | PositiveSmallIntegerField | the embedding's float16 scale, as its 16 bits |
+| | `quality` | PositiveSmallIntegerField | sharpness of the aligned face (picks covers) |
+| `Person` | `owner` | FK → ComptechUser | CASCADE; per account, never shared |
+| | `contact` | FK → contacts.Person | SET_NULL; one of the owner's contacts: its name wins |
+| | `name` | CharField(128) | blank = unnamed |
+| | `cover` | FK → Face | SET_NULL |
+| | `hidden` | BooleanField | left off the People page (strangers) |
+| | `centroid` | BinaryField | 512 int8, the direction of its faces' mean |
+| `FaceAssignment` | `account`, `face`, `person` | FKs | CASCADE; unique (account, face) |
+| | `source` | PositiveSmallIntegerField | 0 auto (grouping), 1 confirmed, 2 rejected ("not this person": never placed again) |
+
+---
+
 ### `PhotoLocationCache` (Materialized View)
 
 A PostgreSQL materialized view with pre-aggregated GPS points for the heat map and place lists. Django doesn't manage the table (`managed = False`); migrations create it (`0025`, changed in `0027` and `0029`). On SQLite (local testing) it's a plain view.

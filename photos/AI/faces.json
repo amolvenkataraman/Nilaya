@@ -1,0 +1,30 @@
+{
+  "id": 1,
+  "name": "yunet-2023mar+auraface-v1",
+  "models": {
+    "detector": {
+      "name": "YuNet 2023mar (OpenCV Zoo, MIT)",
+      "file": "face_detection_yunet_2023mar.onnx",
+      "url": "https://huggingface.co/opencv/face_detection_yunet/resolve/3cc26e7f1014a5ee5d74a42acee58bafc9d0a310/face_detection_yunet_2023mar.onnx",
+      "sha256": "8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4",
+      "size": 232589
+    },
+    "recognizer": {
+      "name": "AuraFace v1 glintr100 (fal.ai, Apache-2.0; only this file of that repo: the others are InsightFace's, non-commercial)",
+      "file": "glintr100.onnx",
+      "url": "https://huggingface.co/fal/AuraFace-v1/resolve/af6d057c9b0ec4071d4c49c80e3539258798b609/glintr100.onnx",
+      "sha256": "a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60",
+      "size": 260694151
+    }
+  },
+  "template": [[38.2946, 51.6963], [73.5318, 51.5014], [56.0252, 71.7366], [41.5493, 92.3655], [70.7299, 92.2041]],
+  "crop": 112,
+  "decode": 1024,
+  "detect": [640, 1280],
+  "second_pass_score": 0.5,
+  "min_score": 0.8,
+  "min_face": 40,
+  "min_sharpness": 30,
+  "cluster": {"similarity": 0.4, "neighbours": 10, "min_faces": 3},
+  "assign_similarity": 0.5
+}

@@ -65,24 +65,45 @@ def ingest_all_photos(user_id=None):
     logger.info("Photo ingestion and location cache refresh complete.")
 
 
-AI_STEPS = ("duplicates", "quality", "objects")  # cheap first: a crash in the detector can't cost the others
+FILE_STEPS = ("duplicates", "quality")  # cheap first: a crash in a model can't cost them
+PICTURE_STEPS = ("objects", "faces")  # one decode per photo for both (photos/AI/pipeline.py)
 
 
 @shared_task
 def ai_index_photos(photo_ids):
-    """md5 (duplicates), blur score (quality) and object tags for these photos. Each step runs on its own: one
-    that fails (a missing library or model, a bug) is logged and the others still run."""
+    """md5 (duplicates), blur score (quality), object tags and faces for these photos. Each step runs on its own: one
+    that fails (a missing library or model, a bug) is logged and the others still run. Routed to the "ai" queue,
+    which one worker process serves (Comptech.sh): the face models alone take ~1 GB."""
     import importlib
+
+    from photos.AI import pipeline
 
     photos = list(Photo.objects.filter(id__in=photo_ids))
     logger.info(f"Running AI indexing on {len(photos)} photos")
 
     failed = []
-    for step in AI_STEPS:
+    for step in FILE_STEPS:
         try:
             importlib.import_module(f"photos.AI.{step}").run(photos)
         except Exception:
             logger.exception(f"AI indexing: the {step} step failed; the other steps still run")
             failed.append(step)
+    failed += sorted(pipeline.run(photos, PICTURE_STEPS))
 
     logger.info("AI indexing complete." + (f" Failed: {', '.join(failed)}." if failed else ""))
+
+
+@shared_task
+def faces_for_account(user_id):
+    """An account switched faces on: look for faces in the photos it sees that nobody has looked at yet, then
+    group them into its people (photos/people.py). Also on the "ai" queue."""
+    from photos import people
+    from photos.AI import pipeline
+    from photos.AI.faces import not_done
+    from photos.api_common import library
+
+    user = ComptechUser.objects.filter(id=user_id).first()
+    if user is None or not people.enabled(user):
+        return
+    pipeline.run(list(library(user).filter(not_done(), video=False)), ["faces"])
+    people.update(user)  # also when every photo was already done (another account had faces on)

@@ -17,7 +17,7 @@ from PIL import Image
 
 from users.models import ComptechUser
 
-from .AI import dfine, objects
+from .AI import dfine, objects, pipeline
 from .models import Album, Photo
 from .tasks import ai_index_photos
 
@@ -74,13 +74,13 @@ class AiIndexTests(TestCase):
     @override_settings(PHOTOS_OBJECTS_MODEL="")
     def test_a_blank_model_setting_switches_object_detection_off(self):
         self.assertIsNone(objects.load_detector())
-        objects.run([self.photo])
+        pipeline.run([self.photo], ["objects"])
         self.photo.refresh_from_db()
         self.assertNotIn("objects", self.photo.ai_index_info or {})
 
     def test_a_failing_step_is_logged_and_the_others_still_run(self):
-        with mock.patch.object(objects, "run", side_effect=RuntimeError("model exploded")), \
-                self.assertLogs("photos.tasks", "ERROR") as logs:
+        with mock.patch.object(objects, "start", side_effect=RuntimeError("model exploded")), \
+                self.assertLogs("photos.AI.pipeline", "ERROR") as logs:
             info = self.index()
         self.assertIn("objects step failed", logs.output[0])
         self.assertIn("model exploded", logs.output[0])
@@ -104,7 +104,7 @@ class AiIndexTests(TestCase):
         detector = FakeDetector([(0, 0.9, (0, 0, 5, 5)), (0, 0.8, (5, 5, 9, 9)), (79, 0.5, (0, 0, 2, 2)),
                                  (80, 0.99, (0, 0, 1, 1)), (16, objects.CONFIDENCE_THRESHOLD - 0.01, (0, 0, 1, 1))])
         with mock.patch.object(objects, "load_detector", return_value=detector):
-            objects.run([self.photo])
+            pipeline.run([self.photo], ["objects"])
         self.photo.refresh_from_db()
         self.assertEqual(self.photo.ai_index_info["objects"], [0, 226])
         self.assertEqual(self.photo.ai_index_info["objects_model"], "dfine_n_coco")
@@ -154,7 +154,7 @@ class RealModelTests(TestCase):
             user = ComptechUser.objects.create_user("real", password="pw")
             album = Album.objects.create(name="Phone", owner=user, location=d + "/")
             photo = Photo.objects.create(owner=user, album=album, filepath="IMG_0001.HEIC", orientation="")
-            objects.run([photo])
+            pipeline.run([photo], ["objects"])
             photo.refresh_from_db()
         self.assertIsInstance(photo.ai_index_info["objects"], list)  # a two-colour test card: likely nothing
         self.assertEqual(photo.ai_index_info["objects_model"], os.path.splitext(os.path.basename(self.model))[0])
@@ -202,9 +202,11 @@ class DfineTests(TestCase):
             exif = im.getexif()
             exif[0x0112] = 6  # stored sideways: shown turned 90 degrees
             im.save(f"{d}/big.jpg", exif=exif)
-            loaded = dfine.load_image(f"{d}/big.jpg")
+            loaded = pipeline.decode(f"{d}/big.jpg", dfine.INPUT_SIZE)
+            larger = pipeline.decode(f"{d}/big.jpg", 1024)  # what faces want: shared with objects
         self.assertEqual(loaded.mode, "RGB")
         self.assertEqual(loaded.size, (750, 1000))  # 1/4 scale, then turned upright
+        self.assertEqual(larger.size, (1500, 2000))
 
 
 class FetchObjectModelTests(TestCase):

@@ -1,5 +1,6 @@
 // The viewer's details panel ("i"): date, file, video, camera and exposure, place with a small map, hidden
-// state, sharpness and detected objects. It reads the same photoDetailsQuery entry as the viewer's actions.
+// state, sharpness, detected objects and the people in it (your names only). It reads the same photoDetailsQuery
+// entry as the viewer's actions.
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -9,6 +10,7 @@ import { fmtDate, fmtTime } from '../../lib/dates'
 import { fmtBytes, placeText } from '../../lib/format'
 import { fmtAltitude, osmUrl } from '../../lib/map/geo'
 import type { Photo } from '../../lib/types'
+import { FaceList } from './FaceList'
 import { type PhotoDetails, photoDetailsQuery } from './queries'
 import { fmtDuration } from './util'
 
@@ -190,6 +192,7 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
         {d.blur !== null &&
           d.blur !== undefined &&
           row('sparkle', <span className="text-muted">Sharpness score {Math.round(d.blur)}</span>, 'blur')}
+        {d.faces && d.faces.length > 0 && row('users', <FaceList photo={photo} faces={d.faces} onOpen={onClose} />, 'faces')}
         {d.objects &&
           d.objects.length > 0 &&
           row(

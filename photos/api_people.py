@@ -1,0 +1,208 @@
+"""/api/v2/photos/people: an account's own people (photos/people.py). Everything here reads and writes only the
+signed-in account's Person and FaceAssignment rows; faces come only from photos it sees through its libraries.
+A face's picture is cut from the photo's existing thumbnail by the client (FaceOut: the thumbnail + the box)."""
+
+import datetime
+import uuid
+from typing import Literal, Optional
+
+from django.db import transaction
+from django.shortcuts import get_object_or_404
+from ninja import Field, Router, Schema
+from ninja.errors import HttpError
+
+from . import people, signed
+from .AI import faces as ai
+from .api_common import PageOut, _page, library
+from .models import Face, FaceAssignment, Person
+
+router = Router()  # tags come from photos.api_v2.router
+
+SOURCE = {FaceAssignment.AUTO: "auto", FaceAssignment.CONFIRMED: "confirmed", FaceAssignment.REJECTED: "rejected"}
+
+
+class FaceOut(Schema):
+    id: int
+    photo_id: uuid.UUID
+    thumb_url: str
+    aspect: float  # the thumbnail's width / height
+    box: list[int]  # x, y, w, h in 1/10000ths of the photo
+
+
+def face_out(face):
+    p = face.photo
+    return {"id": face.id, "photo_id": p.id, "thumb_url": signed.thumb_url(p), "box": [face.x, face.y, face.w, face.h],
+            "aspect": round((p.thumbnail_width or 200) / (p.thumbnail_height or 200), 4)}
+
+
+class PhotoPersonOut(Schema):
+    id: int
+    name: str  # the linked contact's name, else its own; "" when unnamed
+    contact_id: Optional[uuid.UUID]
+    hidden: bool
+    faces: int
+    photos: int
+    cover: Optional[FaceOut]
+
+    @staticmethod
+    def resolve_name(o):
+        return o.label
+
+    @staticmethod
+    def resolve_cover(o):
+        return face_out(o.cover) if o.cover_id else None
+
+
+class PhotoPeopleOut(Schema):
+    enabled: bool
+    unavailable: Optional[str] = None  # why faces can't run on this server
+    people: list[PhotoPersonOut]
+
+
+def _mine(request, person_id):
+    return get_object_or_404(Person.objects.select_related("contact", "cover__photo"), id=person_id, owner=request.user)
+
+
+def _counted(request, person_id):
+    p = people.people(request.user).filter(id=person_id).first()
+    if p is None:
+        raise HttpError(404, "Not found")
+    return p
+
+
+@router.get("/people", response=PhotoPeopleOut, summary="Your people (faces grouped in your photos), most photos first")
+def list_people(request):
+    on = people.enabled(request.user)
+    return {"enabled": on, "unavailable": ai.missing(), "people": list(people.people(request.user)) if on else []}
+
+
+class FacesSwitchIn(Schema):
+    on: bool
+
+
+class FacesSwitchOut(Schema):
+    enabled: bool
+
+
+@router.post("/people/switch", response=FacesSwitchOut, summary="Switch faces on (looks for faces in your photos) or off (deletes all your face data)")
+def switch(request, payload: FacesSwitchIn):
+    with transaction.atomic():
+        people.switch(request.user, payload.on)
+    return {"enabled": payload.on}
+
+
+@router.get("/people/{int:person_id}/photos", response=PageOut, summary="Photos of one of your people, newest first")
+def person_photos(request, person_id: int, before: Optional[datetime.datetime] = None,
+                  before_id: Optional[uuid.UUID] = None, limit: int = 120):
+    person = _mine(request, person_id)
+    faces = Face.objects.filter(assignments__person=person, assignments__source__in=people.PLACED)
+    return _page(library(request.user, request).filter(id__in=faces.values("photo_id")), before, limit, before_id)
+
+
+class PersonFaceOut(FaceOut):
+    source: Literal["auto", "confirmed", "rejected"]
+    date_taken: Optional[datetime.datetime]
+
+
+@router.get("/people/{int:person_id}/faces", response=list[PersonFaceOut],
+            summary="One person's faces (to confirm or reject), newest photo first")
+def person_faces(request, person_id: int, limit: int = 300):
+    person = _mine(request, person_id)
+    rows = (FaceAssignment.objects.filter(person=person, account=request.user, face__photo__hidden=False)
+            .select_related("face__photo").order_by("source", "-face__photo__date_taken")[:max(1, min(limit, 1000))])
+    return [{**face_out(a.face), "source": SOURCE[a.source], "date_taken": a.face.photo.date_taken} for a in rows]
+
+
+class PhotoPersonPatch(Schema):
+    name: Optional[str] = Field(None, max_length=128)
+    contact_id: Optional[uuid.UUID] = None  # null unlinks (send it to unlink)
+    hidden: Optional[bool] = None
+    cover_id: Optional[int] = None  # one of its faces
+
+
+@router.patch("/people/{int:person_id}", response=PhotoPersonOut, summary="Name, link to a contact, hide or pick the cover")
+def update_person(request, person_id: int, payload: PhotoPersonPatch):
+    from contacts.models import Person as Contact
+    person = _mine(request, person_id)
+    sent = payload.model_dump(exclude_unset=True)
+    fields = []
+    if "name" in sent:
+        person.name = (sent["name"] or "").strip()
+        fields.append("name")
+    if "contact_id" in sent:
+        cid = sent["contact_id"]
+        if cid and not Contact.objects.filter(id=cid, owner=request.user).exists():
+            raise HttpError(404, "No such contact")
+        person.contact_id = cid
+        fields.append("contact")
+    if sent.get("hidden") is not None:
+        person.hidden = sent["hidden"]
+        fields.append("hidden")
+    if sent.get("cover_id") is not None:
+        if not FaceAssignment.objects.filter(person=person, face_id=sent["cover_id"], source__in=people.PLACED).exists():
+            raise HttpError(422, "That face isn't this person's")
+        person.cover_id = sent["cover_id"]
+        fields.append("cover")
+    if fields:
+        person.save(update_fields=fields)
+    return _counted(request, person.id)
+
+
+class PersonMergeIn(Schema):
+    into: int
+
+
+@router.post("/people/{int:person_id}/merge", response=PhotoPersonOut, summary="Merge this person into another of yours")
+def merge(request, person_id: int, payload: PersonMergeIn):
+    source, target = _mine(request, person_id), _mine(request, payload.into)
+    if source.id == target.id:
+        raise HttpError(422, "That's the same person")
+    people.merge(request.user, source, target)
+    return _counted(request, target.id)
+
+
+class FacesIn(Schema):
+    ids: list[int] = Field(..., min_length=1, max_length=1000)
+    action: Literal["confirm", "reject"]
+    person: Optional[int] = None  # confirm without a person: a new person (named `name`)
+    name: str = Field("", max_length=128)
+
+
+class PlacedOut(Schema):
+    count: int
+    person: Optional[int]  # where they went (a new person's id)
+
+
+@router.post("/people/faces", response=PlacedOut, summary="Confirm faces as a person (moving them there), or reject them from one")
+def place_faces(request, payload: FacesIn):
+    person = _mine(request, payload.person) if payload.person is not None else None
+    if person is None and payload.action == "reject":
+        raise HttpError(422, "Say which person to reject the faces from")
+    source = FaceAssignment.CONFIRMED if payload.action == "confirm" else FaceAssignment.REJECTED
+    person, count = people.place(request.user, payload.ids, person, source, payload.name.strip())
+    return {"count": count, "person": person.id if person else None}
+
+
+# ---------------------------------------------------------------- the info panel (photos.api_v2.PhotoDetailOut)
+
+class PhotoFaceOut(Schema):
+    id: int
+    box: list[int]
+    person_id: Optional[int]
+    name: str
+    source: Optional[Literal["auto", "confirmed"]]
+
+
+def photo_faces(photo, user):
+    """The faces in one photo, with who they are for this account: none when it has faces off, or sees the photo
+    only through a shared album (its people come from its own libraries)."""
+    if not people.enabled(user) or not user.album_subscribed.filter(album_id=photo.album_id).exists():
+        return []
+    mine = {a.face_id: a for a in FaceAssignment.objects.filter(account=user, face__photo=photo)
+            .exclude(source=FaceAssignment.REJECTED).select_related("person__contact")}
+    out = []
+    for f in photo.faces.order_by("x"):
+        a = mine.get(f.id)
+        out.append({"id": f.id, "box": [f.x, f.y, f.w, f.h], "person_id": a.person_id if a else None,
+                    "name": a.person.label if a else "", "source": SOURCE[a.source] if a else None})
+    return out

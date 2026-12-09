@@ -17,10 +17,17 @@ Features
                Needs the optional AI install (requirements-ai.txt) and the model file
                (manage.py fetch_object_model); without them it's skipped with one line.
 
+  faces        Faces (YuNet + AuraFace on ONNX Runtime), in photos an account with faces switched
+               on can see (Photos › People); then each such account's faces are grouped into people.
+               ~0.1 s/photo, plus ~0.3 s per face. Shares one decode per photo with objects.
+               Needs the AI install and `manage.py fetch_object_model --faces`.
+               --force looks again at photos already done (their faces, and who they were, are replaced).
+
 Usage examples
 --------------
   python manage.py index_photos                        # all features
   python manage.py index_photos --feature=objects      # objects only
+  python manage.py index_photos --feature=faces --force
   python manage.py index_photos --feature=duplicates --sleep=0
   python manage.py index_photos --feature=quality --force
   python manage.py index_photos --feature=all --sleep=0.05
@@ -36,18 +43,19 @@ from photos.models import Photo
 
 
 class Command(BaseCommand):
-    help = "Run AI indexing pipeline (duplicates, quality, objects) on photos."
+    help = "Run AI indexing pipeline (duplicates, quality, objects, faces) on photos."
 
     def add_arguments(self, parser):
         parser.add_argument(
             "--feature",
             default="all",
-            choices=["all", "duplicates", "quality", "objects"],
+            choices=["all", "duplicates", "quality", "objects", "faces"],
             help=(
                 "Which indexer to run (default: all).\n"
                 "  duplicates  MD5 for duplicate detection (fast)\n"
                 "  quality     Laplacian blur score — images only (fast)\n"
-                "  objects     object detection (optional AI install) — slow"
+                "  objects     object detection (optional AI install) — slow\n"
+                "  faces       faces, for accounts that switched them on (optional AI install) — slow"
             ),
         )
         parser.add_argument(
@@ -99,25 +107,31 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS("  ✓ Quality done."))
 
         # ------------------------------------------------------------------
-        # objects — object detection (most compute-intensive, runs last)
+        # objects and faces — the models (most compute-intensive, run last),
+        # sharing one decode per photo (photos/AI/pipeline.py)
         # ------------------------------------------------------------------
-        if feat in ("all", "objects"):
-            from photos.AI import objects as ai_objects
+        steps = [f for f in ("objects", "faces") if feat in ("all", f)]
+        if steps:
+            from django.db.models import Q
 
-            if force:
-                qs = Photo.objects.all()
-            else:
-                # Skip photos that already have a non-empty objects list
-                qs = Photo.objects.exclude(
-                    ai_index_info__objects__isnull=False
-                )
+            from photos.AI import faces, pipeline
 
-            count = qs.count()
-            self.stdout.write(
-                f"Running object detection on {count} photo(s)...\n"
-                f"  (slow on CPU: ~0.5 s/photo per core)"
-            )
-            ai_objects.run(list(qs.iterator(chunk_size=200)), force_reindex=force, delay=sleep)
-            self.stdout.write(self.style.SUCCESS("  ✓ Objects done."))
+            qs = Photo.objects.all()
+            if not force:
+                todo = Q()
+                if "objects" in steps:
+                    todo |= Q(ai_index_info__objects__isnull=True)
+                if "faces" in steps:
+                    todo |= Q(video=False) & faces.not_done()
+                qs = qs.filter(todo)
+            photos = list(qs.select_related("album").iterator(chunk_size=200))
+            self.stdout.write(f"Running {' and '.join(steps)} on up to {len(photos)} photo(s)...\n"
+                              f"  (slow on CPU: ~0.5 s/photo per core)")
+            failed = pipeline.run(photos, steps, force=force, delay=sleep)
+            for step in steps:
+                if step in failed:
+                    self.stdout.write(self.style.WARNING(f"  ! {step.capitalize()}: some photos failed (see the log)."))
+                else:
+                    self.stdout.write(self.style.SUCCESS(f"  ✓ {step.capitalize()} done."))
 
         self.stdout.write(self.style.SUCCESS("\nAll done."))

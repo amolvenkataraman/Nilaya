@@ -3,7 +3,7 @@
 import type { Schemas } from '../../lib/types'
 
 export type SearchTerm = {
-  type: 'place' | 'object' | 'camera' | 'date' | 'media' | 'album' | 'library' | 'text'
+  type: 'person' | 'place' | 'object' | 'camera' | 'date' | 'media' | 'album' | 'library' | 'text'
   kind: string
   value: string
   label: string

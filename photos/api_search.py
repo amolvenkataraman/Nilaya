@@ -77,7 +77,12 @@ def names(request):
     albums = (ShareAlbum.objects.filter(Q(owner=request.user) | Q(sharealbum_users_subscribed__user=request.user))
               .distinct().values_list("id", "name"))
     libs = Album_Subscriber.objects.filter(user=request.user).values_list("album_id", "album__name")
-    return search.names_vocab(list(albums), list(libs))
+    from . import people
+    found = []
+    if people.enabled(request.user):
+        for p in people.Person.objects.filter(owner=request.user).exclude(name="", contact=None).select_related("contact"):
+            found.append((p.id, p.label, [p.contact.first_name, p.contact.nickname] if p.contact_id else []))
+    return search.names_vocab(list(albums), list(libs), found)
 
 
 def _named(terms):
@@ -99,7 +104,7 @@ def base_queryset(request, terms):
     return qs if qs is not None else library(request.user, request, listing=True)
 
 
-@router.get("", response=_schemas(), summary="Search photos by place, object, camera, date, type, album; newest first")
+@router.get("", response=_schemas(), summary="Search photos by person, place, object, camera, date, type, album; newest first")
 def search_photos(request, q: str = "", before: Optional[datetime.datetime] = None,
                   before_id: Optional[uuid.UUID] = None, limit: int = 120):
     from .api_v2 import _page, library

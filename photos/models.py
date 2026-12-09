@@ -562,6 +562,52 @@ def delete_photo(p):
     delete_photos([p])
 
 
+class Face(models.Model):
+    """A face found in a photo (photos/AI/faces.py): where it is and what the recognizer made of it, never who it
+    is. One row per face, shared by every account that can see the photo; names are per account (FaceAssignment).
+    Only kept while an account with faces switched on can see the photo (photos/people.py)."""
+    photo = models.ForeignKey(Photo, on_delete=models.CASCADE, related_name="faces")
+    # The box in the upright photo, in 1/10000ths of its width and height: the thumbnail's too, so a face's
+    # picture is cut from the thumbnail on the fly (nothing else is stored).
+    x = models.PositiveSmallIntegerField()
+    y = models.PositiveSmallIntegerField()
+    w = models.PositiveSmallIntegerField()
+    h = models.PositiveSmallIntegerField()
+    score = models.PositiveSmallIntegerField()    # the detector's confidence, in thousandths
+    model = models.PositiveSmallIntegerField()    # photos/AI/faces.json "id": which detector + recognizer
+    embedding = models.BinaryField()              # the recognizer's 512 numbers as int8 (photos/AI/faces.py)
+    scale = models.PositiveSmallIntegerField()    # and their scale, a float16 (its bits)
+    quality = models.PositiveSmallIntegerField()  # sharpness of the aligned face (Laplacian variance, capped)
+
+
+class Person(models.Model):
+    """Someone in one account's photos: a group of faces (FaceAssignment), named by the account or by linking one
+    of its own contacts. Never shared with other accounts, nor through shared albums or links."""
+    owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="+")
+    contact = models.ForeignKey("contacts.Person", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    name = models.CharField(max_length=128, blank=True)  # the contact's name wins while one is linked
+    cover = models.ForeignKey(Face, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    hidden = models.BooleanField(default=False)  # left off the People page (strangers), still gets their faces
+    centroid = models.BinaryField()  # the direction of the mean of its faces' embeddings, int8
+
+    @property
+    def label(self):
+        return (self.contact.name if self.contact_id else self.name) or ""
+
+
+class FaceAssignment(models.Model):
+    """Who a face is, for one account: put there by clustering (auto), confirmed by the account, or rejected
+    ("not this person": the face is never given to anyone again by clustering)."""
+    AUTO, CONFIRMED, REJECTED = 0, 1, 2
+    account = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="+")
+    face = models.ForeignKey(Face, on_delete=models.CASCADE, related_name="assignments")
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="assignments")
+    source = models.PositiveSmallIntegerField(choices=((AUTO, "auto"), (CONFIRMED, "confirmed"), (REJECTED, "rejected")))
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["account", "face"], name="face_assignment_once")]
+
+
 class PhotoLocationCache(models.Model):
     album_id = models.IntegerField()
     lat = models.FloatField()
