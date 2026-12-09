@@ -1,8 +1,10 @@
 // What the calendar draws besides events, each from its own app: photo counts per day (Photos), open tasks
-// with a due date (Tasks) and birthdays (Contacts). Tasks and birthdays can be switched off (per device).
+// with a due date (Tasks) and birthdays (Contacts). Each is a cross-app integration (lib/apps.ts): while it's off
+// nothing is fetched or drawn. Tasks and birthdays can also be switched off per device.
 import { useMemo } from 'react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { get } from '../../lib/api'
+import { enabled } from '../../lib/apps'
 import { dayKey, isEndOfDay } from '../../lib/dates'
 import { CACHE_PREFIX, ownerId } from '../../lib/owner'
 import { useTasks } from '../../lib/queries'
@@ -12,6 +14,13 @@ import type { Birthday } from './types'
 import { zoneDayKey, type Zone } from '../../lib/zones'
 
 const DAY_MS = 86_400_000
+/** The integrations this page draws from (fixed for the page's life). */
+export const WITH = {
+  tasks: enabled('calendar.tasks'),
+  photos: enabled('calendar.photos'),
+  contacts: enabled('calendar.contacts'),
+  places: enabled('calendar.places'),
+}
 const rangeOf = (days: Date[]) => ({ start: dayKey(days[0]), end: dayKey(days[days.length - 1]) })
 
 /** {"2026-11-05": 12, ...} for the visible days, in the user's time zone. */
@@ -20,6 +29,7 @@ export function usePhotoCounts(days: Date[]) {
   return useQuery({
     queryKey: ['photos', 'counts', start, end],
     queryFn: ({ signal }) => get<Record<string, number>>('photos/counts', { start, end }, signal),
+    enabled: WITH.photos,
     staleTime: 10 * 60_000,
     placeholderData: keepPreviousData,
   })

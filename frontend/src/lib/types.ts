@@ -87,9 +87,10 @@ export interface Insights {
   by_hour: number[]
   heat: number[][]
   per_day: { date: ISODate; hours: number; events: number }[]
-  todos: { completed: number; completed_previous: number; created: number; due: number; overdue_now: number }
+  /** null while Tasks is off (calendar.tasks), photos while Photos is (calendar.photos). */
+  todos: { completed: number; completed_previous: number; created: number; due: number; overdue_now: number } | null
   top_locations: { name: string; count: number }[]
-  photos: number
+  photos: number | null
 }
 
 // ---------- tasks

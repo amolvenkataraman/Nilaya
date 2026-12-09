@@ -13,17 +13,10 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
-APPS = {
-    "me": "Profile",
-    "calendar": "Calendar",
-    "tasks": "Tasks",
-    "habits": "Habits",
-    "contacts": "Contacts",
-    "photos": "Photos",
-    "places": "Places",
-    "notifications": "Notifications",
-}
-SCOPES = {f"{app}:{level}" for app in APPS for level in ("read", "write")}
+from Comptech import registry
+
+# The apps a key can be scoped to (app: label) are those on this server: Comptech/app_registry.json "scopes", without
+# the apps that are off (registry.active.scopes). A key's scopes for an app that's off are kept but grant nothing.
 TOKEN_PREFIX = "nly_"
 # Tokens look like <3 letters>_<8 hex>_<secret>. Keys made before the rename to Nilaya used another
 # 3-letter prefix; they keep working because the stored hash covers the whole token.
@@ -40,7 +33,6 @@ class Device(models.Model):
     keys, so a second app doesn't ask for the password. Deleting a device revokes all of its keys."""
 
     TOKEN_PREFIX = "nld_"
-    PHONE_APPS = tuple(a for a in APPS if a != "me")  # apps a phone can ask a key for
     READ_ONLY_APPS = {"photos"}  # the phone app shows the library and never changes it
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
@@ -84,7 +76,13 @@ class Device(models.Model):
         self.last_used_on = timezone.now()
         self.save(update_fields=["last_used_on"])
         level = "read" if app in self.READ_ONLY_APPS else "write"
-        return ApiKey.issue(self.user, f"{self.name} · {APPS[app]}"[:64], [f"{app}:{level}", "me:read"], device=self)
+        return ApiKey.issue(self.user, f"{self.name} · {registry.active.scopes[app]}"[:64], [f"{app}:{level}", "me:read"],
+                            device=self)
+
+    @staticmethod
+    def phone_apps():
+        """Apps a phone can ask a key for: every app a key can be scoped to but the profile."""
+        return [a for a in registry.active.scopes if a != "me"]
 
 
 class ApiKey(models.Model):
@@ -130,4 +128,6 @@ class ApiKey(models.Model):
         return key
 
     def allows(self, app, write):
+        if app not in registry.active.scopes:
+            return False  # an app that's off: its scopes grant nothing
         return f"{app}:write" in self.scopes or (not write and f"{app}:read" in self.scopes)

@@ -8,6 +8,7 @@ import { useDebounced } from '../../components/ui'
 import { distanceM } from '../../lib/map/geo'
 import { type Pin, type PlaceStatus, STATUSES, useVisibleTextMatches } from './api'
 import type { Pos } from './PlaceDetail'
+import { WITH_PHOTOS } from './placeText'
 
 export type Tab = 'places' | 'suggested' | 'stats'
 
@@ -41,7 +42,7 @@ export function usePlaceFilters(everything: Pin[], anyVisible: boolean, pos: Pos
   const minRating = Number(params.get('rating')) || 0
   const selected = params.get('place')
   const tabRaw = params.get('tab')
-  const tab: Tab = tabRaw === 'suggested' || tabRaw === 'stats' ? tabRaw : 'places'
+  const tab: Tab = (tabRaw === 'suggested' && WITH_PHOTOS) || tabRaw === 'stats' ? tabRaw : 'places'
   const [text, setText] = useState(params.get('q') ?? '')
   const q = useDebounced(text.trim().toLowerCase(), 250)
 

@@ -16,6 +16,7 @@ import {
   SkeletonRows,
 } from '../../components/ui'
 import { Icon } from '../../components/Icon'
+import { whereOn } from '../../lib/apps'
 import { shortStamp } from '../../lib/dates'
 import { plural } from '../../lib/format'
 import { type Feed, useCreateFeed, useFeeds, useRevokeFeed } from './api'
@@ -23,11 +24,15 @@ import { day } from './ApiKeys'
 import { ItemRow } from './ItemRow'
 import { SecretBox } from './SecretBox'
 
-const FEED_KINDS = { calendar: 'Calendar events', tasks: 'Tasks with due dates' } as const
+/** The kinds of feed whose app is on; the section is left out when there are none. */
+export const FEED_KINDS = whereOn([
+  { app: 'calendar', kind: 'calendar', label: 'Calendar events' },
+  { app: 'tasks', kind: 'tasks', label: 'Tasks with due dates' },
+] as const)
 
 export function FeedsSection() {
   const feeds = useFeeds()
-  const [kind, setKind] = useState<Feed['kind']>('calendar')
+  const [kind, setKind] = useState<Feed['kind']>(FEED_KINDS[0]?.kind ?? 'calendar')
   const [created, setCreated] = useState<{ url: string; name: string } | null>(null) // shown once
   const create = useCreateFeed(setCreated)
   return (
@@ -44,9 +49,9 @@ export function FeedsSection() {
       <div className={cardClass}>
         <SettingRow label="New feed" htmlFor="feed-kind" inline>
           <Select id="feed-kind" {...settingControl} value={kind} onChange={(e) => setKind(e.target.value as Feed['kind'])}>
-            {Object.entries(FEED_KINDS).map(([k, l]) => (
-              <option key={k} value={k}>
-                {l}
+            {FEED_KINDS.map((k) => (
+              <option key={k.kind} value={k.kind}>
+                {k.label}
               </option>
             ))}
           </Select>
@@ -100,7 +105,7 @@ function FeedRow({ f, busy, onRegenerate }: { f: Feed; busy: boolean; onRegenera
       icon={f.kind === 'tasks' ? 'tasks' : 'calendar'}
       title={
         <>
-          <span className="truncate">{FEED_KINDS[f.kind] ?? f.kind}</span>
+          <span className="truncate">{FEED_KINDS.find((k) => k.kind === f.kind)?.label ?? f.kind}</span>
           {f.name && <Chip>{f.name}</Chip>}
         </>
       }

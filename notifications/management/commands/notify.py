@@ -22,4 +22,6 @@ class Command(BaseCommand):
         if user is None:
             raise CommandError(f"No user {username!r}")
         n = notify(user, title, body, source=source, url=url, priority=Priority[priority.upper()])
+        if n is None:
+            raise CommandError("Notifications are off on this server (manage.py apps)")
         self.stdout.write(f"Sent notification {n.id} to {username}")

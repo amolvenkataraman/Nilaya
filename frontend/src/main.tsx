@@ -10,6 +10,8 @@ import { Toaster, toast } from './components/toast'
 import { persistCache, restoreCache } from './components/resilience'
 import { checkOwnerAtBoot, claimOwner } from './lib/owner'
 import { signedIn } from './lib/session'
+import { type Switch, enabled, whereOn } from './lib/apps'
+import { APPS } from './components/nav'
 import { followDisplayPrefs } from './lib/preferences'
 import type { Me } from './lib/types'
 import { RouteError } from './pages/RouteError'
@@ -72,7 +74,7 @@ const authed = signedIn()
 const shell = authed ? import('./components/Shell') : null
 if (authed) {
   // Landing on Home: fetch its data in parallel with its code.
-  if (window.location.pathname === '/') prefetchDashboard(queryClient)
+  if (window.location.pathname === '/' && enabled('home')) prefetchDashboard(queryClient)
   prefetchShell(queryClient)
 }
 // A loader starts the page's main requests while its chunk downloads (it returns at once; hooks pick them up).
@@ -91,14 +93,18 @@ const UserProfile = page(() => import('./pages/users/UserPage'))
 const Habits = page(() => import('./pages/habits/HabitsPage'))
 const Contacts = page(() => import('./pages/contacts/ContactsPage'))
 
+// An app's routes exist only while it's on (lib/apps.ts): an app that's off is never downloaded, and its paths are
+// the not-found page (the server answers 404 for them too, Comptech/spa.py).
+const only = (routes: (RouteObject & { app?: Switch })[]): RouteObject[] => whereOn(routes)
+
 // Standalone pages anyone may open (Comptech/spa.py lets signed-out visitors load exactly these).
-const PUBLIC: RouteObject[] = [
+const PUBLIC = only([
   { path: 'login', lazy: page(() => import('./pages/public/Login')) },
   { path: 'register', lazy: page(() => import('./pages/public/Register')) },
-  { path: 'calendar/public/:id', lazy: page(() => import('./pages/public/PublicCalendar')) },
-  { path: 'calendar/countdown/:id/:which?', lazy: page(() => import('./pages/public/Countdown')) },
-  { path: 'shared/albums/:id', lazy: page(() => import('./pages/public/SharedAlbum')) },
-]
+  { app: 'calendar', path: 'calendar/public/:id', lazy: page(() => import('./pages/public/PublicCalendar')) },
+  { app: 'calendar', path: 'calendar/countdown/:id/:which?', lazy: page(() => import('./pages/public/Countdown')) },
+  { app: 'photos', path: 'shared/albums/:id', lazy: page(() => import('./pages/public/SharedAlbum')) },
+])
 
 function ToLogin() {
   const loc = useLocation()
@@ -109,25 +115,26 @@ const app: RouteObject = {
   lazy: async () => ({ Component: (await (shell ?? import('./components/Shell'))).Shell }),
   errorElement: <RouteError />,
   hydrateFallbackElement: <div className="app-loading" aria-busy="true" />,
-  children: [
-    { index: true, lazy: Dashboard },
-    { path: 'tasks', lazy: Tasks, loader: warm(prefetchTasks), shouldRevalidate: never },
-    { path: 'calendar/*', lazy: Calendar, loader: warm(prefetchCalendar), shouldRevalidate: never },
-    { path: 'photos/*', lazy: Photos, loader: warm(prefetchPhotos), shouldRevalidate: never },
-    { path: 'places', lazy: Places },
-    { path: 'notifications', lazy: Notifications },
+  children: only([
+    // Home off: the first app that's on is the start page.
+    enabled('home') ? { index: true, lazy: Dashboard } : { index: true, element: <Navigate to={APPS[0].to} replace /> },
+    { app: 'tasks', path: 'tasks', lazy: Tasks, loader: warm(prefetchTasks), shouldRevalidate: never },
+    { app: 'calendar', path: 'calendar/*', lazy: Calendar, loader: warm(prefetchCalendar), shouldRevalidate: never },
+    { app: 'photos', path: 'photos/*', lazy: Photos, loader: warm(prefetchPhotos), shouldRevalidate: never },
+    { app: 'places', path: 'places', lazy: Places },
+    { app: 'notifications', path: 'notifications', lazy: Notifications },
     { path: 'settings/*', lazy: Settings },
     { path: 'users/:username', lazy: UserProfile },
-    { path: 'habits/*', lazy: Habits },
-    { path: 'contacts', lazy: Contacts },
+    { app: 'habits', path: 'habits/*', lazy: Habits },
+    { app: 'contacts', path: 'contacts', lazy: Contacts },
     { path: '*', lazy: page(() => import('./pages/NotFound')) },
-  ],
+  ]),
 }
-const signedOut: RouteObject[] = [
+const signedOut = only([
   // Someone's busy times: public, shown without the app's chrome when signed out.
-  { path: 'calendar/availability/:username', lazy: page(() => import('./pages/calendar/PublicAvailability')) },
+  { app: 'calendar', path: 'calendar/availability/:username', lazy: page(() => import('./pages/calendar/PublicAvailability')) },
   { path: '*', element: <ToLogin /> },
-]
+])
 
 const router = createBrowserRouter([
   {

@@ -10,9 +10,10 @@ from django.utils import timezone
 from ninja.errors import HttpError
 from ninja.security import APIKeyHeader, HttpBearer
 
+from Comptech import registry
 from users.auth_api import client_ip
 
-from .models import APPS, ApiKey
+from .models import ApiKey
 
 SAFE = {"GET", "HEAD", "OPTIONS"}
 READ_POSTS = {"photos/have"}  # POST lookups that change nothing (the body is too big for a query string)
@@ -23,7 +24,7 @@ def _authenticate(request, token):
     if key is None:
         return None
     parts = request.path.split("/api/v2/", 1)[-1].strip("/").split("/")
-    app = parts[0] if parts and parts[0] in APPS else None
+    app = parts[0] if parts and parts[0] in registry.active.scopes else None
     if app is None:
         return None  # key management, docs, or unknown: session only
     write = request.method not in SAFE and not (request.method == "POST" and "/".join(parts) in READ_POSTS)

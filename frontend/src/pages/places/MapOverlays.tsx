@@ -7,6 +7,7 @@ import { cn } from '../../lib/cn'
 import { HeatFilterControls } from '../../lib/map/HeatFilters'
 import { photosInArea } from '../photos/util'
 import type { PhotoHeat } from './usePhotoHeat'
+import { WITH_PHOTOS } from './placeText'
 
 /** A label that gives way to its icon on phones. */
 const label = 'max-md:hidden'
@@ -55,7 +56,7 @@ export function MapOverlays({
           hint
         )}
       </p>
-      {heat.box && (
+      {WITH_PHOTOS && heat.box && (
         <Link
           className={buttonClass({
             size: 'sm',

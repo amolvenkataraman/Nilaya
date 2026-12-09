@@ -6,6 +6,7 @@ from typing import Literal, Optional
 from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 
+from Comptech import registry
 from users import preferences
 
 from . import service as svc
@@ -92,8 +93,9 @@ def agenda(request, days: int = 14, include_overdue: bool = True):
     start, end = preferences.midnight_bounds(tz_.localtime(now, tz).date(), tz, days)
     subs = {s.calendar_id: s for s in Subscriber.objects.filter(user=request.user, visible=True, calendar__active=True)
             .select_related("calendar")}
+    with_tasks = registry.on("calendar.tasks")  # due tasks, and which events already have one
     todo_events = set(Todo.objects.filter(user=request.user, custom_info__has_key="event_id")
-                      .values_list("custom_info__event_id", flat=True))
+                      .values_list("custom_info__event_id", flat=True)) if with_tasks else set()
     items = []
     for e in svc.events_in_range(list(subs), now if not include_overdue else start, end, limit=500):
         if e.enddate and e.enddate < now and e.kind != "all_day":
@@ -108,7 +110,9 @@ def agenda(request, days: int = 14, include_overdue: bool = True):
                       "has_todo": e.ident() in todo_events, "series_id": str(e.series()) if e.series() else None,
                       "status": e.status, "icon": icon, "start_date": e.start_date, "end_date": e.end_date})
     todos = Todo.objects.filter(user=request.user, completed=False, complete_by__lt=end)
-    if not include_overdue:
+    if not with_tasks:
+        todos = todos.none()
+    elif not include_overdue:
         todos = todos.filter(complete_by__gte=now)
     for t in todos.select_related("project").order_by("complete_by")[:200]:
         items.append({"kind": "todo", "id": str(t.id), "title": t.name, "start": t.complete_by, "end": None,
@@ -130,9 +134,9 @@ class InsightsOut(Schema):
     by_hour: list[float]
     heat: list[list[float]]
     per_day: list[dict]
-    todos: dict
+    todos: Optional[dict] = None  # null while Tasks is off (calendar.tasks)
     top_locations: list[dict]
-    photos: int
+    photos: Optional[int] = None  # null while Photos is off (calendar.photos)
 
 
 def _split_hours(start, end, tz, rs, re_):
@@ -245,7 +249,6 @@ def _period_stats(user, start, end, tz):
 def insights(request, period: Literal["week", "month"] = "week", date: Optional[datetime.date] = None):
     from django.utils import timezone as tz_
 
-    from photos.api_v2 import library
     from scheduler.models import Todo
 
     tz = preferences.zone(request.user)
@@ -261,19 +264,24 @@ def insights(request, period: Literal["week", "month"] = "week", date: Optional[
     start, end, prev_start = (preferences.midnight_bounds(d, tz)[0] for d in (first, last, prev_first))
     cur = _period_stats(request.user, start, end, tz)
     prev = _period_stats(request.user, prev_start, start, tz)
-    todos = Todo.objects.filter(user=request.user)
-    return {
+    out = {
         "period": period, "start": first, "end": last - datetime.timedelta(days=1),
         "totals": cur["totals"],
-        "previous": {**{k: prev["totals"][k] for k in ("events", "hours", "deadlines", "meeting_hours", "focus_hours")},
-                     "photos": library(request.user).filter(date_taken__gte=prev_start, date_taken__lt=start).count()},
+        "previous": {k: prev["totals"][k] for k in ("events", "hours", "deadlines", "meeting_hours", "focus_hours")},
         "by_category": cur["by_category"], "by_calendar": cur["by_calendar"],
         "by_weekday": cur["by_weekday"], "by_hour": cur["by_hour"], "heat": cur["heat"], "per_day": cur["per_day"],
-        "todos": {"completed": todos.filter(completed_on__gte=start, completed_on__lt=end).count(),
-                  "completed_previous": todos.filter(completed_on__gte=prev_start, completed_on__lt=start).count(),
-                  "created": todos.filter(created_on__gte=start, created_on__lt=end).count(),
-                  "due": todos.filter(complete_by__gte=start, complete_by__lt=end).count(),
-                  "overdue_now": todos.filter(completed=False, complete_by__lt=tz_.now()).count()},
         "top_locations": cur["top_locations"],
-        "photos": library(request.user).filter(date_taken__gte=start, date_taken__lt=end).count(),
     }
+    if registry.on("calendar.tasks"):
+        todos = Todo.objects.filter(user=request.user)
+        out["todos"] = {"completed": todos.filter(completed_on__gte=start, completed_on__lt=end).count(),
+                        "completed_previous": todos.filter(completed_on__gte=prev_start, completed_on__lt=start).count(),
+                        "created": todos.filter(created_on__gte=start, created_on__lt=end).count(),
+                        "due": todos.filter(complete_by__gte=start, complete_by__lt=end).count(),
+                        "overdue_now": todos.filter(completed=False, complete_by__lt=tz_.now()).count()}
+    if registry.on("calendar.photos"):
+        from photos.api_v2 import library
+        photos = library(request.user)
+        out["photos"] = photos.filter(date_taken__gte=start, date_taken__lt=end).count()
+        out["previous"]["photos"] = photos.filter(date_taken__gte=prev_start, date_taken__lt=start).count()
+    return out

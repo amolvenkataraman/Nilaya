@@ -8,7 +8,8 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { Icon, type IconName } from './Icon'
 import { Avatar, Dot, Menu, MenuItem, MenuLabel, MenuSeparator, useIsPhone } from './ui'
 import { NotificationBell } from './NotificationBell'
-import { APPS, STAFF_APPS, type AppDef } from './nav'
+import { enabled } from '../lib/apps'
+import { ALL_APPS, APPS, STAFF_APPS, type AppDef } from './nav'
 import { logout, useGlobals, usePageTitle } from './Shell'
 import { useMe } from '../lib/queries'
 import { Boundary, NetworkBanner } from './resilience'
@@ -53,7 +54,7 @@ export function AppLogo({ app, size = 1.5 }: { app: AppDef; size?: number }) {
 }
 
 export function AppShell({ app: appId, title, pageTitle, topbar, sidebar, sidebarWidth, fullHeight, children }: AppShellProps) {
-  const app = APPS.find((a) => a.id === appId) ?? APPS[0]
+  const app = ALL_APPS.find((a) => a.id === appId) ?? ALL_APPS[0]
   usePageTitle(pageTitle ?? app.label)
   useAppFavicon(app)
   const phone = useIsPhone()
@@ -198,7 +199,7 @@ function GlobalItems() {
         <span className="flex-1 max-[1100px]:hidden">Search</span>
         <span className="kbd max-[1100px]:hidden!">{mac ? '⌘' : 'Ctrl'} K</span>
       </button>
-      <NotificationBell />
+      {enabled('notifications') && <NotificationBell />}
       <button
         type="button"
         className={buttonClass({ variant: 'ghost', icon: true, className: 'max-md:hidden' })}

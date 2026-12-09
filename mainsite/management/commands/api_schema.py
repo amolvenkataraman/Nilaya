@@ -131,7 +131,12 @@ class ApiSchema(OpenAPISchema):
 
 
 def render() -> str:
-    from Comptech.api_v2 import api
+    """The schema of the whole API, every app on, whatever this server has switched off (Comptech/registry.py)."""
+    from Comptech import registry
+    from Comptech.api_v2 import api, build
+
+    if not registry.active.everything:
+        api = build(registry.Switches())
 
     schema = ApiSchema(api, api.get_root_path({}))
     return json.dumps(schema, cls=NinjaJSONEncoder, indent=2, sort_keys=True, ensure_ascii=False) + "\n"

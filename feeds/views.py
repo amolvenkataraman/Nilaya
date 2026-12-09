@@ -7,9 +7,7 @@ from django.utils import timezone
 
 from django.db.models import Q
 
-from scheduler import ical
-from scheduler.service import masked_for
-from scheduler.models import Event, Subscriber
+from Comptech import registry
 from users import preferences
 
 from . import ics
@@ -22,7 +20,7 @@ def _site(request):
 
 def feed(request, token):
     f = Feed.from_token(token)
-    if f is None:
+    if f is None or f.kind not in registry.active.feeds:  # a feed of an app that's off doesn't exist
         raise Http404
     Feed.objects.filter(pk=f.pk).update(fetches=F("fetches") + 1, last_fetched_on=timezone.now())
     now = timezone.now()
@@ -52,6 +50,10 @@ def feed(request, token):
 def _calendar_feed(f, now):
     """Your visible calendars' events from 60 days ago to 400 days ahead. Repeating events are
     sent once with RRULE/EXDATE (the subscribing app expands them); cancelled events are left out."""
+    from scheduler import ical
+    from scheduler.models import Event, Subscriber
+    from scheduler.service import masked_for
+
     subs = {s.calendar_id: s for s in Subscriber.objects.filter(user=f.user, visible=True, calendar__active=True)
             .select_related("calendar")}
     lo, hi = now - datetime.timedelta(days=60), now + datetime.timedelta(days=400)

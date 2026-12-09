@@ -267,31 +267,37 @@ export function InsightsPanel({
                       </span>
                     </dd>
                   </div>
-                  <div>
-                    <dt>Tasks due</dt>
-                    <dd className="tabular-nums">{d.todos.due}</dd>
-                  </div>
-                  <div>
-                    <dt>Tasks created</dt>
-                    <dd className="tabular-nums">{d.todos.created}</dd>
-                  </div>
-                  <div>
-                    <dt>Overdue now</dt>
-                    <dd className={cn('tabular-nums', d.todos.overdue_now && 'text-danger')}>{d.todos.overdue_now}</dd>
-                  </div>
-                  <div>
-                    <dt>Todos done</dt>
-                    <dd className="tabular-nums">
-                      {d.todos.completed}{' '}
-                      <span className="text-muted">
-                        ({d.todos.completed_previous} {prevLabel})
-                      </span>
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>Photos taken</dt>
-                    <dd className="tabular-nums">{d.photos}</dd>
-                  </div>
+                  {d.todos && (
+                    <>
+                      <div>
+                        <dt>Tasks due</dt>
+                        <dd className="tabular-nums">{d.todos.due}</dd>
+                      </div>
+                      <div>
+                        <dt>Tasks created</dt>
+                        <dd className="tabular-nums">{d.todos.created}</dd>
+                      </div>
+                      <div>
+                        <dt>Overdue now</dt>
+                        <dd className={cn('tabular-nums', d.todos.overdue_now && 'text-danger')}>{d.todos.overdue_now}</dd>
+                      </div>
+                      <div>
+                        <dt>Todos done</dt>
+                        <dd className="tabular-nums">
+                          {d.todos.completed}{' '}
+                          <span className="text-muted">
+                            ({d.todos.completed_previous} {prevLabel})
+                          </span>
+                        </dd>
+                      </div>
+                    </>
+                  )}
+                  {d.photos != null && (
+                    <div>
+                      <dt>Photos taken</dt>
+                      <dd className="tabular-nums">{d.photos}</dd>
+                    </div>
+                  )}
                 </dl>
                 {d.top_locations.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1">

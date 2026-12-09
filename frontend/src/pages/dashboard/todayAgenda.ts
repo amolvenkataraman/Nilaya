@@ -26,8 +26,8 @@ export function splitAgenda(items: AgendaItem[], now: Date) {
   }
 }
 
-export function useTodayAgenda(now: Date) {
-  const agenda = useAgenda(DASH_AGENDA_DAYS)
+export function useTodayAgenda(now: Date, on = true) {
+  const agenda = useAgenda(DASH_AGENDA_DAYS, false, on)
   const split = useMemo(() => (agenda.data ? splitAgenda(agenda.data, now) : null), [agenda.data, now])
   return { agenda, split }
 }

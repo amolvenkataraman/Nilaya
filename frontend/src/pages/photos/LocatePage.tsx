@@ -26,6 +26,7 @@ import { smallSelectClass } from './StatCards'
 import { PhotoShot, pinStyle, skipKey, takenAt, tool } from './ToolLayout'
 import { useParamSetter } from './useParamSetter'
 import { placeText } from '../../lib/format'
+import { enabled } from '../../lib/apps'
 
 type Preset = { label: string; lat: number; lng: number }
 type Spots = { presets: Preset[]; focus: (Preset & { zoom: number })[] }
@@ -264,21 +265,23 @@ export function LocatePage() {
         </div>
         <div className={tool.mapWrap}>
           <section ref={el} className={tool.map} aria-label="Map: click to place the photo" />
-          <MapSearch
-            onPick={(h) => {
-              const m = map.current
-              if (h.bbox)
-                m?.fitBounds(
-                  [
-                    [h.bbox[0], h.bbox[2]],
-                    [h.bbox[1], h.bbox[3]],
-                  ],
-                  { maxZoom: 17 },
-                )
-              else m?.setView([h.lat, h.lng], 16)
-              setPin({ lat: h.lat, lng: h.lng })
-            }}
-          />
+          {enabled('places.photos') && (
+            <MapSearch
+              onPick={(h) => {
+                const m = map.current
+                if (h.bbox)
+                  m?.fitBounds(
+                    [
+                      [h.bbox[0], h.bbox[2]],
+                      [h.bbox[1], h.bbox[3]],
+                    ],
+                    { maxZoom: 17 },
+                  )
+                else m?.setView([h.lat, h.lng], 16)
+                setPin({ lat: h.lat, lng: h.lng })
+              }}
+            />
+          )}
           <div className="grid border-t border-border bg-surface">
             <fieldset className="m-0 border-0 p-0" aria-label="Map focus">
               <div className={toolRow}>

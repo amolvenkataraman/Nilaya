@@ -6,7 +6,8 @@ This view also:
   their routes (301, query string kept), so bookmarks and old notification links keep working;
 - sends signed-out visitors of private routes to /login?next=<path> (public routes: sign-in,
   public calendars, countdowns, availability and public shared albums);
-- answers 404 for the removed upload portal (/photos/upload), signed in or not;
+- answers 404 for the removed upload portal (/photos/upload), signed in or not, and for the pages of apps that are
+  off (Comptech/registry.py), which the app is told about in <meta name="nilaya-off">;
 - sets the CSRF cookie (the sign-in form posts with it) and a strict Content-Security-Policy.
 
 admin_login replaces Django admin's own sign-in page (Comptech/urls.py).
@@ -22,6 +23,7 @@ from django.http import (HttpResponse, HttpResponseForbidden, HttpResponseNotFou
                          HttpResponseRedirect)
 from django.middleware.csrf import get_token
 
+from Comptech import registry
 from Comptech.utils import local_path
 
 INDEX = Path(settings.BASE_DIR) / "static_files" / "static" / "app" / "index.html"
@@ -129,6 +131,9 @@ def index(request):
         return HttpResponsePermanentRedirect(target)
     if GONE.match(request.path):
         return HttpResponseNotFound("This page no longer exists.", content_type="text/plain")
+    switches = registry.active
+    if switches.off_route and switches.off_route.match(request.path):  # an app that's off: as if it never existed
+        return HttpResponseNotFound("Not found.", content_type="text/plain")
     signed_in = request.user.is_authenticated
     if not signed_in and not PUBLIC.match(request.path):
         return HttpResponseRedirect("/login?next=" + quote(local_path(request.get_full_path()), safe="/"))
@@ -136,8 +141,10 @@ def index(request):
         return HttpResponse("The interface isn't built on this server yet: run frontend/build.sh.",
                             status=503, content_type="text/plain")
     get_token(request)  # the CSRF cookie, for the sign-in form and every later write
-    # The app reads this to pick its routes before any request (no inline script needed).
-    html = _index_html().replace("<head>", f'<head><meta name="nilaya-session" content="{int(signed_in)}">', 1)
+    # The app reads these to pick its routes before any request (no inline script needed): signed in or not, and
+    # the apps and integrations that are off (lib/apps.ts; no tag when everything is on).
+    off = f'<meta name="nilaya-off" content="{" ".join(switches.off)}">' if switches.off else ""
+    html = _index_html().replace("<head>", f'<head><meta name="nilaya-session" content="{int(signed_in)}">{off}', 1)
     response = HttpResponse(html, content_type="text/html")
     # index.html names the hashed bundles: never cache it, so a deploy is picked up on the next load.
     response["Cache-Control"] = "no-cache"

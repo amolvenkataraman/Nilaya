@@ -11,7 +11,9 @@ from ninja.security import django_auth
 
 from notifications.service import Priority, notify
 
-from .models import APPS, SCOPES, ApiKey
+from Comptech import registry
+
+from .models import ApiKey
 
 router = Router(tags=["api keys"], auth=django_auth)
 MAX_KEYS = 25
@@ -45,14 +47,14 @@ class KeyPatch(Schema):
 
 
 def _check_scopes(scopes):
-    bad = set(scopes) - SCOPES
+    bad = set(scopes) - {f"{app}:{level}" for app in registry.active.scopes for level in ("read", "write")}
     if bad:
         raise HttpError(400, f"Unknown scope(s): {', '.join(sorted(bad))}")
 
 
 @router.get("/apps", summary="Apps and access levels a key can be given")
 def apps(request):
-    return [{"app": k, "label": v, "scopes": [f"{k}:read", f"{k}:write"]} for k, v in APPS.items()]
+    return [{"app": k, "label": v, "scopes": [f"{k}:read", f"{k}:write"]} for k, v in registry.active.scopes.items()]
 
 
 @router.get("/", response=list[KeyOut])
@@ -77,7 +79,9 @@ def update_key(request, key_id: uuid.UUID, payload: KeyPatch):
     key = get_object_or_404(ApiKey, id=key_id, user=request.user)
     if payload.scopes is not None:
         _check_scopes(payload.scopes)
-        key.scopes = sorted(set(payload.scopes))
+        # Scopes for apps that are off aren't shown, so they can't be sent back: keep them for when the app is on again.
+        kept = {s for s in key.scopes if s.partition(":")[0] not in registry.active.scopes}
+        key.scopes = sorted(set(payload.scopes) | kept)
     if payload.name is not None:
         key.name = payload.name.strip()
     key.save()

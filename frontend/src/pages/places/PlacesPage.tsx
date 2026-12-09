@@ -39,6 +39,7 @@ import { PlaceSearch } from './Search'
 import { useDismissedSuggestions } from './useDismissedSuggestions'
 import { usePhotoHeat } from './usePhotoHeat'
 import { usePlaceFilters } from './usePlaceFilters'
+import { WITH_PHOTOS } from './placeText'
 
 let focusSeq = 0
 const NEW_GROUP: Partial<Group> = { name: '', description: '', is_public: false }
@@ -62,7 +63,7 @@ export default function PlacesPage() {
   const setVisible = useGroupVisibility()
   const [removingGroup, setRemovingGroup] = useState<Group | null>(null)
   const removeGroup = useDeleteGroup()
-  const suggestionsQ = useSuggestions(tab === 'suggested')
+  const suggestionsQ = useSuggestions(WITH_PHOTOS && tab === 'suggested')
   const { shown: suggestions, dismiss: dismissSpot } = useDismissedSuggestions(suggestionsQ.data)
   const [sug, setSug] = useState<Suggestion | null>(null)
   const [addMode, setAddMode] = useState(false)
@@ -188,10 +189,12 @@ export default function PlacesPage() {
             <Icon name="pin" size={15} />
             <span className={label}>Add place</span>
           </Button>
-          <Button pressed={heat.on} aria-pressed={heat.on} onClick={heat.toggle} title="Photo heat map">
-            <Icon name="photo" size={15} />
-            <span className={label}>Heatmap</span>
-          </Button>
+          {WITH_PHOTOS && (
+            <Button pressed={heat.on} aria-pressed={heat.on} onClick={heat.toggle} title="Photo heat map">
+              <Icon name="photo" size={15} />
+              <span className={label}>Heatmap</span>
+            </Button>
+          )}
           <Button className="max-md:hidden" onClick={locate} title="Show distances from your location">
             <Icon name="location" size={15} />
             <span>Near me</span>

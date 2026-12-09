@@ -18,6 +18,7 @@ from ninja.security import django_auth
 from ninja.throttling import AuthRateThrottle
 
 from apikeys.auth import BearerKey, HeaderKey
+from Comptech import registry
 
 log = logging.getLogger(__name__)
 
@@ -46,47 +47,34 @@ class Api(NinjaAPI):
     SPLIT_FROM = {"scheduler.api_calendars": "scheduler.api_v2", "scheduler.api_events": "scheduler.api_v2",
                   "scheduler.api_insights": "scheduler.api_v2", "tasks.api_projects": "tasks.api",
                   "tasks.api_tasks": "tasks.api", "photos.api_albums": "photos.api_v2",
-                  "photos.api_insights": "photos.api_v2"}
+                  "photos.api_insights": "photos.api_v2", "map.api_photos": "map.api_v2"}
 
     def get_openapi_operation_id(self, operation):
         module = operation.view_func.__module__
         return (self.SPLIT_FROM.get(module, module) + "_" + operation.view_func.__name__).replace(".", "_")
 
 
-api = Api(
-    title="Nilaya API",
-    description="The typed V2 API of Nilaya, a self-hosted life management and logging platform: "
-                "calendar, tasks, habits, contacts, photos, places and notifications.",
-    version="2.0",
-    urls_namespace="api-v2",
-    auth=[BearerKey(), HeaderKey(), django_auth],
-    throttle=[PerPrincipalThrottle("600/m")],
-    docs_url="/docs",
-    docs_decorator=login_required,
-)
+def build(switches):
+    """The API with the routers of the core and of the apps and integrations that are on (Comptech/registry.py).
+    An app that's off has no routes at all: its paths 404, and its guide, schema and docs aren't there."""
+    from Comptech.api_guides import register as register_guides
 
-api.add_router("/notifications/", "notifications.api.router")
-api.add_router("/auth/", "users.auth_api.router")
-api.add_router("/me", "users.api_v2.router")
-api.add_router("/users/", "users.api_v2.people")
-api.add_router("/calendar/public/", "scheduler.api_public.router")
-api.add_router("/calendar/", "scheduler.api_v2.router")
-api.add_router("/photos/", "photos.api_v2.router")
-api.add_router("/photos/locate/", "photos.api_presets.router")
-api.add_router("/photos/search", "photos.api_search.router")
-api.add_router("/photos/public/", "photos.api_public.router")
-api.add_router("/places/", "map.api_v2.router")
-api.add_router("/tasks/", "tasks.api.router")
-api.add_router("/contacts/", "contacts.api.router")
-api.add_router("/habits/", "habits.api.router")
-api.add_router("/keys/", "apikeys.api.router")
-api.add_router("/devices/", "apikeys.devices.router")
-api.add_router("/analytics/", "analytics.api.router")
-api.add_router("/feeds/", "feeds.api.router")
-api.add_router("/maintenance/", "maintenance.api.router")
+    api = Api(
+        title="Nilaya API",
+        description="The typed V2 API of Nilaya, a self-hosted life management and logging platform: "
+                    "calendar, tasks, habits, contacts, photos, places and notifications.",
+        version="2.0",
+        urls_namespace="api-v2",
+        auth=[BearerKey(), HeaderKey(), django_auth],
+        throttle=[PerPrincipalThrottle("600/m")],
+        docs_url="/docs",
+        docs_decorator=login_required,
+    )
+    for prefix, router in switches.routers:
+        api.add_router(prefix, router)
+    # /api/v2/<app>/guide.md: Markdown guides generated from this schema (see Comptech/api_guides.py).
+    register_guides(api, switches.scopes)
+    return api
 
-# /api/v2/<app>/guide.md: Markdown guides generated from this schema (see Comptech/api_guides.py).
-from apikeys.models import APPS as _APPS  # noqa: E402
-from Comptech.api_guides import register as _register_guides  # noqa: E402
 
-_register_guides(api, _APPS)
+api = build(registry.active)

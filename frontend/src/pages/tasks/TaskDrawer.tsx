@@ -32,6 +32,7 @@ import { useDeleteWithUndo } from './deleteUndo'
 import { Relations, sectionLabel } from './Relations'
 import { canEditTask, isOverdue, isTempId, projectName } from './task'
 import { TaskProperties } from './TaskProperties'
+import { enabled } from '../../lib/apps'
 
 export function TaskDrawer({ id, onClose, onOpen }: { id: string | null; onClose: () => void; onOpen: (id: string) => void }) {
   const task = useTask(id && !isTempId(id) ? id : null)
@@ -248,7 +249,7 @@ function Detail({ task, onClose, onOpen }: { task: TaskDetail; onClose: () => vo
               <Icon name="alert" size={11} /> Overdue since {shortStamp(task.due)}
             </span>
           ) : null}
-          {task.event_id ? (
+          {task.event_id && enabled('calendar.tasks') ? (
             <Link to={`/calendar?event=${task.event_id}`} className={fact}>
               <Icon name="calendar" size={11} /> From a calendar event
             </Link>

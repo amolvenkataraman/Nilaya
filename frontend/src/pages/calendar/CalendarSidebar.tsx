@@ -15,6 +15,7 @@ import { pillSm } from './chips'
 import { useReadable } from './colours'
 import { fmtTimeIn, gmtLabel, zoneCity, type WeekStart } from './zone'
 import { HOME_ZONE, type Zone } from '../../lib/zones'
+import { WITH } from './layers'
 
 export type SidebarDialog = 'subscribe' | 'categories' | 'person'
 
@@ -148,14 +149,18 @@ export function CalendarSidebar({ mini, calendars, peek, show, view, open, refre
         {sideLink('users', "View someone's availability", () => open.dialog('person'))}
         {sideLink('tag', 'Event categories', () => open.dialog('categories'))}
       </SideSection>
-      <QuickTask />
+      {WITH.tasks && <QuickTask />}
       <SideSection title="Show">
-        <div className="px-2 py-1">
-          <Switch checked={show.tasks} onChange={show.setTasks} label="Tasks with due dates" />
-        </div>
-        <div className="px-2 py-1">
-          <Switch checked={show.birthdays} onChange={show.setBirthdays} label="Birthdays" />
-        </div>
+        {WITH.tasks && (
+          <div className="px-2 py-1">
+            <Switch checked={show.tasks} onChange={show.setTasks} label="Tasks with due dates" />
+          </div>
+        )}
+        {WITH.contacts && (
+          <div className="px-2 py-1">
+            <Switch checked={show.birthdays} onChange={show.setBirthdays} label="Birthdays" />
+          </div>
+        )}
         <div className="px-2 py-1">
           <Switch checked={show.disabled} onChange={show.setDisabled} label="Disabled calendars" />
         </div>
@@ -199,7 +204,13 @@ export function CalendarSidebar({ mini, calendars, peek, show, view, open, refre
         <span className="kbd">T</span> today <span className="kbd">J</span>/<span className="kbd">K</span> move{' '}
         <span className="kbd">M</span>
         <span className="kbd">W</span> <span className="kbd">D</span> <span className="kbd">A</span> views <span className="kbd">N</span>/
-        <span className="kbd">C</span> new <span className="kbd">Q</span> task
+        <span className="kbd">C</span> new
+        {WITH.tasks && (
+          <>
+            {' '}
+            <span className="kbd">Q</span> task
+          </>
+        )}
         <span className="kbd">S</span> subscribe <span className="kbd">/</span> search <span className="kbd">I</span> insights
       </p>
     </div>

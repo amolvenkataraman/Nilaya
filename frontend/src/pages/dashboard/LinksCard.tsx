@@ -2,18 +2,20 @@
 import { Link } from 'react-router'
 import { AppLogo } from '../../components/AppShell'
 import { APPS } from '../../components/nav'
+import { type AppId, whereOn } from '../../lib/apps'
 import { DashCard } from './DashCard'
 
 export function LinksCard({ onTask }: { onTask: () => void }) {
   const app = (id: string) => APPS.find((a) => a.id === id)!
-  const links: { label: string; sub: string; app: string; to?: string; run?: () => void }[] = [
+  // Only the apps that are on.
+  const links = whereOn<{ label: string; sub: string; app: AppId; to?: string; run?: () => void }>([
     { label: 'New event', sub: 'Calendar', app: 'calendar', to: '/calendar?new=1' },
     { label: 'New task', sub: 'Quick add', app: 'tasks', run: onTask },
     { label: 'Progress', sub: 'Habits', app: 'habits', to: '/habits/progress' },
     { label: 'Contacts', sub: 'People', app: 'contacts', to: '/contacts' },
     { label: 'Places', sub: 'Map', app: 'places', to: '/places' },
     { label: 'Albums', sub: 'Photos', app: 'photos', to: '/photos/albums' },
-  ]
+  ])
   const tile =
     'flex min-w-0 items-center gap-2.5 rounded-sm border-0 bg-transparent p-2 text-left text-sm text-fg hover:bg-hover hover:no-underline'
   return (

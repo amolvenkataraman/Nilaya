@@ -12,6 +12,8 @@ from django.shortcuts import get_object_or_404
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
+from Comptech import registry
+
 from . import recurrence as rec
 from . import service as svc
 from .api_common import CATEGORIES, HEX_OR_EMPTY, ICON, Scope, _aware, _bad, _sub
@@ -161,7 +163,7 @@ MASKED = {"name": "Busy", "description": None, "location": None, "place": None, 
 
 def _event_out(e, sub_colour=None, masked=False, detail=False, user=None):
     cat = e.event_category if e.event_category_id else None
-    place = e.place if e.place_id else None
+    place = e.place if e.place_id and registry.on("calendar.places") else None
     series = e.series()
     occ = getattr(e, "is_occurrence", False) or bool(e.recurrence_parent_id)
     out = {
@@ -188,7 +190,7 @@ def _event_out(e, sub_colour=None, masked=False, detail=False, user=None):
         src = e.recurrence_parent_id or e.pk  # occurrences share their series' reminders and attendees
         out["reminders"] = list(EventReminder.objects.filter(event_id=src).values_list("minutes_before", flat=True))
         out["attendees"] = [] if masked else [_attendee_out(a) for a in EventAttendee.objects.filter(event_id=src)]
-        if user is not None:
+        if user is not None and registry.on("calendar.tasks"):
             from scheduler.models import Todo
             t = Todo.objects.filter(user=user, custom_info__event_id=out["id"]).values_list("id", flat=True).first()
             out["task_id"] = str(t) if t else None
@@ -245,7 +247,7 @@ def _apply(e, data, user):
             if data["category"] not in CATEGORIES:
                 raise HttpError(400, "Unknown category")
             e.set_category(EventCategory.for_legacy(cal.owner_id, data["category"]))
-        if "place_id" in data:
+        if "place_id" in data and registry.on("calendar.places"):  # Places off: there's no place to set
             from map.models import Location
             if data["place_id"] is None:
                 e.place = None
@@ -562,6 +564,8 @@ def add_attendee(request, event_id: str, payload: AttendeeIn):
                       is_organizer=payload.is_organizer)
     contact = None
     if payload.contact_id:
+        if not registry.on("calendar.contacts"):
+            raise HttpError(400, "Unknown contact")
         from contacts.models import Person
         contact = Person.objects.filter(id=payload.contact_id, owner=request.user).first()
         if contact is None:

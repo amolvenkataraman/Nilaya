@@ -215,10 +215,10 @@ export function useSaveReminders(onStatus: (s: 'saving' | 'saved' | 'error') => 
 }
 
 /** Reminder settings owned by another app (habits, contacts): saved as they change, with a brief "Saved". */
-export function useAppSettings<T extends object>(path: string, onSaved: () => void) {
+export function useAppSettings<T extends object>(path: string, onSaved: () => void, enabled = true) {
   const qc = useQueryClient()
   const key = ['settings', path]
-  const q = useQuery({ queryKey: key, queryFn: ({ signal }) => get<T>(path, undefined, signal), retry: false })
+  const q = useQuery({ queryKey: key, queryFn: ({ signal }) => get<T>(path, undefined, signal), retry: false, enabled })
   const m = useMutation({
     mutationFn: (body: Partial<T>) => patch<T>(path, body),
     onMutate: (body) => {

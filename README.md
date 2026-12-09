@@ -233,6 +233,8 @@ Production runs Postgres, Redis, Daphne, a Celery worker and Celery beat behind 
 - [docs/UPGRADE-phase-1.md](docs/UPGRADE-phase-1.md): the full phase-1 upgrade guide, with a rehearsal on a copy of production, every command and a rollback plan.
 - [`nginx.conf`](nginx.conf): a template with the caching, HTTP/2 and signed-URL rules.
 
+**Pick your apps:** run only the apps you want, for example just Calendar or just Photos, with `manage.py apps disable photos`. A switched-off app's pages, API, feeds, reminders and background jobs aren't there, and its data stays for when it's back. See [docs/APPS.md](docs/APPS.md).
+
 Ground rules if you contribute: no CDNs (the app bundles its dependencies from npm, pinned in `frontend/package-lock.json`), no new outbound services without a switch behind `ONLINE_MODE`, and never commit secrets. The full list is in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Roadmap
@@ -242,7 +244,6 @@ V1 is being kept fast, safe and pleasant until its successor is ready. **Everyth
 - **Faces:** faces grouped into people and linked to your contacts. Each account keeps its own list of people, even for albums it shares with others. Embeddings are small and stored once per face, not per photo.
 - **Photo search stays structured:** you search by objects, places, people and dates together. There are no whole-photo embeddings and no plain-language search, because at 100,000 photos they cost far more storage and disk wear than they're worth. Text inside photos (OCR) may come later as an optional add-on, never as a default.
 - **Extensions:** dedicated folders, ignored by git, for your own code, such as extra calendar sources, parsers or functions. Nilaya loads them at start-up, and updates never touch them, so custom code survives every upgrade without edits to the core.
-- **Pick your apps:** run only the apps you want, for example just Calendar or just Photos. The code still ships, but a switched-off app's pages, tasks and caches don't run, so it costs nothing.
 - **V2, "Memex":** a modular rewrite, planned separately: a lean core plus apps you install separately, with search across apps.
 - **New apps:** location history (ported from my Atlas project, with OwnTracks), a journal, finances and health.
 

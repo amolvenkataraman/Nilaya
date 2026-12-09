@@ -8,7 +8,7 @@ import { distanceM, fmtDistance } from '../../lib/map/geo'
 import { type Pin, STATUSES, type Suggestion, stars } from './api'
 import type { Pos } from './PlaceDetail'
 import type { Tab } from './usePlaceFilters'
-import { fmtDay } from './placeText'
+import { fmtDay, WITH_PHOTOS } from './placeText'
 import { StatusDot } from './StatusDot'
 
 const items = 'flex-1 overflow-auto p-1 max-md:overflow-visible'
@@ -228,15 +228,17 @@ export function PanelTabs({ tab, places, suggested, onTab }: { tab: Tab; places:
       >
         Places <span className="text-muted">{places}</span>
       </button>
-      <button
-        type="button"
-        role="tab"
-        aria-selected={tab === 'suggested'}
-        className={tabClass(tab === 'suggested')}
-        onClick={() => onTab('suggested')}
-      >
-        Suggested{suggested > 0 && <span className="text-muted"> {suggested}</span>}
-      </button>
+      {WITH_PHOTOS && (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'suggested'}
+          className={tabClass(tab === 'suggested')}
+          onClick={() => onTab('suggested')}
+        >
+          Suggested{suggested > 0 && <span className="text-muted"> {suggested}</span>}
+        </button>
+      )}
       <button type="button" role="tab" aria-selected={tab === 'stats'} className={tabClass(tab === 'stats')} onClick={() => onTab('stats')}>
         Stats
       </button>

@@ -8,6 +8,7 @@ commits, delivered in the background (Celery) to the user's enabled channels who
 minimum priority it meets. Delivery problems never break the caller. During the
 user's quiet hours the channels wait until they end (urgent ones don't), and are
 skipped if the notification was read in the app by then (tasks.deliver_held_notifications).
+While the Notifications app is off (Comptech/registry.py), notify() does nothing and returns None.
 """
 
 import datetime
@@ -17,6 +18,7 @@ from urllib.parse import urlsplit
 from django.db import transaction
 from django.utils import timezone
 
+from Comptech import registry
 from Comptech.utils import local_path
 
 from .models import Notification, NotificationChannel, Priority
@@ -44,6 +46,8 @@ def safe_url(url):
 
 def notify(user, title, body="", *, source="Nilaya", priority=Priority.NORMAL, url="",
            expires_in=None, deliver_now=True):
+    if not registry.on("notifications"):
+        return None
     held = quiet_until(user) if deliver_now and priority < Priority.URGENT else None
     n = Notification.objects.create(
         user=user, title=title[:128], description=body or None, source=source[:128],

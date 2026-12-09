@@ -23,7 +23,7 @@ import {
   usePlacePhotos,
   useSavePlace,
 } from './api'
-import { fmtDay, PHOTO_RADIUS_M, photosNear } from './placeText'
+import { fmtDay, PHOTO_RADIUS_M, photosNear, WITH_PHOTOS } from './placeText'
 import { StatusDot } from './StatusDot'
 
 export type Pos = { lat: number; lon: number } | null
@@ -105,7 +105,7 @@ export function PlaceDetail({
   onClose: () => void
   onShowGroup?: () => void
 }) {
-  const photos = usePlacePhotos(p.id)
+  const photos = usePlacePhotos(WITH_PHOTOS ? p.id : null)
   const save = useSavePlace()
   const remove = useDeletePlace()
   const [confirm, setConfirm] = useState(false)
@@ -224,14 +224,16 @@ export function PlaceDetail({
           </p>
         )}
       </div>
-      <PhotosHere
-        data={photos.data}
-        pending={photos.isPending}
-        error={photos.error}
-        retry={() => photos.refetch()}
-        lat={p.latitude}
-        lng={p.longitude}
-      />
+      {WITH_PHOTOS && (
+        <PhotosHere
+          data={photos.data}
+          pending={photos.isPending}
+          error={photos.error}
+          retry={() => photos.refetch()}
+          lat={p.latitude}
+          lng={p.longitude}
+        />
+      )}
     </div>
   )
 }
