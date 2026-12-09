@@ -86,7 +86,10 @@ export default function NewCalendarDialog({ onClose, onCreated }: { onClose: () 
             url={url}
             onType={setType}
             onUrl={setUrl}
-            onName={(n) => setName((cur) => (cur.trim() ? cur : n.slice(0, 64)))}
+            onFound={({ name: n, colour: c }) => {
+              if (n) setName((cur) => (cur.trim() ? cur : n.slice(0, 64)))
+              if (c) setColour((cur) => (cur === CAL_COLOURS[0] ? c : cur))
+            }}
             autoFocus
           />
         )}

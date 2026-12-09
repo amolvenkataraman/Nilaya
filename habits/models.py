@@ -9,6 +9,7 @@ import uuid
 
 from django.db import models
 
+from Comptech.colours import validate_hex
 from users.models import ComptechUser
 
 ALL_DAYS = 0b1111111  # weekday bitmask, Monday = bit 0 ... Sunday = bit 6
@@ -37,7 +38,7 @@ class Habit(models.Model):
     user = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="habits")
     name = models.CharField(max_length=80)
     description = models.TextField(blank=True, default="")
-    colour = models.CharField(max_length=7, blank=True, default="")  # "#rrggbb", "" = accent
+    colour = models.CharField(max_length=7, blank=True, default="", validators=[validate_hex])  # "#rrggbb", "" = accent
     icon = models.CharField(max_length=24, blank=True, default="")
     position = models.IntegerField(default=0)
     archived = models.BooleanField(default=False)

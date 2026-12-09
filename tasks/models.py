@@ -8,6 +8,8 @@ from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
+from Comptech.colours import validate_hex
+
 
 class Project(models.Model):
     REMIND = [("both", "The creator and the assignees"), ("creator", "The creator"), ("assignees", "The assignees")]
@@ -17,7 +19,7 @@ class Project(models.Model):
     parent = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True, related_name="children")
     name = models.CharField(max_length=128)
     description = models.TextField(blank=True, default="")
-    colour = models.CharField(max_length=7, blank=True, default="")
+    colour = models.CharField(max_length=7, blank=True, default="", validators=[validate_hex])
     is_inbox = models.BooleanField(default=False)
     archived = models.BooleanField(default=False)
     favorite = models.BooleanField(default=False)
@@ -69,7 +71,7 @@ class Bucket(models.Model):
 class Label(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="task_labels")
     name = models.CharField(max_length=48)
-    colour = models.CharField(max_length=7, blank=True, default="")
+    colour = models.CharField(max_length=7, blank=True, default="", validators=[validate_hex])
 
     class Meta:
         ordering = ["name"]

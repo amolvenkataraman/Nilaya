@@ -193,7 +193,7 @@ class LegacyDataMigrationTests(TransactionTestCase):
                          sorted([(self.c_ics.id, "uid-1"), (self.c_ics.id, ""), (self.c_google.id, "uid-1")]))
         colours = dict(Calendar.objects.values_list("name", "colour"))
         self.assertEqual([colours[n] for n in ("Local", "ICS", "Google", "UW", "Ben's")],
-                         ["#000000", "#aabbcc", "#ff0000", "#1a73e8", "#ABCDEF"])
+                         ["#000000", "#aabbcc", "#ff0000", "#1a73e8", "#abcdef"])
         self.assertEqual(Subscriber.objects.get(calendar_id=self.c_ben.id, user_id=self.amy.id).colour, "#0000ff")
         self.assertIsNone(Subscriber.objects.filter(calendar_id=self.c_local.id, user_id=self.cat.id).order_by("id")[0].colour)
         roles = {(s.calendar_id, s.user_id): s.subscribe_type for s in Subscriber.objects.filter(calendar_id=self.c_ben.id)}
@@ -204,7 +204,7 @@ class LegacyDataMigrationTests(TransactionTestCase):
         log = CalendarMigrationLog.objects.get().counts
         self.assertEqual((log["calendar_colours_fixed"], log["subscriber_colours_fixed"], log["duplicate_subscriber_rows"],
                           log["end_before_start_fixed"], log["all_day_utc_midnight"], log["repeat_skipped"]),
-                         (3, 2, 1, 1, 1, 2))
+                         (4, 3, 1, 1, 1, 2))
 
         # ---- the APIs serve it
         from users.models import ComptechUser

@@ -124,6 +124,8 @@ export function useCreateCalendar() {
 
 export interface Preview {
   name: string | null
+  /** The feed's own colour (#rrggbb), when it has one. */
+  colour: string | null
   events: number | null
   series: number | null
   upcoming: { name: string; start: string; all_day: boolean; repeats: boolean }[]

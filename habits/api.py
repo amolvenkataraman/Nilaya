@@ -11,6 +11,8 @@ from django.shortcuts import get_object_or_404
 from ninja import Body, Field, Router, Schema
 from ninja.errors import HttpError
 
+from Comptech.colours import HexColourOrEmpty
+
 from . import service as svc
 from .models import Entry, Habit, HabitSettings
 
@@ -54,7 +56,6 @@ Phone shortcut: `POST /api/v2/habits/{id}/check` with an API key (`habits:write`
 yes/no habit for today, or adds 1 to a measurable one; send `{"amount": 250}` to add more,
 `{"done": true}` to set it explicitly, or `{"date": "YYYY-MM-DD"}` for an earlier day."""
 
-HEX = r"^(#[0-9a-fA-F]{6})?$"
 ICON = r"^[a-z0-9-]{0,24}$"
 Kind = Literal["yesno", "measurable"]
 Goal = Literal["at_least", "at_most"]
@@ -95,7 +96,7 @@ class HabitOut(Schema):
 class HabitIn(Schema):
     name: str = Field(..., min_length=1, max_length=80)
     description: str = Field("", max_length=2000)
-    colour: str = Field("", pattern=HEX)
+    colour: HexColourOrEmpty = ""
     icon: str = Field("", pattern=ICON)
     kind: Kind = "yesno"
     unit: str = Field("", max_length=24)
@@ -114,7 +115,7 @@ class HabitIn(Schema):
 class HabitPatch(Schema):
     name: Optional[str] = Field(None, min_length=1, max_length=80)
     description: Optional[str] = Field(None, max_length=2000)
-    colour: Optional[str] = Field(None, pattern=HEX)
+    colour: Optional[HexColourOrEmpty] = None
     icon: Optional[str] = Field(None, pattern=ICON)
     kind: Optional[Kind] = None
     unit: Optional[str] = Field(None, max_length=24)

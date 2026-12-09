@@ -10,6 +10,7 @@ from GPSPhoto import gpsphoto
 import exiftool
 from PIL import Image
 
+from Comptech.colours import validate_hex
 from photos import imaging, signed
 
 logger = logging.getLogger(__name__)
@@ -120,7 +121,7 @@ class Photo(models.Model):
     # Bumped each time an existing thumbnail is made again (e.g. fix_orientation), so its URL changes and the
     # thumbnail can be cached forever (photos/signed.py adds it as ?v=). 0: made once.
     thumb_version = models.PositiveIntegerField(default=0)
-    main_color = models.CharField(null=True, blank=True, max_length=7)
+    main_color = models.CharField(null=True, blank=True, max_length=7, validators=[validate_hex])
 
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)

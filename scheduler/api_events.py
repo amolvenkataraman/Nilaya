@@ -12,9 +12,11 @@ from django.shortcuts import get_object_or_404
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
+from Comptech.colours import HexColourOrEmpty
+
 from . import recurrence as rec
 from . import service as svc
-from .api_common import CATEGORIES, HEX_OR_EMPTY, ICON, Scope, _aware, _bad, _sub
+from .api_common import CATEGORIES, ICON, Scope, _aware, _bad, _sub
 from .models import Event, EventAttendee, EventCategory, EventReminder, Subscriber
 
 router = Router()  # tags come from scheduler.api_v2.router
@@ -107,7 +109,7 @@ class EventIn(Schema):
     status: Literal["confirmed", "tentative", "cancelled"] = "confirmed"
     transparency: Optional[Literal["busy", "free"]] = None  # default: busy, deadlines free
     visibility: Literal["default", "public", "private"] = "default"
-    colour: Optional[str] = Field(None, pattern=HEX_OR_EMPTY)
+    colour: Optional[HexColourOrEmpty] = None
     icon: Optional[str] = Field(None, pattern=ICON)
     tags: list[str] = []
     time_zone: str = ""  # "" = the calendar's
@@ -137,7 +139,7 @@ class EventPatch(Schema):
     status: Optional[Literal["confirmed", "tentative", "cancelled"]] = None
     transparency: Optional[Literal["busy", "free"]] = None
     visibility: Optional[Literal["default", "public", "private"]] = None
-    colour: Optional[str] = Field(None, pattern=HEX_OR_EMPTY)
+    colour: Optional[HexColourOrEmpty] = None
     icon: Optional[str] = Field(None, pattern=ICON)
     tags: Optional[list[str]] = None
     time_zone: Optional[str] = None
@@ -260,7 +262,7 @@ def _apply(e, data, user):
             if data.get(k) is not None:
                 setattr(e, k, data[k])
         if "colour" in data:
-            e.colour = svc.clean_colour(data["colour"])
+            e.colour = data["colour"] or None
         if "icon" in data:
             e.icon = svc.clean_icon(data["icon"])
         if data.get("tags") is not None:
