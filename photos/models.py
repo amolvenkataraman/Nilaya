@@ -575,8 +575,7 @@ class Face(models.Model):
     h = models.PositiveSmallIntegerField()
     score = models.PositiveSmallIntegerField()    # the detector's confidence, in thousandths
     model = models.PositiveSmallIntegerField()    # photos/AI/faces.json "id": which detector + recognizer
-    embedding = models.BinaryField()              # the recognizer's 512 numbers as int8 (photos/AI/faces.py)
-    scale = models.PositiveSmallIntegerField()    # and their scale, a float16 (its bits)
+    embedding = models.BinaryField()              # the direction of the recognizer's 512 numbers, int8 (faces.py)
     quality = models.PositiveSmallIntegerField()  # sharpness of the aligned face (Laplacian variance, capped)
 
 

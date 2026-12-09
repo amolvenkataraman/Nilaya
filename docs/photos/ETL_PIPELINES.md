@@ -253,7 +253,7 @@ YuNet 2023mar (OpenCV Zoo, MIT, 230 KB, through OpenCV's `FaceDetectorYN`) finds
 1280 px on photos where it found anything; faces scoring >= 0.8, >= 40 px wide in the decoded picture and sharp
 enough (Laplacian variance >= 30 of the aligned face) are kept. Each is aligned on five landmarks (112 x 112) and
 embedded by AuraFace v1 (`glintr100.onnx` from fal/AuraFace-v1, Apache-2.0, 261 MB, ONNX Runtime): 512 numbers,
-stored as int8 + a float16 scale (0.5 KB a face). Only that file of the AuraFace repo is used: its other files are
+stored as its direction in int8 (0.5 KB a face). Only that file of the AuraFace repo is used: its other files are
 InsightFace's (non-commercial). Thresholds and model pins are data: `photos/AI/faces.json`.
 
 Faces are only looked for in libraries an account with faces switched on can see (`users.preferences` `faces`,
@@ -263,6 +263,9 @@ clustered (mutual 10-nearest neighbours at cosine >= 0.4, connected components, 
 people. People, names and assignments (`Person`, `FaceAssignment`) are per account and never shared; `Face` rows are
 shared and deleted once no account with faces on can see their photo. Face pictures are cut from the thumbnail by
 the browser. `python manage.py fetch_object_model --faces` fetches and checks the two files (`PHOTOS_FACE_MODELS`).
+Looking at a photo again (`--force`, or a new model id in faces.json) updates its faces in place: a face found where
+one was (boxes overlapping by IoU >= 0.5) keeps its id, so confirmed and rejected faces stay so; only faces that
+appeared or vanished are added or deleted, and the people's centroids are worked out anew.
 
 ### Object detection
 

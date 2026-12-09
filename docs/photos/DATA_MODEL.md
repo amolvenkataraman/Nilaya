@@ -204,7 +204,6 @@ only made for photos an account with faces switched on can see, and deleted when
 | | `score` | PositiveSmallIntegerField | detector confidence × 1000 |
 | | `model` | PositiveSmallIntegerField | `photos/AI/faces.json` "id" |
 | | `embedding` | BinaryField | 512 int8 (AuraFace) |
-| | `scale` | PositiveSmallIntegerField | the embedding's float16 scale, as its 16 bits |
 | | `quality` | PositiveSmallIntegerField | sharpness of the aligned face (picks covers) |
 | `Person` | `owner` | FK → ComptechUser | CASCADE; per account, never shared |
 | | `contact` | FK → contacts.Person | SET_NULL; one of the owner's contacts: its name wins |

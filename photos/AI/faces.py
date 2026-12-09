@@ -16,6 +16,8 @@ The models and every threshold are data: faces.json next to this file.
 - "min_score", "min_face" (px wide in the decoded picture), "min_sharpness" (Laplacian variance of the aligned
   face): faces below any of them are not kept.
 - "cluster", "assign_similarity": photos/people.py.
+- "same_face": when a photo is looked at again (--force, a new model), a face whose box overlaps an old one by at
+  least this much (intersection over union) is the same face: it keeps its id, so who it is (FaceAssignment) stays.
 """
 
 import json
@@ -33,6 +35,7 @@ MODELS = DATA["models"]
 TEMPLATE = np.array(DATA["template"], dtype=np.float64)
 CROP = DATA["crop"]
 DIMS = 512
+SAME_FACE = DATA["same_face"]
 
 
 def not_done():
@@ -49,33 +52,46 @@ def model_dir():
 
 # ---------------------------------------------------------------- numbers (no Django, no models)
 
-def quantize(vector):
-    """A unit vector -> (512 int8 bytes, float16 scale as its 16 bits): 0.5 KB a face, cosine off by < 0.01."""
-    scale = np.float16(max(float(np.abs(vector).max()), 1e-6) / 127)
-    q = np.clip(np.round(vector / np.float32(scale)), -127, 127).astype(np.int8)
-    return q.tobytes(), int(np.array([scale]).view(np.uint16)[0])
+def direction(vector):
+    """A vector as 512 int8 bytes (0.5 KB, cosine off by < 0.01): only its direction counts (cosine), so it's scaled
+    to fill -127..127 and no scale is kept. Face embeddings and people's centroids alike."""
+    return np.round(vector / max(float(np.abs(vector).max()), 1e-12) * 127).astype(np.int8).tobytes()
 
 
-def vectors(rows):
-    """[(embedding bytes, scale bits)] -> (n, 512) float32 unit vectors."""
-    if not rows:
+def vectors(blobs):
+    """[embedding bytes] -> (n, 512) float32 unit vectors."""
+    if not blobs:
         return np.zeros((0, DIMS), np.float32)
-    q = np.frombuffer(b"".join(bytes(e) for e, _ in rows), np.int8).reshape(len(rows), DIMS).astype(np.float32)
-    v = q * np.array([s for _, s in rows], np.uint16).view(np.float16).astype(np.float32)[:, None]
-    return unit(v)
+    return unit(np.frombuffer(b"".join(bytes(b) for b in blobs), np.int8).reshape(len(blobs), DIMS).astype(np.float32))
 
 
 def unit(v):
     return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-12)
 
 
-def direction(vector):
-    """A centroid as 512 int8 bytes: only its direction counts (cosine), so it's scaled to fill -127..127."""
-    return np.round(vector / max(float(np.abs(vector).max()), 1e-12) * 127).astype(np.int8).tobytes()
-
-
 def from_direction(blob):
-    return unit(np.frombuffer(bytes(blob), np.int8).astype(np.float32))
+    return vectors([blob])[0]
+
+
+def same_faces(old, new, threshold=SAME_FACE):
+    """Boxes (x, y, w, h) found before and now in one photo -> [(old index, new index)]: each pair overlapping by
+    >= threshold (intersection over union), best overlaps first, each box in one pair at most."""
+    if not old or not new:
+        return []
+    a, b = np.array(old, np.float64)[:, None], np.array(new, np.float64)[None]
+    iw = np.clip(np.minimum(a[..., 0] + a[..., 2], b[..., 0] + b[..., 2]) - np.maximum(a[..., 0], b[..., 0]), 0, None)
+    ih = np.clip(np.minimum(a[..., 1] + a[..., 3], b[..., 1] + b[..., 3]) - np.maximum(a[..., 1], b[..., 1]), 0, None)
+    inter = iw * ih
+    iou = inter / np.maximum(a[..., 2] * a[..., 3] + b[..., 2] * b[..., 3] - inter, 1e-12)
+    pairs, used_old, used_new = [], set(), set()
+    for i, j in zip(*np.unravel_index(np.argsort(-iou, axis=None), iou.shape)):
+        if iou[i, j] < threshold:
+            break
+        if i not in used_old and j not in used_new:
+            pairs.append((int(i), int(j)))
+            used_old.add(i)
+            used_new.add(j)
+    return pairs
 
 
 def clusters(vecs, similarity, k, block=1024):
@@ -224,10 +240,16 @@ def load_engine():
 def to_row(photo, face):
     """One found face as an unsaved Face row."""
     from photos.models import Face
-    embedding, scale = quantize(face["vector"])
     x, y, w, h = (min(10000, max(0, round(v * 10000))) for v in face["box"])
     return Face(photo=photo, x=x, y=y, w=w, h=h, score=round(face["score"] * 1000), model=MODEL_ID,
-                embedding=embedding, scale=scale, quality=min(32767, round(face["quality"])))
+                embedding=direction(face["vector"]), quality=min(32767, round(face["quality"])))
+
+
+FOUND = ("x", "y", "w", "h", "score", "model", "embedding", "quality")  # what looking again rewrites
+
+
+def _box(face):
+    return face.x, face.y, face.w, face.h
 
 
 class Step:
@@ -238,6 +260,7 @@ class Step:
     def __init__(self, engine, force, albums):
         self.engine, self.force, self.albums = engine, force, albums
         self.albums_done = set()
+        self.moved = False  # faces looked at again kept their ids but have new numbers: people need new centroids
 
     def wants(self, photo):
         if photo.video or photo.album_id not in self.albums:
@@ -248,10 +271,17 @@ class Step:
         from django.db import transaction
 
         from photos.models import Face
-        found = self.engine.faces(image)
+        found = [to_row(photo, f) for f in self.engine.faces(image)]
         with transaction.atomic():
-            Face.objects.filter(photo=photo).delete()  # a new model (or --force): its faces replace the old ones
-            Face.objects.bulk_create([to_row(photo, f) for f in found])
+            # Looked at again (--force, a new model): a face found where one was keeps its id, and so who it is
+            old = list(Face.objects.select_for_update().filter(photo=photo).only("id", "x", "y", "w", "h"))
+            for i, j in same_faces([_box(f) for f in old], [_box(f) for f in found]):
+                found[j].id = old[i].id
+            again = [f for f in found if f.id]
+            Face.objects.filter(photo=photo).exclude(id__in=[f.id for f in again]).delete()  # gone
+            Face.objects.bulk_update(again, FOUND)
+            Face.objects.bulk_create([f for f in found if not f.id])
+        self.moved = self.moved or bool(again)
         photo.merge_ai_index_info(faces=MODEL_ID)
         self.albums_done.add(photo.album_id)
         print(f"Photo {photo.id}: {len(found)} face{'s' if len(found) != 1 else ''}")
@@ -259,7 +289,7 @@ class Step:
     def finish(self):
         from photos import people
         if self.albums_done:
-            people.update_for_albums(sorted(self.albums_done))
+            people.update_for_albums(sorted(self.albums_done), recentre=self.moved)
 
 
 def start(force=False):

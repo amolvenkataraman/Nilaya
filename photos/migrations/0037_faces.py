@@ -25,7 +25,6 @@ class Migration(migrations.Migration):
                 ('score', models.PositiveSmallIntegerField()),
                 ('model', models.PositiveSmallIntegerField()),
                 ('embedding', models.BinaryField()),
-                ('scale', models.PositiveSmallIntegerField()),
                 ('quality', models.PositiveSmallIntegerField()),
                 ('photo', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='faces', to='photos.photo')),
             ],

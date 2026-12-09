@@ -32,9 +32,8 @@ def look(who, noise=0.25):
 
 
 def add_face(photo, vector, x=1000):
-    emb, scale = ai.quantize(vector)
     return Face.objects.create(photo=photo, x=x, y=1000, w=2000, h=2500, score=950, model=ai.MODEL_ID,
-                               embedding=emb, scale=scale, quality=200)
+                               embedding=ai.direction(vector), quality=200)
 
 
 def switch_on(user):
@@ -45,11 +44,18 @@ def switch_on(user):
 class NumbersTests(TestCase):
     def test_int8_storage_keeps_cosine(self):
         v = look(0)
-        emb, scale = ai.quantize(v)
-        self.assertEqual(len(emb), 512)
-        back = ai.vectors([(emb, scale)])[0]
-        self.assertGreater(float(back @ v), 0.999)
-        self.assertGreater(float(ai.from_direction(ai.direction(v * 3)) @ v), 0.999)  # a centroid: direction only
+        emb = ai.direction(v)
+        self.assertEqual(len(emb), 512)  # no scale kept: cosine only needs the direction
+        self.assertGreater(float(ai.vectors([emb])[0] @ v), 0.999)
+        self.assertGreater(float(ai.from_direction(ai.direction(v * 3)) @ v), 0.999)
+
+    def test_same_faces_pairs_overlapping_boxes_best_first_once_each(self):
+        old = [(1000, 1000, 2000, 2000), (6000, 1000, 2000, 2000), (0, 8000, 500, 500)]
+        new = [(6100, 1100, 2000, 2000), (1200, 1000, 2000, 2000), (1000, 1000, 1900, 2000), (3000, 3000, 900, 900)]
+        # old 0 overlaps new 1 and new 2: the closer one (new 2) wins; old 2 and new 3 overlap nothing
+        self.assertEqual(sorted(ai.same_faces(old, new)), [(0, 2), (1, 0)])
+        self.assertEqual(ai.same_faces([], new), [])
+        self.assertEqual(ai.same_faces([(0, 0, 1000, 1000)], [(600, 600, 1000, 1000)]), [])  # IoU 0.09
 
     def test_clusters_are_mutual_neighbours_above_the_threshold(self):
         vecs = np.stack([look(0) for _ in range(5)] + [look(1) for _ in range(4)] + [BASE[2], BASE[3]])
@@ -252,12 +258,12 @@ class SwitchTests(PeopleTestCase):
 
 
 class FakeEngine:
-    def __init__(self):
-        self.sizes = []
+    def __init__(self, boxes=((0.25, 0.25, 0.2, 0.3),)):
+        self.sizes, self.boxes = [], boxes
 
     def faces(self, image):
         self.sizes.append(image.size)
-        return [{"box": (0.25, 0.25, 0.2, 0.3), "score": 0.93, "quality": 120.0, "vector": look(2)}]
+        return [{"box": b, "score": 0.93, "quality": 120.0, "vector": look(2)} for b in self.boxes]
 
 
 class StepTests(TestCase):
@@ -311,6 +317,24 @@ class StepTests(TestCase):
         with mock.patch.object(ai, "load_engine", return_value=engine):
             pipeline.run([self.photo], ["faces"], force=True)  # --force: found again, not twice
         self.assertEqual(Face.objects.count(), 1)
+
+    def test_looking_again_keeps_the_faces_found_again_and_who_they_are(self):
+        switch_on(self.user)
+
+        def run(*boxes):
+            with mock.patch.object(ai, "load_engine", return_value=FakeEngine(boxes)):
+                pipeline.run([self.photo], ["faces"], force=True)
+
+        run((0.1, 0.1, 0.2, 0.3), (0.6, 0.1, 0.2, 0.3))
+        kept, gone = Face.objects.order_by("x")
+        bob, _ = people.place(self.user, [kept.id], None, FaceAssignment.CONFIRMED, name="Bob")
+        # A new model or --force: the first face is found again a little moved, the second not, one more appears
+        run((0.11, 0.1, 0.2, 0.3), (0.4, 0.6, 0.2, 0.3))
+        again = Face.objects.get(id=kept.id)
+        self.assertEqual(again.x, 1100)
+        self.assertFalse(Face.objects.filter(id=gone.id).exists())
+        self.assertEqual(Face.objects.count(), 2)
+        self.assertTrue(FaceAssignment.objects.filter(face=again, person=bob, source=FaceAssignment.CONFIRMED).exists())
 
     def test_without_onnxruntime_faces_are_skipped_with_one_line(self):
         switch_on(self.user)

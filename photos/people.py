@@ -49,8 +49,8 @@ def visible_faces(user):
 
 def _rows(qs):
     """(ids, unit vectors) of a Face queryset."""
-    rows = list(qs.values_list("id", "embedding", "scale"))
-    return [r[0] for r in rows], ai.vectors([(e, s) for _, e, s in rows])
+    rows = list(qs.values_list("id", "embedding"))
+    return [i for i, _ in rows], ai.vectors([e for _, e in rows])
 
 
 # ---------------------------------------------------------------- grouping
@@ -88,9 +88,12 @@ def update(user):
     return touched
 
 
-def update_for_albums(album_ids):
-    """After new faces were found in these libraries: update every account with faces on that sees one of them."""
+def update_for_albums(album_ids, recentre=False):
+    """After new faces were found in these libraries: update every account with faces on that sees one of them.
+    recentre: faces were looked at again and have new numbers, so its people's centroids are worked out anew first."""
     for user in accounts().filter(album_subscribed__album_id__in=album_ids).distinct():
+        if recentre:
+            refresh(Person.objects.filter(owner=user).values_list("id", flat=True))
         update(user)
 
 
