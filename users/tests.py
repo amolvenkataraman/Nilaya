@@ -69,11 +69,61 @@ class ProfileApiTests(TestCase):
 
     def test_username_change_checks_format_and_clashes(self):
         patch = lambda name: self.client.patch("/api/v2/me", {"username": name}, content_type="application/json")
-        self.assertEqual(patch("DAN").status_code, 400)  # taken (case-insensitively)
-        self.assertEqual(patch("no spaces").status_code, 400)
-        self.assertEqual(patch("cat.2").json()["username"], "cat.2")
+        self.assertEqual(patch("DAN").status_code, 400)  # taken (folded to dan)
+        for bad in ("no spaces", "cat.2", "cat_2", "cat-2", "cat@home", "cat+1", "çat"):
+            r = patch(bad)
+            self.assertEqual(r.status_code, 400, bad)
+            self.assertIn("lowercase letters and digits", r.json()["detail"])
+        self.assertEqual(patch(" Cat2 ").json()["username"], "cat2")  # capitals are folded, not refused
         me = self.client.get(f"/api/v2/users/{self.me.id}").json()  # by id too
-        self.assertEqual((me["username"], me["is_staff"]), ("cat.2", False))
+        self.assertEqual((me["username"], me["is_staff"]), ("cat2", False))
+
+
+class UsernameRuleTests(TestCase):
+    """Usernames are a-z and 0-9, stored lowercase: they become username@domain addresses once servers federate."""
+
+    def test_new_users_are_stored_lowercase_and_sign_in_with_any_case(self):
+        eve = ComptechUser.objects.create_user("Eve", password="pw-123456")
+        self.assertEqual(eve.username, "eve")
+        for typed in ("eve", "EVE", " Eve "):
+            r = self.client.post("/api/v2/auth/login", {"username": typed, "password": "pw-123456"},
+                                 content_type="application/json")
+            self.assertEqual(r.status_code, 200, typed)
+            self.client.logout()
+
+    def test_the_field_and_admin_forms_refuse_other_characters(self):
+        from django.core.exceptions import ValidationError
+
+        for bad in ("a.b", "a_b", "a-b", "a@b", "a+b", "é", "ａ", "A"):
+            with self.assertRaises(ValidationError, msg=bad):
+                ComptechUser.username_validator(bad)
+        ComptechUser.username_validator("amol2")
+
+        from .admin import CTUAdmin
+
+        Form = CTUAdmin.add_form
+        data = {"password1": "a-long-pass-123", "password2": "a-long-pass-123"}
+        self.assertFalse(Form({**data, "username": "amol.v"}).is_valid())
+        form = Form({**data, "username": "Zed"})
+        self.assertTrue(form.is_valid(), form.errors)
+        self.assertEqual(form.save().username, "zed")
+
+    def test_migration_lowercases_what_it_safely_can(self):
+        import contextlib
+        import importlib
+        import io
+
+        from django.apps import apps
+
+        migration = importlib.import_module("users.migrations.0007_username_rules")
+        for name in ("Fay", "GUS", "gus", "hal.9", "ok1"):
+            ComptechUser.objects.create(username=name)  # as old rows are: create() doesn't normalise
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            migration.lowercase_usernames(apps, None)
+        names = set(ComptechUser.objects.values_list("username", flat=True))
+        self.assertEqual(names, {"fay", "GUS", "gus", "hal.9", "ok1"})  # GUS would clash with gus: left
+        self.assertIn("GUS, hal.9", out.getvalue())
 
 
 class SignInTests(TestCase):

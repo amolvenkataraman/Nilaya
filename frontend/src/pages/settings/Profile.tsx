@@ -57,6 +57,8 @@ export function ProfileSection({ me }: { me: Me }) {
     const body: MePatch = {}
     for (const k of dirtyKeys) {
       if (k === 'birthday') body.birthday = form.birthday || null
+      else if (k === 'username')
+        body.username = form.username.trim().toLowerCase() // the server folds capitals too
       else body[k] = k === 'description' ? form[k] : form[k].trim()
     }
     if (body.username === '') return setNameError('Choose a username')
@@ -134,7 +136,13 @@ export function ProfileSection({ me }: { me: Me }) {
             ))}
           </Select>
         </SettingRow>
-        <SettingRow label="Username" hint="Your profile and availability links use it" htmlFor="pf-user" align="top" control="fill">
+        <SettingRow
+          label="Username"
+          hint="Lowercase letters and digits. Your profile and availability links use it"
+          htmlFor="pf-user"
+          align="top"
+          control="fill"
+        >
           <div>
             <Input
               id="pf-user"
@@ -144,7 +152,7 @@ export function ProfileSection({ me }: { me: Me }) {
               maxLength={150}
               autoComplete="username"
               spellCheck={false}
-              pattern="[\w.@+\-]+"
+              pattern="[A-Za-z0-9]+"
               aria-invalid={!!nameError || undefined}
               aria-describedby={nameError ? 'pf-user-err' : undefined}
             />

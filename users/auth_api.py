@@ -183,7 +183,7 @@ def check_credentials(request, username, password):
                 cache.set(user_key + ":until", now + wait, wait)
         except Exception:
             _cache_failed()
-        raise HttpError(400, "Please enter a correct username and password. Both are case-sensitive.")
+        raise HttpError(400, "Please enter a correct username and password. Passwords are case-sensitive.")
     try:
         # The per-address count stays: one good account mustn't wipe a spray's tally.
         cache.delete_many([user_key, user_key + ":until"])

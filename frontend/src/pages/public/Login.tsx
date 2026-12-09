@@ -100,7 +100,7 @@ export default function Login() {
         </p>
       </AuthCard>
       <p className="mx-auto max-w-[24rem] text-center text-xs text-muted">
-        Usernames and passwords are case-sensitive. On a shared computer, sign out when you're done.
+        Passwords are case-sensitive. On a shared computer, sign out when you're done.
       </p>
     </PublicFrame>
   )

@@ -1,6 +1,29 @@
+import re
 import uuid
+
+from django.contrib.auth.models import AbstractUser, UserManager
+from django.core.validators import RegexValidator
 from django.db import models
-from django.contrib.auth.models import AbstractUser
+from django.utils.deconstruct import deconstructible
+
+USERNAME_RULE = "Usernames are lowercase letters and digits only (a-z, 0-9)"
+
+
+@deconstructible
+class UsernameValidator(RegexValidator):
+    """Usernames become addresses (username@domain) once servers federate, where another server keeps them: only
+    a-z and 0-9, so there's no @, +, look-alike letters or two names differing in case. Typed capitals are folded
+    to lowercase (ComptechUser.normalize_username) rather than refused."""
+    regex = r"^[a-z0-9]+\Z"
+    message = USERNAME_RULE + "."
+    flags = re.ASCII
+
+
+class ComptechUserManager(UserManager):
+    def get_by_natural_key(self, username):
+        # Sign-in (browser, phones, DAV) finds "Amol" as amol: every username is stored lowercase.
+        return super().get_by_natural_key(username.strip().lower() if isinstance(username, str) else username)
+
 
 # Create your models here.
 class UserGroup(models.Model):
@@ -14,7 +37,13 @@ class UserGroup(models.Model):
         return f"{self.name}"
     
 class ComptechUser(AbstractUser):
+    username_validator = UsernameValidator()
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, verbose_name='ID')
+    username = models.CharField(
+        "username", max_length=150, unique=True, validators=[username_validator], help_text=USERNAME_RULE + ".",
+        error_messages={"unique": "That username is already taken."},
+    )
     description = models.CharField(max_length=512, default="No description")
     birthday = models.DateField(null=True, blank=True)
     timezone = models.CharField(max_length=32, default='Canada/Eastern')
@@ -26,8 +55,16 @@ class ComptechUser(AbstractUser):
 
     REQUIRED_FIELDS = ['first_name', 'last_name', 'password']
 
+    objects = ComptechUserManager()
+
     def __str__(self):
         return f"{self.username}"
+
+    @classmethod
+    def normalize_username(cls, username):
+        # create_user, createsuperuser and the admin's forms all come through here.
+        username = super().normalize_username(username)
+        return username.strip().lower() if isinstance(username, str) else username
 
     def save(self, *args, **kwargs):
         # A new password (set_password, from Settings, the admin or manage.py changepassword; not a hash

@@ -69,11 +69,12 @@ def update_me(request, payload: MePatch):
     if "username" in data:
         from django.core.exceptions import ValidationError
         from .models import ComptechUser
-        data["username"] = data["username"].strip()
+        from .models import USERNAME_RULE
+        data["username"] = ComptechUser.normalize_username(data["username"])
         try:
             ComptechUser.username_validator(data["username"])
         except ValidationError as exc:
-            raise HttpError(400, "Usernames may contain only letters, digits and @ . + - _") from exc
+            raise HttpError(400, USERNAME_RULE) from exc
         if ComptechUser.objects.filter(username__iexact=data["username"]).exclude(pk=user.pk).exists():
             raise HttpError(400, "That username is already taken")
     for key, value in data.items():

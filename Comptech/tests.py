@@ -65,7 +65,8 @@ class SpaTests(TestCase):
             self.assertEqual(local_path(url), expected, repr(url))
 
     def test_reserved_prefixes_are_never_the_app(self):
-        for path in ("/api/v2/nope", "/feeds/nope.ics", "/static/nope.js", "/.well-known/x"):
+        for path in ("/api/v2/nope", "/feeds/nope.ics", "/static/nope.js", "/.well-known/x", "/.well-known/ocm",
+                     "/.well-known/nilaya", "/ocm", "/ocm/shares", "/ocm-provider", "/ocm-provider/"):  # federation's
             self.assertEqual(self.client.get(path).status_code, 404, path)
         self.assertEqual(self.client.get("/admin/").status_code, 302)  # to the sign-in page
 
