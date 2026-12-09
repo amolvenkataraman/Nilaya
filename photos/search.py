@@ -737,6 +737,7 @@ def objects_q(ids):
             q |= Q(ai_index_info__contains={"objects": [i]})
         return q
     marks = ",".join(["%s"] * len(ids))
+    # Raw SQL reads every kind: this Q only ever narrows a Photo.objects queryset (photos only), never stands alone.
     return Q(id__in=RawSQL(f"SELECT p.id FROM photos_photo p, json_each(p.ai_index_info, '$.objects') j "  # noqa: S608
                            f"WHERE j.value IN ({marks})", ids))
 

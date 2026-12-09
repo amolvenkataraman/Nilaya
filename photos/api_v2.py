@@ -283,10 +283,11 @@ def only_library(request, album_id: int):
     return {"id": album_id, "visible": True}
 
 
-@router.post("/ingest", response={202: dict}, summary="Import new files from your libraries' Ingest folders (owners/editors)")
+@router.post("/ingest", response={202: dict}, summary="Import new files from your libraries' Ingest folders, screenshot libraries included (owners/editors)")
 def ingest(request):
     from .tasks import ingest_all_photos
-    if not Album_Subscriber.objects.filter(user=request.user, subscribe_type__in=[0, 1]).exists():
+    # Any kind of library: the task ingests screenshot libraries too.
+    if not Album_Subscriber.all_kinds.filter(user=request.user, subscribe_type__in=[0, 1]).exists():
         raise HttpError(403, "You don't own or edit any library")
     ingest_all_photos.delay(user_id=request.user.id)
     return 202, {"status": "started"}
@@ -357,7 +358,7 @@ class PhotoDetailOut(PhotoOut):
     hidden: bool
     mine: bool
 
-    # Camera details come from photo_exif_tags (Photo.EXIF_FIELDS); the names here stay as they were.
+    # Camera details come from photo_exif_tags (photofile.EXIF_FIELDS); the names here stay as they were.
     @staticmethod
     def resolve_exposure(o): return o.exif("exposure")
     @staticmethod
@@ -483,11 +484,11 @@ class HiddenModeIn(Schema):
 
 @router.post("/delete", summary="Delete photos (removes the files; library owners/editors only)")
 def delete_photos(request, payload: IdsIn):
-    from . import models
+    from . import indeximg
     if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Deleting photos needs a signed-in browser session")
     photos = list(_editable_library(request.user).filter(id__in=payload.ids).select_related("album").distinct())
-    models.delete_photos(photos)  # one walk of each library's Ingest folder for them all
+    indeximg.delete_photos(photos)  # one walk of each library's Ingest folder for them all
     if photos:
         from django.db import transaction
         transaction.on_commit(photo_cache.schedule_matview_refresh)  # per-day counts and the heat map

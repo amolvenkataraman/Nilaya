@@ -17,14 +17,11 @@ from django.utils import timezone
 
 from Comptech.utils import cache_lock
 from photos import imaging
-from photos.models import Album, Photo, read_exiftool, refresh_photo_location_cache
+from photos.models import SCREENSHOTS, Album, Photo, refresh_photo_location_cache
+from photos.photofile import (PHOTO_EXTENSIONS, RAW_EXTENSIONS, VIDEO_EXTENSIONS, _extension, _extract_date_taken,
+                              make_naive)
 
 logger = logging.getLogger(__name__)
-
-PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "heic", "heif", "hif"}
-VIDEO_EXTENSIONS = {"mp4", "mpg", "m4v", "mov", "mod", "avi", "3gp", "mkv"}
-RAW_EXTENSIONS = {"dng", "cr2", "cr3", "nef", "arw", "srw", "orf", "rw2", "raf", "pef", "3fr", "erf", "mef", "mos",
-                  "crw", "kdc", "sr2", "x3f", "mrw"}
 
 # An ingest holds its album's lock this long past its last file (it extends it after each one): far longer than one
 # file takes (a big video copied to the HDD, then its thumbnail), short enough that a crashed run's lock goes soon.
@@ -34,18 +31,19 @@ SAME_CACHE_SECONDS = 90 * 24 * 3600
 CHUNK = 1024 * 1024
 
 
-def _extension(path):
-    return path.rsplit(".", 1)[-1].lower() if "." in os.path.basename(path) else ""
-
-
 # ---------------------------------------------------------------- files
+
+def ingest_folder(location):
+    """The Ingest folder of the album at `location` (which ends in /), where new files arrive."""
+    return f"{location}Ingest"
+
 
 def ingest_files(location):
     """(path, os.stat_result) of the regular files in the Ingest folder of the album at `location`, at any depth,
     hidden ones (.name, and in hidden folders) left out. Symlinks, to files or folders, are skipped and never
     followed: Ingest is filled by sync apps and other people's devices, and a link put there must not have ingest
     read, copy or delete what is outside it. (Ingest itself may be a link: the server's owner set it up.)"""
-    for root, dirs, files in os.walk(f"{location}Ingest"):  # followlinks=False: linked folders aren't entered
+    for root, dirs, files in os.walk(ingest_folder(location)):  # followlinks=False: linked folders aren't entered
         dirs[:] = sorted(d for d in dirs if not d.startswith("."))
         for name in sorted(files):
             if name.startswith("."):
@@ -77,6 +75,50 @@ def copies_in(path, by_size):
         except OSError:
             pass
     return found
+
+
+def delete_photos(photos):
+    """Delete photos with their files (main, original, RAW) and thumbnails. Copies of those files still in the
+    library's Ingest folder go too, or the next ingest would bring them back; but only copies with the same bytes,
+    compared before the library file goes: another photo that happens to have the same name stays."""
+    ingest = {}  # album location: its Ingest folder's files by size, walked once however many photos go
+    for p in photos:
+        location = p.album.location
+        if location not in ingest:
+            ingest[location] = ingest_by_size(location)
+        files = [location + f for f in (p.filepath, p.orig_filepath, p.raw_filepath) if f]
+        copies = [c for f in files if os.path.isfile(f) for c in copies_in(f, ingest[location])]
+
+        try:
+            os.remove(p.get_thumb_filepath())
+        except FileNotFoundError: pass
+
+        try:
+            os.remove(p.get_filepath())
+        except FileNotFoundError: pass
+
+        try:
+            if p.orig_filepath != None:
+                if os.path.exists(p.album.location + p.orig_filepath):
+                    os.remove(p.album.location + p.orig_filepath)
+                Photo.all_kinds.filter(album=p.album, filepath=p.orig_filepath).delete()
+            if p.raw_filepath != None:
+                if os.path.exists(p.album.location + p.raw_filepath):
+                    os.remove(p.album.location + p.raw_filepath)
+                Photo.all_kinds.filter(album=p.album, filepath=p.raw_filepath).delete()
+        except FileNotFoundError: pass
+
+        for copy in copies:
+            try:
+                os.remove(copy)
+            except OSError:
+                pass
+
+        p.delete()
+
+
+def delete_photo(p):
+    delete_photos([p])
 
 
 def _open_regular(path):
@@ -172,7 +214,7 @@ def _library_slot(src, album, family, folder, filename):
     for n in itertools.count(1):
         relpath = folder + _numbered(filename, n, room)
         holders = {p.album.location + relpath
-                   for p in Photo.objects.filter(album__in=family, filepath=relpath).select_related("album")}
+                   for p in Photo.all_kinds.filter(album__in=family, filepath=relpath).select_related("album")}
         if os.path.lexists(album.location + relpath):
             holders.add(album.location + relpath)
         if not holders:
@@ -205,90 +247,21 @@ def _drop_if_old(path, st, days, why):
         print(f"  -> {why}. Skipping (retaining in Ingest).")
 
 
-# ---------------------------------------------------------------- dates
-
-_EXIF_TIME = re.compile(r"(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)(?:\.\d+)?\s*(Z|[+-]\d\d:?\d\d)?")
-
-# exiftool's dates, best first; True for those in UTC (QuickTime's own, by its spec).
-EXIFTOOL_DATES = (
-    ("QuickTime:CreationDate", False),  # iPhones (Keys): local time with its offset
-    ("XML:CreationDateValue", False),   # Sony clips: local time with its offset
-    ("EXIF:DateTimeOriginal", False),   # RAWs, and photos Pillow found no date in
-    ("EXIF:CreateDate", False),
-    ("XMP:DateTimeOriginal", False),
-    ("XMP:DateCreated", False),
-    ("QuickTime:CreateDate", True),     # other MP4/MOV (Android, GoPro, DJI)
-    ("QuickTime:MediaCreateDate", True),
-)
-
-
-def _exif_time(value, utc=False):
-    """Naive local wall time from an EXIF or QuickTime date ("2024:05:06 07:08:09", maybe with fractions and an
-    offset), or None for none or a blank one ("0000:00:00 00:00:00"). Photos' EXIF dates are the wall time where
-    they were taken, and ingest stores them as such in TIME_ZONE; a date with an offset keeps its wall time likewise.
-    A UTC one (`utc` and no offset, or Z) is turned into the server's local time: the nearest guess when the place's
-    offset isn't known."""
-    m = _EXIF_TIME.match(str(value or "").strip())
-    if not m:
-        return None
-    try:
-        dt = datetime.datetime(*map(int, m.groups()[:6]))
-    except ValueError:  # zero month or day
-        return None
-    if m.group(7) == "Z" or (utc and not m.group(7)):
-        dt = timezone.localtime(dt.replace(tzinfo=datetime.timezone.utc)).replace(tzinfo=None)
-    return dt
-
-
-def _pillow_date(filepath):
-    try:
-        with imaging.open_image(filepath) as img:  # any format, HEIF included (photos/imaging.py)
-            exif = imaging.exif(img)
-    except Exception:
-        return None
-    # DateTimeOriginal, DateTime, DateTimeDigitized
-    return next(filter(None, (_exif_time(exif.get(tag)) for tag in (36867, 306, 36868))), None)
-
-
-def _extract_date_taken(filepath) -> datetime.datetime:
-    """When a photo or video was taken, as naive local wall time (_exif_time): Pillow's EXIF for photos, then
-    exiftool (videos, RAWs, photos without an EXIF date), then a YYYYMMDD_HHMMSS file name, then the file's
-    modification time."""
-    dt = None if _extension(filepath) in VIDEO_EXTENSIONS else _pillow_date(filepath)
-    if dt is None:
-        meta = read_exiftool(filepath) or {}
-        dt = next(filter(None, (_exif_time(meta.get(tag), utc) for tag, utc in EXIFTOOL_DATES)), None)
-    if dt is None:
-        match = re.search(r'(\d{8})_(\d{6})', os.path.basename(filepath))
-        try:
-            dt = datetime.datetime.strptime(f"{match.group(1)}_{match.group(2)}", "%Y%m%d_%H%M%S") if match else None
-        except ValueError:
-            pass
-    if dt is None:
-        try:
-            dt = datetime.datetime.fromtimestamp(os.path.getmtime(filepath))
-        except OSError:
-            dt = datetime.datetime.now()
-    return dt
-
-
-def make_naive(dt):
-    """Naive local time, as _extract_date_taken gives: stored dates come back from the database in UTC."""
-    if dt is None:
-        return None
-    if dt.tzinfo is not None:
-        return timezone.localtime(dt).replace(tzinfo=None)
-    return dt
-
-
 # ---------------------------------------------------------------- ingest
+
+def ingest_lock(album_id):
+    """The lock an ingest holds on its library. Whatever else places, replaces or moves files in a library takes it
+    too (screenshots routed to it, compression, moves between kinds), so an ingest never compares against or
+    imports next to a file mid-change. Not waited for: `with ingest_lock(id) as held:`, held false when it's taken."""
+    return cache_lock(f"photos:ingest:{album_id}", INGEST_LOCK_SECONDS)
+
 
 def photo_ingest_for_album(album, user, refresh_matviews=True):
     """Import the new files of the album's Ingest folder (at any depth): photos and videos as new photos, RAW files
     next to the photo they go with. Returns the new photos, or None when another ingest of this album is running
     (the owner and an editor both pressing Ingest, or the Maintenance job): it is left to that one, as two at once
     would both import the same files."""
-    with cache_lock(f"photos:ingest:{album.pk}", INGEST_LOCK_SECONDS) as lock:
+    with ingest_lock(album.pk) as lock:
         if not lock:
             print(f"Album ID {album.id} ({album.name}) is being ingested already; skipped.")
             return None
@@ -301,7 +274,7 @@ def photo_ingest_for_album(album, user, refresh_matviews=True):
 def _ingest(album, user, lock):
     normal_files, raw_files = [], []
     for path, st in ingest_files(album.location):
-        if "\n" in path or "\r" in path:  # would pass options to exiftool (models.read_exiftool)
+        if "\n" in path or "\r" in path:  # would pass options to exiftool (photofile.read_exiftool)
             logger.warning("Skipped %r: line break in its name", path)
             continue
         ext = _extension(path)
@@ -314,8 +287,14 @@ def _ingest(album, user, lock):
     print(f"Starting ingestion for Album ID {album.id} ({album.name})")
     print(f"Found {len(normal_files)} normal files and {len(raw_files)} RAW files.")
 
+    from photos.screenshots import ingest as screenshots
+    if album.kind == SCREENSHOTS:  # one folder per device, dated by name first; screenshots have no RAWs
+        steps = ((screenshots.ingest_file, normal_files),)
+    else:  # photos (dated by EXIF first), with screenshots that arrive among them routed away (photos.screenshots.ingest)
+        route = screenshots.Router(album)
+        steps = ((route.photo_or_screenshot, normal_files), (_ingest_raw, raw_files))
     new_photos = []
-    for ingest_one, files in ((_ingest_file, normal_files), (_ingest_raw, raw_files)):
+    for ingest_one, files in steps:
         for path, st in files:
             if not lock.extend():
                 logger.error("Album %s: the ingest lock expired and was taken by another run; stopping", album.id)
@@ -330,10 +309,16 @@ def _ingest(album, user, lock):
     return new_photos
 
 
-def _ingest_file(album, user, family, path, st):
-    """A photo or video: a new Photo, or None when it is in the library already."""
-    dt = _extract_date_taken(path)
-    folder = f"{dt.year}/{dt.month}/" if album.split else ""
+def date_folder(album, dt):
+    """Where in a library a file taken at dt goes: its year and month folder, or the top when it isn't split."""
+    return f"{dt.year}/{dt.month}/" if album.split else ""
+
+
+def import_file(album, user, family, path, st, folder, dt, kept=None):
+    """Put the Ingest file `path` in `album` under `folder` (relative to the album, "" or ending in /), taken at
+    `dt` (naive local wall time): a new Photo with its details and thumbnail, or None when the library holds it
+    already (then the Ingest copy goes once it is old: _drop_if_old) or can't be compared. `kept(photo)`, when
+    given, runs right after the row is saved, before the details and thumbnail (what the caller must record)."""
     name = os.path.basename(path)
     state, where = _library_slot(path, album, family, folder, name)
     if state == "in library":
@@ -353,7 +338,11 @@ def _ingest_file(album, user, family, path, st):
               date_taken=timezone.make_aware(dt))
     try:
         p.save()
+        if kept:
+            kept(p)
     except Exception:
+        if p.pk and not p._state.adding:
+            p.delete()
         os.remove(dest)  # a library file without its photo would pass for imported at the next ingest
         raise
     # Each step on its own: a photo whose details or thumbnail can't be read is still kept and shown.
@@ -376,7 +365,7 @@ def _ingest_raw(album, user, family, raw_filepath, st):
     raw_match = re.search(r'\d{8}_\d{6,}', raw_base_name)
 
     search_term = raw_match.group() if raw_match else raw_base_name
-    potential_photos = list(Photo.objects.filter(album__in=family, filepath__icontains=search_term).select_related("album"))
+    potential_photos = list(Photo.all_kinds.filter(album__in=family, filepath__icontains=search_term).select_related("album"))
 
     matched_photos = []
     for p in potential_photos:

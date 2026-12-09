@@ -1,0 +1,105 @@
+// The Screenshots pages' types, queries and actions (/api/v2/photos/screenshots). Query keys start with
+// ['photos', 'screenshots'], so the photo pages' "refresh everything in Photos" also refreshes these, but
+// nothing here ever reads a photo endpoint: screenshots and photos never share a list.
+import { infiniteQueryOptions, type QueryClient, queryOptions } from '@tanstack/react-query'
+import { toast } from '../../../components/toast'
+import { get, post } from '../../../lib/api'
+import { plural } from '../../../lib/format'
+import type { Schemas } from '../../../lib/types'
+
+export type Shot = Schemas['ScreenshotOut']
+export type ShotDetail = Schemas['ScreenshotDetailOut']
+export type ShotSummary = Schemas['ShotSummaryOut']
+export type Candidate = Schemas['CandidateOut']
+type ShotPage = Schemas['ShotPageOut']
+
+/** The list's filters, by the endpoint's own names; the page's URL carries the same params ('' for off). */
+export const SHOT_FILTERS = ['device', 'app', 'start', 'end', 'video', 'order'] as const
+export type ShotFilters = Record<(typeof SHOT_FILTERS)[number] | 'q', string>
+
+export const readShotFilters = (params: URLSearchParams) =>
+  Object.fromEntries([...SHOT_FILTERS, 'q'].map((k) => [k, params.get(k) ?? ''])) as ShotFilters
+
+const KEY = ['photos', 'screenshots'] as const
+const PAGE = 120
+
+/** Counts for the page and the Photos sidebar's entry. Fetched once per visit, not on every Photos page or tab
+ *  focus: everything here that changes them (imports, moves, hiding, deleting, and photo ingest, which routes
+ *  screenshots) invalidates ['photos', ...]. Not folded into a photo endpoint: those never mention screenshots. */
+export const shotSummaryQuery = queryOptions({
+  queryKey: [...KEY, 'summary'],
+  queryFn: ({ signal }) => get<ShotSummary>('photos/screenshots/summary', undefined, signal),
+  staleTime: Number.POSITIVE_INFINITY,
+})
+
+export const shotsQuery = (f: ShotFilters) =>
+  infiniteQueryOptions({
+    queryKey: [...KEY, 'list', f],
+    queryFn: ({ pageParam, signal }) => get<ShotPage>('photos/screenshots', { limit: PAGE, ...f, ...pageParam }, signal),
+    initialPageParam: {} as { before?: string; before_id?: string },
+    getNextPageParam: (last) => (last.next_before ? { before: last.next_before, before_id: last.next_before_id ?? undefined } : undefined),
+  })
+
+export const shotQuery = (id: string) =>
+  queryOptions({
+    queryKey: [...KEY, 'one', id],
+    queryFn: ({ signal }) => get<ShotDetail>(`photos/screenshots/${encodeURIComponent(id)}`, undefined, signal),
+    staleTime: 10 * 60_000,
+  })
+
+export const reviewQuery = queryOptions({
+  queryKey: [...KEY, 'review'],
+  queryFn: ({ signal }) => get<Candidate[]>('photos/screenshots/review', undefined, signal),
+})
+
+type Moved = { moved: string[]; failed: Record<string, string> }
+
+/** Run an action on screenshots (or review-list photos), toast the outcome and refresh the pages. */
+async function act<T>(qc: QueryClient, run: () => Promise<T>, done: (r: T) => string) {
+  try {
+    const r = await run()
+    toast.show(done(r))
+    await qc.invalidateQueries({ queryKey: ['photos'] }) // moves change photo pages too
+    return r
+  } catch (e) {
+    toast.fail(e)
+    return null
+  }
+}
+
+const failures = (r: Moved) => (Object.keys(r.failed).length ? ` (${Object.values(r.failed)[0]})` : '')
+
+export const hideShots = (qc: QueryClient, ids: string[], hidden: boolean) =>
+  act(
+    qc,
+    () => post<{ changed: number }>('photos/screenshots/hide', { ids, hidden }),
+    (r) => (hidden ? `${plural(r.changed, 'screenshot')} hidden. Show hidden items to see them.` : 'Visible again'),
+  )
+
+export const deleteShots = (qc: QueryClient, ids: string[]) =>
+  act(
+    qc,
+    () => post<{ deleted: number }>('photos/screenshots/delete', { ids }),
+    (r) => `${plural(r.deleted, 'screenshot')} deleted`,
+  )
+
+export const moveToPhotos = (qc: QueryClient, ids: string[]) =>
+  act(
+    qc,
+    () => post<Moved>('photos/screenshots/move-to-photos', { ids }),
+    (r) => `${plural(r.moved.length, 'item')} moved to Photos${failures(r)}`,
+  )
+
+export const moveToScreenshots = (qc: QueryClient, ids: string[]) =>
+  act(
+    qc,
+    () => post<Moved>('photos/screenshots/review/move', { ids }),
+    (r) => `${plural(r.moved.length, 'photo')} moved to Screenshots${failures(r)}`,
+  )
+
+export const keepAsPhotos = (qc: QueryClient, ids: string[]) =>
+  act(
+    qc,
+    () => post<{ kept: number }>('photos/screenshots/review/keep', { ids }),
+    (r) => `${plural(r.kept, 'photo')} kept as photos`,
+  )

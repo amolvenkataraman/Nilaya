@@ -31,7 +31,8 @@ def _ids_with_object(qs, object_id):
     """Photo ids in qs whose ai_index_info.objects contains object_id (portable)."""
     if connection.vendor == "postgresql":
         return qs.filter(ai_index_info__objects__contains=[object_id]).values("id")
-    # SQLite has no JSON containment lookup: match with json_each over the candidate rows.
+    # SQLite has no JSON containment lookup: match with json_each over the candidate rows (qs's own, so its
+    # photos-only filter holds).
     sub = qs.values("id").query
     sql, params = sub.sql_with_params()
     with connection.cursor() as c:

@@ -26,9 +26,16 @@ const LocatePage = lazy(() => import('./LocatePage').then((m) => ({ default: m.L
 const BrowsePage = lazy(() => import('./BrowsePage').then((m) => ({ default: m.BrowsePage })))
 const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })))
 const StoragePage = lazy(() => import('./StoragePage').then((m) => ({ default: m.StoragePage })))
+const ScreenshotsPage = lazy(() => import('./screenshots/ScreenshotsPage').then((m) => ({ default: m.ScreenshotsPage })))
+const ReviewPage = lazy(() => import('./screenshots/ReviewPage').then((m) => ({ default: m.ReviewPage })))
+const ShotsTopbar = lazy(() => import('./screenshots/ShotsToolbar').then((m) => ({ default: m.ShotsTopbar })))
 
 /** Screens without a photo grid (no zoom, filters, select or label controls). */
 const NO_GRID = /\/(map|stats|storage|browse|superlatives|geoguessr|locate)\/?$/
+/** The Screenshots page: the same controls in the same places, acting on screenshots (search, filters, select). */
+const SCREENSHOTS = /^\/photos\/screenshots\/?$/
+/** Its review list: a grid of cards with its own buttons, so no controls. */
+const SHOTS_REVIEW = /^\/photos\/screenshots\/review\/?$/
 
 export default function PhotosPage() {
   const [storedZoom, setZoom] = usePref<string>('app.photos.zoom', 'm')
@@ -51,17 +58,23 @@ export default function PhotosPage() {
       app="photos"
       pageTitle="Photos"
       topbar={
-        <>
-          <SearchBox />
-          {showZoom && (
-            <>
-              <FiltersButton />
-              <SelectToggle />
-              <LabelMenu />
-              <ZoomSwitch zoom={zoom} setZoom={setZoom} />
-            </>
-          )}
-        </>
+        SCREENSHOTS.test(location.pathname) ? (
+          <Suspense fallback={null}>
+            <ShotsTopbar zoom={zoom} setZoom={setZoom} />
+          </Suspense>
+        ) : SHOTS_REVIEW.test(location.pathname) ? null : (
+          <>
+            <SearchBox />
+            {showZoom && (
+              <>
+                <FiltersButton />
+                <SelectToggle />
+                <LabelMenu />
+                <ZoomSwitch zoom={zoom} setZoom={setZoom} />
+              </>
+            )}
+          </>
+        )
       }
       sidebar={<Sidebar />}
     >
@@ -95,6 +108,8 @@ export default function PhotosPage() {
           <Route path="map" element={<PhotoMapPage />} />
           <Route path="geoguessr" element={<GeoguessrPage />} />
           <Route path="locate" element={<LocatePage />} />
+          <Route path="screenshots" element={<ScreenshotsPage zoom={zoom} />} />
+          <Route path="screenshots/review" element={<ReviewPage />} />
           <Route path="*" element={<TimelinePage zoom={zoom} />} />
         </Routes>
       </Suspense>

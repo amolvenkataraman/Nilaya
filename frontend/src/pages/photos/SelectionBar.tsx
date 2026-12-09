@@ -1,7 +1,8 @@
 // The sticky action bar of select mode: count and size, then set as cover / remove from album (on an album
-// page), add to album, share, download, hide/unhide, delete. Delete key opens the delete confirmation.
+// page), add to album, share, download, hide/unhide, delete. Delete key opens the delete confirmation. Its frame
+// (SelectBar) is shared with the Screenshots pages, which have their own actions.
 import { useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { layerOpen } from '../../components/layers'
 import { toast } from '../../components/toast'
@@ -14,7 +15,53 @@ import { DeleteDialog } from './DeleteDialog'
 import { albumContext, selection } from './selection'
 
 /** Button labels give way to icons on phones. */
-const label = 'max-md:hidden'
+export const label = 'max-md:hidden'
+
+/** The bar itself, shared with the Screenshots pages: cancel, how many and how big, then (from the first pick)
+ *  the page's actions. The Delete key asks to delete what's picked. */
+export function SelectBar({
+  noun,
+  picked,
+  onCancel,
+  onDelete,
+  children,
+}: {
+  /** Plural, for the prompt and the toolbar's name: "photos", "screenshots". */
+  noun: string
+  picked: readonly { size_kb?: number | null }[]
+  onCancel: () => void
+  onDelete: () => void
+  children: ReactNode
+}) {
+  const n = picked.length
+  const del = useRef(onDelete)
+  del.current = onDelete
+  useEffect(() => {
+    if (!n) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Delete' || isTyping(e) || layerOpen(['dialog', 'viewer', 'menu'])) return
+      e.preventDefault()
+      del.current()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [n])
+  return (
+    <div
+      className="sticky top-[calc(var(--topbar-h)+0.25rem)] z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1.5 shadow-pop"
+      role="toolbar"
+      aria-label={`Selected ${noun}`}
+    >
+      <Button variant="ghost" size="sm" icon onClick={onCancel} aria-label="Cancel selection" title="Cancel (Esc)">
+        <Icon name="x" />
+      </Button>
+      <strong className="tabular-nums">{n ? `${n} selected` : `Select ${noun}`}</strong>
+      {n > 0 && <span className="text-xs text-muted">{fmtBytes(picked.reduce((t, p) => t + (p.size_kb ?? 0), 0))}</span>}
+      <span className="flex-1" />
+      {n > 0 && children}
+    </div>
+  )
+}
 
 export function SelectionBar() {
   const s = selection.use()
@@ -26,16 +73,6 @@ export function SelectionBar() {
   const photos = [...s.picked.values()]
   const ids = photos.map((p) => p.id)
   const n = ids.length
-  useEffect(() => {
-    if (!s.mode || !n) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Delete' || isTyping(e) || layerOpen(['dialog', 'viewer', 'menu'])) return
-      e.preventDefault()
-      setConfirmDelete(true)
-    }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [s.mode, n])
   if (!s.mode) return null
   const refresh = () => qc.invalidateQueries({ queryKey: ['photos'] })
 
@@ -56,70 +93,56 @@ export function SelectionBar() {
     }
   }
   return (
-    <div
-      className="sticky top-[calc(var(--topbar-h)+0.25rem)] z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1.5 shadow-pop"
-      role="toolbar"
-      aria-label="Selected photos"
-    >
-      <Button variant="ghost" size="sm" icon onClick={() => selection.setMode(false)} aria-label="Cancel selection" title="Cancel (Esc)">
-        <Icon name="x" />
-      </Button>
-      <strong className="tabular-nums">{n ? `${n} selected` : 'Select photos'}</strong>
-      {n > 0 && <span className="text-xs text-muted">{fmtBytes(photos.reduce((t, p) => t + (p.size_kb ?? 0), 0))}</span>}
-      <span className="flex-1" />
-      {n > 0 && (
-        <>
-          {album?.mine && n === 1 && (
-            <Button
-              size="sm"
-              onClick={() => setAlbumCover(qc, album, ids[0]).then(() => selection.setMode(false))}
-              title="Use this photo as the album cover"
-            >
-              <Icon name="photo" size={14} />
-              <span className={label}>Set as cover</span>
-            </Button>
-          )}
-          {album && (
-            <Button
-              size="sm"
-              onClick={() => removeFromAlbum(qc, album, ids).then((ok) => ok && selection.setMode(false))}
-              title="Remove from this album (the photos stay in your library)"
-            >
-              <Icon name="x" size={14} />
-              <span className={label}>Remove from album</span>
-            </Button>
-          )}
-          <Button size="sm" onClick={() => setAlbumPick(true)}>
-            <Icon name="album" size={14} />
-            <span className={label}>Add to album</span>
-          </Button>
-          <Button size="sm" onClick={() => copyLinks(photos.map((p) => safeHref(p.url)))}>
-            <Icon name="link" size={14} />
-            <span className={label}>Share</span>
-          </Button>
-          <Button size="sm" onClick={() => downloadFiles(photos.map((p) => safeHref(p.url)))}>
-            <Icon name="arrowDown" size={14} />
-            <span className={label}>Download</span>
-          </Button>
-          <Button size="sm" onClick={() => hide(true)} title="Hide from everyone (only you can reveal them)">
-            <Icon name="ban" size={14} />
-            <span className={label}>Hide</span>
-          </Button>
-          {hiddenMode && (
-            <Button size="sm" onClick={() => hide(false)} title="Make hidden photos visible again">
-              <Icon name="refresh" size={14} />
-              <span className={label}>Unhide</span>
-            </Button>
-          )}
-          <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)} title="Delete (Del)">
-            <Icon name="trash" size={14} />
-            <span className={label}>Delete</span>
-          </Button>
-          <Button variant="ghost" size="sm" onClick={selection.clear}>
-            Clear
-          </Button>
-        </>
+    <SelectBar noun="photos" picked={photos} onCancel={() => selection.setMode(false)} onDelete={() => setConfirmDelete(true)}>
+      {album?.mine && n === 1 && (
+        <Button
+          size="sm"
+          onClick={() => setAlbumCover(qc, album, ids[0]).then(() => selection.setMode(false))}
+          title="Use this photo as the album cover"
+        >
+          <Icon name="photo" size={14} />
+          <span className={label}>Set as cover</span>
+        </Button>
       )}
+      {album && (
+        <Button
+          size="sm"
+          onClick={() => removeFromAlbum(qc, album, ids).then((ok) => ok && selection.setMode(false))}
+          title="Remove from this album (the photos stay in your library)"
+        >
+          <Icon name="x" size={14} />
+          <span className={label}>Remove from album</span>
+        </Button>
+      )}
+      <Button size="sm" onClick={() => setAlbumPick(true)}>
+        <Icon name="album" size={14} />
+        <span className={label}>Add to album</span>
+      </Button>
+      <Button size="sm" onClick={() => copyLinks(photos.map((p) => safeHref(p.url)))}>
+        <Icon name="link" size={14} />
+        <span className={label}>Share</span>
+      </Button>
+      <Button size="sm" onClick={() => downloadFiles(photos.map((p) => safeHref(p.url)))}>
+        <Icon name="arrowDown" size={14} />
+        <span className={label}>Download</span>
+      </Button>
+      <Button size="sm" onClick={() => hide(true)} title="Hide from everyone (only you can reveal them)">
+        <Icon name="ban" size={14} />
+        <span className={label}>Hide</span>
+      </Button>
+      {hiddenMode && (
+        <Button size="sm" onClick={() => hide(false)} title="Make hidden photos visible again">
+          <Icon name="refresh" size={14} />
+          <span className={label}>Unhide</span>
+        </Button>
+      )}
+      <Button size="sm" variant="danger" onClick={() => setConfirmDelete(true)} title="Delete (Del)">
+        <Icon name="trash" size={14} />
+        <span className={label}>Delete</span>
+      </Button>
+      <Button variant="ghost" size="sm" onClick={selection.clear}>
+        Clear
+      </Button>
       {albumPick && <AlbumPicker ids={ids} onClose={() => setAlbumPick(false)} />}
       {confirmDelete && (
         <DeleteDialog
@@ -131,6 +154,6 @@ export function SelectionBar() {
           }}
         />
       )}
-    </div>
+    </SelectBar>
   )
 }

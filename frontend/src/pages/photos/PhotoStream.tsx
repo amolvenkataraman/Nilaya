@@ -2,7 +2,7 @@
 // viewer. Pages of 120 load as the end comes within ~1.5 screens; JustifiedDays keeps only the rows near the
 // viewport in the DOM, so a long scroll through a big library stays light. Tiles are memoized and subscribe
 // to their own selected state, so selecting one photo or loading a page doesn't re-render every tile.
-import { useInfiniteQuery, useQueries } from '@tanstack/react-query'
+import { type UseInfiniteQueryResult, useInfiniteQuery, useQueries } from '@tanstack/react-query'
 import { memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Icon } from '../../components/Icon'
@@ -15,10 +15,11 @@ import { fmtBytes, placeText } from '../../lib/format'
 import { useDayRule, userDay, userDayKey } from '../../lib/preferences'
 import { type Box, justify } from '../../lib/justify'
 import type { Photo, PhotoPage } from '../../lib/types'
-import { JustifiedDays } from './JustifiedDays'
+import { JustifiedDays, useStableSections } from './JustifiedDays'
 import { type DayInfo, dayInfoQuery } from './queries'
 import { SelectionBar } from './SelectionBar'
 import { selection } from './selection'
+import { PickAll, pickedImg, TileCheck, tileBg, tileShade } from './TilePick'
 import { labelText, tileLabel, tileTitle } from './tileLabel'
 import { useLatest } from '../../lib/useLatest'
 import { useLongPress } from '../../lib/useLongPress'
@@ -33,12 +34,12 @@ export type Zoom = 's' | 'm' | 'l'
 /** Target row height in rem: [phone, desktop]. */
 const ROW_REM: Record<Zoom, [number, number]> = { s: [4.5, 8], m: [7, 12.5], l: [10.5, 18] }
 
-function remPx(): number {
+export function remPx(): number {
   return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
 }
 
 /** Width of an element, tracked with ResizeObserver. */
-function useWidth<T extends HTMLElement>(): [RefObject<T | null>, number] {
+export function useWidth<T extends HTMLElement>(): [RefObject<T | null>, number] {
   const ref = useRef<T>(null)
   const [w, setW] = useState(0)
   useLayoutEffect(() => {
@@ -85,8 +86,8 @@ export const Thumb = memo(function Thumb({
       className={cn(
         'group/tile relative flex-none cursor-zoom-in overflow-hidden rounded-none border-0 p-0',
         'focus-visible:z-1 focus-visible:rounded-none focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-accent',
-        "after:pointer-events-none after:absolute after:inset-0 after:bg-[linear-gradient(180deg,rgba(0,0,0,0.18),transparent_35%)] after:opacity-0 after:transition-opacity after:duration-150 after:content-[''] hover:after:opacity-100",
-        picked ? 'bg-[color-mix(in_srgb,var(--app-accent)_18%,var(--app-surface-2))]' : 'bg-surface-2',
+        tileShade,
+        tileBg(picked),
       )}
       style={{ width, height }}
       aria-label={aria}
@@ -116,24 +117,11 @@ export const Thumb = memo(function Thumb({
           className={cn(
             'size-full object-cover [transition:opacity_0.25s_ease,transform_0.25s_var(--ease)]',
             loaded ? 'opacity-100' : 'opacity-0',
-            picked && 'scale-[0.88] rounded-[6px]',
+            picked && pickedImg,
           )}
         />
       )}
-      <span
-        className={cn(
-          'absolute top-1.5 left-1.5 z-2 grid size-5 place-items-center rounded-full border-2 shadow-[0_1px_3px_rgba(0,0,0,0.35)] transition-opacity duration-120',
-          picked ? 'border-accent bg-accent text-white' : 'border-[rgba(255,255,255,0.9)] bg-[rgba(0,0,0,0.25)] text-transparent',
-          mode ? 'opacity-100' : 'opacity-0 group-hover/tile:opacity-100 group-focus-visible/tile:opacity-100',
-        )}
-        aria-hidden="true"
-        onClick={(e) => {
-          e.stopPropagation()
-          selection.toggle(photo, order(), e.shiftKey)
-        }}
-      >
-        <Icon name="check" size={12} />
-      </span>
+      <TileCheck picked={picked} mode={mode} onPick={(e) => selection.toggle(photo, order(), e.shiftKey)} />
       {(photo.has_raw || photo.has_orig) && (
         <span className="absolute top-1.5 right-1.5 z-1 flex gap-0.5 [&>span]:rounded-[3px] [&>span]:bg-[rgba(0,0,0,0.6)] [&>span]:px-1 [&>span]:text-white [&>span]:[font:700_0.5625rem/1.5_var(--app-font)] [&>span]:tracking-[0.04em]">
           {photo.has_raw && <span>RAW</span>}
@@ -173,20 +161,11 @@ function DayHeader({ day, info, link }: { day: Day; info?: DayInfo; link: boolea
   const ph = info ? info.photos : items.length - v
   return (
     <h2 className="mb-2 flex items-center gap-2 pt-1 text-sm font-semibold tracking-[-0.005em] max-md:flex-wrap max-md:gap-y-0">
-      <button
-        type="button"
-        className={cn(
-          'grid size-4.5 flex-none place-items-center rounded-full border-[1.5px] p-0 transition-opacity duration-120',
-          allPicked
-            ? 'border-accent bg-accent text-white opacity-100'
-            : 'border-muted bg-transparent text-transparent opacity-0 group-hover/day:opacity-100 focus-visible:opacity-100 touch:opacity-100',
-        )}
-        aria-pressed={allPicked}
-        aria-label={`Select all from ${date ? dayLabel(date) : 'this day'}`}
+      <PickAll
+        all={allPicked}
+        label={`Select all from ${date ? dayLabel(date) : 'this day'}`}
         onClick={() => selection.setMany(items, !allPicked)}
-      >
-        <Icon name="check" size={11} />
-      </button>
+      />
       {date && link ? (
         <Link to={`/photos/day/${key}`} className="text-inherit hover:text-accent hover:no-underline" title="All photos from this day">
           {dayLabel(date)}
@@ -294,17 +273,10 @@ export function PhotoStream<P extends StreamPage = PhotoPage>({
     return () => document.removeEventListener('keydown', onKey)
   }, [])
   useEffect(() => () => selection.setMode(false), [])
-  // Reuse unchanged day groups (same photos), so a new page re-lays out only the days it touched.
-  const prevDays = useRef(new Map<string, Day>())
-  const days = useMemo(() => {
-    // Grouped by the midnight of each photo's own day, so the sections' keys and dates are the user's days.
-    const out = groupByDay(items, (p) => p.date_taken && userDay(p.date_taken, dayRule).toISOString()).map((d) => {
-      const old = prevDays.current.get(d.key)
-      return old && old.items.length === d.items.length && old.items.every((p, i) => p === d.items[i]) ? old : d
-    })
-    prevDays.current = new Map(out.map((d) => [d.key, d]))
-    return out
-  }, [items, dayRule])
+  // Grouped by the midnight of each photo's own day, so the sections' keys and dates are the user's days.
+  const days = useStableSections(
+    useMemo(() => groupByDay(items, (p) => p.date_taken && userDay(p.date_taken, dayRule).toISOString()), [items, dayRule]),
+  )
   const itemsRef = useLatest(items)
   const getOrder = useCallback(() => itemsRef.current, [itemsRef])
   const [ref, width] = useWidth<HTMLDivElement>()
@@ -321,21 +293,7 @@ export function PhotoStream<P extends StreamPage = PhotoPage>({
   )
   const renderHeader = useCallback((d: Day) => <DayHeader day={d} info={dayMap[d.key]} link={dayLinks} />, [dayMap, dayLinks])
 
-  // Load the next page when the sentinel comes within ~1.5 screens.
-  const sentinel = useRef<HTMLDivElement>(null)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: items.length re-arms the observer after each page
-  useEffect(() => {
-    const el = sentinel.current
-    if (!el) return
-    const io = new IntersectionObserver(
-      (entries) => {
-        if (entries[0].isIntersecting && q.hasNextPage && !q.isFetchingNextPage) q.fetchNextPage()
-      },
-      { rootMargin: '150% 0px' },
-    )
-    io.observe(el)
-    return () => io.disconnect()
-  }, [q.hasNextPage, q.isFetchingNextPage, q.fetchNextPage, items.length])
+  const sentinel = useNextPage(q, items.length)
 
   return (
     <div ref={ref} className="min-h-[50vh]">
@@ -378,10 +336,40 @@ export function PhotoStream<P extends StreamPage = PhotoPage>({
 
 const PATTERN = [1.5, 0.75, 1.33, 1, 1.5, 0.75, 1.33, 1.78, 1, 0.75, 1.5, 1.33]
 
-function StreamSkeleton({ width, target, gap, rows = 3 }: { width: number; target: number; gap: number; rows?: number }) {
+/** A sentinel ref for the end of an infinite list: the next page loads when it comes within ~1.5 screens.
+ *  `count` (the items so far) re-arms the observer after each page, in case the sentinel is still in view. */
+export function useNextPage(q: Pick<UseInfiniteQueryResult, 'hasNextPage' | 'isFetchingNextPage' | 'fetchNextPage'>, count: number) {
+  const sentinel = useRef<HTMLDivElement>(null)
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = q
+  // biome-ignore lint/correctness/useExhaustiveDependencies: count re-arms the observer after each page
+  useEffect(() => {
+    const el = sentinel.current
+    if (!el) return
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && hasNextPage && !isFetchingNextPage && fetchNextPage(), {
+      rootMargin: '150% 0px',
+    })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [hasNextPage, isFetchingNextPage, fetchNextPage, count])
+  return sentinel
+}
+
+export function StreamSkeleton({
+  width,
+  target,
+  gap,
+  rows = 3,
+  label = 'Loading photos',
+}: {
+  width: number
+  target: number
+  gap: number
+  rows?: number
+  label?: string
+}) {
   const r = width ? justify(PATTERN.concat(PATTERN), width, target, gap).slice(0, rows) : []
   return (
-    <div className="mb-5" role="status" aria-busy="true" aria-label="Loading photos">
+    <div className="mb-5" role="status" aria-busy="true" aria-label={label}>
       <span className={cn(pulse, 'mt-1 mb-3 h-3.5 w-32 rounded-xs')} />
       <div className="flex flex-col" style={{ gap }}>
         {r.map((row, i) => (

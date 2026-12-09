@@ -25,13 +25,14 @@ def ingest_all_photos(user_id=None):
         except ComptechUser.DoesNotExist:
             logger.error(f"User with ID {user_id} does not exist.")
             return
-        album_subs = user.album_subscribed.filter(subscribe_type__in=[0, 1])  # owner/editor only
+        # Owner/editor only, of every kind of library: one Ingest brings in photos and screenshots alike.
+        album_subs = Album_Subscriber.all_kinds.filter(user=user, subscribe_type__in=[0, 1]).select_related("album")
         albums = [i.album for i in album_subs]
     else:
-        albums = list(Album.objects.all())
+        albums = list(Album.objects.all())  # every kind: Album has no photos-only manager
 
     all_new_photos = []
-    per_user = {}  # who to tell: the user who started it, else each album's owner
+    per_user = {}  # who to tell: the user who started it, else each album's owner -> [(album, count)]
     busy = []  # albums another ingest is working on: left to it
     for album in albums:
         logger.info(f"Ingesting photos for album {album.name} (ID: {album.id})")
@@ -40,9 +41,10 @@ def ingest_all_photos(user_id=None):
         if new_photos is None:
             busy.append(album.name)
             continue
-        all_new_photos.extend(new_photos)
+        if album.kind != SCREENSHOTS:  # screenshots aren't indexed for objects
+            all_new_photos.extend(new_photos)
         if new_photos:
-            per_user.setdefault(task_user, []).append(f"{len(new_photos)} in {album.name}")
+            per_user.setdefault(task_user, []).append((album, len(new_photos)))
 
     logger.info("Refreshing photo location cache materialized view")
     refresh_photo_location_cache()
@@ -53,9 +55,11 @@ def ingest_all_photos(user_id=None):
         ai_index_photos.delay(new_photo_ids)
 
     for who, parts in per_user.items():
-        total = sum(int(p.split(" ", 1)[0]) for p in parts)
-        notify(who, f"Ingest finished: {total} new photo{'s' if total != 1 else ''}", ", ".join(parts),
-               source="Photos", url="/photos")
+        photos = sum(n for album, n in parts if album.kind != SCREENSHOTS)
+        shots = sum(n for album, n in parts if album.kind == SCREENSHOTS)
+        counts = [f"{n} new {what}{'s' if n != 1 else ''}" for n, what in ((photos, "photo"), (shots, "screenshot")) if n]
+        notify(who, f"Ingest finished: {' and '.join(counts)}", ", ".join(f"{n} in {album.name}" for album, n in parts),
+               source="Photos", url="/photos" if photos else "/photos/screenshots")
     if user_id and not per_user:
         notify(user, "Ingest finished: nothing new", "No new files were found in your Ingest folders."
                + (f" {', '.join(busy)} {'was' if len(busy) == 1 else 'were'} already being ingested; that run adds"

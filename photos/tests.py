@@ -267,7 +267,7 @@ class HeifTests(TestCase):
         cls.photo = Photo.objects.create(owner=cls.user, album=cls.album, filepath="IMG_0001.HEIC", orientation="")
 
     def test_date_camera_location_and_size(self):
-        from .indeximg import _extract_date_taken
+        from .photofile import _extract_date_taken
         self.assertEqual(_extract_date_taken(self.photo.get_filepath()), datetime.datetime(2024, 5, 6, 7, 8, 9))
         p = self.photo
         p.update_info_photo()

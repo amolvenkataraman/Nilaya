@@ -1,13 +1,17 @@
 // Photos top-bar controls for photo grids: the select-mode toggle, the thumbnail-label menu and the thumbnail
-// size switch (desktop only; phones pick a size by pinching in the browser).
+// size switch (desktop only; phones pick a size by pinching in the browser). The Screenshots pages use the
+// toggle (with their own selection) and the size switch too.
 import { Icon } from '../../components/Icon'
 import { Button, Menu, MenuItem, MenuLabel, Segmented } from '../../components/ui'
-import { selection } from './selection'
+import { selection as photoSelection } from './selection'
 import { TILE_LABELS, setTileLabel, tileLabel } from './tileLabel'
 
 import type { Zoom } from './PhotoStream'
 
-export function SelectToggle() {
+/** All the toggle needs of a selection (createSelection's, of photos or of screenshots). */
+type Modal = { useSelect: <U>(pick: (s: { mode: boolean }) => U) => U; setMode: (mode: boolean) => void }
+
+export function SelectToggle({ selection = photoSelection, noun = 'photos' }: { selection?: Modal; noun?: string }) {
   const mode = selection.useSelect((s) => s.mode)
   return (
     <Button
@@ -15,7 +19,7 @@ export function SelectToggle() {
       className="aria-pressed:border-transparent aria-pressed:bg-accent-soft aria-pressed:text-accent"
       aria-pressed={mode}
       onClick={() => selection.setMode(!mode)}
-      title="Select photos (shift-click for a range)"
+      title={`Select ${noun} (shift-click for a range)`}
     >
       <Icon name="check" size={14} />
       <span className="max-md:hidden">Select</span>

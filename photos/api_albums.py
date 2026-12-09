@@ -12,16 +12,19 @@ from ninja.errors import HttpError
 
 from . import hidden as hidden_mode
 from .api_common import IdsIn, PageOut, ShareAlbumOut, _page, library
-from .models import Photo, ShareAlbum
+from .models import PHOTO, Photo, ShareAlbum
 
 router = Router()  # tags come from photos.api_v2.router
 
 
 def _album_totals(request):
     """count and size_kb of a shared album (OuterRef "pk") as subqueries: joining photos and members in one
-    query multiplied the size by the number of members. Hidden photos count only in show-hidden mode."""
+    query multiplied the size by the number of members. Hidden photos count only in show-hidden mode.
+    The join to the photo doesn't go through Photo.objects, so photo__kind says photos only (screenshots can't be
+    added to an album, and leave every album when moved: this is the second lock)."""
     from .models import ShareAlbum_Photo
-    rows = hidden_mode.visible(ShareAlbum_Photo.objects.filter(sharealbum=OuterRef("pk")), request, prefix="photo__") \
+    rows = hidden_mode.visible(ShareAlbum_Photo.objects.filter(sharealbum=OuterRef("pk"), photo__kind=PHOTO), request,
+                               prefix="photo__") \
         .order_by().values("sharealbum")
     return {"count": Coalesce(Subquery(rows.annotate(n=Count("id")).values("n")), 0),
             "videos": Coalesce(Subquery(rows.annotate(n=Count("id", filter=Q(photo__video=True))).values("n")), 0),
@@ -37,7 +40,7 @@ def cover_id(album="pk"):
     from django.db.models.functions import Coalesce
 
     from .models import ShareAlbum_Photo
-    shown = ShareAlbum_Photo.objects.filter(sharealbum=OuterRef(album), photo__hidden=False)
+    shown = ShareAlbum_Photo.objects.filter(sharealbum=OuterRef(album), photo__hidden=False, photo__kind=PHOTO)
     chosen = shown.filter(photo_id=OuterRef("cover_photo_id")).values("photo_id")[:1]
     newest = shown.order_by(F("photo__date_taken").desc(nulls_last=True)).values("photo_id")[:1]
     return Coalesce(Subquery(chosen), Subquery(newest), output_field=UUIDField())

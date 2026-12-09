@@ -8,16 +8,21 @@ import { placeText } from '../../lib/format'
 import type { Photo } from '../../lib/types'
 import { type Fit, layerTransform, type ZoomState } from './useZoom'
 
+/** What the viewer needs of a photo or a screenshot (screenshots have no place: alt says "Screenshot"). */
+export type MediaItem = Pick<Photo, 'id' | 'view_url' | 'thumb_url' | 'aspect' | 'video' | 'width' | 'height'> & {
+  city?: Photo['city']
+}
+
 export const dim = 'text-[rgba(232,234,237,0.7)]'
 export const spin = 'absolute inline-block animate-[spin_0.7s_linear_infinite] rounded-full border-2 border-white/20 border-t-white'
 
 export function Media({
-  photo,
+  item: photo,
   view,
   fit,
   onNatural,
 }: {
-  photo: Photo
+  item: MediaItem
   view: ZoomState
   fit: Fit | null
   onNatural: (w: number, h: number) => void
@@ -74,7 +79,7 @@ export function Media({
               className={cn(layer, 'group-data-dragging/stage:will-change-transform', !loaded && 'opacity-0')}
               data-zoom-layer="img"
               src={full}
-              alt={photo.city ? `Photo in ${placeText(photo.city)}` : 'Photo'}
+              alt={photo.city === undefined ? 'Screenshot' : photo.city ? `Photo in ${placeText(photo.city)}` : 'Photo'}
               draggable={false}
               decoding="async"
               style={{ width: fit.W, height: fit.H, transform: layerTransform('img', fit, view) }}
@@ -96,7 +101,7 @@ export function Media({
 }
 
 /** Natural pixel size: the decoded image's once loaded, else the API's (swapped if it disagrees with aspect). */
-export function naturalSize(photo: Photo, natural: { id: string; w: number; h: number } | null): { w: number; h: number } {
+export function naturalSize(photo: MediaItem, natural: { id: string; w: number; h: number } | null): { w: number; h: number } {
   if (natural && natural.id === photo.id) return natural
   const ar = Math.max(photo.aspect, 0)
   let w = photo.width ?? 0

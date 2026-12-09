@@ -12,8 +12,10 @@ from PIL import Image
 
 from users.models import ComptechUser
 
-from . import imaging, indeximg
-from .models import Album, Photo, delete_photos, read_exiftool
+from . import imaging, indeximg, photofile
+from .indeximg import delete_photos
+from .models import Album, Photo
+from .photofile import read_exiftool
 
 
 def jpeg(path, colour=(200, 40, 40), taken="2024:05:06 07:08:09", make=None, model=None, size=(64, 48)):
@@ -260,8 +262,8 @@ class RobustnessTests(IngestCase):
 
 class VideoDateTests(TestCase):
     def date(self, metadata, name="IMG_1234.MOV"):
-        with mock.patch.object(indeximg, "read_exiftool", return_value=metadata):
-            return indeximg._extract_date_taken(f"/nowhere/{name}")
+        with mock.patch.object(photofile, "read_exiftool", return_value=metadata):
+            return photofile._extract_date_taken(f"/nowhere/{name}")
 
     def test_video_dates_come_from_their_metadata(self):
         # Apple's local time with offset: its wall time, like photos' EXIF.
@@ -281,12 +283,12 @@ class VideoDateTests(TestCase):
         self.addCleanup(shutil.rmtree, d)
         subprocess.run(["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "color=c=red:s=32x32:d=1",
                         "-metadata", "creation_time=2024-05-06T14:08:09Z", "-c:v", "mpeg4", f"{d}/clip.mov"], check=True)
-        self.assertEqual(indeximg._extract_date_taken(f"{d}/clip.mov"), datetime.datetime(2024, 5, 6, 10, 8, 9))
+        self.assertEqual(photofile._extract_date_taken(f"{d}/clip.mov"), datetime.datetime(2024, 5, 6, 10, 8, 9))
         # A photo without an EXIF date that exiftool can date (XMP in a PNG)
         Image.new("RGB", (4, 4)).save(f"{d}/p.png")
         subprocess.run(["exiftool", "-q", "-overwrite_original", "-XMP-xmp:CreateDate=2020:02:03 04:05:06",
                         "-XMP-photoshop:DateCreated=2020:02:03 04:05:06", f"{d}/p.png"], check=True)
-        self.assertEqual(indeximg._extract_date_taken(f"{d}/p.png"), datetime.datetime(2020, 2, 3, 4, 5, 6))
+        self.assertEqual(photofile._extract_date_taken(f"{d}/p.png"), datetime.datetime(2020, 2, 3, 4, 5, 6))
 
 
 class BackgroundSaveTests(IngestCase):
