@@ -1,5 +1,5 @@
-"""Screenshots: Album.kind and Photo.kind, the photos-only default managers, the Screenshot proxy, ScreenshotInfo and
-the review list (ScreenshotCandidate).
+"""Screenshots: Album.kind and Photo.kind, the photos-only default managers, the Screenshot proxy and the review
+list (ScreenshotCandidate).
 
 The two photo views read photos_photo directly (no manager), so they get `kind = 0` here: the heat map and the
 per-day counts never count a screenshot. Postgres materialized views are recreated with their unique indexes; the
@@ -56,18 +56,6 @@ class Migration(migrations.Migration):
                 ('photo', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, primary_key=True, related_name='screenshot_review', serialize=False, to='photos.photo')),
                 ('reason', models.CharField(max_length=64)),
                 ('verdict', models.PositiveSmallIntegerField(blank=True, choices=[(0, 'Kept as a photo'), (1, 'Moved to screenshots')], null=True)),
-                ('found', models.DateTimeField(auto_now_add=True)),
-            ],
-        ),
-        migrations.CreateModel(
-            name='ScreenshotInfo',
-            fields=[
-                ('photo', models.OneToOneField(on_delete=django.db.models.deletion.CASCADE, primary_key=True, related_name='shot', serialize=False, to='photos.photo')),
-                ('device', models.CharField(db_index=True, default='Unknown', max_length=64)),
-                ('app', models.CharField(blank=True, default='', max_length=64)),
-                ('source_name', models.CharField(db_index=True, max_length=128)),
-                ('orig_size', models.BigIntegerField(blank=True, null=True)),
-                ('orig_md5', models.CharField(blank=True, max_length=32, null=True)),
             ],
         ),
         migrations.CreateModel(

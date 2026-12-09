@@ -60,8 +60,8 @@ def file_url(photo):
 
 
 def view_url(photo):
-    """What a browser shows: the library file, or for HEIF and JPEG XL (which only Safari decodes) a JPEG or PNG
-    of it made when asked for (photos/imaging.py heif_as_jpeg)."""
-    from .imaging import needs_view
+    """What a browser shows: the library file, or for HEIF (which only Safari decodes) a JPEG of it made when
+    asked for (photos/imaging.py heif_as_jpeg)."""
+    from .imaging import is_heif
     path = photo.get_path()
-    return signed_url("photo_view", path) if needs_view(path) else file_url(photo)
+    return signed_url("photo_view", path) if is_heif(path) else file_url(photo)

@@ -1,17 +1,19 @@
 """Screenshots arriving and moving: per-device Ingest folders, dates from names, routing out of photo ingest, the
-review list, moves between kinds, and ingest not importing a moved or compressed screenshot twice."""
+review list, moves between kinds, and ingest not importing a routed or moved screenshot twice."""
 
 import datetime
-import io
 import os
 from unittest import mock
 
+from django.db.models import Value
+from django.db.models.functions import Replace
 from django.test import override_settings
 from PIL import Image
 
 from .models import Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo
-from .screenshots import compress, detect, moves
-from .screenshots.models import Screenshot, ScreenshotCandidate, ScreenshotInfo
+from .screenshots import detect, moves
+from .screenshots.ingest import device
+from .screenshots.models import Screenshot, ScreenshotCandidate
 from .test_ingest import IngestCase, jpeg
 
 NOW = datetime.date.today()
@@ -64,11 +66,24 @@ class DetectTests(ScreenshotCase):
     def test_signals(self):
         self.assertEqual(detect.by_path("DCIM/Screenshots/20220128_222435.jpg").reason, "folder")
         self.assertIsNone(detect.by_path("DCIM/Camera/IMG_1.jpg").strength)
-        self.assertEqual(detect.by_content(png(self.dir + "/a.png", software="Android 14")).reason, "android exif")
-        self.assertEqual(detect.by_content(png(self.dir + "/b.png")).reason, "screen-sized png")
-        self.assertEqual(detect.by_content(png(self.dir + "/c.png", size=(100, 400))).reason, "tall png")
-        self.assertIsNone(detect.by_content(png(self.dir + "/d.png", size=(858, 858))).strength)  # an app's share card
-        self.assertIsNone(detect.by_content(jpeg(self.dir + "/e.jpg", make="Google", size=(1080, 2400))).strength)
+        reason = lambda name, **kw: detect.classify(png(self.dir + "/" + name, **kw), name).reason  # noqa: E731
+        self.assertEqual(reason("a.png", software="Android 14"), "android exif")
+        self.assertEqual(reason("b.png"), "screen-sized png")
+        self.assertEqual(reason("c.png", size=(100, 400)), "tall png")
+        self.assertEqual(reason("d.png", size=(858, 858)), "")  # an app's share card
+        self.assertEqual(detect.classify(png(self.dir + "/e.png", size=(858, 858)), "e.png", {(858, 858)}).reason,
+                         "screen-sized png")  # the size of one of this owner's screenshots
+        self.assertIsNone(detect.classify(jpeg(self.dir + "/f.jpg", make="Google", size=(1080, 2400)), "f.jpg").strength)
+        self.assertIsNone(detect.classify(self.dir + "/missing.png", "missing.png").strength)
+
+    def test_signals_never_decode_the_pixels(self):
+        # A screen-sized PNG whose pixel data is cut off: only the header is read, so it is still recognised.
+        path, android = png(self.dir + "/cut.png"), png(self.dir + "/x.png", software="Android 14")
+        with open(path, "r+b") as f:
+            f.truncate(200)
+        with mock.patch.object(Image.Image, "load", side_effect=AssertionError("decoded")):
+            self.assertEqual(detect.classify(path, "cut.png").reason, "screen-sized png")
+            self.assertEqual(detect.classify(android, "x.png").reason, "android exif")
 
 
 class ScreenshotIngestTests(ScreenshotCase):
@@ -77,23 +92,22 @@ class ScreenshotIngestTests(ScreenshotCase):
         png(self.shots_dir + "Ingest/Work laptop/Screenshot from 2024-08-13 16-42-57.png", size=(1920, 1080))
         png(self.shots_dir + "Ingest/loose.png", size=(400, 300))
         self.assertEqual(len(self.ingest_screens()), 3)
-        shots = {s.filepath: s for s in Screenshot.objects.select_related("shot")}
+        shots = {s.filepath: s for s in Screenshot.objects.all()}
         self.assertEqual(set(shots), {"Pixel 9/2025/4/Screenshot_20250409-014028_Chrome.png",
                                       "Work laptop/2024/8/Screenshot from 2024-08-13 16-42-57.png",
                                       f"Unknown/{THIS_MONTH}loose.png"})
         pixel = shots["Pixel 9/2025/4/Screenshot_20250409-014028_Chrome.png"]
-        self.assertEqual((pixel.shot.device, pixel.shot.app, pixel.kind), ("Pixel 9", "Chrome", 1))
+        self.assertEqual((device(pixel.filepath), detect.app_from_name(pixel.filepath), pixel.kind), ("Pixel 9", "Chrome", 1))
         self.assertEqual(pixel.thumbnail_height, 480)  # the taller screenshot box
         self.assertEqual(Photo.objects.count(), 0)
         self.assertEqual(self.ingest_screens(), [])  # known by content: nothing new
 
-    def test_a_compressed_screenshot_is_not_imported_again(self):
-        src = png(self.shots_dir + "Ingest/Pixel/Screenshot_20250409-014028.png")
+    def test_ingested_like_photos_whatever_the_format(self):
+        jpeg(self.shots_dir + "Ingest/Galaxy/Screenshot_20260806_144414_One UI Home.jpg", model="SM-S908U")
         shot = self.ingest_screens()[0]
-        compress.compress(Screenshot.objects.get(id=shot.id))  # the library file: other bytes, another name
-        self.assertEqual(self.ingest_screens(PHOTOS_INGEST_RETENTION_DAYS=0), [])
-        self.assertTrue(os.path.isfile(src))  # not proven by bytes any more: stays in Ingest
-        self.assertEqual(Screenshot.objects.count(), 1)
+        self.assertEqual(shot.filepath, "Galaxy/2026/8/Screenshot_20260806_144414_One UI Home.jpg")
+        self.assertEqual(shot.camera_model, "SM-S908U")  # its details are read as for any photo
+        self.assertTrue(os.path.isfile(shot.get_filepath()))
 
 
 class RoutingTests(ScreenshotCase):
@@ -108,6 +122,11 @@ class RoutingTests(ScreenshotCase):
             "Phone/2022/1/20220128_222435.png", "Phone/2025/4/Screenshot_20250409-014028.png",
             f"Phone/{THIS_MONTH}IMG_0001.png"])
         self.assertEqual(self.run_ingest(), [])  # their Ingest copies are known now
+        # Known wherever it was filed: the phone's folder in Screenshots was renamed since, it isn't routed again.
+        os.rename(self.shots_dir + "Phone", self.shots_dir + "Pixel")
+        Screenshot.objects.update(filepath=Replace("filepath", Value("Phone/"), Value("Pixel/")))
+        self.assertEqual(self.run_ingest(), [])
+        self.assertEqual(Screenshot.objects.count(), 3)
 
     def test_one_imported_as_a_photo_before_stays_a_photo(self):
         # In the library already, from before routing, filed where its date read then (not where it reads now):
@@ -129,17 +148,19 @@ class RoutingTests(ScreenshotCase):
         png(self.ingest + "Screenshot_20250409-014028.png")
         png(self.ingest + "Screenshot 2024-08-04 at 11.32.56 PM.png", size=(2880, 1800))
         self.run_ingest()
-        self.assertEqual(sorted(ScreenshotInfo.objects.values_list("device", flat=True)), ["Mac", "Pixel 9 Pro"])
+        self.assertEqual(sorted(device(p) for p in Screenshot.objects.values_list("filepath", flat=True)),
+                         ["Mac", "Pixel 9 Pro"])
         # The screenshot library's own folder for that phone wins when one names it.
-        ScreenshotInfo.objects.update(device="Pixel 9")
+        os.rename(self.shots_dir + "Pixel 9 Pro", self.shots_dir + "Pixel 9")
+        Screenshot.objects.update(filepath=Replace("filepath", Value("Pixel 9 Pro/"), Value("Pixel 9/")))
         png(self.ingest + "Screenshot_20250501-090000.png", colour=(1, 2, 3))
         self.run_ingest()
-        self.assertEqual(Screenshot.objects.get(filepath__contains="20250501").shot.device, "Pixel 9")
+        self.assertEqual(device(Screenshot.objects.get(filepath__contains="20250501").filepath), "Pixel 9")
 
     def test_routing_waits_for_the_screenshot_librarys_lock(self):
         from .indeximg import ingest_lock
         png(self.ingest + "Screenshot_20250409-014028.png")
-        with ingest_lock(self.screens.pk) as held:  # its own ingest, a compression or a move is running
+        with ingest_lock(self.screens.pk) as held:  # its own ingest or a move is running
             self.assertTrue(held)
             self.assertEqual(self.run_ingest(), [])
         self.assertEqual(Screenshot.objects.count(), 0)
@@ -169,21 +190,20 @@ class MoveTests(ScreenshotCase):
         ShareAlbum_Photo.objects.create(sharealbum=album, photo=photo)
         moved, failed = moves.move_many([photo], self.screens)
         self.assertEqual((moved, failed), ([photo.id], {}))
-        shot = Screenshot.objects.select_related("shot").get()
-        self.assertEqual((shot.id, shot.filepath, shot.shot.device), (photo.id, f"Phone/{THIS_MONTH}wallpaper.png", "Phone"))
+        shot = Screenshot.objects.get()
+        self.assertEqual((shot.id, shot.filepath), (photo.id, f"Phone/{THIS_MONTH}wallpaper.png"))
         self.assertTrue(os.path.isfile(shot.get_filepath()))
         self.assertFalse(os.path.exists(self.lib + photo.filepath))
         self.assertFalse(ShareAlbum_Photo.objects.exists())
         album.refresh_from_db()
         self.assertIsNone(album.cover_photo_id)
         self.assertEqual(ScreenshotCandidate.objects.get().verdict, 1)
-        self.assertEqual(self.run_ingest(), [])  # the photo library's Ingest copy is this screenshot
-        self.assertTrue(os.path.isfile(self.ingest + "wallpaper.png"))
+        self.assertFalse(os.path.exists(self.ingest + "wallpaper.png"))  # its Ingest copy went with it
+        self.assertEqual(self.run_ingest(), [])
 
         moved, _ = moves.move_many([Photo.all_kinds.get(id=photo.id)], self.album)
         back = Photo.objects.get()
         self.assertEqual((back.id, back.filepath, back.thumbnail_height <= 200), (photo.id, photo.filepath, True))
-        self.assertTrue(ScreenshotInfo.objects.filter(photo=back).exists())  # still how ingest knows its copies
         self.assertEqual(self.ingest_screens(), [])
 
     def test_a_photo_with_a_raw_stays(self):
@@ -210,91 +230,6 @@ class FindTests(ScreenshotCase):
         self.assertEqual(moves.find_in_photo_libraries()["found"], 0)  # listed once
 
 
-def ui_png(path, size=(1080, 2400)):
-    """A PNG with UI-like content (bars and text-ish stripes), so lossless WebP has something to win on."""
-    from PIL import ImageDraw
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    im = Image.new("RGB", size, (250, 250, 250))
-    draw = ImageDraw.Draw(im)
-    for y in range(0, size[1], 48):
-        draw.rectangle((24, y + 8, size[0] - 24 - (y * 7) % 300, y + 30), fill=((y * 3) % 200, 60, 120))
-    im.save(path, "PNG")
-    return path
-
-
-class CompressTests(ScreenshotCase):
-    def setUp(self):
-        super().setUp()
-        ui_png(self.shots_dir + "Ingest/Pixel/Screenshot_20250409-014028.png")
-        self.shot = Screenshot.objects.get(id=self.ingest_screens()[0].id)
-        self.png = self.shot.get_filepath()
-        with Image.open(self.png) as im:
-            self.pixels = im.convert("RGB").tobytes()
-
-    def test_png_becomes_lossless_webp(self):
-        report = compress.compress_library()
-        self.assertEqual((report["compressed"], report["skipped"]), (1, {}))
-        self.assertLess(report["after"], report["before"])
-        shot = Screenshot.objects.get(id=self.shot.id)
-        self.assertEqual((shot.filepath[-5:], shot.mimetype), (".webp", "image/webp"))
-        self.assertFalse(os.path.exists(self.png))
-        with Image.open(shot.get_filepath()) as im:
-            self.assertEqual(im.convert("RGB").tobytes(), self.pixels)
-        self.assertEqual(shot.size, os.path.getsize(shot.get_filepath()) // 1024)
-        self.assertNotEqual(shot.photo_hash, self.shot.photo_hash)  # signed for the new path
-
-    def test_dry_run_and_a_mismatch_change_nothing(self):
-        self.assertEqual(compress.compress_library(dry_run=True)["compressed"], 1)
-        real = compress._webp
-        with mock.patch.object(compress, "_webp", lambda im: real(im.point(lambda v: v ^ 1))):  # every pixel off by one
-            report = compress.compress_library()
-        self.assertEqual(report["skipped"], {"didn't decode to the same pixels": 1})
-        self.assertTrue(os.path.exists(self.png))
-        self.assertEqual(Screenshot.objects.get(id=self.shot.id).filepath, self.shot.filepath)
-
-    def test_opaque_rgba_and_real_transparency(self):
-        # Phones save RGBA PNGs with an all-opaque alpha, which WebP drops: still the same pixels.
-        with Image.open(self.png) as im:
-            opaque = im.convert("RGBA")
-        clear = opaque.copy()
-        clear.putpixel((5, 5), (1, 2, 3, 0))
-        self.assertTrue(compress.same_pixels(opaque, compress._unwebp(compress._webp(opaque))))
-        self.assertTrue(compress.same_pixels(clear, compress._unwebp(compress._webp(clear))))  # exact=True keeps it
-        self.assertFalse(compress.same_pixels(clear, opaque))
-
-    def test_too_tall_for_webp(self):
-        ui_png(self.shots_dir + "Ingest/Pixel/Screenshot_20250410-090000.png", size=(600, 17000))
-        tall = Screenshot.objects.get(id=self.ingest_screens()[0].id)
-        if not compress.jxl_available():
-            self.assertEqual(compress.compress_library()["skipped"], {"too tall for WebP (no JPEG XL encoder)": 1})
-            return
-        compress.compress(tall)
-        tall = Screenshot.objects.get(id=tall.id)
-        self.assertTrue(tall.filepath.endswith(".jxl"))
-        from . import imaging, signed
-        with imaging.open_image(tall.get_filepath()) as im:
-            self.assertEqual(im.size, (600, 17000))
-        self.assertIn("/photo_view/", signed.view_url(tall))  # browsers get a PNG made on request
-        png = self.client.get(signed.view_url(tall))
-        self.assertEqual(png["Content-Type"], "image/png")
-        self.assertIn("Accept", png["Vary"].split(", "))  # the JPEG XL and PNG answers are cached apart
-        with Image.open(io.BytesIO(b"".join(png.streaming_content))) as im, \
-                imaging.open_image(tall.get_filepath()) as original:  # streamed strip by strip, lossless
-            self.assertEqual(im.convert("RGB").tobytes(), original.convert("RGB").tobytes())
-        jxl = self.client.get(signed.view_url(tall), HTTP_ACCEPT="image/jxl,image/webp,*/*")  # Safari: the file itself
-        self.assertEqual((jxl["Content-Type"], b"".join(jxl.streaming_content)),
-                         ("image/jxl", open(tall.get_filepath(), "rb").read()))
-
-    def test_png_strips_every_kind_of_pixel(self):
-        import numpy
-
-        from . import imaging
-        for shape in ((300, 7), (300, 7, 2), (300, 7, 3), (300, 7, 4)):  # grey, grey+alpha, RGB, RGBA; strips of 256
-            pixels = numpy.random.default_rng(1).integers(0, 256, shape, dtype=numpy.uint8)
-            with Image.open(io.BytesIO(b"".join(imaging.png_strips(pixels)))) as im:
-                self.assertTrue((numpy.asarray(im) == pixels).all(), shape)
-
-
 class ApiTests(ScreenshotCase):
     def setUp(self):
         super().setUp()
@@ -318,14 +253,16 @@ class ApiTests(ScreenshotCase):
         self.assertEqual(len(self.get(device="Laptop")["items"]), 1)
         self.assertEqual(len(self.get(start="2025-04-10", end="2025-04-10")["items"]), 1)
         self.assertEqual(self.get(q="chrome")["items"][0]["app"], "Chrome")  # in the name, the app or the device
+        self.assertEqual(len(self.get(app="Chrome")["items"]), 1)
         self.assertEqual(len(self.get(q="lapt")["items"]), 1)
         self.assertEqual(len(self.get(q="20250410")["items"]), 1)
         s = self.get("/summary")
         self.assertEqual((s["count"], s["libraries"]), (3, 1))
         self.assertEqual({d["name"]: d["count"] for d in s["devices"]}, {"Pixel": 2, "Laptop": 1})
+        self.assertEqual([(a["name"], a["count"]) for a in s["apps"]], [("Chrome", 1)])
         self.assertEqual([m["name"] for m in s["months"]], ["2025-04", "2024-08"])
         one = self.get(f"/{page['items'][0]['id']}")
-        self.assertEqual(one["source_name"], "Screenshot_20250410-090000.png")
+        self.assertEqual((one["filename"], one["device"]), ("Screenshot_20250410-090000.png", "Pixel"))
 
     def test_the_one_ingest_brings_in_screenshots_too(self):
         from .tasks import ingest_all_photos

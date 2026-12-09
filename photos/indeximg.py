@@ -16,7 +16,6 @@ from django.conf import settings
 from django.utils import timezone
 
 from Comptech.utils import cache_lock
-from photos import imaging
 from photos.models import SCREENSHOTS, Album, Photo, refresh_photo_location_cache
 from photos.photofile import (PHOTO_EXTENSIONS, RAW_EXTENSIONS, VIDEO_EXTENSIONS, _extension, _extract_date_taken,
                               make_naive)
@@ -170,7 +169,7 @@ def same_content(a, b):
     return same
 
 
-def _place(src, dest):
+def place(src, dest):
     """Put an Ingest file in the library at dest, which must not exist yet. Copied from a descriptor opened without
     following links, with the file's times and mode, as copy2 did. Local testing hardlinks instead: instant, no extra
     disk, and nothing in the app writes library files in place."""
@@ -205,7 +204,7 @@ def _numbered(filename, n, room):
     return stem[:max(1, room - len(suffix) - len(ext))] + suffix + ext
 
 
-def _library_slot(src, album, family, folder, filename):
+def library_slot(src, album, family, folder, filename):
     """Where the Ingest file `src` goes in `album`, in `folder` (relative to the album: "2024/5/" or ""):
     ("new", relative path) at the first free name (filename, filename_2, ...); ("in library", path) when the file
     at one of those names has the same bytes; ("unknown", path) when a photo of the album family has one of those
@@ -231,11 +230,13 @@ def _library_slot(src, album, family, folder, filename):
         # Every file of that name holds something else: try the next name.
 
 
-def _drop_if_old(path, st, days, why):
-    """Delete an Ingest file already in the library (same bytes: _library_slot) once it has been in Ingest `days`
+def drop_if_old(path, st, why, days=None):
+    """Delete an Ingest file already in the library (same bytes: library_slot) once it has been in Ingest `days`
     days. Counted from when it arrived (the later of its modification and change times), not from when it was taken:
     a camera whose clock is years behind would have its files go at their first ingest. Deleting a proven copy loses
     nothing either way; the wait only keeps recent files in Ingest (a phone's sync folder) a while."""
+    if days is None:
+        days = getattr(settings, 'PHOTOS_INGEST_RETENTION_DAYS', 365)
     age = datetime.datetime.now() - datetime.datetime.fromtimestamp(max(st.st_mtime, st.st_ctime))
     if age.days >= days:
         print(f"  -> {why}, and has been in Ingest over {days} days. Deleting it from Ingest.")
@@ -251,7 +252,7 @@ def _drop_if_old(path, st, days, why):
 
 def ingest_lock(album_id):
     """The lock an ingest holds on its library. Whatever else places, replaces or moves files in a library takes it
-    too (screenshots routed to it, compression, moves between kinds), so an ingest never compares against or
+    too (screenshots routed to it, moves between kinds), so an ingest never compares against or
     imports next to a file mid-change. Not waited for: `with ingest_lock(id) as held:`, held false when it's taken."""
     return cache_lock(f"photos:ingest:{album_id}", INGEST_LOCK_SECONDS)
 
@@ -314,16 +315,14 @@ def date_folder(album, dt):
     return f"{dt.year}/{dt.month}/" if album.split else ""
 
 
-def import_file(album, user, family, path, st, folder, dt, kept=None):
+def import_file(album, user, family, path, st, folder, dt):
     """Put the Ingest file `path` in `album` under `folder` (relative to the album, "" or ending in /), taken at
     `dt` (naive local wall time): a new Photo with its details and thumbnail, or None when the library holds it
-    already (then the Ingest copy goes once it is old: _drop_if_old) or can't be compared. `kept(photo)`, when
-    given, runs right after the row is saved, before the details and thumbnail (what the caller must record)."""
+    already (then the Ingest copy goes once it is old: drop_if_old) or can't be compared."""
     name = os.path.basename(path)
-    state, where = _library_slot(path, album, family, folder, name)
+    state, where = library_slot(path, album, family, folder, name)
     if state == "in library":
-        _drop_if_old(path, st, getattr(settings, 'PHOTOS_INGEST_RETENTION_DAYS', 365),
-                     f"File {name} is already ingested (as {where})")
+        drop_if_old(path, st, f"File {name} is already ingested (as {where})")
         return None
     if state == "unknown":
         print(f"  -> File {name}: {where} has its name but can't be read to compare. Retaining in Ingest.")
@@ -332,17 +331,13 @@ def import_file(album, user, family, path, st, folder, dt, kept=None):
     dest = album.location + where
     print(f"  -> Ingesting new file: {name} -> {dest}")
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    _place(path, dest)
+    place(path, dest)
     # EXIF/filename dates are local wall time: store them as such, explicitly.
     p = Photo(owner=user, album=album, filepath=where, video=_extension(name) in VIDEO_EXTENSIONS,
               date_taken=timezone.make_aware(dt))
     try:
         p.save()
-        if kept:
-            kept(p)
     except Exception:
-        if p.pk and not p._state.adding:
-            p.delete()
         os.remove(dest)  # a library file without its photo would pass for imported at the next ingest
         raise
     # Each step on its own: a photo whose details or thumbnail can't be read is still kept and shown.
@@ -385,11 +380,11 @@ def _ingest_raw(album, user, family, raw_filepath, st):
     chosen_photo = min(matched_photos, key=lambda p: abs(make_naive(p.date_taken) - naive_raw_date) if make_naive(p.date_taken) and naive_raw_date else datetime.timedelta.max)
 
     folder = os.path.dirname(chosen_photo.filepath)
-    state, where = _library_slot(raw_filepath, chosen_photo.album, family, f"{folder}/" if folder else "",
+    state, where = library_slot(raw_filepath, chosen_photo.album, family, f"{folder}/" if folder else "",
                                  os.path.basename(raw_filepath))
     if state == "in library":
-        _drop_if_old(raw_filepath, st, getattr(settings, 'PHOTOS_INGEST_RAW_RETENTION_DAYS', 365),
-                     f"RAW file {raw_base_name} is already associated (as {where})")
+        drop_if_old(raw_filepath, st, f"RAW file {raw_base_name} is already associated (as {where})",
+                    getattr(settings, 'PHOTOS_INGEST_RAW_RETENTION_DAYS', 365))
         return None
     if state == "unknown":
         print(f"  -> RAW file {raw_base_name}: {where} has its name but can't be read to compare. Retaining in Ingest.")
@@ -398,7 +393,7 @@ def _ingest_raw(album, user, family, raw_filepath, st):
     print(f"  -> Associating RAW file {raw_base_name} with Photo ID {chosen_photo.id}")
     dest = chosen_photo.album.location + where
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    _place(raw_filepath, dest)
+    place(raw_filepath, dest)
 
     chosen_photo.raw_filepath = where
     chosen_photo.update_file_sizes()

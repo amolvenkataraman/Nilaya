@@ -171,7 +171,7 @@ class HostileFileTests(IngestCase):
         os.symlink(outside + "/secret.jpg", self.ingest + "late.jpg")
         for hardlink in (False, True):
             with override_settings(PHOTOS_INGEST_HARDLINK=hardlink), self.assertRaises(OSError):
-                indeximg._place(self.ingest + "late.jpg", self.lib + "copy.jpg")
+                indeximg.place(self.ingest + "late.jpg", self.lib + "copy.jpg")
             self.assertFalse(os.path.lexists(self.lib + "copy.jpg"))
 
     def test_postscript_named_jpg_never_reaches_ghostscript(self):

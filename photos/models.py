@@ -358,4 +358,4 @@ def refresh_photo_matviews(views=MATVIEWS):
 
 refresh_photo_location_cache = refresh_photo_matviews  # old name, still used by ingest code
 
-from photos.screenshots.models import Screenshot, ScreenshotCandidate, ScreenshotInfo  # noqa: E402,F401  (registers them)
+from photos.screenshots.models import Screenshot, ScreenshotCandidate  # noqa: E402,F401  (registers them)

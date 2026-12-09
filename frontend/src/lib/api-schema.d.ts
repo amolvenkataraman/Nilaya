@@ -2157,8 +2157,8 @@ export interface paths {
         };
         /**
          * Screenshots, newest first (order=oldest: oldest first), keyset-paged like /photos/timeline
-         * @description device and app: exact names (from /summary); start/end: the user's days; q: in the file name (as it
-         *     arrived), the app or the device.
+         * @description device and app: exact names (from /summary); start/end: the user's days; q: in the path, which holds the
+         *     device (its first folder), the file name and the app in it.
          */
         get: operations["photos_screenshots_api_list_screenshots"];
         put?: never;
@@ -6960,8 +6960,6 @@ export interface components {
         ScreenshotDetailOut: {
             /** App */
             app: string;
-            /** Arrived Kb */
-            arrived_kb: number | null;
             /** Aspect */
             aspect: number;
             /** Date Taken */
@@ -6987,8 +6985,6 @@ export interface components {
             mimetype: string | null;
             /** Size Kb */
             size_kb: number | null;
-            /** Source Name */
-            source_name: string;
             /** Thumb Url */
             thumb_url: string;
             /** Url */

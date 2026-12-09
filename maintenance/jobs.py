@@ -83,13 +83,6 @@ def find_screenshots(run, options):
     return f"{found['checked']:,} photos checked, {found['found']:,} look like screenshots{listed}", found
 
 
-def compress_screenshots(run, options):
-    from photos.screenshots.compress import compress_library, describe
-
-    report = compress_library(dry_run=bool(options.get("preview")), progress=run.progress)
-    return describe(report), report
-
-
 JOBS = {j.key: j for j in (
     Job("photo-places", "Name photo places",
         "Name every geotagged photo's city, state and country with placewise. Preview first to see what changes.",
@@ -111,10 +104,6 @@ JOBS = {j.key: j for j in (
         "Count the photos that look like screenshots (by name, Android EXIF without a camera, or a screen-sized PNG). "
         "Nothing is moved; listing them puts them on the Screenshots review list.",
         "Photos", find_screenshots, (Option("list", "List them for review"),)),
-    Job("screenshot-compress", "Compress screenshots",
-        "Re-encode PNG screenshots as lossless WebP (JPEG XL when too tall for WebP and an encoder is installed). "
-        "Every pixel is checked before the PNG is removed. Preview first to see the savings.",
-        "Photos", compress_screenshots, (Option("preview", "Preview only (change nothing)", True),)),
     Job("photo-quality", "Score blur",
         "Score sharpness for photos that have no score yet (Superlatives and the blur filter use it).",
         "Photos", _command("index_photos", feature="quality", sleep=0)),

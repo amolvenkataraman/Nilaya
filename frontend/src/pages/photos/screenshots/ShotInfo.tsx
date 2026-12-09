@@ -1,5 +1,5 @@
-// The screenshot viewer's details panel: when, the file (and what it was when it arrived, before compression), and
-// the device and app it came from. No camera, place or objects: screenshots have none.
+// The screenshot viewer's details panel: when, the file, and the device and app it came from. No camera, place or
+// objects: screenshots have none.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { chipClass } from '../../../components/ui'
@@ -40,11 +40,6 @@ export function ShotInfo({ shot, onClose }: { shot: Shot; onClose: () => void })
               .filter(Boolean)
               .join(' · ')}
           </div>
-          {d.arrived_kb && d.size_kb && d.arrived_kb > d.size_kb && (
-            <div className="text-xs text-muted">
-              Arrived as {d.source_name} ({fmtBytes(d.arrived_kb)}), compressed without loss
-            </div>
-          )}
           <div className={badges}>
             {d.library && <span className={chipClass()}>{d.library}</span>}
             {d.mimetype && <span className={chipClass()}>{d.mimetype.replace(/^\w+\//, '').toUpperCase()}</span>}

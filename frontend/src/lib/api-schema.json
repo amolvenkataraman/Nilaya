@@ -10785,17 +10785,6 @@
             "title": "App",
             "type": "string"
           },
-          "arrived_kb": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Arrived Kb"
-          },
           "aspect": {
             "title": "Aspect",
             "type": "number"
@@ -10877,10 +10866,6 @@
             ],
             "title": "Size Kb"
           },
-          "source_name": {
-            "title": "Source Name",
-            "type": "string"
-          },
           "thumb_url": {
             "title": "Thumb Url",
             "type": "string"
@@ -10925,10 +10910,8 @@
           "size_kb",
           "hidden",
           "filename",
-          "source_name",
           "library",
-          "mimetype",
-          "arrived_kb"
+          "mimetype"
         ],
         "title": "ScreenshotDetailOut",
         "type": "object"
@@ -21141,7 +21124,7 @@
     },
     "/api/v2/photos/screenshots": {
       "get": {
-        "description": "device and app: exact names (from /summary); start/end: the user's days; q: in the file name (as it\narrived), the app or the device.",
+        "description": "device and app: exact names (from /summary); start/end: the user's days; q: in the path, which holds the\ndevice (its first folder), the file name and the app in it.",
         "operationId": "photos_screenshots_api_list_screenshots",
         "parameters": [
           {

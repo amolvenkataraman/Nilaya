@@ -1,6 +1,6 @@
-// The Screenshots page's top bar, laid out like the photo grids': the search box (the names files arrived with,
-// apps, devices), Filters (device, app, dates, recordings, order; the photo filters' drawer), Select and the
-// thumbnail size. Search and filters live in the URL, so the page reads them from there.
+// The Screenshots page's top bar, laid out like the photo grids': the search box (file names, apps, devices),
+// Filters (device, app, dates, recordings, order; the photo filters' drawer), Select and the thumbnail size.
+// Search and filters live in the URL, so the page reads them from there.
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
@@ -31,7 +31,7 @@ export const shotSearch: SearchScope = {
   },
   placeholder: 'Search names, apps, devices…',
   label: 'Search screenshots',
-  title: 'The name a file arrived with, its app or its device ( / to focus, Esc to clear)',
+  title: 'File names, apps and devices ( / to focus, Esc to clear)',
 }
 
 /** A laptop for a computer's screenshots (by its folder's name), else a phone. */
@@ -102,7 +102,6 @@ function ShotFiltersDrawer({ onClose }: { onClose: () => void }) {
           ))}
         </Select>
       </Field>
-      <p className="text-xs text-muted">The names files arrived with, apps and devices can also be searched in the box at the top.</p>
     </FilterDrawer>
   )
 }

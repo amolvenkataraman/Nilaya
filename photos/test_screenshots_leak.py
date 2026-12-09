@@ -23,7 +23,7 @@ from users.models import ComptechUser
 
 from .models import (Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo, ShareAlbum_Subscriber,
                      refresh_photo_matviews)
-from .screenshots.models import Screenshot, ScreenshotInfo
+from .screenshots.models import Screenshot
 
 PREFIXES = ("/api/v2/photos", "/api/v2/places", "/api/v2/calendar/insights")
 # GETs that never read photos (static guides, placewise lookups, the session's switch) or are the screenshots' own.
@@ -73,7 +73,6 @@ class ScreenshotLeakTests(TestCase):
         Album_Subscriber.all_kinds.create(album=screens, user=self.me, subscribe_type=0)
         shot = Photo.objects.create(id=shot_id or uuid.uuid4(), **self.alike(screens, "Pixel/Screenshot_1.png"),
                                     **extra)  # its kind comes from the library
-        ScreenshotInfo.objects.create(photo=shot, device="Pixel", source_name="Screenshot_1.png")
         # Behind the API's back: in the shared album, and its cover.
         ShareAlbum_Photo.objects.create(sharealbum=self.shared, photo=shot)
         ShareAlbum.objects.filter(id=self.shared.id).update(cover_photo=shot)
@@ -179,6 +178,7 @@ ALLOWED = {
     "photos/tasks.py": 1,           # Ingest runs over every library the user owns or edits, screenshot ones too
     "photos/api_v2.py": 1,          # ...and so may start for a user whose only library holds screenshots
     "photos/screenshots/moves.py": 2,
+    "photos/screenshots/ingest.py": 1,  # held_in: an Ingest file already a photo or a screenshot isn't routed again
     "photos/screenshots/api.py": 2,  # the user's screenshot libraries (subscriptions of kind "screenshots")
     "photos/management/commands/screenshot_library.py": 1,  # subscribes the owner to a new screenshot library
     "analytics/middleware.py": 1,   # its own table

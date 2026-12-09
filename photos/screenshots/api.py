@@ -22,6 +22,7 @@ from photos import indeximg, models, signed
 from photos.api_common import IdsIn, PhotoOut, _page
 from photos.days import day_range, user_tz
 
+from . import detect, ingest
 from .models import Screenshot, ScreenshotCandidate
 
 router = Router(tags=["screenshots"], auth=django_auth)
@@ -38,7 +39,7 @@ def libraries(user, editable=False):
 
 def shots(request, editable=False):
     """Every screenshot this request may see (hidden ones only in show-hidden mode)."""
-    qs = Screenshot.objects.filter(album_id__in=libraries(request.user, editable)).select_related("shot")
+    qs = Screenshot.objects.filter(album_id__in=libraries(request.user, editable))
     return hidden_mode.visible(qs, request)
 
 
@@ -46,15 +47,15 @@ class ScreenshotOut(Schema):
     id: uuid.UUID
     thumb_url: str
     url: str       # the library file (downloads, copy)
-    view_url: str  # what to show (the same file today; a transcode for formats a browser can't decode)
+    view_url: str  # what to show: the file, as for photos (signed.view_url)
     width: Optional[int]
     height: Optional[int]
     aspect: float
     date_taken: Optional[datetime.datetime]
     video: bool
     length: Optional[int]
-    device: str
-    app: str
+    device: str    # the first folder of its path in the library
+    app: str       # from its name, when the phone put the app there
     size_kb: Optional[int]
     hidden: bool
 
@@ -65,13 +66,11 @@ class ScreenshotOut(Schema):
 
     @staticmethod
     def resolve_device(obj):
-        info = getattr(obj, "shot", None)
-        return info.device if info else "Unknown"
+        return ingest.device(obj.filepath)
 
     @staticmethod
     def resolve_app(obj):
-        info = getattr(obj, "shot", None)
-        return info.app if info else ""
+        return detect.app_from_name(obj.filepath.rsplit("/", 1)[-1])
 
     @staticmethod
     def resolve_size_kb(obj):
@@ -80,19 +79,13 @@ class ScreenshotOut(Schema):
 
 class ScreenshotDetailOut(ScreenshotOut):
     filename: str
-    source_name: str
     library: str
     mimetype: Optional[str]
-    arrived_kb: Optional[int]  # the file as it arrived, before compression
 
     @staticmethod
     def resolve_filename(o): return o.filepath.rsplit("/", 1)[-1]
     @staticmethod
-    def resolve_source_name(o): return o.shot.source_name if hasattr(o, "shot") else o.filepath.rsplit("/", 1)[-1]
-    @staticmethod
     def resolve_library(o): return o.album.name
-    @staticmethod
-    def resolve_arrived_kb(o): return o.shot.orig_size // 1024 if hasattr(o, "shot") and o.shot.orig_size else None
 
 
 class ShotPageOut(Schema):
@@ -107,20 +100,19 @@ def list_screenshots(request, before: Optional[datetime.datetime] = None, before
                      limit: int = 120, device: str = "", app: str = "", start: Optional[datetime.date] = None,
                      end: Optional[datetime.date] = None, q: str = "", video: Optional[bool] = None,
                      order: Literal["newest", "oldest"] = "newest"):
-    """device and app: exact names (from /summary); start/end: the user's days; q: in the file name (as it
-    arrived), the app or the device."""
+    """device and app: exact names (from /summary); start/end: the user's days; q: in the path, which holds the
+    device (its first folder), the file name and the app in it."""
     qs = shots(request)
     if device:
-        qs = qs.filter(shot__device=device)
+        qs = qs.filter(filepath__startswith=f"{device}/")
     if app:
-        qs = qs.filter(shot__app=app)
+        qs = qs.filter(filepath__contains=f"_{app}.")  # Samsung's "Screenshot_20260806_144414_One UI Home.jpg"
     if start or end:
         lo, hi = day_range(request.user, start or datetime.date(1970, 1, 1), end or datetime.date(2999, 12, 31))
         qs = qs.filter(date_taken__gte=lo, date_taken__lt=hi)
     if q.strip():
         text = q.strip()[:128]
-        qs = qs.filter(Q(shot__source_name__icontains=text) | Q(shot__app__icontains=text)
-                       | Q(shot__device__icontains=text))
+        qs = qs.filter(filepath__icontains=text)
     if video is not None:
         qs = qs.filter(video=video)
     return _page(qs, before, limit, before_id, oldest=order == "oldest")
@@ -145,20 +137,32 @@ class ShotSummaryOut(Schema):
     libraries: int          # screenshot libraries the user has (0: show how to set one up)
 
 
+def _counts(rows, n):
+    """[{name, count, last}] of the n biggest groups, from (name, date) pairs."""
+    groups = {}
+    for name, when in rows:
+        count, last = groups.get(name, (0, None))
+        groups[name] = (count + 1, when if last is None or (when and when > last) else last)
+    biggest = sorted(groups.items(), key=lambda g: -g[1][0])[:n]
+    return [{"name": name, "count": count, "last": last} for name, (count, last) in biggest]
+
+
 @router.get("/summary", response=ShotSummaryOut, summary="Counts: in all, per device, per app and per month; the review list")
 def summary(request):
     qs = shots(request)
     agg = qs.aggregate(n=Count("id"), videos=Count("id", filter=Q(video=True)), size=Sum("size_total"),
                        first=Min("date_taken"), last=Max("date_taken"))
-    group = lambda field, n=50: [{"name": r[field] or "Unknown", "count": r["c"], "last": r["l"]} for r in  # noqa: E731
-                                 qs.values(field).annotate(c=Count("id"), l=Max("date_taken")).order_by("-c")[:n]]
     months = [{"name": r["m"].strftime("%Y-%m"), "count": r["c"]} for r in
               qs.exclude(date_taken=None).annotate(m=TruncMonth("date_taken", tzinfo=user_tz(request.user)))
               .values("m").annotate(c=Count("id")).order_by("-m") if r["m"]]
+    # Devices and apps are in the paths: one pass over them (short strings, a few ms for thousands).
+    paths = list(qs.values_list("filepath", "date_taken"))
+    apps = ((detect.app_from_name(path.rsplit("/", 1)[-1]), when) for path, when in paths)
     review = ScreenshotCandidate.objects.filter(verdict=None, photo__album_id__in=_photo_libraries(request.user)).count()
     return {"count": agg["n"], "videos": agg["videos"], "size_kb": agg["size"] or 0, "first": agg["first"],
-            "last": agg["last"], "devices": group("shot__device"),
-            "apps": [a for a in group("shot__app", 30) if a["name"] != "Unknown"], "months": months, "review": review, "libraries": libraries(request.user).count()}
+            "last": agg["last"], "devices": _counts(((ingest.device(path), when) for path, when in paths), 50),
+            "apps": _counts(((app, when) for app, when in apps if app), 30), "months": months, "review": review,
+            "libraries": libraries(request.user).count()}
 
 
 @router.get("/{uuid:shot_id}", response=ScreenshotDetailOut, summary="One screenshot, with what's known about it")

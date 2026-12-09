@@ -1,42 +1,45 @@
-"""Telling a screenshot from a photo, and reading what its name says (when it was taken, in which app).
+"""Telling a screenshot from a photo, and reading what its name says (when it was taken, in which app). No model and
+no decoding: the cheapest signal is tried first, and most files are settled before their pixels could matter.
 
-Signals, strongest first (plans/screenshots-research.md §1.3):
-- strong: a screenshot folder anywhere in the path (sync apps keep the phone's Pictures/Screenshots), a screenshot
-  name (Android, Samsung, Pixel, GNOME, KDE, Windows, macOS, localised ones), or Android's EXIF without a camera
-  (Software "Android ..." and no Make/Model: camera photos always carry Make/Model);
-- medium: a PNG without camera EXIF the size of a known screen (or of one of this owner's screenshots), or a very
-  tall one (a scrolling capture);
-- weak, never used alone: no EXIF at all (app-made share images, chat downloads and edited exports have none too).
+1. The path (no reading at all): a screenshot folder anywhere in it (sync apps keep the phone's Pictures/Screenshots)
+   or a screenshot name (Android, Samsung, Pixel, GNOME, KDE, Windows, macOS, localised ones). Strong.
+2. Only for JPEG and PNG: the file's header and EXIF main block, as Pillow reads them on opening (it decodes nothing
+   until asked; a PNG's EXIF is read only when it comes before the pixels, so a PNG is never decoded for it):
+   - Android's EXIF without a camera (Software "Android ...", no Make/Model; camera photos always carry them): strong;
+   - a camera's Make/Model: a photo, whatever else;
+   - a PNG the size of a known screen (or of one of this owner's screenshots), or a very tall one (a scrolling
+     capture): medium.
+   No EXIF at all is never used alone (app-made share images, chat downloads and edited exports have none either).
 
-Only a strong signal moves a file; a medium one puts the photo on the review list (photos.screenshots.ingest)."""
+Only a strong signal moves a file; a medium one puts the photo on the review list (photos.screenshots.ingest).
+`by_facts` is the one rule, fed from the file at ingest (`classify`) and from the database by Maintenance's "Find
+screenshots" (photos.screenshots.moves), so the two can't disagree. Patterns and sizes: signals.json."""
 
 import datetime
+import json
 import os
 import re
 from dataclasses import dataclass
+from pathlib import Path
+
+from PIL import Image
 
 from photos import imaging
 
+with open(Path(__file__).with_name("signals.json"), encoding="utf-8") as _f:
+    _DATA = json.load(_f)
+
+_FOLDER = re.compile(_DATA["folder"], re.I)
+_NAME = re.compile(_DATA["name"], re.I)
+_COMPUTERS = [(re.compile(pattern, re.I), device) for pattern, device in _DATA["computers"]]
+_DATES = [re.compile(pattern) for pattern in _DATA["dates"]]
+SCREEN_SIZES = frozenset(map(tuple, _DATA["screen_sizes"]))
+TALL = _DATA["tall"]
+# The formats whose header is worth reading: phones save screenshots as PNG, Samsung as JPEG.
+_READ = {"jpg", "jpeg", "png"}
+_MAKE, _MODEL, _SOFTWARE = 0x010F, 0x0110, 0x0131
+
 STRONG, MEDIUM = "strong", "medium"
-
-# Folders screenshots and screen recordings are saved in, on every platform (any level of the path).
-_FOLDER = re.compile(r"(^|/)(screenshots?|screen ?shots?|screen[ _]?record(ings?)?|screencasts?|captures)(/|$)", re.I)
-# Names: English, and the localised macOS/GNOME/Windows ones seen most ("Capture d'écran", "Bildschirmfoto", ...).
-_NAME = re.compile(r"^(screenshot|screen[ _]shot|screen[ _]?recording|screencast|capture[ _]d.(é|e)cran|"
-                   r"bildschirmfoto|schermafbeelding|captura[ _]de[ _]pantalla|istantanea[ _]schermo|zrzut[ _]ekranu)",
-                   re.I)
-SCREEN_RECORDING = re.compile(r"^screen[ _]?recording", re.I)
-
-# Common phone, tablet and desktop screen sizes (portrait for phones). A PNG of exactly this size with no camera
-# EXIF is likely, not certainly, a screenshot: wallpapers and exported images share them.
-SCREEN_SIZES = {
-    (1080, 2400), (1080, 2340), (1080, 2460), (1080, 2316), (1080, 2300), (1080, 2280), (1080, 2220), (1080, 1920),
-    (1440, 3120), (1440, 3200), (1440, 3088), (1440, 2960), (720, 1600), (720, 1520), (750, 1334), (828, 1792),
-    (1170, 2532), (1179, 2556), (1284, 2778), (1290, 2796), (1242, 2688), (1125, 2436), (1206, 2622), (1320, 2868),
-    (1366, 768), (1280, 800), (1440, 900), (1536, 864), (1600, 900), (1680, 1050), (1920, 1080), (1920, 1200),
-    (2560, 1440), (2560, 1600), (2880, 1800), (3024, 1964), (3456, 2234), (3840, 2160),
-}
-TALL = 2.5  # height over width: a scrolling capture (phones are ~2.1-2.3)
 
 
 @dataclass(frozen=True)
@@ -58,60 +61,52 @@ NONE = Signal(None)
 
 def by_path(relpath):
     """The signal from a file's path inside Ingest alone (no reading): a screenshot folder or name."""
-    name = os.path.basename(relpath)
-    if _NAME.match(name):
+    if _NAME.match(os.path.basename(relpath)):
         return Signal(STRONG, "name")
     if _FOLDER.search(os.path.dirname(relpath)):
         return Signal(STRONG, "folder")
     return NONE
 
 
-def by_content(path, known_sizes=frozenset()):
-    """The signal from the file itself: Android's camera-less EXIF (strong), or a PNG of a screen's size or a very
-    tall one without camera EXIF (medium). Videos and unreadable files give none."""
-    try:
-        with imaging.open_image(path) as img:
-            fmt, size = img.format, img.size
-            exif = imaging.exif(img)
-    except Exception:
+def by_facts(png, width, height, camera, software, known_sizes=frozenset()):
+    """The signal from what a file holds: whether it is a PNG, its size, whether EXIF names a camera, and EXIF's
+    Software. Strong for Android's camera-less EXIF; medium for a screen-sized or very tall PNG."""
+    if camera:
         return NONE
-    software = str(exif.get(0x0131) or "")
-    camera = exif.get(0x010F) or exif.get(0x0110)  # Make, Model
-    if software.startswith("Android") and not camera:
+    if str(software or "").startswith("Android"):
         return Signal(STRONG, "android exif")
-    if camera or fmt not in ("PNG", "WEBP"):
+    if not png or not width or not height:
         return NONE
-    w, h = size
-    if (w, h) in SCREEN_SIZES or (h, w) in SCREEN_SIZES or (w, h) in known_sizes:
+    if (width, height) in SCREEN_SIZES or (height, width) in SCREEN_SIZES or (width, height) in known_sizes:
         return Signal(MEDIUM, "screen-sized png")
-    if w and h / w > TALL:
+    if height / width > TALL:
         return Signal(MEDIUM, "tall png")
     return NONE
 
 
+def read_facts(path):
+    """by_facts' arguments but known_sizes, from the file's header and EXIF main block only, or None when it can't
+    be read. Opening reads the header (and a JPEG's EXIF segment); nothing is decoded."""
+    try:
+        with imaging.open_image(path) as img:
+            tags = Image.Exif()
+            if img.info.get("exif"):
+                tags.load(img.info["exif"])  # the main block only: sub-blocks are parsed when asked for
+            return (img.format == "PNG", *img.size, tags.get(_MAKE) or tags.get(_MODEL), tags.get(_SOFTWARE))
+    except Exception:
+        return None
+
+
 def classify(path, relpath, known_sizes=frozenset()):
-    """by_path, else by_content."""
+    """A file's signal, cheapest first: its path; then, for a JPEG or PNG, its header (by_facts)."""
     signal = by_path(relpath)
-    return signal if signal.strength else by_content(path, known_sizes)
+    if signal.strength or relpath.rsplit(".", 1)[-1].lower() not in _READ:
+        return signal
+    facts = read_facts(path)
+    return by_facts(*facts, known_sizes) if facts else NONE
 
 
 # ---------------------------------------------------------------- names
-
-# macOS: "Screenshot 2024-08-04 at 11.32.56 PM", "Screen Shot 2019-09-19 at 11.29.34 AM" (_ after a download)
-_MAC = re.compile(r"(\d{4})-(\d\d)-(\d\d)[ _]at[ _](\d{1,2})\.(\d\d)\.(\d\d)(?:[ _\u202f]?([AaPp][Mm]))?")
-# Each gives year, month, day, hour, minute and maybe second (the first is _MAC, which adds AM/PM).
-_DATES = (
-    _MAC,
-    # GNOME "Screenshot from 2024-08-13 16-42-57"; Xiaomi "Screenshot_2024-01-02-10-11-12-345"
-    re.compile(r"(\d{4})-(\d\d)-(\d\d)[ _-](\d\d)-(\d\d)-(\d\d)"),
-    # Windows 11 "Screenshot 2023-07-28 210831"
-    re.compile(r"(\d{4})-(\d\d)-(\d\d)[ _](\d\d)(\d\d)(\d\d)"),
-    # Android/Pixel/Moto "Screenshot_20250409-014028", Samsung/KDE "Screenshot_20260806_144414", Steam "20241204101112_1"
-    re.compile(r"(?<!\d)(\d{4})(\d\d)(\d\d)[-_]?(\d\d)(\d\d)(\d\d)(?!\d)"),
-    # Flameshot "2024-12-04_10-11" (no seconds)
-    re.compile(r"(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)(?![-\d])"),
-)
-
 
 def _match_date(name):
     """(datetime, end of the match) of the first date pattern in a file name, or (None, 0)."""
@@ -119,33 +114,24 @@ def _match_date(name):
         m = pattern.search(name)
         if not m:
             continue
-        groups, ampm = m.groups(), None
-        if pattern is _MAC:
-            *groups, ampm = groups
-        y, mo, d, h, mi, *sec = (int(g) for g in groups)
-        if ampm and ampm.upper() == "PM" and h < 12:
+        y, mo, d, h, mi, *rest = m.groups()
+        sec = next((int(g) for g in rest if g and g.isdigit()), 0)
+        ampm = next((g.upper() for g in rest if g and g.isalpha()), None)
+        h = int(h)
+        if ampm == "PM" and h < 12:
             h += 12
-        elif ampm and ampm.upper() == "AM" and h == 12:
+        elif ampm == "AM" and h == 12:
             h = 0
         try:
-            return datetime.datetime(y, mo, d, h, mi, sec[0] if sec else 0), m.end()
+            return datetime.datetime(int(y), int(mo), int(d), h, int(mi), sec), m.end()
         except ValueError:
             continue
     return None, 0
 
 
-# Computers' own screenshot names (macOS, GNOME, Windows 11): a file named so was taken on a computer, whatever
-# library it turned up in (photos.screenshots.ingest device_from).
-_COMPUTERS = (
-    (re.compile(r"^(screenshot|screen[ _]shot)[ _]\d{4}-\d\d-\d\d[ _]at[ _]", re.I), "Mac"),
-    (re.compile(r"^screenshot from \d{4}-\d\d-\d\d", re.I), "Linux PC"),
-    (re.compile(r"^screenshot \d{4}-\d\d-\d\d \d{6}", re.I), "Windows PC"),
-)
-
-
 def computer_from_name(name):
     """"Mac", "Linux PC" or "Windows PC" when the name is that system's screenshot name, else None."""
-    return next((label for pattern, label in _COMPUTERS if pattern.match(name)), None)
+    return next((device for pattern, device in _COMPUTERS if pattern.match(name)), None)
 
 
 def date_from_name(name):

@@ -3,9 +3,9 @@ rows in screenshot libraries (Album.kind), so ingest, thumbnails, signed URLs, h
 but they never show where photos do: Photo.objects returns photos only (photos/models.py), and the code here
 reaches screenshots through the Screenshot proxy.
 
-- models: Screenshot, what's known about one (ScreenshotInfo) and the review list (ScreenshotCandidate)
-- detect: telling a screenshot from a photo, its device and app, and its date from the file name
-- ingest: screenshot libraries' Ingest (one subfolder per device), routing from photo ingest, moving between kinds
+- models: Screenshot and the review list (ScreenshotCandidate)
+- detect: telling a screenshot from a photo, and its date and app from the file name (patterns: signals.json)
+- ingest: screenshot libraries' Ingest (one subfolder per device), routing from photo ingest
+- moves: moving items between kinds, the review list, finding screenshots among photos
 - api: /api/v2/photos/screenshots/
-- compress: lossless re-encoding with verify-before-replace
 """
