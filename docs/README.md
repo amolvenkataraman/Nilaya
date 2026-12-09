@@ -63,5 +63,5 @@ Redis  ←→  Celery worker + beat
 | Image processing | Pillow, OpenCV |
 | EXIF reading | Pillow, exifread, PyExifTool |
 | Place names, place search | placewise (offline, as a local service; `geo/`) |
-| AI object detection | YOLO (ultralytics), optional |
+| AI object detection | D-FINE-N (COCO, 80 classes) on ONNX Runtime, optional (`requirements-ai.txt`) |
 | Calendar parsing | icalendar, python-dateutil |

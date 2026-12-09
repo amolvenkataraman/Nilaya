@@ -52,12 +52,12 @@ class PhotosApiTests(TestCase):
     def test_details_browse_and_filters(self):
         p = self.photos[0]
         p.camera_make, p.camera_model, p.location_city, p.location_country = "Google", "Pixel 9", "Toronto", "Canada"
-        p.photo_exif_tags, p.size, p.size_total, p.ai_index_info = {"FNumber": "f/1.7", "ISOSpeedRatings": "100"}, 2048, 4096, {"objects": [0, 5]}
-        p.save()
+        p.photo_exif_tags, p.size, p.size_total, p.ai_index_info = {"FNumber": "f/1.7", "ISOSpeedRatings": "100"}, 2048, 4096, {"objects": [0, 5, 11]}
+        p.save()  # 11: street lights, a tag an earlier model gave that the current one has no label for
         self.client.force_login(self.user)
         d = self.client.get(f"/api/v2/photos/{p.id}/details").json()
         self.assertEqual((d["camera_model"], d["fnumber"], d["city"]), ("Pixel 9", "f/1.7", "Toronto"))
-        self.assertEqual(sorted(o["name"] for o in d["objects"]), ["Car", "Person"])
+        self.assertEqual(sorted(o["name"] for o in d["objects"]), ["Car", "Person"])  # 11 not shown
         cams = self.client.get("/api/v2/photos/browse/cameras").json()
         self.assertEqual(cams[0]["display"], "Pixel 9 (Google)")
         objs = {o["display"]: o["count"] for o in self.client.get("/api/v2/photos/browse/objects").json()}

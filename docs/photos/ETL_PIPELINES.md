@@ -1,6 +1,6 @@
 # Photos App — ETL Pipelines
 
-The Photos app ingests photos and videos from a staging directory, extracts metadata, generates thumbnails, and optionally runs AI object detection. All ingestion logic lives in `photos/indeximg.py`. AI indexing is in `photos/AI/objects.py`. Periodic execution is handled by Celery via `photos/tasks.py`.
+The Photos app ingests photos and videos from a staging directory, extracts metadata, generates thumbnails, and optionally runs AI indexing (duplicates, blur score, object tags). All ingestion logic lives in `photos/indeximg.py`. AI indexing is in `photos/AI/`. Periodic execution is handled by Celery via `photos/tasks.py`.
 
 ---
 
@@ -22,9 +22,11 @@ photo_ingest_for_album()          [photos/indeximg.py]
         ├── Hash computation (MD5)
         └── Materialized view refresh (PhotoLocationCache)
 
-(Separate step)
-AI object detection                [photos/AI/objects.py]
-        └── YOLOv11 → ai_index_info.objects JSON
+(Separate step, after an ingest that found new files: section 2)
+ai_index_photos                    [photos/tasks.py, photos/AI/]
+        ├── duplicates: md5         → Photo.md5_hash
+        ├── quality: blur score     → ai_index_info.blur_score
+        └── objects: D-FINE (ONNX)  → ai_index_info.objects   (optional install)
 ```
 
 ---
@@ -223,36 +225,91 @@ if refresh_matviews:
 
 ---
 
-## 2. AI Object Detection — `photos/AI/objects.py`
+## 2. AI indexing — `photos/AI/` and `ai_index_photos`
 
-**Model:** YOLOv11 (`yolo11n_object365.pt`) — 365 object classes  
-**Confidence threshold:** 0.5
+After an ingest that found new files, `ingest_all_photos` queues `ai_index_photos(photo_ids)` (when
+`PHOTOS_AI_INDEX_ON_INGEST` is on, the default). It runs three steps, **each on its own**: a step that fails (a
+missing library or model, a bug, an unreadable file) is logged with its traceback and the others still run. The
+cheap ones go first:
 
-### Pipeline
+| Step | Module | Stores | Needs |
+|---|---|---|---|
+| duplicates | `photos/AI/duplicates.py` | `Photo.md5_hash` | nothing extra |
+| quality | `photos/AI/quality.py` | `ai_index_info["blur_score"]` (Laplacian variance; images only) | OpenCV (base install) |
+| objects | `photos/AI/objects.py` | `ai_index_info["objects"]` (+ `"objects_model"`) | **the optional AI install** and the model file |
+
+`python manage.py index_photos [--feature=duplicates|quality|objects] [--force] [--sleep=0.1]` runs the same
+steps over the whole library (resumable: done photos are skipped unless `--force`).
+
+### Object detection
+
+**Model:** D-FINE-N trained on COCO (`dfine_n_coco.onnx`, 15 MB), 80 classes, run with ONNX Runtime on the CPU.
+Code and weights Apache-2.0 ([ustc-community/dfine-nano-coco](https://huggingface.co/ustc-community/dfine-nano-coco),
+ONNX export [onnx-community/dfine-nano-coco-ONNX](https://huggingface.co/onnx-community/dfine-nano-coco-ONNX)),
+trained on COCO only (annotations CC BY 4.0; no Objects365, whose terms are academic-only); ONNX Runtime is MIT.
+No PyTorch. It replaced ultralytics' YOLO11n trained on Objects365 (AGPL-3.0) in December 2026:
+[OBJECT_DETECTION_COMPARISON.md](OBJECT_DETECTION_COMPARISON.md) measures the change and lists the labels lost.
+
+**The model and its labels are data:** `photos/AI/objects.json` holds the model (file, pinned URL, sha256), the
+confidence threshold (0.5), one entry per model label (the id stored, the names search and Browse use), and the
+extra search words (`synonyms`, `groups`). Changing the model means changing that file (and running
+`fetch_object_model`); a model file whose class count doesn't match the label list is refused with one log line.
 
 ```
-1. Load Photo by ID
-2. Open image file
-3. Run YOLO inference
-4. Filter detections by confidence ≥ 0.5
-5. Build detection list:
-   [{"name": "dog", "id": 42, "confidence": 0.87}, ...]
-6. Store in photo.ai_index_info["objects"]
-7. photo.save()
+1. Decode the photo upright (EXIF orientation), RGB; JPEGs decoded at 1/2-1/8 scale (at least 640 px)
+   — HEIF through pi-heif; videos: up to 60 frames through OpenCV
+2. Squash to 640x640 (bilinear), scale to 0..1                        [photos/AI/dfine.py, numpy + Pillow]
+3. ONNX Runtime: 300 queries -> logits (300, 80), boxes (300, 4)
+4. Sigmoid scores, best 300 (query, class) pairs, keep score >= threshold
+5. Label 0..79 -> stored id through objects.json "labels" (person 0, car 5, dog 92, toothbrush 226, ...)
+6. photo.merge_ai_index_info(objects=[ids], objects_model="dfine_n_coco")   # the model file's name
 ```
+
+Stored ids are Objects365 class indexes, as the earlier models stored them: each COCO class is stored as the id of
+the same thing there, with the name it had (COCO "tv" is id 37, "Monitor / Tv"; "bird" is 56, "Wild Bird";
+"suitcase" is 120, "Luggage"), so photos tagged before the switch keep being found for those 80. Ids the current
+labels don't have (street lights, glasses, hats... from the old model) stay stored but are not named: photo
+details, Browse and search skip them until `index_photos --feature=objects --force` re-tags the library (about
+0.17 s a photo per core). Boxes and scores are not stored.
+
+**Cost:** about 0.17 s of one CPU core per photo (a bit less than the old model), ~220 MB of RAM in the process
+that runs it, 15 MB on disk plus ONNX Runtime (~17 MB wheel). A video frame costs about 0.5 s (full-size frame
+decode included), so a 60-frame video ~30 s.
+
+### Optional AI install
+
+The base install (`requirements.txt`) has no ML runtime. Object tags need:
+
+```bash
+pip install -r requirements.txt -r requirements-ai.txt   # adds onnxruntime (MIT)
+python manage.py fetch_object_model                      # downloads the model once (ONLINE_MODE only) and checks it
+```
+
+`fetch_object_model` downloads from a URL pinned to one Hugging Face revision and refuses a file whose sha256 is not
+the one in `photos/AI/objects.json` (`f7febe9695cd6f71120abbeb0642d3d6b6c6bcc36f0ba1d79b66d302b5860814`). With `ONLINE_MODE` off it downloads nothing and
+prints the `curl` and `sha256sum -c` commands to copy the file in by hand; `--check` only verifies the file that is
+there. Nothing at run time downloads anything: a missing file is reported, never fetched.
+
+Without onnxruntime or the file, the objects step logs **one line** (`Object detection skipped: ...`) and returns:
+photos get no object tags, object search finds nothing new, and duplicates, blur scores and everything else work.
+
+| Setting | Default | |
+|---|---|---|
+| `PHOTOS_AI_INDEX_ON_INGEST` | `True` (`False` in `settings_local`) | run the three steps after each ingest |
+| `PHOTOS_OBJECTS_MODEL` | `BASE_DIR / "models" / "dfine_n_coco.onnx"` | the model file; `""` switches object detection off. Another D-FINE COCO export (e.g. `dfine_s_coco`) works too: same 80 labels |
+| `PHOTOS_AI_THREADS` | `1` | ONNX Runtime threads per worker process |
 
 ### Querying AI-Indexed Photos
 
-The GIN index on `ai_index_info__objects` enables PostgreSQL containment queries:
+`ai_index_info["objects"]` is a list of ids. On Postgres the GIN index on `ai_index_info` serves containment
+queries; SQLite uses `json_each` (`photos/browse.py`, `photos/search.py` `objects_q`):
 
 ```python
-Photo.objects.filter(ai_index_info__objects__contains=[{"name": "dog"}])
+Photo.objects.filter(ai_index_info__contains={"objects": [92]})   # dog
 ```
 
-Or in SQL:
 ```sql
-SELECT * FROM photos_photo
-WHERE ai_index_info->'objects' @> '[{"name": "dog"}]';
+SELECT * FROM photos_photo WHERE ai_index_info @> '{"objects": [92]}';
 ```
 
 ---
@@ -278,6 +335,14 @@ def ingest_all_photos(user_id=None):
 
 - Passing `user_id` scopes ingestion to one user's albums
 - Materialized view is refreshed once at the end rather than per-album
+- With `PHOTOS_AI_INDEX_ON_INGEST`, the new photos are queued for `ai_index_photos` (section 2)
+
+### Celery worker concurrency
+
+`Comptech.sh` starts the worker with `--concurrency` = the CPU cores less one (left for Daphne and Postgres), at
+least 1 and at most 4: 2 cores → 1, a 4-core Pi → 3, 8 or more → 4. Set `CELERY_CONCURRENCY` in the environment
+of `Comptech.sh` to choose (`CELERY_CONCURRENCY=2 ./Comptech.sh`). Every worker process that tags photos
+loads its own copy of the detector (~200 MB), with `PHOTOS_AI_THREADS` threads.
 
 ---
 
@@ -324,3 +389,5 @@ clock offsets) were removed. Use the management commands instead: `index_photos`
 | ExifTool errors | `ExifToolExecuteError` caught; returns early without updating |
 | Reverse geocoding | Bare `except`; photo saved without city/country |
 | Video capture | `FileNotFoundError` raised if OpenCV cannot open file |
+| AI indexing | Each step (duplicates, quality, objects) in its own `try`: a failure is logged with its traceback and the next step runs; inside a step, a photo that fails is printed and skipped |
+| Object detection unavailable | No onnxruntime, no model file or `PHOTOS_OBJECTS_MODEL = ""`: one log line, the step returns, no tags written |

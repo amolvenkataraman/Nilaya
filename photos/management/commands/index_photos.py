@@ -12,8 +12,10 @@ Features
   quality      Laplacian-variance blur score. Images only (skips video). Fast.
                Score guide: < 30 = blurry, 30–80 = soft, > 80 = acceptable.
 
-  objects      YOLO object detection (YOLOv11). GPU-accelerated when available,
-               CPU otherwise. Slower — plan ~1–5 s/photo on CPU. Images + video.
+  objects      Object detection (D-FINE on ONNX Runtime, CPU, one thread: PHOTOS_AI_THREADS).
+               Slow: ~0.5 s/photo on one laptop core, more on a Pi. Images + video.
+               Needs the optional AI install (requirements-ai.txt) and the model file
+               (manage.py fetch_object_model); without them it's skipped with one line.
 
 Usage examples
 --------------
@@ -45,7 +47,7 @@ class Command(BaseCommand):
                 "Which indexer to run (default: all).\n"
                 "  duplicates  MD5 for duplicate detection (fast)\n"
                 "  quality     Laplacian blur score — images only (fast)\n"
-                "  objects     YOLO object detection — slow, GPU recommended"
+                "  objects     object detection (optional AI install) — slow"
             ),
         )
         parser.add_argument(
@@ -97,7 +99,7 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS("  ✓ Quality done."))
 
         # ------------------------------------------------------------------
-        # objects — YOLO object detection (most compute-intensive, runs last)
+        # objects — object detection (most compute-intensive, runs last)
         # ------------------------------------------------------------------
         if feat in ("all", "objects"):
             from photos.AI import objects as ai_objects
@@ -112,8 +114,8 @@ class Command(BaseCommand):
 
             count = qs.count()
             self.stdout.write(
-                f"Running YOLO object detection on {count} photo(s)...\n"
-                f"  (tip: this is slow on CPU — ~1–5 s/photo; use a GPU if available)"
+                f"Running object detection on {count} photo(s)...\n"
+                f"  (slow on CPU: ~0.5 s/photo per core)"
             )
             ai_objects.run(list(qs.iterator(chunk_size=200)), force_reindex=force, delay=sleep)
             self.stdout.write(self.style.SUCCESS("  ✓ Objects done."))

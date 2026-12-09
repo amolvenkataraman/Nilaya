@@ -4,6 +4,13 @@ SESSION=Comptech
 WORKDIR=/opt/Comptech
 VENV=$WORKDIR/CT_env/bin/activate
 
+# Celery worker processes: CELERY_CONCURRENCY if set, else one per CPU core less one (left for Daphne and
+# Postgres), at least 1 and at most 4. 2 cores -> 1, a 4-core Pi -> 3, 8+ cores -> 4. Each worker that indexes
+# photos holds its own object-detection model (~350 MB), so keep it low on small machines.
+CORES=$(nproc 2>/dev/null || echo 2)
+DEFAULT_CONCURRENCY=$(( CORES - 1 < 1 ? 1 : (CORES - 1 > 4 ? 4 : CORES - 1) ))
+CONCURRENCY=${CELERY_CONCURRENCY:-$DEFAULT_CONCURRENCY}
+
 # Start new tmux session in detached mode
 tmux new-session -d -s "$SESSION" -n main
 
@@ -22,7 +29,7 @@ tmux new-window -t "$SESSION:2" -n idle
 tmux send-keys -t "$SESSION:2" "cd $WORKDIR" C-m
 tmux send-keys -t "$SESSION:2" "source $VENV" C-m
 tmux send-keys -t "$SESSION:2" "export DJANGO_SETTINGS_MODULE=$SESSION.settings" C-m
-tmux send-keys -t "$SESSION:2" "$WORKDIR/CT_env/bin/celery -A $SESSION worker --loglevel=info --concurrency=4" C-m
+tmux send-keys -t "$SESSION:2" "$WORKDIR/CT_env/bin/celery -A $SESSION worker --loglevel=info --concurrency=$CONCURRENCY" C-m
 
 # Window 3: ...
 tmux new-window -t "$SESSION:3" -n idle
