@@ -198,6 +198,24 @@ class SharingFixTests(TestCase):
         from .models import ProjectMember
         ProjectMember.objects.update_or_create(project_id=self.project["id"], user=self.other, defaults={"role": role})
 
+    def test_listing_shared_projects_costs_no_query_per_project(self):
+        from .models import Project, ProjectMember
+        self.share(self.Role.READ)
+        self.api("get", "projects", user=self.other)  # makes the sharee's Inbox
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+        with CaptureQueriesContext(connection) as one:
+            r = self.api("get", "projects", user=self.other).json()
+        for i in range(3):
+            p = Project.objects.create(owner=self.owner, name=f"More {i}")
+            ProjectMember.objects.create(project=p, user=self.other, role=self.Role.WRITE)
+        with CaptureQueriesContext(connection) as four:
+            more = self.api("get", "projects", user=self.other).json()
+        self.assertEqual(len(four), len(one))
+        self.assertEqual(sorted((x["name"], x["role"], x["shared"]) for x in more if x["name"] != "Inbox"),
+                         [("More 0", 1, True), ("More 1", 1, True), ("More 2", 1, True), ("Shared", 0, True)])
+        self.assertEqual([x["role"] for x in r if x["name"] == "Shared"], [0])
+
     def test_admin_cannot_nest_the_owners_project_and_deleting_a_parent_keeps_others_subprojects(self):
         from .models import Project
         self.share(self.Role.ADMIN)
