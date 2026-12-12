@@ -1,4 +1,4 @@
-// The screenshot viewer's details panel: when, the file, and the device and app it came from. No camera, place or
+// The screenshot viewer's details panel: when, the file, its library and the app it came from. No camera, place or
 // objects: screenshots have none.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
@@ -14,7 +14,7 @@ export function ShotInfo({ shot, onClose }: { shot: Shot; onClose: () => void })
   const q = useQuery(shotQuery(shot.id))
   const d: Shot & Partial<ShotDetail> = { ...shot, ...(q.data ?? {}) }
   const when = d.date_taken ? new Date(d.date_taken) : null
-  const filter = (key: 'device' | 'app', value: string) => shotsHref(new URLSearchParams({ [key]: value }))
+  const filter = (key: 'library' | 'app', value: string) => shotsHref(new URLSearchParams({ [key]: value }))
   return (
     <DetailsAside onClose={onClose}>
       {when &&
@@ -40,18 +40,19 @@ export function ShotInfo({ shot, onClose }: { shot: Shot; onClose: () => void })
               .filter(Boolean)
               .join(' · ')}
           </div>
-          <div className={badges}>
-            {d.library && <span className={chipClass()}>{d.library}</span>}
-            {d.mimetype && <span className={chipClass()}>{d.mimetype.replace(/^\w+\//, '').toUpperCase()}</span>}
-          </div>
+          {d.mimetype && (
+            <div className={badges}>
+              <span className={chipClass()}>{d.mimetype.replace(/^\w+\//, '').toUpperCase()}</span>
+            </div>
+          )}
         </>,
         'file',
       )}
       {row(
-        'smartphone',
+        'folder',
         <div className={badges}>
-          <Link className={chipClass({ interactive: true })} to={filter('device', d.device)} onClick={onClose}>
-            {d.device}
+          <Link className={chipClass({ interactive: true })} to={filter('library', String(d.library_id))} onClick={onClose}>
+            {d.library}
           </Link>
           {d.app && (
             <Link className={chipClass({ interactive: true })} to={filter('app', d.app)} onClick={onClose}>

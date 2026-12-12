@@ -1,10 +1,9 @@
-// The Screenshots page's top bar, laid out like the photo grids': the search box (file names, apps, devices),
-// Filters (device, app, dates, recordings, order; the photo filters' drawer), Select and the thumbnail size.
+// The Screenshots page's top bar, laid out like the photo grids': the search box (file names and the apps in them),
+// Filters (library, app, dates, recordings, order; the photo filters' drawer), Select and the thumbnail size.
 // Search and filters live in the URL, so the page reads them from there.
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
-import { Icon } from '../../../components/Icon'
 import { Field, FieldGroup, FieldRow, Input, Select, Switch } from '../../../components/ui'
 import { choice, FilterButton, FilterDrawer } from '../Filters'
 import type { Zoom } from '../PhotoStream'
@@ -29,13 +28,10 @@ export const shotSearch: SearchScope = {
     else p.delete('q')
     return shotsHref(p)
   },
-  placeholder: 'Search names, apps, devices…',
+  placeholder: 'Search names and apps…',
   label: 'Search screenshots',
-  title: 'File names, apps and devices ( / to focus, Esc to clear)',
+  title: 'File names and the apps in them ( / to focus, Esc to clear)',
 }
-
-/** A laptop for a computer's screenshots (by its folder's name), else a phone. */
-export const deviceIcon = (name: string) => (/pc|laptop|mac|desktop|windows|linux/i.test(name) ? 'laptop' : 'smartphone')
 
 export function ShotsTopbar({ zoom, setZoom }: { zoom: Zoom; setZoom: (z: Zoom) => void }) {
   const [params] = useSearchParams()
@@ -79,19 +75,26 @@ function ShotFiltersDrawer({ onClose }: { onClose: () => void }) {
         </Field>
       </FieldRow>
       <Switch checked={f.order === 'oldest'} onChange={(v) => set('order', v ? 'oldest' : '')} label="Oldest first" />
-      <FieldGroup label="Device">
-        <div className="flex flex-wrap gap-1">
-          {(s?.devices ?? []).map((d) => {
-            const on = f.device === d.name
-            return (
-              <button key={d.name} type="button" className={choice(on)} aria-pressed={on} onClick={() => set('device', on ? '' : d.name)}>
-                <Icon name={deviceIcon(d.name)} size={12} />
-                {d.name} <span className="text-muted">{d.count}</span>
-              </button>
-            )
-          })}
-        </div>
-      </FieldGroup>
+      {s && s.libraries.length > 1 && (
+        <FieldGroup label="Library">
+          <div className="flex flex-wrap gap-1">
+            {s.libraries.map((l) => {
+              const on = f.library === String(l.id)
+              return (
+                <button
+                  key={l.id}
+                  type="button"
+                  className={choice(on)}
+                  aria-pressed={on}
+                  onClick={() => set('library', on ? '' : String(l.id))}
+                >
+                  {l.name} <span className="text-muted">{l.count}</span>
+                </button>
+              )
+            })}
+          </div>
+        </FieldGroup>
+      )}
       <Field label="App">
         <Select value={f.app} onChange={(e) => set('app', e.target.value)}>
           <option value="">Any app</option>

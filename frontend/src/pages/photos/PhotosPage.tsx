@@ -26,12 +26,13 @@ const LocatePage = lazy(() => import('./LocatePage').then((m) => ({ default: m.L
 const BrowsePage = lazy(() => import('./BrowsePage').then((m) => ({ default: m.BrowsePage })))
 const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })))
 const StoragePage = lazy(() => import('./StoragePage').then((m) => ({ default: m.StoragePage })))
+const LibrariesPage = lazy(() => import('./LibrariesPage').then((m) => ({ default: m.LibrariesPage })))
 const ScreenshotsPage = lazy(() => import('./screenshots/ScreenshotsPage').then((m) => ({ default: m.ScreenshotsPage })))
 const ReviewPage = lazy(() => import('./screenshots/ReviewPage').then((m) => ({ default: m.ReviewPage })))
 const ShotsTopbar = lazy(() => import('./screenshots/ShotsToolbar').then((m) => ({ default: m.ShotsTopbar })))
 
 /** Screens without a photo grid (no zoom, filters, select or label controls). */
-const NO_GRID = /\/(map|stats|storage|browse|superlatives|geoguessr|locate)\/?$/
+const NO_GRID = /\/(map|stats|storage|browse|superlatives|geoguessr|locate|libraries)\/?$/
 /** The Screenshots page: the same controls in the same places, acting on screenshots (search, filters, select). */
 const SCREENSHOTS = /^\/photos\/screenshots\/?$/
 /** Its review list: a grid of cards with its own buttons, so no controls. */
@@ -104,6 +105,7 @@ export default function PhotosPage() {
           <Route path="superlatives" element={<SuperlativesPage />} />
           <Route path="stats" element={<StatsPage />} />
           <Route path="storage" element={<StoragePage />} />
+          <Route path="libraries" element={<LibrariesPage />} />
           <Route path="browse" element={<BrowsePage />} />
           <Route path="map" element={<PhotoMapPage />} />
           <Route path="geoguessr" element={<GeoguessrPage />} />

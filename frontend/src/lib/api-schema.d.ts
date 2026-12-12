@@ -2001,7 +2001,8 @@ export interface paths {
         /** Library albums (camera folders) you can see */
         get: operations["photos_api_v2_libraries"];
         put?: never;
-        post?: never;
+        /** Add a library in a folder no other library uses; you own it (staff, browser only) */
+        post: operations["photos_api_v2_add_library"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2036,6 +2037,57 @@ export interface paths {
         put?: never;
         /** Show only this library */
         post: operations["photos_api_v2_only_library"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/libraries/{album_id}/screenshots-to": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Where a photo library's screenshots go: one of your screenshot libraries, or nowhere (owner) */
+        put: operations["photos_api_v2_set_screenshots_to"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/libraries/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Folders a new library could use, under the libraries' folder (staff, browser only) */
+        get: operations["photos_api_v2_library_folders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/libraries/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your libraries of either kind, with their folders and where their screenshots go */
+        get: operations["photos_api_v2_manage_libraries"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2157,8 +2209,8 @@ export interface paths {
         };
         /**
          * Screenshots, newest first (order=oldest: oldest first), keyset-paged like /photos/timeline
-         * @description device and app: exact names (from /summary); start/end: the user's days; q: in the path, which holds the
-         *     device (its first folder), the file name and the app in it.
+         * @description library: a screenshot library's id and app: an app's exact name (both from /summary); start/end: the user's
+         *     days; q: in the path (the file name, with the app in it).
          */
         get: operations["photos_screenshots_api_list_screenshots"];
         put?: never;
@@ -2280,7 +2332,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Move photos from the review list (or any you own or edit) to your screenshot library */
+        /** Move photos (from the review list, or any in a library that sends its screenshots somewhere) to the screenshot library their library sends them to */
         post: operations["photos_screenshots_api_move_to_screenshots"];
         delete?: never;
         options?: never;
@@ -2295,7 +2347,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Counts: in all, per device, per app and per month; the review list */
+        /** Counts: in all, per library, per app and per month; the review list */
         get: operations["photos_screenshots_api_summary"];
         put?: never;
         post?: never;
@@ -4800,6 +4852,26 @@ export interface components {
             /** Name */
             name: string;
         };
+        /** FolderOut */
+        FolderOut: {
+            /** Library */
+            library: string | null;
+            /** Name */
+            name: string;
+        };
+        /** FoldersOut */
+        FoldersOut: {
+            /** Base */
+            base: string;
+            /** Folders */
+            folders: components["schemas"]["FolderOut"][];
+            /** More */
+            more: boolean;
+            /** Path */
+            path: string;
+            /** Why Not */
+            why_not: string | null;
+        };
         /** GroupIn */
         GroupIn: {
             /**
@@ -5405,6 +5477,26 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** LibrariesOut */
+        LibrariesOut: {
+            /** Base */
+            base: string | null;
+            /** Libraries */
+            libraries: components["schemas"]["ManagedLibraryOut"][];
+        };
+        /** LibraryIn */
+        LibraryIn: {
+            /**
+             * Kind
+             * @default photos
+             * @enum {string}
+             */
+            kind?: "photos" | "screenshots";
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+        };
         /** LibraryOut */
         LibraryOut: {
             /** Count */
@@ -5469,6 +5561,29 @@ export interface components {
         LoginOut: {
             /** Next */
             next: string;
+        };
+        /** ManagedLibraryOut */
+        ManagedLibraryOut: {
+            /** Count */
+            count: number;
+            /** Folder */
+            folder: string;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "photos" | "screenshots";
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "editor" | "viewer";
+            /** Screenshots To */
+            screenshots_to: number | null;
         };
         /** GroupOut */
         MapGroupOut: {
@@ -6964,8 +7079,6 @@ export interface components {
             aspect: number;
             /** Date Taken */
             date_taken: string | null;
-            /** Device */
-            device: string;
             /** Filename */
             filename: string;
             /** Height */
@@ -6981,6 +7094,8 @@ export interface components {
             length: number | null;
             /** Library */
             library: string;
+            /** Library Id */
+            library_id: number;
             /** Mimetype */
             mimetype: string | null;
             /** Size Kb */
@@ -7004,8 +7119,6 @@ export interface components {
             aspect: number;
             /** Date Taken */
             date_taken: string | null;
-            /** Device */
-            device: string;
             /** Height */
             height: number | null;
             /** Hidden */
@@ -7017,6 +7130,10 @@ export interface components {
             id: string;
             /** Length */
             length: number | null;
+            /** Library */
+            library: string;
+            /** Library Id */
+            library_id: number;
             /** Size Kb */
             size_kb: number | null;
             /** Thumb Url */
@@ -7029,6 +7146,11 @@ export interface components {
             view_url: string;
             /** Width */
             width: number | null;
+        };
+        /** ScreenshotsToIn */
+        ScreenshotsToIn: {
+            /** Library Id */
+            library_id?: number | null;
         };
         /** SearchOut */
         SearchOut: {
@@ -7141,6 +7263,17 @@ export interface components {
             /** Ids */
             ids: string[];
         };
+        /** ShotLibraryOut */
+        ShotLibraryOut: {
+            /** Count */
+            count: number;
+            /** Id */
+            id: number;
+            /** Last */
+            last: string | null;
+            /** Name */
+            name: string;
+        };
         /** ShotPageOut */
         ShotPageOut: {
             /** Items */
@@ -7156,14 +7289,12 @@ export interface components {
             apps: components["schemas"]["ShotCountOut"][];
             /** Count */
             count: number;
-            /** Devices */
-            devices: components["schemas"]["ShotCountOut"][];
             /** First */
             first: string | null;
             /** Last */
             last: string | null;
             /** Libraries */
-            libraries: number;
+            libraries: components["schemas"]["ShotLibraryOut"][];
             /** Months */
             months: components["schemas"]["ShotCountOut"][];
             /** Review */
@@ -11627,6 +11758,30 @@ export interface operations {
             };
         };
     };
+    photos_api_v2_add_library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLibraryOut"];
+                };
+            };
+        };
+    };
     photos_api_v2_set_library_visible: {
         parameters: {
             query?: never;
@@ -11668,6 +11823,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    photos_api_v2_set_screenshots_to: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                album_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenshotsToIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLibraryOut"];
+                };
+            };
+        };
+    };
+    photos_api_v2_library_folders: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoldersOut"];
+                };
+            };
+        };
+    };
+    photos_api_v2_manage_libraries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrariesOut"];
+                };
             };
         };
     };
@@ -11821,8 +12044,8 @@ export interface operations {
                 app?: string;
                 before?: string | null;
                 before_id?: string | null;
-                device?: string;
                 end?: string | null;
+                library?: number | null;
                 limit?: number;
                 order?: "newest" | "oldest";
                 q?: string;

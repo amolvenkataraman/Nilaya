@@ -1,5 +1,5 @@
-"""Screenshots: Album.kind and Photo.kind, the photos-only default managers, the Screenshot proxy and the review
-list (ScreenshotCandidate).
+"""Screenshots: Album.kind, Album.screenshots_to and Photo.kind, the photos-only default managers, the Screenshot
+proxy and the review list (ScreenshotCandidate).
 
 The two photo views read photos_photo directly (no manager), so they get `kind = 0` here: the heat map and the
 per-day counts never count a screenshot. Postgres materialized views are recreated with their unique indexes; the
@@ -99,6 +99,11 @@ class Migration(migrations.Migration):
             model_name='album',
             name='kind',
             field=models.CharField(choices=[('photos', 'Photos'), ('screenshots', 'Screenshots')], default='photos', max_length=16),
+        ),
+        migrations.AddField(
+            model_name='album',
+            name='screenshots_to',
+            field=models.ForeignKey(blank=True, limit_choices_to={'kind': 'screenshots'}, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='screenshots_from', to='photos.album'),
         ),
         migrations.AddField(
             model_name='photo',

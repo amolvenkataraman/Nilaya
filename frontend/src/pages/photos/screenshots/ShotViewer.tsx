@@ -16,7 +16,7 @@ import type { Fit } from '../useZoom'
 import { roundBtn } from '../ViewerActions'
 import { ViewerFrame, viewerDate } from '../ViewerFrame'
 import { dim } from '../ViewerMedia'
-import { deleteShots, hideShots, moveToPhotos, type Shot, shotQuery } from './api'
+import { deleteShots, hideShots, moveToPhotos, type Shot, shotQuery, useManyLibraries } from './api'
 import { ShotInfo } from './ShotInfo'
 
 /** Scale (relative to fit) that shows the image's pixels 1:1 on this screen. */
@@ -64,6 +64,7 @@ export function ShotViewer({
     )
   }
   const when = shot?.date_taken ? new Date(shot.date_taken) : null
+  const many = useManyLibraries()
   return (
     <>
       <ViewerFrame
@@ -78,7 +79,7 @@ export function ShotViewer({
           <>
             {when && <span>{viewerDate(when)}</span>}
             <span className={cn('text-xs font-normal', dim)}>
-              {[when && fmtTime(when), shot?.device, shot?.app].filter(Boolean).join(' · ')}
+              {[when && fmtTime(when), many && shot?.library, shot?.app].filter(Boolean).join(' · ')}
             </span>
           </>
         }

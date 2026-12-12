@@ -1,6 +1,6 @@
 """The screenshot models. Screenshot is a proxy of Photo (same table, same files and thumbnails) whose manager
 returns screenshots only; ScreenshotCandidate is the review list of photos that may be screenshots. Nothing else is
-stored for a screenshot: its device is the first folder of its path, its app is in its name (photos.screenshots)."""
+stored for a screenshot: its app is in its name (photos.screenshots.detect)."""
 
 from django.db import models
 

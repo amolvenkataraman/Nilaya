@@ -11,7 +11,8 @@ no decoding: the cheapest signal is tried first, and most files are settled befo
      capture): medium.
    No EXIF at all is never used alone (app-made share images, chat downloads and edited exports have none either).
 
-Only a strong signal moves a file; a medium one puts the photo on the review list (photos.screenshots.ingest).
+Only a strong signal moves a file, and only out of a photo library that names a screenshot library to send them
+to; a medium one puts the photo on the review list (photos.screenshots.ingest).
 `by_facts` is the one rule, fed from the file at ingest (`classify`) and from the database by Maintenance's "Find
 screenshots" (photos.screenshots.moves), so the two can't disagree. Patterns and sizes: signals.json."""
 
@@ -31,7 +32,6 @@ with open(Path(__file__).with_name("signals.json"), encoding="utf-8") as _f:
 
 _FOLDER = re.compile(_DATA["folder"], re.I)
 _NAME = re.compile(_DATA["name"], re.I)
-_COMPUTERS = [(re.compile(pattern, re.I), device) for pattern, device in _DATA["computers"]]
 _DATES = [re.compile(pattern) for pattern in _DATA["dates"]]
 SCREEN_SIZES = frozenset(map(tuple, _DATA["screen_sizes"]))
 TALL = _DATA["tall"]
@@ -127,11 +127,6 @@ def _match_date(name):
         except ValueError:
             continue
     return None, 0
-
-
-def computer_from_name(name):
-    """"Mac", "Linux PC" or "Windows PC" when the name is that system's screenshot name, else None."""
-    return next((device for pattern, device in _COMPUTERS if pattern.match(name)), None)
 
 
 def date_from_name(name):

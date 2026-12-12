@@ -39,7 +39,11 @@ export function ShotsBar() {
           <span className={label}>Unhide</span>
         </Button>
       )}
-      <Button size="sm" onClick={() => moveToPhotos(qc, ids).then(then)} title="These aren't screenshots: move them to your photo library">
+      <Button
+        size="sm"
+        onClick={() => moveToPhotos(qc, ids).then(then)}
+        title="These aren't screenshots: move them to the photo library that sends screenshots here"
+      >
         <Icon name="photo" size={14} />
         <span className={label}>Move to Photos</span>
       </Button>

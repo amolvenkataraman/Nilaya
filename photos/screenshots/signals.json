@@ -5,13 +5,6 @@
 
   "name": "^(screenshot|screen[ _]shot|screen[ _]?recording|screencast|capture[ _]d.(é|e)cran|bildschirmfoto|schermafbeelding|captura[ _]de[ _]pantalla|istantanea[ _]schermo|zrzut[ _]ekranu)",
 
-  "_computers": "A file with a computer's own screenshot name was taken on that computer, whatever library it arrived in: [pattern, device].",
-  "computers": [
-    ["^(screenshot|screen[ _]shot)[ _]\\d{4}-\\d\\d-\\d\\d[ _]at[ _]", "Mac"],
-    ["^screenshot from \\d{4}-\\d\\d-\\d\\d", "Linux PC"],
-    ["^screenshot \\d{4}-\\d\\d-\\d\\d \\d{6}", "Windows PC"]
-  ],
-
   "_dates": "Dates in screenshot names, tried in order. Groups: year, month, day, hour, minute, then optional seconds and AM/PM. Examples: macOS 'Screenshot 2024-08-04 at 11.32.56 PM'; GNOME 'Screenshot from 2024-08-13 16-42-57', Xiaomi 'Screenshot_2024-01-02-10-11-12-345'; Windows 11 'Screenshot 2023-07-28 210831'; Android/Pixel/Moto 'Screenshot_20250409-014028', Samsung/KDE 'Screenshot_20260806_144414', Steam '20241204101112_1'; Flameshot '2024-12-04_10-11'.",
   "dates": [
     "(\\d{4})-(\\d\\d)-(\\d\\d)[ _]at[ _](\\d{1,2})\\.(\\d\\d)\\.(\\d\\d)(?:[ _\\u202f]?([AaPp][Mm]))?",

@@ -1,18 +1,18 @@
-"""Screenshots arriving and moving: per-device Ingest folders, dates from names, routing out of photo ingest, the
-review list, moves between kinds, and ingest not importing a routed or moved screenshot twice."""
+"""Screenshots arriving and moving: dates from names, routing out of the photo libraries that name a screenshot
+library (and none out of the others), the review list, moves between kinds, ingest not importing a routed or moved
+screenshot twice, and making libraries in Photos › Libraries."""
 
 import datetime
 import os
+import shutil
+import tempfile
 from unittest import mock
 
-from django.db.models import Value
-from django.db.models.functions import Replace
 from django.test import override_settings
 from PIL import Image
 
 from .models import Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo
 from .screenshots import detect, moves
-from .screenshots.ingest import device
 from .screenshots.models import Screenshot, ScreenshotCandidate
 from .test_ingest import IngestCase, jpeg
 
@@ -39,6 +39,8 @@ class ScreenshotCase(IngestCase):
         self.screens = Album.objects.create(name="Screens", owner=self.user, location=self.shots_dir,
                                             kind="screenshots")
         Album_Subscriber.all_kinds.create(album=self.screens, user=self.user, subscribe_type=0)
+        self.album.screenshots_to = self.screens  # the photo library sends its screenshots there
+        self.album.save()
 
     def ingest_screens(self, **settings):
         from .indeximg import photo_ingest_for_album
@@ -87,17 +89,16 @@ class DetectTests(ScreenshotCase):
 
 
 class ScreenshotIngestTests(ScreenshotCase):
-    def test_one_folder_per_device_dated_by_name(self):
+    def test_filed_by_year_and_month_dated_by_name(self):
         png(self.shots_dir + "Ingest/Pixel 9/Screenshot_20250409-014028_Chrome.png", software="Android 14")
         png(self.shots_dir + "Ingest/Work laptop/Screenshot from 2024-08-13 16-42-57.png", size=(1920, 1080))
         png(self.shots_dir + "Ingest/loose.png", size=(400, 300))
         self.assertEqual(len(self.ingest_screens()), 3)
         shots = {s.filepath: s for s in Screenshot.objects.all()}
-        self.assertEqual(set(shots), {"Pixel 9/2025/4/Screenshot_20250409-014028_Chrome.png",
-                                      "Work laptop/2024/8/Screenshot from 2024-08-13 16-42-57.png",
-                                      f"Unknown/{THIS_MONTH}loose.png"})
-        pixel = shots["Pixel 9/2025/4/Screenshot_20250409-014028_Chrome.png"]
-        self.assertEqual((device(pixel.filepath), detect.app_from_name(pixel.filepath), pixel.kind), ("Pixel 9", "Chrome", 1))
+        self.assertEqual(set(shots), {"2025/4/Screenshot_20250409-014028_Chrome.png",
+                                      "2024/8/Screenshot from 2024-08-13 16-42-57.png", f"{THIS_MONTH}loose.png"})
+        pixel = shots["2025/4/Screenshot_20250409-014028_Chrome.png"]
+        self.assertEqual((detect.app_from_name(pixel.filepath), pixel.kind), ("Chrome", 1))
         self.assertEqual(pixel.thumbnail_height, 480)  # the taller screenshot box
         self.assertEqual(Photo.objects.count(), 0)
         self.assertEqual(self.ingest_screens(), [])  # known by content: nothing new
@@ -105,13 +106,13 @@ class ScreenshotIngestTests(ScreenshotCase):
     def test_ingested_like_photos_whatever_the_format(self):
         jpeg(self.shots_dir + "Ingest/Galaxy/Screenshot_20260806_144414_One UI Home.jpg", model="SM-S908U")
         shot = self.ingest_screens()[0]
-        self.assertEqual(shot.filepath, "Galaxy/2026/8/Screenshot_20260806_144414_One UI Home.jpg")
+        self.assertEqual(shot.filepath, "2026/8/Screenshot_20260806_144414_One UI Home.jpg")
         self.assertEqual(shot.camera_model, "SM-S908U")  # its details are read as for any photo
         self.assertTrue(os.path.isfile(shot.get_filepath()))
 
 
 class RoutingTests(ScreenshotCase):
-    def test_strong_screenshots_in_photo_ingest_go_to_the_screenshot_library(self):
+    def test_strong_screenshots_in_photo_ingest_go_to_the_librarys_screenshot_library(self):
         png(self.ingest + "DCIM/Screenshots/20220128_222435.png", size=(540, 960))
         png(self.ingest + "Screenshot_20250409-014028.png")
         png(self.ingest + "IMG_0001.png", size=(1080, 2400), software="Android 13")
@@ -119,12 +120,13 @@ class RoutingTests(ScreenshotCase):
         new = self.run_ingest()
         self.assertEqual([p.filepath for p in new], ["2024/5/IMG_1234.JPG"])
         self.assertEqual(sorted(Screenshot.objects.values_list("filepath", flat=True)), [
-            "Phone/2022/1/20220128_222435.png", "Phone/2025/4/Screenshot_20250409-014028.png",
-            f"Phone/{THIS_MONTH}IMG_0001.png"])
+            "2022/1/20220128_222435.png", "2025/4/Screenshot_20250409-014028.png", f"{THIS_MONTH}IMG_0001.png"])
         self.assertEqual(self.run_ingest(), [])  # their Ingest copies are known now
-        # Known wherever it was filed: the phone's folder in Screenshots was renamed since, it isn't routed again.
-        os.rename(self.shots_dir + "Phone", self.shots_dir + "Pixel")
-        Screenshot.objects.update(filepath=Replace("filepath", Value("Phone/"), Value("Pixel/")))
+        # Known wherever it was filed: one moved to another folder since isn't routed again.
+        shot = Screenshot.objects.get(filepath__startswith="2022/")
+        os.makedirs(self.shots_dir + "old")
+        os.rename(shot.get_filepath(), self.shots_dir + "old/20220128_222435.png")
+        Screenshot.objects.filter(id=shot.id).update(filepath="old/20220128_222435.png")
         self.assertEqual(self.run_ingest(), [])
         self.assertEqual(Screenshot.objects.count(), 3)
 
@@ -142,21 +144,6 @@ class RoutingTests(ScreenshotCase):
         self.assertEqual(self.run_ingest(), [])
         self.assertEqual((Photo.objects.count(), Screenshot.objects.count()), (2, 0))  # not duplicated
 
-    def test_device_is_the_phone_its_photos_come_from_or_the_computer(self):
-        Photo.objects.create(owner=self.user, album=self.album, filepath="a.jpg", orientation="1",
-                             camera_model="Pixel 9 Pro")
-        png(self.ingest + "Screenshot_20250409-014028.png")
-        png(self.ingest + "Screenshot 2024-08-04 at 11.32.56 PM.png", size=(2880, 1800))
-        self.run_ingest()
-        self.assertEqual(sorted(device(p) for p in Screenshot.objects.values_list("filepath", flat=True)),
-                         ["Mac", "Pixel 9 Pro"])
-        # The screenshot library's own folder for that phone wins when one names it.
-        os.rename(self.shots_dir + "Pixel 9 Pro", self.shots_dir + "Pixel 9")
-        Screenshot.objects.update(filepath=Replace("filepath", Value("Pixel 9 Pro/"), Value("Pixel 9/")))
-        png(self.ingest + "Screenshot_20250501-090000.png", colour=(1, 2, 3))
-        self.run_ingest()
-        self.assertEqual(device(Screenshot.objects.get(filepath__contains="20250501").filepath), "Pixel 9")
-
     def test_routing_waits_for_the_screenshot_librarys_lock(self):
         from .indeximg import ingest_lock
         png(self.ingest + "Screenshot_20250409-014028.png")
@@ -168,12 +155,16 @@ class RoutingTests(ScreenshotCase):
         self.run_ingest()
         self.assertEqual(Screenshot.objects.count(), 1)
 
-    def test_without_a_screenshot_library_they_stay_in_ingest(self):
-        self.screens.delete()
+    def test_a_library_that_names_no_screenshot_library_routes_and_lists_nothing(self):
+        self.album.screenshots_to = None
+        self.album.save()
         png(self.ingest + "Screenshot_20250409-014028.png")
-        self.assertEqual(self.run_ingest(), [])
-        self.assertEqual(Photo.all_kinds.count(), 0)
-        self.assertTrue(os.path.isfile(self.ingest + "Screenshot_20250409-014028.png"))
+        png(self.ingest + "wallpaper.png", size=(1080, 2400), colour=(5, 5, 5))
+        with mock.patch.object(detect, "classify") as classify:
+            self.assertEqual(len(self.run_ingest()), 2)  # both plain photos, nothing even looked at
+        classify.assert_not_called()
+        self.assertEqual((Screenshot.objects.count(), ScreenshotCandidate.objects.count()), (0, 0))
+        self.assertEqual(moves.find_in_photo_libraries()["checked"], 0)  # nor by the Find job
 
     def test_medium_ones_are_photos_on_the_review_list(self):
         png(self.ingest + "wallpaper.png", size=(1080, 2400))
@@ -191,7 +182,7 @@ class MoveTests(ScreenshotCase):
         moved, failed = moves.move_many([photo], self.screens)
         self.assertEqual((moved, failed), ([photo.id], {}))
         shot = Screenshot.objects.get()
-        self.assertEqual((shot.id, shot.filepath), (photo.id, f"Phone/{THIS_MONTH}wallpaper.png"))
+        self.assertEqual((shot.id, shot.filepath), (photo.id, f"{THIS_MONTH}wallpaper.png"))
         self.assertTrue(os.path.isfile(shot.get_filepath()))
         self.assertFalse(os.path.exists(self.lib + photo.filepath))
         self.assertFalse(ShareAlbum_Photo.objects.exists())
@@ -204,6 +195,14 @@ class MoveTests(ScreenshotCase):
         moved, _ = moves.move_many([Photo.all_kinds.get(id=photo.id)], self.album)
         back = Photo.objects.get()
         self.assertEqual((back.id, back.filepath, back.thumbnail_height <= 200), (photo.id, photo.filepath, True))
+        self.assertEqual(self.ingest_screens(), [])
+
+    def test_moving_to_photos_deletes_the_copy_in_the_screenshot_librarys_ingest(self):
+        png(self.shots_dir + "Ingest/Pixel/chart.png", size=(800, 600))
+        shot = self.ingest_screens()[0]
+        self.assertEqual(moves.move_many([shot], self.album), ([shot.id], {}))
+        self.assertFalse(os.path.exists(self.shots_dir + "Ingest/Pixel/chart.png"))
+        self.assertEqual(Photo.objects.get().filepath, f"{THIS_MONTH}chart.png")
         self.assertEqual(self.ingest_screens(), [])
 
     def test_a_photo_with_a_raw_stays(self):
@@ -248,22 +247,21 @@ class ApiTests(ScreenshotCase):
 
     def test_list_filter_page_and_summary(self):
         page = self.get(limit=2)
-        self.assertEqual([i["device"] for i in page["items"]], ["Pixel", "Pixel"])
+        self.assertEqual([i["library"] for i in page["items"]], ["Screens", "Screens"])
         rest = self.get(limit=2, before=page["next_before"], before_id=page["next_before_id"])
-        self.assertEqual([i["device"] for i in rest["items"]], ["Laptop"])
-        self.assertEqual(len(self.get(device="Laptop")["items"]), 1)
+        self.assertEqual(len(rest["items"]), 1)
+        self.assertEqual(len(self.get(library=self.screens.id)["items"]), 3)
         self.assertEqual(len(self.get(start="2025-04-10", end="2025-04-10")["items"]), 1)
-        self.assertEqual(self.get(q="chrome")["items"][0]["app"], "Chrome")  # in the name, the app or the device
+        self.assertEqual(self.get(q="chrome")["items"][0]["app"], "Chrome")  # in the name, with the app
         self.assertEqual(len(self.get(app="Chrome")["items"]), 1)
-        self.assertEqual(len(self.get(q="lapt")["items"]), 1)
         self.assertEqual(len(self.get(q="20250410")["items"]), 1)
         s = self.get("/summary")
-        self.assertEqual((s["count"], s["libraries"]), (3, 1))
-        self.assertEqual({d["name"]: d["count"] for d in s["devices"]}, {"Pixel": 2, "Laptop": 1})
+        self.assertEqual(s["count"], 3)
+        self.assertEqual([(lib["id"], lib["count"]) for lib in s["libraries"]], [(self.screens.id, 3)])
         self.assertEqual([(a["name"], a["count"]) for a in s["apps"]], [("Chrome", 1)])
         self.assertEqual([m["name"] for m in s["months"]], ["2025-04", "2024-08"])
         one = self.get(f"/{page['items'][0]['id']}")
-        self.assertEqual((one["filename"], one["device"]), ("Screenshot_20250410-090000.png", "Pixel"))
+        self.assertEqual((one["filename"], one["library_id"]), ("Screenshot_20250410-090000.png", self.screens.id))
 
     def test_the_one_ingest_brings_in_screenshots_too(self):
         from .tasks import ingest_all_photos
@@ -279,18 +277,25 @@ class ApiTests(ScreenshotCase):
             self.assertEqual(self.client.post("/api/v2/photos/ingest").status_code, 202)
         delay.assert_called_once()
 
-    def test_hide_delete_and_no_api_keys(self):
-        from apikeys.models import ApiKey
+    def test_hide_and_delete(self):
         ids = [i["id"] for i in self.get()["items"]]
         self.assertEqual(self.post("/hide", {"ids": ids[:1]}), {"changed": 1})
         self.assertEqual(len(self.get()["items"]), 2)
         path = Screenshot.objects.get(id=ids[1]).get_filepath()
         self.assertEqual(self.post("/delete", {"ids": ids[1:2]}), {"deleted": 1})
         self.assertFalse(os.path.exists(path))
-        _, token = ApiKey.issue(self.user, "k", ["photos:read"])
+
+    def test_api_keys_reach_them_with_the_photos_scope(self):
+        from apikeys.models import ApiKey
+        _, reader = ApiKey.issue(self.user, "r", ["photos:read"])
+        _, writer = ApiKey.issue(self.user, "w", ["photos:write"])
+        _, other = ApiKey.issue(self.user, "t", ["tasks:write"])
         self.client.logout()
-        r = self.client.get("/api/v2/photos/screenshots", HTTP_AUTHORIZATION=f"Bearer {token}")
-        self.assertEqual(r.status_code, 401)
+        call = lambda method, token, url="", **kw: getattr(self.client, method)(  # noqa: E731
+            f"/api/v2/photos/screenshots{url}", HTTP_AUTHORIZATION=f"Bearer {token}", **kw).status_code
+        self.assertEqual((call("get", reader), call("get", other)), (200, 403))
+        hide = {"data": {"ids": [str(Screenshot.objects.first().id)]}, "content_type": "application/json"}
+        self.assertEqual((call("post", reader, "/hide", **hide), call("post", writer, "/hide", **hide)), (403, 200))
 
     def test_review_move_and_keep(self):
         png(self.ingest + "a.png", size=(1080, 2400))
@@ -300,9 +305,102 @@ class ApiTests(ScreenshotCase):
         self.assertEqual(len(listed), 2)
         a, b = listed
         self.assertEqual(self.post("/review/keep", {"ids": [a["id"]]}), {"kept": 1})
+        # "Screenshot" moves it to the library its photo library names (not the user's first).
+        os.makedirs(self.dir + "/other/Ingest")
+        other = Album.objects.create(name="Other", owner=self.user, location=self.dir + "/other/", kind="screenshots")
+        Album_Subscriber.all_kinds.create(album=other, user=self.user, subscribe_type=1)
+        Album.objects.filter(id=self.album.id).update(screenshots_to=other)
         self.assertEqual(self.post("/review/move", {"ids": [b["id"]]})["moved"], [b["id"]])
+        self.assertEqual(Screenshot.objects.get(id=b["id"]).album_id, other.id)
         self.assertEqual(self.client.get("/api/v2/photos/screenshots/review").json(), [])
         self.assertEqual(self.get("/summary")["count"], 4)
+        # And back to the photo library that sends its screenshots there.
         back = self.post("/move-to-photos", {"ids": [b["id"]]})
         self.assertEqual(back["moved"], [b["id"]])
-        self.assertTrue(Photo.objects.filter(id=b["id"]).exists())
+        self.assertEqual(Photo.objects.get(id=b["id"]).album_id, self.album.id)
+        # A library that names none has no review list, and its photos can't be sent anywhere.
+        Album.objects.filter(id=self.album.id).update(screenshots_to=None)
+        ScreenshotCandidate.objects.update(verdict=None)
+        self.assertEqual(self.client.get("/api/v2/photos/screenshots/review").json(), [])
+        self.assertEqual(self.post("/review/move", {"ids": [a["id"]]})["moved"], [])
+
+
+class LibraryTests(ScreenshotCase):
+    """Photos › Libraries: the folder picker, making a library, and where a photo library's screenshots go."""
+
+    def setUp(self):
+        super().setUp()
+        self.user.is_staff = True
+        self.user.save()
+        self.client.force_login(self.user)
+        os.makedirs(self.dir + "/family/kids")
+        self.elsewhere = tempfile.mkdtemp()  # outside the base
+        self.addCleanup(shutil.rmtree, self.elsewhere)
+        os.symlink(self.elsewhere, self.dir + "/family/away")
+
+    def folders(self, path=""):
+        return self.client.get("/api/v2/photos/libraries/folders", {"path": path})
+
+    def create(self, path, name="Kids", kind="photos"):
+        return self.client.post("/api/v2/photos/libraries", {"name": name, "kind": kind, "path": path},
+                                content_type="application/json")
+
+    def test_the_picker_lists_folders_under_the_base_only(self):
+        top = self.folders().json()
+        self.assertEqual(top["base"], self.dir + "/")
+        self.assertEqual({f["name"]: f["library"] for f in top["folders"]},
+                         {"family": None, "lib": "Phone", "screens": "Screens", "thumbs": None})
+        self.assertIsNotNone(top["why_not"])  # the base itself can't be a library
+        self.assertEqual([f["name"] for f in self.folders("family").json()["folders"]], ["kids"])  # no link
+        self.assertIsNone(self.folders("family/kids").json()["why_not"])
+        self.assertIn("uses this folder", self.folders("lib").json()["why_not"])
+        self.assertIn("inside Phone", self.folders("lib/Ingest").json()["why_not"])
+        for bad in ("..", "family/../..", "family/away", "family/away/x", self.elsewhere, ".hidden", "nope"):
+            self.assertEqual(self.folders(bad).status_code, 400, bad)
+
+    def test_making_a_library(self):
+        r = self.create("family/kids/")
+        self.assertEqual(r.status_code, 201)
+        album = Album.objects.get(id=r.json()["id"])
+        self.assertEqual((album.location, album.kind, r.json()["role"]), (self.dir + "/family/kids/", "photos", "owner"))
+        self.assertTrue(os.path.isdir(self.dir + "/family/kids/Ingest"))
+        self.assertTrue(Album_Subscriber.objects.filter(album=album, user=self.user, subscribe_type=0).exists())
+        # A new last folder is made; one deeper isn't. None of the others may be used.
+        self.assertEqual(self.create("family/Screens", kind="screenshots").status_code, 201)
+        self.assertTrue(os.path.isdir(self.dir + "/family/Screens/Ingest"))
+        for bad in ("family/kids", "family/kids/sub", "family", "", "family/a/b", "family/away", "family/away/new",
+                    "../x", "lib/2024"):
+            self.assertEqual(self.create(bad).status_code, 400, bad)
+        self.assertFalse(os.path.exists(self.dir + "/family/a"))
+        self.assertIn("holds Kids", self.folders("family").json()["why_not"])
+        self.assertEqual(os.listdir(self.elsewhere), [])
+
+    def test_only_staff_and_only_in_a_browser(self):
+        from apikeys.models import ApiKey
+        _, token = ApiKey.issue(self.user, "k", ["photos:write"])
+        self.client.logout()
+        r = self.client.post("/api/v2/photos/libraries", {"name": "X", "path": "family/x"},
+                             content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {token}")
+        self.assertEqual(r.status_code, 401)  # it makes folders on the server: a signed-in browser only
+        self.client.force_login(self.user)
+        self.user.is_staff = False
+        self.user.save()
+        self.assertEqual(self.folders().status_code, 403)
+        self.assertEqual(self.create("family/x").status_code, 403)
+        self.assertIsNone(self.client.get("/api/v2/photos/libraries/manage").json()["base"])
+        self.assertFalse(os.path.exists(self.dir + "/family/x"))
+
+    def test_screenshots_go_to(self):
+        url = f"/api/v2/photos/libraries/{self.album.id}/screenshots-to"
+        put = lambda target, u=url: self.client.put(u, {"library_id": target}, content_type="application/json")  # noqa: E731
+        self.assertEqual(put(None).json()["screenshots_to"], None)
+        self.assertEqual(put(self.screens.id).json()["screenshots_to"], self.screens.id)
+        listed = {lib["id"]: lib for lib in self.client.get("/api/v2/photos/libraries/manage").json()["libraries"]}
+        self.assertEqual((listed[self.album.id]["screenshots_to"], listed[self.screens.id]["kind"]),
+                         (self.screens.id, "screenshots"))
+        self.assertEqual(put(self.album.id).status_code, 400)  # not a screenshot library
+        Album_Subscriber.all_kinds.filter(album=self.screens).update(subscribe_type=2)
+        self.assertEqual(put(self.screens.id).status_code, 400)  # one they only view
+        self.assertEqual(put(None, f"/api/v2/photos/libraries/{self.screens.id}/screenshots-to").status_code, 404)
+        Album_Subscriber.objects.filter(album=self.album).update(subscribe_type=1)
+        self.assertEqual(put(None).status_code, 404)  # an editor can't change it

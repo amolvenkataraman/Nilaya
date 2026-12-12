@@ -20,7 +20,7 @@ import { JustifiedDays, useStableSections } from '../JustifiedDays'
 import { remPx, StreamSkeleton, useNextPage, useWidth, videoBadge, type Zoom } from '../PhotoStream'
 import { PickAll, pickedImg, TileCheck, tileBg, tileShade } from '../TilePick'
 import { fmtDuration } from '../util'
-import type { Shot } from './api'
+import { type Shot, useManyLibraries } from './api'
 import { ShotsBar, shotSelection } from './ShotsBar'
 
 /** Target row height in rem: [phone, desktop]. */
@@ -62,9 +62,9 @@ const Tile = memo(function Tile({
         tileBg(picked),
       )}
       style={{ width, height }}
-      aria-label={`${shot.video ? 'Screen recording' : 'Screenshot'}${when ? ` from ${fmtDate(when, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}, ${shot.device}${shot.app ? `, ${shot.app}` : ''}`}
+      aria-label={`${shot.video ? 'Screen recording' : 'Screenshot'}${when ? ` from ${fmtDate(when, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}${shot.app ? `, ${shot.app}` : ''}`}
       aria-pressed={mode ? picked : undefined}
-      title={[shot.device, shot.app].filter(Boolean).join(' · ')}
+      title={shot.app || undefined}
       onClick={(e) => {
         if (press.consumed()) return
         if (mode || e.shiftKey || e.metaKey || e.ctrlKey) {
@@ -113,17 +113,19 @@ type Month = { key: string; label: string; items: Shot[] }
 const monthLabel = (d: Date, now = new Date()) =>
   fmtDate(d, d.getFullYear() === now.getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' })
 
-/** "April 2025  Pixel · Laptop    12 screenshots · 1 recording · 8.1 MB", with pick-all, like a photo day. */
+/** "April 2025  Phone · Laptop    12 screenshots · 1 recording · 8.1 MB" (the libraries, when there are several),
+ *  with pick-all, like a photo day. */
 function MonthHeader({ month }: { month: Month }) {
   const { items, label } = month
   const all = shotSelection.useSelect((s) => s.picked.size > 0 && items.every((x) => s.picked.has(x.id)))
-  const devices = [...new Set(items.map((x) => x.device))]
+  const many = useManyLibraries()
+  const libraries = many ? [...new Set(items.map((x) => x.library))] : []
   const v = items.filter((x) => x.video).length
   return (
     <h2 className="mb-2 flex items-center gap-2 pt-1 text-sm font-semibold tracking-[-0.005em] max-md:flex-wrap max-md:gap-y-0">
       <PickAll all={all} label={`Select all from ${label}`} onClick={() => shotSelection.setMany(items, !all)} />
       <span>{label}</span>
-      <span className="truncate text-xs font-normal text-muted max-md:min-w-0 max-md:flex-1">{devices.join(' · ')}</span>
+      <span className="truncate text-xs font-normal text-muted max-md:min-w-0 max-md:flex-1">{libraries.join(' · ')}</span>
       <span className="ml-auto text-xs font-normal text-muted tabular-nums max-md:ml-0 max-md:basis-full max-md:pl-6.5">
         {[
           items.length - v ? plural(items.length - v, 'screenshot') : '',

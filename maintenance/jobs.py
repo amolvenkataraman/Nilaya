@@ -101,8 +101,9 @@ JOBS = {j.key: j for j in (
         "Hash photos that have no file hash yet, so Duplicates can find exact copies.",
         "Photos", _command("index_photos", feature="duplicates", sleep=0)),
     Job("photo-screenshots", "Find screenshots in photo libraries",
-        "Count the photos that look like screenshots (by name, Android EXIF without a camera, or a screen-sized PNG). "
-        "Nothing is moved; listing them puts them on the Screenshots review list.",
+        "In photo libraries that send their screenshots to a screenshot library, count the photos that look like "
+        "screenshots (by name, Android EXIF without a camera, or a screen-sized PNG). Nothing is moved; listing them "
+        "puts them on the Screenshots review list.",
         "Photos", find_screenshots, (Option("list", "List them for review"),)),
     Job("photo-quality", "Score blur",
         "Score sharpness for photos that have no score yet (Superlatives and the blur filter use it).",

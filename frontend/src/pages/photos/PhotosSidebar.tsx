@@ -42,7 +42,7 @@ export function Sidebar() {
   const country = params.get('country')
   const plain = onTimeline && isPlainTimeline(params)
   // One Ingest for every library the user owns or edits, screenshot libraries included (they aren't in libs).
-  const canIngest = !!libs?.some((l) => l.role === 'owner' || l.role === 'editor') || (shots?.libraries ?? 0) > 0
+  const canIngest = !!libs?.some((l) => l.role === 'owner' || l.role === 'editor') || (shots?.libraries.length ?? 0) > 0
   const at = (p: string) => location.pathname === `/photos/${p}`
   return (
     <>
@@ -69,7 +69,7 @@ export function Sidebar() {
           count={albums?.length}
         />
         {/* Screenshots: their own pages and counts (never in the timeline's), shown once there's a library or a review. */}
-        {shots && (shots.libraries > 0 || shots.review > 0) && (
+        {shots && (shots.libraries.length > 0 || shots.review > 0) && (
           <SideItem
             icon="smartphone"
             label="Screenshots"
@@ -183,6 +183,7 @@ export function Sidebar() {
       )}
       <SideSection title="More">
         {canIngest && <SideItem icon="refresh" label="Ingest new photos" onClick={() => startIngest(qc)} />}
+        <SideItem icon="folder" label="Manage libraries" to="/photos/libraries" active={at('libraries')} />
         <label
           className={cn(sideRow, 'cursor-pointer gap-2.5 hover:bg-hover [&>svg]:flex-none [&>svg]:text-muted')}
           title="Shift+H. Only your own hidden photos; turns itself off after 30 minutes."

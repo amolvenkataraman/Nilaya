@@ -1,11 +1,10 @@
 """Moving an item between a photo library and a screenshot library (the review list's "Move to screenshots" and
 the Screenshots page's "Move to photos"), and finding screenshots among photos.
 
-The file moves with it, to where ingest would have put it (`<device>/<year>/<month>/` in a screenshot library,
-`<year>/<month>/` in a photo library), with a rename on the same disk, else a copy that is compared byte for byte
-before the source goes. The row keeps its id, so its thumbnail and everything pointing at it stay; its kind,
-library and path change, its signed URLs follow (regen_hashes) and its thumbnail is made again for the other
-kind's box. A screenshot leaves every shared album first, and stops being any album's cover. Copies of the file
+The file moves with it, to where ingest would have put it (`<year>/<month>/`), with a rename on the same disk,
+else a copy that is compared byte for byte before the source goes. The row keeps its id, so its thumbnail and
+everything pointing at it stay; its kind, library and path change, its signed URLs follow (regen_hashes) and its
+thumbnail is made again for the other kind's box. A screenshot leaves every shared album first, and stops being any album's cover. Copies of the file
 still in the old library's Ingest go too, as when a photo is deleted (indeximg.delete_photos): the next ingest
 would bring it back there."""
 
@@ -22,7 +21,6 @@ from photos.models import PHOTO, SCREENSHOTS, Photo, ShareAlbum, ShareAlbum_Phot
 from photos.photofile import make_naive
 
 from . import detect
-from .ingest import device_from, library_folder, phone_of
 from .models import ScreenshotCandidate
 
 
@@ -57,11 +55,7 @@ def move(photo, target, ingest_copies=ingest_by_size):
         raise CantMove("Its file is missing")
     name = os.path.basename(photo.filepath)
     dt = make_naive(photo.date_taken) or datetime.datetime.now()
-    if target.kind == SCREENSHOTS:
-        folder = library_folder(target, device_from(name, phone_of(photo.album, target)), dt)
-    else:
-        folder = date_folder(target, dt)
-    state, where = library_slot(src, target, [target], folder, name)
+    state, where = library_slot(src, target, [target], date_folder(target, dt), name)
     if state != "new":
         raise CantMove(f"The other library already has {where}")
     copies = copies_in(src, ingest_copies(photo.album.location))
@@ -108,10 +102,11 @@ def keep_as_photos(photo_ids):
 
 
 def find_in_photo_libraries(list_them=False, progress=None):
-    """Settings › Maintenance "Find screenshots in photo libraries": the photos that look like screenshots,
-    counted by reason. Nothing moves; with list_them, the ones not decided yet go on the review list (where the
-    owner moves them or keeps them as photos)."""
-    rows = Photo.objects.filter(screenshot_review__isnull=True).values_list(
+    """Settings › Maintenance "Find screenshots in photo libraries": the photos that look like screenshots in the
+    libraries that send screenshots somewhere (Album.screenshots_to), counted by reason. Nothing moves; with
+    list_them, the ones not decided yet go on the review list (where the owner moves them to that library or keeps
+    them as photos)."""
+    rows = Photo.objects.filter(album__screenshots_to__isnull=False, screenshot_review__isnull=True).values_list(
         "id", "filepath", "mimetype", "camera_make", "camera_model", "width", "height", "photo_exif_tags__Software")
     total = rows.count()
     found, reasons, samples = [], {}, {}

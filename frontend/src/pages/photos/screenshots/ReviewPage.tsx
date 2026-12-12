@@ -1,7 +1,8 @@
 // Photos › Screenshots › Review (/photos/screenshots/review): photos that may be screenshots (a medium signal at
 // ingest, e.g. a screen-sized PNG with no EXIF, or what the "Find screenshots" job listed). Each is still a photo
-// until the user says otherwise: "Screenshot" moves it to the screenshot library, "Photo" keeps it and takes it off
-// the list for good. Nothing moves on its own.
+// until the user says otherwise: "Screenshot" moves it to the screenshot library its photo library sends
+// screenshots to, "Photo" keeps it and takes it off the list for good. Nothing moves on its own, and photo libraries
+// that send their screenshots nowhere are never listed.
 import { type QueryClient, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link } from 'react-router'
@@ -73,7 +74,7 @@ export function ReviewPage() {
       <PageHead
         title="Might be screenshots"
         back="/photos/screenshots"
-        sub="Photos with some signs of a screenshot. Screenshot moves one to your screenshot library; Photo keeps it where it is."
+        sub="Photos with some signs of a screenshot. Screenshot moves one to the screenshot library its library sends them to; Photo keeps it where it is."
       >
         {all.length > 1 && (
           <>
@@ -94,7 +95,8 @@ export function ReviewPage() {
         isEmpty={(d) => d.length === 0}
         empty={
           <EmptyState icon="check" className="mt-12">
-            Nothing to review. Maintenance › "Find screenshots in photo libraries" can look through what's already there.
+            Nothing to review. Maintenance › "Find screenshots in photo libraries" can look through what's already in the libraries that
+            send their screenshots somewhere (set in <Link to="/photos/libraries">Libraries</Link>).
           </EmptyState>
         }
       >

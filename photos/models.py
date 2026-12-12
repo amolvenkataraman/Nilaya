@@ -50,6 +50,10 @@ class Album(models.Model):
     location = models.CharField(max_length=128)
     split = models.BooleanField(default=True) # Whether photos are split in different folders by year and month
     kind = models.CharField(max_length=16, default=PHOTOS, choices=((PHOTOS, "Photos"), (SCREENSHOTS, "Screenshots")))
+    # A photo library's "screenshots go to": screenshots arriving in its Ingest are filed in this screenshot library
+    # instead, and its photos that may be screenshots are listed for review (photos.screenshots). None: neither.
+    screenshots_to = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True,
+                                       related_name='screenshots_from', limit_choices_to={"kind": SCREENSHOTS})
 
     def __str__(self):
         return f"{self.name} [{self.owner.username}]"

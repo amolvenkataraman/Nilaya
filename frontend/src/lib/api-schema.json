@@ -4586,6 +4586,74 @@
         "title": "FeedOut",
         "type": "object"
       },
+      "FolderOut": {
+        "properties": {
+          "library": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "library"
+        ],
+        "title": "FolderOut",
+        "type": "object"
+      },
+      "FoldersOut": {
+        "properties": {
+          "base": {
+            "title": "Base",
+            "type": "string"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/FolderOut"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "why_not": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why Not"
+          }
+        },
+        "required": [
+          "base",
+          "path",
+          "why_not",
+          "folders",
+          "more"
+        ],
+        "title": "FoldersOut",
+        "type": "object"
+      },
       "GroupIn": {
         "properties": {
           "description": {
@@ -6314,6 +6382,64 @@
         "title": "LabeledValue",
         "type": "object"
       },
+      "LibrariesOut": {
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "libraries": {
+            "items": {
+              "$ref": "#/components/schemas/ManagedLibraryOut"
+            },
+            "title": "Libraries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base",
+          "libraries"
+        ],
+        "title": "LibrariesOut",
+        "type": "object"
+      },
+      "LibraryIn": {
+        "properties": {
+          "kind": {
+            "default": "photos",
+            "enum": [
+              "photos",
+              "screenshots"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 1024,
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "title": "LibraryIn",
+        "type": "object"
+      },
       "LibraryOut": {
         "properties": {
           "count": {
@@ -6475,6 +6601,65 @@
           "next"
         ],
         "title": "LoginOut",
+        "type": "object"
+      },
+      "ManagedLibraryOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "folder": {
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "photos",
+              "screenshots"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "editor",
+              "viewer"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "screenshots_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screenshots To"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "role",
+          "folder",
+          "count",
+          "screenshots_to"
+        ],
+        "title": "ManagedLibraryOut",
         "type": "object"
       },
       "MapGroupOut": {
@@ -10801,10 +10986,6 @@
             ],
             "title": "Date Taken"
           },
-          "device": {
-            "title": "Device",
-            "type": "string"
-          },
           "filename": {
             "title": "Filename",
             "type": "string"
@@ -10843,6 +11024,10 @@
           "library": {
             "title": "Library",
             "type": "string"
+          },
+          "library_id": {
+            "title": "Library Id",
+            "type": "integer"
           },
           "mimetype": {
             "anyOf": [
@@ -10905,12 +11090,12 @@
           "date_taken",
           "video",
           "length",
-          "device",
+          "library_id",
+          "library",
           "app",
           "size_kb",
           "hidden",
           "filename",
-          "library",
           "mimetype"
         ],
         "title": "ScreenshotDetailOut",
@@ -10937,10 +11122,6 @@
               }
             ],
             "title": "Date Taken"
-          },
-          "device": {
-            "title": "Device",
-            "type": "string"
           },
           "height": {
             "anyOf": [
@@ -10972,6 +11153,14 @@
               }
             ],
             "title": "Length"
+          },
+          "library": {
+            "title": "Library",
+            "type": "string"
+          },
+          "library_id": {
+            "title": "Library Id",
+            "type": "integer"
           },
           "size_kb": {
             "anyOf": [
@@ -11023,12 +11212,30 @@
           "date_taken",
           "video",
           "length",
-          "device",
+          "library_id",
+          "library",
           "app",
           "size_kb",
           "hidden"
         ],
         "title": "ScreenshotOut",
+        "type": "object"
+      },
+      "ScreenshotsToIn": {
+        "properties": {
+          "library_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Id"
+          }
+        },
+        "title": "ScreenshotsToIn",
         "type": "object"
       },
       "SearchOut": {
@@ -11354,6 +11561,42 @@
         "title": "ShotHideIn",
         "type": "object"
       },
+      "ShotLibraryOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count",
+          "last",
+          "id"
+        ],
+        "title": "ShotLibraryOut",
+        "type": "object"
+      },
       "ShotPageOut": {
         "properties": {
           "items": {
@@ -11409,13 +11652,6 @@
             "title": "Count",
             "type": "integer"
           },
-          "devices": {
-            "items": {
-              "$ref": "#/components/schemas/ShotCountOut"
-            },
-            "title": "Devices",
-            "type": "array"
-          },
           "first": {
             "anyOf": [
               {
@@ -11441,8 +11677,11 @@
             "title": "Last"
           },
           "libraries": {
+            "items": {
+              "$ref": "#/components/schemas/ShotLibraryOut"
+            },
             "title": "Libraries",
-            "type": "integer"
+            "type": "array"
           },
           "months": {
             "items": {
@@ -11470,11 +11709,10 @@
           "size_kb",
           "first",
           "last",
-          "devices",
+          "libraries",
           "apps",
           "months",
-          "review",
-          "libraries"
+          "review"
         ],
         "title": "ShotSummaryOut",
         "type": "object"
@@ -20620,6 +20858,116 @@
         ],
         "summary": "Library albums (camera folders) you can see",
         "tags": [
+          "photos",
+          "photos"
+        ]
+      },
+      "post": {
+        "operationId": "photos_api_v2_add_library",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedLibraryOut"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Add a library in a folder no other library uses; you own it (staff, browser only)",
+        "tags": [
+          "photos",
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/libraries/folders": {
+      "get": {
+        "operationId": "photos_api_v2_library_folders",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoldersOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Folders a new library could use, under the libraries' folder (staff, browser only)",
+        "tags": [
+          "photos",
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/libraries/manage": {
+      "get": {
+        "operationId": "photos_api_v2_manage_libraries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Your libraries of either kind, with their folders and where their screenshots go",
+        "tags": [
+          "photos",
           "photos"
         ]
       }
@@ -20666,6 +21014,7 @@
         ],
         "summary": "Show or hide a library in the timeline and stats (Sources)",
         "tags": [
+          "photos",
           "photos"
         ]
       }
@@ -20702,6 +21051,61 @@
         ],
         "summary": "Show only this library",
         "tags": [
+          "photos",
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/libraries/{album_id}/screenshots-to": {
+      "put": {
+        "operationId": "photos_api_v2_set_screenshots_to",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "album_id",
+            "required": true,
+            "schema": {
+              "title": "Album Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenshotsToIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedLibraryOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Where a photo library's screenshots go: one of your screenshot libraries, or nowhere (owner)",
+        "tags": [
+          "photos",
           "photos"
         ]
       }
@@ -21124,7 +21528,7 @@
     },
     "/api/v2/photos/screenshots": {
       "get": {
-        "description": "device and app: exact names (from /summary); start/end: the user's days; q: in the path, which holds the\ndevice (its first folder), the file name and the app in it.",
+        "description": "library: a screenshot library's id and app: an app's exact name (both from /summary); start/end: the user's\ndays; q: in the path (the file name, with the app in it).",
         "operationId": "photos_screenshots_api_list_screenshots",
         "parameters": [
           {
@@ -21173,12 +21577,18 @@
           },
           {
             "in": "query",
-            "name": "device",
+            "name": "library",
             "required": false,
             "schema": {
-              "default": "",
-              "title": "Device",
-              "type": "string"
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Library"
             }
           },
           {
@@ -21280,6 +21690,12 @@
         },
         "security": [
           {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
             "SessionAuth": []
           }
         ],
@@ -21309,6 +21725,12 @@
           }
         },
         "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
           {
             "SessionAuth": []
           }
@@ -21340,6 +21762,12 @@
         },
         "security": [
           {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
             "SessionAuth": []
           }
         ],
@@ -21369,6 +21797,12 @@
           }
         },
         "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
           {
             "SessionAuth": []
           }
@@ -21412,6 +21846,12 @@
         },
         "security": [
           {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
             "SessionAuth": []
           }
         ],
@@ -21441,6 +21881,12 @@
           }
         },
         "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
           {
             "SessionAuth": []
           }
@@ -21472,10 +21918,16 @@
         },
         "security": [
           {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
             "SessionAuth": []
           }
         ],
-        "summary": "Move photos from the review list (or any you own or edit) to your screenshot library",
+        "summary": "Move photos (from the review list, or any in a library that sends its screenshots somewhere) to the screenshot library their library sends them to",
         "tags": [
           "screenshots"
         ]
@@ -21499,10 +21951,16 @@
         },
         "security": [
           {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
             "SessionAuth": []
           }
         ],
-        "summary": "Counts: in all, per device, per app and per month; the review list",
+        "summary": "Counts: in all, per library, per app and per month; the review list",
         "tags": [
           "screenshots"
         ]
@@ -21536,6 +21994,12 @@
           }
         },
         "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
           {
             "SessionAuth": []
           }

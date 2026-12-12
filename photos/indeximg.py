@@ -289,11 +289,11 @@ def _ingest(album, user, lock):
     print(f"Found {len(normal_files)} normal files and {len(raw_files)} RAW files.")
 
     from photos.screenshots import ingest as screenshots
-    if album.kind == SCREENSHOTS:  # one folder per device, dated by name first; screenshots have no RAWs
+    if album.kind == SCREENSHOTS:  # dated by name first; screenshots have no RAWs
         steps = ((screenshots.ingest_file, normal_files),)
-    else:  # photos (dated by EXIF first), with screenshots that arrive among them routed away (photos.screenshots.ingest)
-        route = screenshots.Router(album)
-        steps = ((route.photo_or_screenshot, normal_files), (_ingest_raw, raw_files))
+    else:  # photos; a library that names a screenshot library sends the screenshots among them there
+        one = screenshots.Router(album).photo_or_screenshot if album.screenshots_to_id else import_file
+        steps = ((one, normal_files), (_ingest_raw, raw_files))
     new_photos = []
     for ingest_one, files in steps:
         for path, st in files:
@@ -315,12 +315,13 @@ def date_folder(album, dt):
     return f"{dt.year}/{dt.month}/" if album.split else ""
 
 
-def import_file(album, user, family, path, st, folder, dt):
-    """Put the Ingest file `path` in `album` under `folder` (relative to the album, "" or ending in /), taken at
-    `dt` (naive local wall time): a new Photo with its details and thumbnail, or None when the library holds it
-    already (then the Ingest copy goes once it is old: drop_if_old) or can't be compared."""
+def import_file(album, user, family, path, st, dt=None):
+    """Put the Ingest file `path` in `album`, in the folder of its date (date_folder): `dt` (naive local wall time),
+    else what the file says. A new Photo with its details and thumbnail, or None when the library holds it already
+    (then the Ingest copy goes once it is old: drop_if_old) or can't be compared."""
+    dt = dt or _extract_date_taken(path)
     name = os.path.basename(path)
-    state, where = library_slot(path, album, family, folder, name)
+    state, where = library_slot(path, album, family, date_folder(album, dt), name)
     if state == "in library":
         drop_if_old(path, st, f"File {name} is already ingested (as {where})")
         return None

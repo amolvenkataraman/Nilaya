@@ -26,8 +26,10 @@ from .models import (Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Phot
 from .screenshots.models import Screenshot
 
 PREFIXES = ("/api/v2/photos", "/api/v2/places", "/api/v2/calendar/insights")
-# GETs that never read photos (static guides, placewise lookups, the session's switch) or are the screenshots' own.
-NOT_PHOTOS = re.compile(r"/guide\.md$|/places/(geocode|here|outline)$|/photos/hidden-mode$|/photos/screenshots")
+# GETs that never read photos (static guides, placewise lookups, the session's switch, the folder picker) or are the
+# screenshots' own, or list libraries of both kinds on purpose (Photos › Libraries).
+NOT_PHOTOS = re.compile(r"/guide\.md$|/places/(geocode|here|outline)$|/photos/hidden-mode$|/photos/screenshots"
+                        r"|/photos/libraries/(manage|folders)$")
 LAT, LON = 43.4643, -80.5204
 # Required query parameters, by name. A new endpoint with another required parameter fails until it's added here.
 QUERY = {"start": None, "end": None, "south": LAT - 1, "north": LAT + 1, "west": LON - 1, "east": LON + 1,
@@ -180,7 +182,7 @@ ALLOWED = {
     "photos/screenshots/moves.py": 2,
     "photos/screenshots/ingest.py": 1,  # held_in: an Ingest file already a photo or a screenshot isn't routed again
     "photos/screenshots/api.py": 2,  # the user's screenshot libraries (subscriptions of kind "screenshots")
-    "photos/management/commands/screenshot_library.py": 1,  # subscribes the owner to a new screenshot library
+    "photos/api_libraries.py": 3,   # Photos › Libraries: either kind's libraries, their counts; a new one's owner
     "analytics/middleware.py": 1,   # its own table
 }
 

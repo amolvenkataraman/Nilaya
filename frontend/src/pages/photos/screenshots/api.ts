@@ -1,7 +1,7 @@
 // The Screenshots pages' types, queries and actions (/api/v2/photos/screenshots). Query keys start with
 // ['photos', 'screenshots'], so the photo pages' "refresh everything in Photos" also refreshes these, but
 // nothing here ever reads a photo endpoint: screenshots and photos never share a list.
-import { infiniteQueryOptions, type QueryClient, queryOptions } from '@tanstack/react-query'
+import { infiniteQueryOptions, type QueryClient, queryOptions, useQuery } from '@tanstack/react-query'
 import { toast } from '../../../components/toast'
 import { get, post } from '../../../lib/api'
 import { plural } from '../../../lib/format'
@@ -14,7 +14,7 @@ export type Candidate = Schemas['CandidateOut']
 type ShotPage = Schemas['ShotPageOut']
 
 /** The list's filters, by the endpoint's own names; the page's URL carries the same params ('' for off). */
-export const SHOT_FILTERS = ['device', 'app', 'start', 'end', 'video', 'order'] as const
+export const SHOT_FILTERS = ['library', 'app', 'start', 'end', 'video', 'order'] as const
 export type ShotFilters = Record<(typeof SHOT_FILTERS)[number] | 'q', string>
 
 export const readShotFilters = (params: URLSearchParams) =>
@@ -31,6 +31,9 @@ export const shotSummaryQuery = queryOptions({
   queryFn: ({ signal }) => get<ShotSummary>('photos/screenshots/summary', undefined, signal),
   staleTime: Number.POSITIVE_INFINITY,
 })
+
+/** Whether the user has more than one screenshot library: only then do tiles, headers and the viewer name it. */
+export const useManyLibraries = () => useQuery({ ...shotSummaryQuery, select: (s) => s.libraries.length > 1 }).data ?? false
 
 export const shotsQuery = (f: ShotFilters) =>
   infiniteQueryOptions({
