@@ -1,8 +1,11 @@
 // Facts about one task or project that several Tasks views ask: is it saved yet, is it overdue, may I edit
 // it, what's its project called (and its path), where does it land when moved to another day, and what it looks like
 // after an optimistic PATCH. Pure (no React), unit-tested.
-import { dayDiff, isEndOfDay } from '../../lib/dates'
+import { addDays, dayDiff, isEndOfDay } from '../../lib/dates'
 import type { Project, Task } from '../../lib/types'
+
+/** The quick "This weekend" day: the coming Saturday, or today when it's already the weekend. */
+export const thisWeekend = (today: Date): Date => addDays(today, today.getDay() === 0 ? 0 : 6 - today.getDay())
 
 /** Each project's full name ("Work › Clients › Acme"), up to five ancestors deep. */
 export function projectPaths(byId: Map<string, Project>): Map<string, string> {

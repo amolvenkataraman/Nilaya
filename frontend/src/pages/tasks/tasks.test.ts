@@ -32,7 +32,7 @@ describe('bulk helpers', () => {
 import { groupTasks, nestTasks } from './grouping'
 import { repeatText } from './recurrence'
 import { applyPatch } from '../../lib/taskPatch'
-import { parseMinutes, rescheduleTo } from './task'
+import { parseMinutes, rescheduleTo, thisWeekend } from './task'
 import { treeDrop } from './Sidebar'
 import { withFilters } from './params'
 import type { Project, Task } from '../../lib/types'
@@ -212,5 +212,9 @@ describe('task helpers', () => {
       title: 'y',
       assignees: [alex, { id: 'sam', username: 'sam', name: 'sam' }],
     })
+  })
+  it('picks this weekend: the coming Saturday, or today on a Saturday or Sunday', () => {
+    const day = (d: number) => thisWeekend(new Date(2026, 10, d)).getDate() // 2026-11-09 is a Monday
+    expect([day(9), day(13), day(14), day(15)]).toEqual([14, 14, 14, 15])
   })
 })

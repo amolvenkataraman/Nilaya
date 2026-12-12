@@ -7,7 +7,7 @@ import { cn } from '../../lib/cn'
 import { addDays, dayKey, fmtDate, isEndOfDay, startOfDay } from '../../lib/dates'
 import type { TaskDetail } from '../../lib/types'
 import { fmtWhen, popForm, popInput, popRow, propBtn, type Save } from './propField'
-import { isOverdue } from './task'
+import { isOverdue, thisWeekend } from './task'
 import type { IconName } from '../../components/Icon'
 
 const pad = (n: number) => String(n).padStart(2, '0')
@@ -18,7 +18,6 @@ export function DateField({ task, field, save }: { task: TaskDetail; field: 'due
   const [day, setDay] = useState('')
   const [time, setTime] = useState('')
   const today = startOfDay(new Date())
-  const sat = addDays(today, (6 - today.getDay() + 7) % 7 || 7)
   const nextMon = addDays(today, (8 - today.getDay()) % 7 || 7)
   const none = field === 'due' ? 'No due date' : 'No start date'
   /** Keep the current time of day (or 23:59 = all day; 9:00 for a new start). */
@@ -40,7 +39,7 @@ export function DateField({ task, field, save }: { task: TaskDetail; field: 'due
   const quick: [string, Date, IconName][] = [
     ['Today', today, 'sun'],
     ['Tomorrow', addDays(today, 1), 'arrowRight'],
-    ['This weekend', sat, 'calendar'],
+    ['This weekend', thisWeekend(today), 'calendar'],
     ['Next week', nextMon, 'chevronRight'],
     ['In 2 weeks', addDays(today, 14), 'calendar'],
   ]
