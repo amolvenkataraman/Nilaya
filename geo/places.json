@@ -1,0 +1,11 @@
+{
+  "_comment": "Word lists for geo/places.py (GENERIC and COMPASS there say what they do).",
+  "generic": [
+    "lake", "lakes", "park", "parks", "beach", "beaches", "river", "rivers", "bay", "bays", "sea", "seas",
+    "ocean", "oceans", "gulf", "coast", "shore", "water", "waterfront", "island", "islands", "airport", "station", "city",
+    "town", "village", "national", "forest", "valley", "canyon", "hill", "hills", "creek", "harbour", "harbor", "pier",
+    "bridge", "tower", "museum", "university", "downtown", "centre", "center", "area", "region", "state", "province", "country",
+    "north", "south", "east", "west"
+  ],
+  "compass": ["north", "south", "east", "west"]
+}

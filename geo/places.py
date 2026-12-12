@@ -15,8 +15,10 @@ its size (ids_on_or_near_water; the town behind the shore doesn't count); anythi
 airport, a landmark, a postcode, a small park) the photos within its box or a short way around its point."""
 
 import hashlib
+import json
 import math
 import re
+from pathlib import Path
 
 import numpy as np
 from django.core.cache import cache
@@ -49,13 +51,10 @@ def _words(text):
             for w in re.findall(r"[\w]+", text.casefold())}
 
 
-# One of these alone is a kind of place, not a place ("lake" is not Lake Mead); they still count inside a
-# longer phrase ("lake ontario", "bay area").
-GENERIC = frozenset("""lake lakes park parks beach beaches river rivers bay bays sea seas ocean oceans gulf coast shore
-water waterfront island islands airport station city town village national forest valley canyon hill hills creek
-harbour harbor pier bridge tower museum university downtown centre center area region state province country
-north south east west""".split())
-COMPASS = frozenset({"north", "south", "east", "west"})
+# Word lists (geo/places.json): GENERIC words alone are a kind of place, not a place ("lake" is not Lake Mead); they
+# still count inside a longer phrase ("lake ontario", "bay area").
+_WORDS = json.loads(Path(__file__).with_name("places.json").read_text())
+GENERIC, COMPASS = frozenset(_WORDS["generic"]), frozenset(_WORDS["compass"])
 CODE_MIN_SCORE = 0.8  # a three-letter word is an airport's code only when placewise is sure ("yyz", not "bay")
 
 
