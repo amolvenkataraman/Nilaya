@@ -1,7 +1,8 @@
-// The card that sign-in and "request access" share: a mark, a title and a line under it, then the body.
+// The card that sign-in and "request access" share: a mark, a title and a line under it, then the body; and the
+// error and "working" looks of their forms.
 import type { ReactNode } from 'react'
 import { BrandMark } from './PublicFrame'
-import type { IconName } from '../../components/Icon'
+import { Icon, type IconName } from '../../components/Icon'
 
 export function AuthCard({ icon, title, sub, children }: { icon: IconName; title: string; sub: string; children: ReactNode }) {
   return (
@@ -18,3 +19,23 @@ export function AuthCard({ icon, title, sub, children }: { icon: IconName; title
 
 /** The full-width, taller primary button of these cards. `!` because the button's size sets height and text. */
 export const authSubmit = 'h-10! w-full text-base!'
+
+export function AuthAlert({ children }: { children: ReactNode }) {
+  return (
+    <p className="flex items-start gap-2 rounded-sm bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
+      <Icon name="alert" size={14} className="mt-0.75 shrink-0" />
+      {children}
+    </p>
+  )
+}
+
+/** The submit button's label while its request runs: a spinner before the text ("Signing in…"). */
+export function AuthPending({ children }: { children: ReactNode }) {
+  return (
+    <>
+      {/* `!`: the spinner class sets its own colours */}
+      <span className="spinner mr-1 border-[color-mix(in_srgb,currentColor_35%,transparent)]! border-t-current!" />
+      {children}
+    </>
+  )
+}

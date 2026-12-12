@@ -1,12 +1,15 @@
 // /login: sign in with a username and password (POST /auth/login, session cookie + CSRF), then a full
-// page load of ?next= so the server-rendered session tag and the persisted caches start fresh.
+// page load of ?next= so the server-rendered session tag and the persisted caches start fresh. With two-step
+// sign-in on, the server answers a right password with 403 code_required: the code step (CodeStep) follows, and the
+// password, kept here, is sent again with the code.
 import { type FormEvent, useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { Icon } from '../../components/Icon'
 import { Button, Field, Input } from '../../components/ui'
 import { ApiError, post, safeHref } from '../../lib/api'
 import { signedIn } from '../../lib/session'
-import { AuthCard, authSubmit } from './AuthCard'
+import type { Schemas } from '../../lib/types'
+import { AuthAlert, AuthCard, AuthPending, authSubmit } from './AuthCard'
+import { CodeStep } from './CodeStep'
 import { PublicFrame, usePublicTitle } from './PublicFrame'
 
 /** Only a path on this site (the server checks again). */
@@ -25,26 +28,61 @@ export default function Login() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [pending, setPending] = useState(false)
+  const [codeStep, setCodeStep] = useState<{ trustDays: number } | null>(null) // the password was right
   const already = signedIn()
 
   useEffect(() => {
     if (already) window.location.replace(next)
   }, [already, next])
 
-  async function submit(e: FormEvent) {
-    e.preventDefault()
-    if (pending) return
+  /** Resolves false when the server said no (the message is in `error`); on success the page moves on. */
+  async function send(second?: { code: string; remember: boolean }): Promise<boolean> {
     setError('')
     setPending(true)
     try {
-      const res = await post<{ next: string }>('auth/login', { username: username.trim(), password, next })
+      const res = await post<{ next: string }>('auth/login', { username: username.trim(), password, next, ...second })
       window.location.assign(safeNext(res.next))
+      return true
     } catch (err) {
       const status = err instanceof ApiError ? err.status : 0
-      setError(status === 403 ? 'Your session expired. Reload the page and try again.' : (err as Error).message || "Couldn't sign in.")
+      const asked = err instanceof ApiError ? (err.data as Schemas['CodeRequired'] | null) : null
+      if (asked?.code_required) {
+        setCodeStep({ trustDays: asked.trust_days })
+        if (second) setError(err instanceof Error ? err.message : '') // the first ask isn't an error
+      } else {
+        if (status === 400) setCodeStep(null) // the password changed meanwhile: ask for it again
+        setError(status === 403 ? 'Your session expired. Reload the page and try again.' : (err as Error).message || "Couldn't sign in.")
+      }
       setPending(false)
+      return false
     }
   }
+
+  function submit(e: FormEvent) {
+    e.preventDefault()
+    if (!pending) send()
+  }
+
+  if (codeStep)
+    return (
+      <PublicFrame>
+        <CodeStep
+          username={username.trim()}
+          trustDays={codeStep.trustDays}
+          error={error}
+          pending={pending}
+          onSubmit={(code, remember) => send({ code, remember })}
+          onBack={() => {
+            setCodeStep(null)
+            setPassword('')
+            setError('')
+          }}
+        />
+        <p className="mx-auto max-w-[24rem] text-center text-xs text-muted">
+          Lost your phone and your recovery codes? Whoever runs this Nilaya server can turn two-step sign-in off for you.
+        </p>
+      </PublicFrame>
+    )
 
   return (
     <PublicFrame>
@@ -77,22 +115,9 @@ export default function Login() {
               disabled={already}
             />
           </Field>
-          {error && (
-            <p className="flex items-start gap-2 rounded-sm bg-danger-soft px-3 py-2 text-sm text-danger" role="alert">
-              <Icon name="alert" size={14} className="mt-0.75 shrink-0" />
-              {error}
-            </p>
-          )}
+          {error && <AuthAlert>{error}</AuthAlert>}
           <Button variant="primary" type="submit" className={authSubmit} disabled={pending || already || !username.trim() || !password}>
-            {pending || already ? (
-              <>
-                {/* `!`: the spinner class sets its own colours */}
-                <span className="spinner mr-1 border-[color-mix(in_srgb,currentColor_35%,transparent)]! border-t-current!" />
-                Signing in…
-              </>
-            ) : (
-              'Sign in'
-            )}
+            {pending || already ? <AuthPending>Signing in…</AuthPending> : 'Sign in'}
           </Button>
         </form>
         <p className="border-t border-border pt-3 text-center text-sm text-muted">

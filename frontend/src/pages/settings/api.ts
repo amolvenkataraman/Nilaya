@@ -1,5 +1,6 @@
-// Settings' server data: API keys (/keys/), signed-in phones (/devices/), private ICS feeds (/feeds/), the per-app guides and the staff usage
-// summary. Profile and password go through lib/queries (useMe, useUpdateMe) and their own forms.
+// Settings' server data: API keys (/keys/), signed-in phones (/devices/), two-step sign-in (/me/2fa), private ICS feeds
+// (/feeds/), the per-app guides and the staff usage summary. Profile and password go through lib/queries (useMe,
+// useUpdateMe) and their own forms.
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from '../../components/toast'
 import { del, get, getText, patch, post } from '../../lib/api'
@@ -30,6 +31,7 @@ export const settingsKeys = {
   keyApps: ['settings', 'key-apps'] as const,
   feeds: ['settings', 'feeds'] as const,
   devices: ['settings', 'devices'] as const,
+  twoFactor: ['settings', '2fa'] as const,
   usage: (days: number) => ['settings', 'usage', days] as const,
   maintenance: ['settings', 'maintenance'] as const,
   placeSources: ['settings', 'place-sources'] as const,
@@ -159,6 +161,39 @@ export function useSignOutDevice(d: Device) {
     mutationFn: () => del(`devices/${d.id}`),
     onSuccess: () => toast.show(`Signed out ${d.name}`),
     onSettled: () => qc.invalidateQueries({ queryKey: settingsKeys.devices }),
+  })
+}
+
+export type TwoFactor = Schemas['TwoFactorOut']
+export type TwoFactorSetup = Schemas['TwoFactorSetup']
+
+export const twoFactorQuery = () =>
+  queryOptions({ queryKey: settingsKeys.twoFactor, queryFn: ({ signal }) => get<TwoFactor>('me/2fa', undefined, signal) })
+export const useTwoFactor = () => useQuery(twoFactorQuery())
+
+/** A new key for the authenticator app (QR code and text), made once each time the dialog opens: nothing changes until
+ *  useTwoFactorChange('enable') confirms it. Its key is outside settingsKeys.twoFactor, so turning it on doesn't refetch. */
+export const useTwoFactorSetup = () =>
+  useQuery({
+    queryKey: ['settings', '2fa-setup'],
+    queryFn: () => post<TwoFactorSetup>('me/2fa/setup'),
+    staleTime: Number.POSITIVE_INFINITY,
+    gcTime: 0,
+    retry: false,
+  })
+
+/** The changes that need the password again. Each returns the recovery codes to show, if it makes new ones. Errors are
+ *  shown in the dialog. */
+export function useTwoFactorChange(action: 'enable' | 'recovery-codes' | 'disable') {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (body: { password: string; code?: string }) =>
+      (await post<Schemas['RecoveryCodesOut'] | undefined>(`me/2fa/${action}`, body))?.codes ?? [],
+    onSuccess: () => {
+      if (action === 'disable') toast.show('Two-step sign-in is off')
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: settingsKeys.twoFactor }),
+    meta: { errorMessage: () => null },
   })
 }
 

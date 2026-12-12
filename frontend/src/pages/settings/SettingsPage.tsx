@@ -1,5 +1,5 @@
-// Settings: one scrolling page of sections (profile, preferences, password, appearance, devices, shortcuts, developer tools, staff
-// links) with a sidebar that follows the scroll, plus the staff Usage page at /settings/usage.
+// Settings: one scrolling page of sections (profile, preferences, password, two-step sign-in, appearance, devices, shortcuts,
+// developer tools, staff links) with a sidebar that follows the scroll, plus the staff Usage page at /settings/usage.
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { AppShell, SideItem, SideSection, sideItemClass } from '../../components/AppShell'
@@ -20,6 +20,7 @@ import { PlaceSourcesPage } from './PlaceSources'
 import { PreferencesSection } from './Preferences'
 import { ProfileSection } from './Profile'
 import { ShortcutsSection } from './Shortcuts'
+import { TwoStepSection } from './TwoStep'
 import { UsagePage } from './Usage'
 
 interface SectionDef {
@@ -31,6 +32,7 @@ const ACCOUNT: SectionDef[] = [
   { id: 'set-profile', label: 'Profile', icon: 'user' },
   { id: 'set-preferences', label: 'Preferences', icon: 'settings' },
   { id: 'set-password', label: 'Password', icon: 'shield' },
+  { id: 'set-2fa', label: 'Two-step sign-in', icon: 'lock' },
   { id: 'set-appearance', label: 'Appearance', icon: 'sun' },
   { id: 'set-devices', label: 'Devices', icon: 'smartphone' },
   { id: 'set-keys', label: 'Keyboard shortcuts', icon: 'command' },
@@ -155,6 +157,7 @@ export default function SettingsPage() {
             )}
             <PreferencesSection />
             <PasswordSection />
+            <TwoStepSection />
             <AppearanceSection />
             <DevicesSection />
             <ShortcutsSection />

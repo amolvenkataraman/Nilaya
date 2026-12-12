@@ -289,6 +289,12 @@ const P = {
   ),
   menu: <path d="M4 6h16M4 12h16M4 18h16" />,
   shield: <path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.3 7.5 9.5 4.3-1.2 7.5-5 7.5-9.5V6L12 3Z" />,
+  lock: (
+    <>
+      <rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5" />
+      <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 15v2" />
+    </>
+  ),
   gift: (
     <>
       <rect x="3.5" y="8" width="17" height="4" rx="1" />

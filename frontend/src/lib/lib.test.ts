@@ -30,7 +30,7 @@ describe('api client', () => {
     vi.stubGlobal('document', { cookie: 'csrftoken=tok' })
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ detail: 'Nope' }), { status: 400 }))
     vi.stubGlobal('fetch', fetchMock)
-    await expect(api('tasks/', { method: 'POST', body: { title: 'x' } })).rejects.toEqual(new ApiError(400, 'Nope'))
+    await expect(api('tasks/', { method: 'POST', body: { title: 'x' } })).rejects.toEqual(new ApiError(400, 'Nope', { detail: 'Nope' }))
     const [, init] = fetchMock.mock.calls[0]
     expect(init.headers['X-CSRFToken']).toBe('tok')
     expect(init.headers['Content-Type']).toBe('application/json')

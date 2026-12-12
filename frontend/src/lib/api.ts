@@ -7,9 +7,12 @@ export const API_BASE = '/api/v2'
 
 export class ApiError extends Error {
   status: number
-  constructor(status: number, message: string) {
+  /** The error's JSON body, for answers that carry more than a message (sign-in's `code_required`). */
+  data: unknown
+  constructor(status: number, message: string, data: unknown = null) {
     super(message)
     this.status = status
+    this.data = data
   }
 }
 
@@ -124,7 +127,7 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
       data = null
     }
   }
-  if (!res.ok) throw new ApiError(res.status, errorMessage(res.status, data))
+  if (!res.ok) throw new ApiError(res.status, errorMessage(res.status, data), data)
   return data as T
 }
 
