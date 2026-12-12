@@ -3,17 +3,17 @@
 import type { ReactNode } from 'react'
 import { asIcon } from '../../components/Icon'
 import { cn } from '../../lib/cn'
+import { inWeekOrder } from '../../lib/dates'
 import { usePreferences } from '../../lib/preferences'
 import { HABIT_ICONS, HabitIcon } from './HabitBadge'
 import { type HabitTemplate, TEMPLATES } from './habitForm'
 import { WEEKDAY_LETTERS, WEEKDAY_NAMES } from './habitRules'
 
-const MONDAY_FIRST = [0, 1, 2, 3, 4, 5, 6]
-const SUNDAY_FIRST = [6, 0, 1, 2, 3, 4, 5]
+const WEEKDAYS = [0, 1, 2, 3, 4, 5, 6] // bit numbers, Monday first
 
 /** Seven toggles over a weekday bitmask (bit 0 Monday), in the account's week order. */
 export function DayPicker({ value, onChange, label }: { value: number; onChange: (v: number) => void; label: string }) {
-  const order = usePreferences().week_start === 0 ? SUNDAY_FIRST : MONDAY_FIRST
+  const order = inWeekOrder(WEEKDAYS, usePreferences().week_start)
   return (
     <fieldset className="m-0 flex min-w-0 gap-1 border-0 p-0" aria-label={label}>
       {order.map((i) => {
