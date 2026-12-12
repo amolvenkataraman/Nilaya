@@ -128,7 +128,13 @@ class AvailabilityTests(TestCase):
         ComptechUser.objects.create_user("gwen", password="pw", timezone="America/Toronto",
                                          preferences={"work_days": [2, 4], "work_start": "10:00:00", "work_end": "15:30:00"})
         get = lambda d: self.client.get(f"/api/v2/calendar/availability/gwen?date={d}").json()["working"]
-        self.assertIsNone(get("2026-11-03"))  # shares no calendar as busy: hours stay private too
+        # Shares no calendar as busy: signed out, gwen is no one (like a username that doesn't exist), so the
+        # endpoint can't be used to collect usernames and names; signed in, her hours stay private too.
+        self.assertEqual(self.client.get("/api/v2/calendar/availability/gwen?date=2026-11-03").status_code, 404)
+        self.assertEqual(self.client.get("/api/v2/calendar/availability/nobody?date=2026-11-03").status_code, 404)
+        self.client.force_login(ComptechUser.objects.create_user("hana", password="pw"))
+        self.assertIsNone(get("2026-11-03"))
+        self.client.logout()
         cal = Calendar.objects.create(name="Work", owner=ComptechUser.objects.get(username="gwen"))
         Subscriber.objects.create(calendar=cal, user=cal.owner, subscribe_type=0, display_busy=2)
         self.assertEqual(get("2026-11-03"), [{"start": "2026-11-03T10:00:00-05:00", "end": "2026-11-03T15:30:00-05:00"}])

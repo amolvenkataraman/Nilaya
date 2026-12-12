@@ -79,7 +79,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Someone's busy times and working hours on a day, only from calendars they share as busy (times only; no sign-in needed) */
+        /** Someone's busy times and working hours on a day, only from calendars they share as busy (times only; no sign-in needed, but signed out, someone who shares no calendar as busy is a 404) */
         get: operations["scheduler_api_v2_availability"];
         put?: never;
         post?: never;
