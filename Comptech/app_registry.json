@@ -17,7 +17,8 @@
   },
   "apps": {
     "home": {
-      "label": "Home"
+      "label": "Home",
+      "core": true
     },
     "calendar": {
       "label": "Calendar",
@@ -79,12 +80,20 @@
     },
     "notifications": {
       "label": "Notifications",
+      "core": true,
       "django": ["notifications"],
       "api": {"/notifications/": "notifications.api.router"},
       "tasks": ["notifications.tasks"],
       "beat": ["held-notifications", "cleanup-notifications"],
       "scopes": {"notifications": "Notifications"},
       "routes": ["notifications"]
+    }
+  },
+  "shared": {
+    "placewise": {
+      "label": "Place names and place search (the placewise service)",
+      "used_by": ["places", "photos"],
+      "api": {"/places/": "geo.api.router"}
     }
   },
   "integrations": {
@@ -107,7 +116,7 @@
       "requires": ["calendar", "places"]
     },
     "places.photos": {
-      "label": "Photos near places, visits, suggested places, photo heat map; place search on the photo map",
+      "label": "Photos near places, visits, suggested places, photo heat map",
       "requires": ["places", "photos"],
       "api": {"/places/": "map.api_photos.router"}
     },

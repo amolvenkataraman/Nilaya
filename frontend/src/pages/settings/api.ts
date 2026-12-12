@@ -178,16 +178,16 @@ export interface MaintenanceJob {
   /** Newest first, up to 5. */
   runs: MaintenanceRun[]
 }
+export interface Placewise {
+  ok: boolean
+  error?: string
+  data_version?: string
+  uptime_s?: number
+  cache?: { hits: number; misses: number; size: number }
+}
 export interface Maintenance {
-  services: {
-    placewise: {
-      ok: boolean
-      error?: string
-      data_version?: string
-      uptime_s?: number
-      cache?: { hits: number; misses: number; size: number }
-    }
-  }
+  /** placewise only while an app that uses it is on. */
+  services: { placewise?: Placewise }
   jobs: MaintenanceJob[]
 }
 const busy = (r?: MaintenanceRun) => !!r && (r.status === 'queued' || r.status === 'running')

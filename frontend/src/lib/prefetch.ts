@@ -30,7 +30,7 @@ export function prefetchDashboard(qc: QueryClient) {
 /** Every page: the shell's own data (account, unread badge), started before any page chunk arrives. */
 export function prefetchShell(qc: QueryClient) {
   qc.prefetchQuery(meQuery)
-  if (enabled('notifications')) qc.prefetchQuery(notifCountQuery)
+  qc.prefetchQuery(notifCountQuery)
 }
 
 /** Route loaders: a page's first requests start in parallel with its code chunk (same keys as its hooks). */

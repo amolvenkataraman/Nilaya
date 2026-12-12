@@ -6,7 +6,7 @@ import { Button, cardClass, Chip, QueryView, SettingsSection, SkeletonRows, Swit
 import { Icon } from '../../components/Icon'
 import { shortStamp } from '../../lib/dates'
 import { plural } from '../../lib/format'
-import { type Maintenance, type MaintenanceJob, type MaintenanceRun, runIsBusy, useMaintenance, useRunLog, useStartJob } from './api'
+import { type MaintenanceJob, type MaintenanceRun, type Placewise, runIsBusy, useMaintenance, useRunLog, useStartJob } from './api'
 
 export function MaintenancePage() {
   const q = useMaintenance()
@@ -26,7 +26,7 @@ export function MaintenancePage() {
             </div>
           }
         >
-          {(d) => <Services d={d} />}
+          {(d) => d.services.placewise && <Services pw={d.services.placewise} />}
         </QueryView>
       </SettingsSection>
       <QueryView query={q} skeleton={null}>
@@ -52,8 +52,7 @@ function groups(jobs: MaintenanceJob[]): [string, MaintenanceJob[]][] {
   return [...out]
 }
 
-function Services({ d }: { d: Maintenance }) {
-  const pw = d.services.placewise
+function Services({ pw }: { pw: Placewise }) {
   const packs = (pw.data_version ?? '').split('+').filter(Boolean)
   return (
     <div className={cardClass}>

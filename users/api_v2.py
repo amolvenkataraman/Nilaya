@@ -8,8 +8,6 @@ import pytz
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
-from Comptech import registry
-
 from . import preferences as prefs
 from .preferences import Preferences, PreferencesPatch
 
@@ -90,7 +88,7 @@ def update_preferences(request, payload: PreferencesPatch):
     from pydantic import ValidationError
     try:
         saved = prefs.update(request.user, payload)
-        if "quiet_hours" in payload.model_fields_set and registry.on("notifications"):
+        if "quiet_hours" in payload.model_fields_set:
             from notifications.quiet import reschedule_held
             reschedule_held(request.user)
         return saved

@@ -265,7 +265,7 @@ export function LocatePage() {
         </div>
         <div className={tool.mapWrap}>
           <section ref={el} className={tool.map} aria-label="Map: click to place the photo" />
-          {enabled('places.photos') && (
+          {enabled('placewise') && (
             <MapSearch
               onPick={(h) => {
                 const m = map.current

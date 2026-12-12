@@ -10,8 +10,7 @@ import { Toaster, toast } from './components/toast'
 import { persistCache, restoreCache } from './components/resilience'
 import { checkOwnerAtBoot, claimOwner } from './lib/owner'
 import { signedIn } from './lib/session'
-import { type Switch, enabled, whereOn } from './lib/apps'
-import { APPS } from './components/nav'
+import { type Switch, whereOn } from './lib/apps'
 import { followDisplayPrefs } from './lib/preferences'
 import type { Me } from './lib/types'
 import { RouteError } from './pages/RouteError'
@@ -74,7 +73,7 @@ const authed = signedIn()
 const shell = authed ? import('./components/Shell') : null
 if (authed) {
   // Landing on Home: fetch its data in parallel with its code.
-  if (window.location.pathname === '/' && enabled('home')) prefetchDashboard(queryClient)
+  if (window.location.pathname === '/') prefetchDashboard(queryClient)
   prefetchShell(queryClient)
 }
 // A loader starts the page's main requests while its chunk downloads (it returns at once; hooks pick them up).
@@ -116,13 +115,12 @@ const app: RouteObject = {
   errorElement: <RouteError />,
   hydrateFallbackElement: <div className="app-loading" aria-busy="true" />,
   children: only([
-    // Home off: the first app that's on is the start page.
-    enabled('home') ? { index: true, lazy: Dashboard } : { index: true, element: <Navigate to={APPS[0].to} replace /> },
+    { index: true, lazy: Dashboard },
     { app: 'tasks', path: 'tasks', lazy: Tasks, loader: warm(prefetchTasks), shouldRevalidate: never },
     { app: 'calendar', path: 'calendar/*', lazy: Calendar, loader: warm(prefetchCalendar), shouldRevalidate: never },
     { app: 'photos', path: 'photos/*', lazy: Photos, loader: warm(prefetchPhotos), shouldRevalidate: never },
     { app: 'places', path: 'places', lazy: Places },
-    { app: 'notifications', path: 'notifications', lazy: Notifications },
+    { path: 'notifications', lazy: Notifications },
     { path: 'settings/*', lazy: Settings },
     { path: 'users/:username', lazy: UserProfile },
     { app: 'habits', path: 'habits/*', lazy: Habits },

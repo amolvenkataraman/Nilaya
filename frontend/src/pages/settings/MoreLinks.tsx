@@ -26,7 +26,7 @@ export function MoreSection({ username }: { username?: string }) {
     <SettingsSection id="set-links" title="More">
       <div className={cardClass}>
         {username && <SettingLink icon="user" label="Your profile" note="As others see it" to={userPath(username)} />}
-        {enabled('places') && (
+        {enabled('placewise') && (
           <SettingLink icon="pin" label="Place data sources" note="Where place names and outlines come from" to="/settings/place-sources" />
         )}
       </div>

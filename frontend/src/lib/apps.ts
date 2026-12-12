@@ -4,7 +4,8 @@
 // dev server's own index.html): everything is on.
 //
 // enabled() is the one check for every cross-app feature: enabled('photos') for an app, enabled('calendar.photos') for an
-// integration. The server computes an integration as off when an app it needs is off, so one lookup answers both.
+// integration, enabled('placewise') for a shared service. The server computes an integration as off when an app it
+// needs is off, and a shared service as off when no app that uses it is on, so one lookup answers each.
 
 export const APP_IDS = ['home', 'calendar', 'tasks', 'habits', 'contacts', 'photos', 'places', 'notifications'] as const
 /** Mirrors Comptech/app_registry.json "integrations" (apps.test.ts keeps them in step). */
@@ -23,9 +24,11 @@ export const INTEGRATION_IDS = [
   'home.habits',
   'home.notifications',
 ] as const
+/** Mirrors "shared": services on while any app that uses them is on (placewise: Places or Photos). */
+export const SHARED_IDS = ['placewise'] as const
 export type AppId = (typeof APP_IDS)[number]
 export type IntegrationId = (typeof INTEGRATION_IDS)[number]
-export type Switch = AppId | IntegrationId
+export type Switch = AppId | IntegrationId | (typeof SHARED_IDS)[number]
 
 /** What's off, from the page's meta tag. */
 export function readOff(doc: Document | undefined = typeof document === 'undefined' ? undefined : document): ReadonlySet<string> {

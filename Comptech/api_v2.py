@@ -47,7 +47,8 @@ class Api(NinjaAPI):
     SPLIT_FROM = {"scheduler.api_calendars": "scheduler.api_v2", "scheduler.api_events": "scheduler.api_v2",
                   "scheduler.api_insights": "scheduler.api_v2", "tasks.api_projects": "tasks.api",
                   "tasks.api_tasks": "tasks.api", "photos.api_albums": "photos.api_v2",
-                  "photos.api_insights": "photos.api_v2", "map.api_photos": "map.api_v2"}
+                  "photos.api_insights": "photos.api_v2", "map.api_photos": "map.api_v2",
+                  "geo.api": "map.api_v2"}
 
     def get_openapi_operation_id(self, operation):
         module = operation.view_func.__module__

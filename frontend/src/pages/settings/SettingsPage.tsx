@@ -45,7 +45,7 @@ const ADMIN: SectionDef = { id: 'set-admin', label: 'Admin', icon: 'wrench' }
 const SUBPAGES: Record<string, { title: string; staff: boolean; render: () => ReactNode }> = {
   usage: { title: 'Usage', staff: true, render: () => <UsagePage /> },
   maintenance: { title: 'Maintenance', staff: true, render: () => <MaintenancePage /> },
-  ...(enabled('places') && { 'place-sources': { title: 'Place data sources', staff: false, render: () => <PlaceSourcesPage /> } }),
+  ...(enabled('placewise') && { 'place-sources': { title: 'Place data sources', staff: false, render: () => <PlaceSourcesPage /> } }),
 }
 const MORE: SectionDef = { id: 'set-links', label: 'More', icon: 'external' }
 

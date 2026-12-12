@@ -8,7 +8,6 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { Icon, type IconName } from './Icon'
 import { Avatar, Dot, Menu, MenuItem, MenuLabel, MenuSeparator, useIsPhone } from './ui'
 import { NotificationBell } from './NotificationBell'
-import { enabled } from '../lib/apps'
 import { ALL_APPS, APPS, STAFF_APPS, type AppDef } from './nav'
 import { logout, useGlobals, usePageTitle } from './Shell'
 import { useMe } from '../lib/queries'
@@ -199,7 +198,7 @@ function GlobalItems() {
         <span className="flex-1 max-[1100px]:hidden">Search</span>
         <span className="kbd max-[1100px]:hidden!">{mac ? '⌘' : 'Ctrl'} K</span>
       </button>
-      {enabled('notifications') && <NotificationBell />}
+      <NotificationBell />
       <button
         type="button"
         className={buttonClass({ variant: 'ghost', icon: true, className: 'max-md:hidden' })}

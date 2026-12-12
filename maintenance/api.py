@@ -14,6 +14,8 @@ from ninja import Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
 
+from Comptech import registry
+
 from .jobs import available
 from .models import Run
 
@@ -78,7 +80,7 @@ def jobs(request):
                 .annotate(has_log=Length("log"))[:200]):
         runs.setdefault(run.job, []).append(run)
     return {
-        "services": {"placewise": _placewise()},
+        "services": {"placewise": _placewise()} if registry.on("placewise") else {},
         "jobs": [{"key": j.key, "title": j.title, "description": j.description, "group": j.group,
                   "options": [{"key": o.key, "label": o.label, "default": o.default} for o in j.options],
                   "runs": [RunListOut.from_orm(r).dict() for r in runs.get(j.key, [])[:5]]}

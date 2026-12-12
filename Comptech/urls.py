@@ -12,9 +12,11 @@ import re
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
+from django.http import Http404
 from django.urls import include, path, re_path
 from django.utils.module_loading import import_string
 from django.views.generic import RedirectView
+from django.views.static import serve
 
 from Comptech import registry, spa
 
@@ -35,6 +37,16 @@ def admin_site(switches):
     return site
 
 
+def media(off_files):
+    """Uploads for the dev server (DEBUG; nginx serves them in production), leaving out the files of apps that are
+    off: the paths the rules of `manage.py apps nginx` refuse (Switches.off_files)."""
+    def view(request, path, document_root):
+        if off_files and off_files.match(request.path):
+            raise Http404
+        return serve(request, path, document_root=document_root)
+    return view
+
+
 def build(switches):
     from Comptech.api_v2 import api as api_v2, build as build_api
 
@@ -52,7 +64,7 @@ def build(switches):
     files = switches.local_files if getattr(settings, "SERVE_FILES_WITH_DJANGO", False) else []  # local testing only (no nginx)
     patterns += [path(route, import_string(view)) for route, view in (*switches.urls, *files)]
     if settings.DEBUG:
-        patterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+        patterns += static(settings.MEDIA_URL, media(switches.off_files), document_root=settings.MEDIA_ROOT)
     # The app (and old-URL redirects) for every other path; unknown paths under a reserved prefix 404.
     patterns.append(re_path(r"^(?!(?:%s)(?:/|$)).*$" % "|".join(map(re.escape, spa.RESERVED)), spa.index, name="spa"))
     return patterns

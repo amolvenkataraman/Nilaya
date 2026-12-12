@@ -1,6 +1,7 @@
 """App switches (Comptech/registry.py, docs/APPS.md): the registry and switches file, every app switched off and every
-app on alone (its URLs, API, guide, feeds, pages and admin 404, its scopes are refused, its beat entries and tasks
-aren't scheduled, the rest still works), and each cross-app integration switched off cleanly."""
+app on alone (its URLs, API, guide, feeds, pages, files and admin 404, its scopes are refused, its beat entries and
+tasks aren't scheduled, the rest still works), each cross-app integration switched off cleanly, the core apps always
+on, and placewise on while an app that uses it is."""
 
 import datetime
 import io
@@ -23,7 +24,8 @@ from Comptech import registry
 from Comptech.tests import built_app
 from users.models import ComptechUser
 
-ALL_APPS = list(registry.APPS)
+ALL_APPS = [a for a in registry.APPS if a in registry.SWITCHABLE]  # Home and Notifications are core: always on
+CORE_APPS = set(registry.APPS) - set(ALL_APPS)
 # One cheap signed-in GET per app (200 for a new user), and the page it opens at.
 SMOKE = {
     "calendar": "/api/v2/calendar/calendars",
@@ -114,24 +116,43 @@ class RegistryTests(SimpleTestCase):
             s.on("faces")
 
     def test_derived_lists(self):
-        s = registry.Switches(["photos", "notifications"])
+        s = registry.Switches(["photos"])
         self.assertNotIn("photos", s.scopes)
         self.assertIn("me", s.scopes)
         self.assertNotIn("photos", s.task_packages)
-        self.assertNotIn("notifications", s.task_packages)
-        self.assertNotIn("held-notifications", s.beat)
-        self.assertNotIn("auto-reminders", registry.Switches(["notifications", "calendar.tasks"]).beat)
-        self.assertIn("auto-reminders", registry.Switches(["notifications"]).beat)  # deadlines still become tasks
+        reminders = ["calendar.reminders", "tasks.reminders"]
+        self.assertNotIn("auto-reminders", registry.Switches([*reminders, "calendar.tasks"]).beat)
+        self.assertIn("auto-reminders", registry.Switches(reminders).beat)  # deadlines still become tasks
         self.assertTrue(s.off_route.match("/photos"))
         self.assertTrue(s.off_route.match("/shared/album/x"))
         self.assertFalse(s.off_route.match("/photosynthesis"))
         self.assertFalse(s.off_route.match("/calendar"))
 
-    def test_nginx_rules(self):
+    def test_nginx_rules_and_local_files_refuse_the_same(self):
         self.assertEqual(registry.Switches().nginx(), "")
-        rules = registry.Switches(["photos"]).nginx()
+        self.assertIsNone(registry.Switches().off_files)
+        s = registry.Switches(["photos"])
         for pattern in registry.APPS["photos"]["nginx"]:
-            self.assertIn(f'location ~ "{pattern}" {{ return 404; }}', rules)
+            self.assertIn(f'location ~ "{pattern}" {{ return 404; }}', s.nginx())
+        self.assertTrue(s.off_files.match(f"{settings.MEDIA_URL}photos/album/1/a.jpg"))
+        self.assertFalse(s.off_files.match(f"{settings.MEDIA_URL}users/profile_pictures/a.jpg"))
+
+    def test_core_apps_are_always_on(self):
+        s = registry.Switches(["home", "notifications", "photos"])
+        self.assertTrue(s.on("home") and s.on("notifications"))
+        self.assertEqual(s.off_requested, {"photos"})
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "apps.json"
+            path.write_text('{"off": ["notifications", "photos", "placewise"]}')
+            self.assertEqual(registry.read(path), (["photos"], ["notifications", "placewise"]))
+
+    def test_placewise_is_on_while_an_app_that_uses_it_is(self):
+        self.assertEqual(registry.SHARED["placewise"]["used_by"], ["places", "photos"])
+        for off, on in (([], True), (["places"], True), (["photos"], True), (["places", "photos"], False)):
+            s = registry.Switches(off)
+            self.assertEqual(s.on("placewise"), on, off)
+            self.assertEqual("placewise" in s.off, not on, off)
+            self.assertEqual(("/places/", "geo.api.router") in s.routers, on, off)
 
     def test_admin_owners(self):
         from habits.models import Habit
@@ -168,6 +189,13 @@ class CommandTests(SimpleTestCase):
             self.assertEqual(json.loads(path.read_text())["off"], ["calendar.tasks"])
             with self.assertRaises(CommandError):
                 self.run_command(path, "disable", "faces")
+            with self.assertRaisesMessage(CommandError, "Notifications is part of Nilaya's core"):
+                self.run_command(path, "disable", "notifications")
+            with self.assertRaisesMessage(CommandError, "Home is part of Nilaya's core"):
+                self.run_command(path, "disable", "home")
+            with self.assertRaisesMessage(CommandError, "on while an app that uses it is on (places, photos)"):
+                self.run_command(path, "disable", "placewise")
+            self.assertEqual(json.loads(path.read_text())["off"], ["calendar.tasks"])
             with self.assertRaises(CommandError):
                 self.run_command(path, "disable")
 
@@ -231,8 +259,9 @@ class AppOffTests(SignedIn):
                     self.assertEqual(self.get(f"/{route}").status_code, 200, route)
                 for other in others:
                     self.assert_gone(other, switches)
-                self.assertEqual(switches.integrations, ())
-                self.assertEqual(self.get("/").status_code, 200)  # Home, or the one app's page when Home is off
+                for i in switches.integrations:  # only those between the core apps and this one
+                    self.assertLessEqual(set(registry.INTEGRATIONS[i]["requires"]), CORE_APPS | {app}, i)
+                self.assertEqual(self.get("/").status_code, 200)
                 self.assertEqual(self.get("/api/v2/me").status_code, 200)
                 self.assertEqual(self.get("/api/v2/openapi.json").status_code, 200)
 
@@ -273,6 +302,40 @@ class AppOffTests(SignedIn):
         with switched("photos"):
             for p in ("/photo_view/abc/x.heic", "/photo_cdn/abc/x.jpg", "/private/abc/photo_cache/x.jpg"):
                 self.assertEqual(self.get(p).status_code, 404, p)
+
+    def test_the_dev_server_serves_no_uploads_of_an_app_that_is_off(self):
+        from Comptech.urls import build
+        album, picture = "photos/album/1/cover.jpg", "users/profile_pictures/kim.jpg"
+        with tempfile.TemporaryDirectory() as media:
+            for name in (album, picture):
+                (Path(media) / name).parent.mkdir(parents=True)
+                (Path(media) / name).write_bytes(b"x")
+            for off, photo in (((), 200), (("photos",), 404)):
+                module = types.ModuleType(f"Comptech._test_media_{photo}")
+                with override_settings(DEBUG=True, MEDIA_ROOT=media):  # static() mounts uploads only with DEBUG
+                    module.urlpatterns = build(registry.Switches(off))
+                sys.modules[module.__name__] = module
+                with override_settings(ROOT_URLCONF=module.__name__, MEDIA_ROOT=media):
+                    clear_url_caches()
+                    self.assertEqual(self.get(settings.MEDIA_URL + album).status_code, photo, off)
+                    self.assertEqual(self.get(settings.MEDIA_URL + picture).status_code, 200, off)
+            clear_url_caches()
+
+    def test_place_search_while_an_app_that_uses_placewise_is_on(self):
+        from geo import service
+        search = "/api/v2/places/geocode?q=Toronto"
+        with mock.patch.object(service, "_client") as client:
+            client.return_value.find.return_value = []
+            for off in ((), ("places",), ("photos",)):
+                with switched(*off):
+                    self.assertEqual(self.get(search).status_code, 200, off)
+            with switched("places", "photos"):
+                self.assertEqual(self.get(search).status_code, 404)
+                self.assertNotIn("placewise", self.get("/api/v2/maintenance/jobs").json()["services"])
+                calls = client.call_count
+                with self.assertRaises(service.Unavailable):
+                    service.lookup(43.6, -79.4)
+                self.assertEqual(client.call_count, calls)  # never contacted
 
 
 class IntegrationTests(SignedIn):
@@ -345,20 +408,11 @@ class IntegrationTests(SignedIn):
         with switched("places.photos"):
             self.assertEqual(self.get("/api/v2/places/stats", **auth).status_code, 200)
 
-    def test_notifications_off(self):
-        from notifications.models import Notification
-        from notifications.service import notify
-        with switched("notifications"):
-            self.assertIsNone(notify(self.user, "Hello"))
-            self.assertEqual(self.get("/").status_code, 200)
-        self.assertEqual(Notification.objects.count(), 0)
-        self.assertIsNotNone(notify(self.user, "Hello"))
-
     def test_automatic_reminders_run_only_their_parts(self):
         from tasks import auto_reminders
         at = timezone.now().replace(minute=10)
         self.assertEqual(set(auto_reminders.run(at)), {"events", "agendas", "todos", "deadline_todos"})
-        with switched("notifications"):
+        with switched("calendar.reminders", "tasks.reminders"):
             self.assertEqual(set(auto_reminders.run(at)), {"deadline_todos"})
         with switched("tasks"):
             self.assertEqual(set(auto_reminders.run(at)), {"events", "agendas"})

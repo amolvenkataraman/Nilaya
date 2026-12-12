@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import registry from '../../../Comptech/app_registry.json'
 import { ALL_APPS, visibleApps } from '../components/nav'
-import { APP_IDS, type AppId, enabled, INTEGRATION_IDS, readOff, type Switch, whereOn } from './apps'
+import { APP_IDS, type AppId, enabled, INTEGRATION_IDS, readOff, SHARED_IDS, type Switch, whereOn } from './apps'
 
 /** A document whose <meta name="nilaya-off"> says `content` (null: no tag). */
 const page = (content: string | null) =>
@@ -13,6 +13,7 @@ describe('app switches', () => {
   it('mirror the registry', () => {
     expect([...APP_IDS]).toEqual(Object.keys(registry.apps))
     expect([...INTEGRATION_IDS].sort()).toEqual(Object.keys(registry.integrations).sort())
+    expect([...SHARED_IDS]).toEqual(Object.keys(registry.shared))
   })
 
   it('read what is off from the page', () => {
