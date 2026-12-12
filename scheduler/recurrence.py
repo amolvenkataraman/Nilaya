@@ -113,6 +113,12 @@ def parts(rule):
     return out
 
 
+def join_parts(p):
+    """{PART: VALUE} back to an RRULE value, FREQ first."""
+    p = dict(p)
+    return ";".join([f"FREQ={p.pop('FREQ')}"] + [f"{k}={v}" for k, v in p.items()])
+
+
 def check_parts(text):
     """Parse an RRULE value strictly: printable ASCII only (a CR/LF would smuggle other ICS lines
     in), known parts, each once, with well-formed values in range. Returns {PART: VALUE}."""
@@ -163,8 +169,7 @@ def _impossible_month_days(p):
 
 
 def _without(p, *names):
-    q = {k: v for k, v in p.items() if k not in names}
-    return ";".join([f"FREQ={q.pop('FREQ')}"] + [f"{k}={v}" for k, v in q.items()])
+    return join_parts({k: v for k, v in p.items() if k not in names})
 
 
 @lru_cache(maxsize=4096)
@@ -244,7 +249,7 @@ def normalize_rrule(text, tz):
         p["UNTIL"] = local.replace(tzinfo=tz).astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
     if _impossible_month_days(p):
         raise ValueError("That repeat rule never happens (no month has that day)")
-    out = ";".join([f"FREQ={p.pop('FREQ')}"] + [f"{k}={v}" for k, v in p.items()])
+    out = join_parts(p)
     try:
         rrulestr(out, dtstart=dt.datetime(2000, 1, 3, 9, tzinfo=tz))
     except (ValueError, TypeError) as ex:
@@ -259,7 +264,7 @@ def until_rule(rule, before):
     p = parts(rule)
     p.pop("COUNT", None)
     p["UNTIL"] = (before.astimezone(UTC) - dt.timedelta(seconds=1)).strftime("%Y%m%dT%H%M%SZ")
-    return ";".join([f"FREQ={p.pop('FREQ')}"] + [f"{k}={v}" for k, v in p.items()])
+    return join_parts(p)
 
 
 # ---------------------------------------------------------------- expansion
