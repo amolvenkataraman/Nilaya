@@ -30,7 +30,7 @@ Represents a calendar owned by a user. Supports local, ICalendar, Google Calenda
 | `id` | Auto PK | |
 | `name` | CharField(64) | Not unique; multiple calendars can share a name |
 | `owner` | FK → ComptechUser | CASCADE delete |
-| `colour` | CharField(16) | Hex color, e.g. `#3498db` |
+| `colour` | CharField(7) | Hex color, e.g. `#3498db` |
 | `public` | BooleanField | Whether the calendar is publicly visible |
 | `active` | BooleanField | Soft-disable a calendar without deleting it |
 | `calendar_type` | PositiveSmallIntegerField | See type codes below |
@@ -61,7 +61,7 @@ Junction model linking a `ComptechUser` to a `Calendar` with a role and display 
 | `user` | FK → ComptechUser | CASCADE delete; `related_name='calendar_subscribed'` |
 | `subscribe_type` | PositiveSmallIntegerField | 0=Owner, 1=Admin, 2=Subscriber |
 | `display_busy` | PositiveSmallIntegerField | 0=None, 1=Event Type Only, 2=All |
-| `colour` | CharField(16) | Per-subscriber color override (nullable) |
+| `colour` | CharField(7) | Per-subscriber color override (nullable) |
 | `visible` | BooleanField | Whether this calendar is shown in the user's view |
 
 ---

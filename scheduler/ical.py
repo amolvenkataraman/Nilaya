@@ -122,7 +122,7 @@ def vevent(e, *, calendar_name, colour, tz, tzid, stamp, extra_exdates=(), maske
     cats += [] if masked else list(e.tags or [])
     lines.append("CATEGORIES:" + ",".join(esc(c) for c in cats if c))
     if colour:
-        lines.append(f"COLOR:{colour}")  # RFC 7986 allows CSS colour names; #rrggbb is widely accepted
+        lines.append(f"COLOR:{colour}")  # RFC 7986 asks for a CSS name; #rrggbb is widely accepted
     if e.status != "confirmed":
         lines.append(f"STATUS:{e.status.upper()}")
     if e.transparency == "free":

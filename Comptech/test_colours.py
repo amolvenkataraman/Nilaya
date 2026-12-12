@@ -35,7 +35,8 @@ class ToHexTests(SimpleTestCase):
 
 
 class HexMigrationTests(TransactionTestCase):
-    """Old values written at the migrations before the hex ones come out as #rrggbb, or the field's default."""
+    """Old values written at the migrations before the hex ones come out as #rrggbb, or the field's default.
+    Each fits its old column (Postgres enforces the length), and the calendar's is too long for the new one."""
     BEFORE = {"scheduler": "0039_todo_list_indexes", "tasks": "0002_project_reminders", "habits": "0001_initial"}
 
     def migrate(self, before):
@@ -53,16 +54,16 @@ class HexMigrationTests(TransactionTestCase):
         apps = self.migrate(before=True)
         M = apps.get_model
         user = M("users", "ComptechUser").objects.create(username="ann")
-        cal = M("scheduler", "Calendar").objects.create(name="C", owner=user, colour="Red")
+        cal = M("scheduler", "Calendar").objects.create(name="C", owner=user, colour="rgb(255, 0, 0)")
         blank = M("scheduler", "Calendar").objects.create(name="B", owner=user, colour="")
         sub = M("scheduler", "Subscriber").objects.create(calendar=cal, user=user, colour="nonsense")
         none = M("scheduler", "Subscriber").objects.create(calendar=blank, user=user, colour=None)
-        cat = M("scheduler", "EventCategory").objects.create(owner=user, name="Gym", colour="rgb(0, 128, 0)")
-        ev = M("scheduler", "Event").objects.create(calendar=cal, name="E", colour="#AABBCCDD",
+        cat = M("scheduler", "EventCategory").objects.create(owner=user, name="Gym", colour="Green")
+        ev = M("scheduler", "Event").objects.create(calendar=cal, name="E", colour="#AABBCC",
                                                     startdate=dt.datetime(2026, 1, 1, tzinfo=dt.UTC))
         todo = M("scheduler", "Todo").objects.create(user=user, name="T", colour="#AbC")
         project = M("tasks", "Project").objects.create(owner=user, name="P", colour="junk")
-        label = M("tasks", "Label").objects.create(owner=user, name="L", colour="DarkSlateGrey")
+        label = M("tasks", "Label").objects.create(owner=user, name="L", colour="Navy")
         habit = M("habits", "Habit").objects.create(user=user, name="H", colour="#1BAF7A",
                                                     start_date=dt.date(2026, 1, 1))
         with redirect_stdout(StringIO()) as out:
@@ -73,7 +74,7 @@ class HexMigrationTests(TransactionTestCase):
              got("scheduler", "Subscriber", none), got("scheduler", "EventCategory", cat), got("scheduler", "Event", ev),
              got("scheduler", "Todo", todo), got("tasks", "Project", project), got("tasks", "Label", label),
              got("habits", "Habit", habit)],
-            ["#ff0000", "#000000", None, None, "#008000", "#aabbcc", "#aabbcc", "", "#2f4f4f", "#1baf7a"])
+            ["#ff0000", "#000000", None, None, "#008000", "#aabbcc", "#aabbcc", "", "#000080", "#1baf7a"])
         self.assertIn("'nonsense' isn't a colour, now None", out.getvalue())
         self.assertIn("scheduler: 4 colours converted to #rrggbb, 2 unparseable set to the default", out.getvalue())
 

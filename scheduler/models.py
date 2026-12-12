@@ -65,7 +65,7 @@ def user_brief(user):
 class Calendar(models.Model):
     name = models.CharField(max_length=64)
     owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='calendar_owner')
-    colour = models.CharField(max_length=16, default='#000000', validators=[validate_hex])
+    colour = models.CharField(max_length=7, default='#000000', validators=[validate_hex])
     icon = models.CharField(max_length=24, blank=True, default='')
     description = models.TextField(blank=True, default='')
     public = models.BooleanField(default=False)
@@ -123,7 +123,7 @@ class Subscriber(models.Model):
         (1, 'Event Type Only'),
         (2, 'All'),
     ), default=0)
-    colour = models.CharField(max_length=16, null=True, blank=True, default=None, validators=[validate_hex])
+    colour = models.CharField(max_length=7, null=True, blank=True, default=None, validators=[validate_hex])
     visible = models.BooleanField(default=True)
     notify = models.BooleanField(default=True)  # False = no automatic reminders from this calendar
 
