@@ -6855,6 +6855,8 @@ export interface components {
             };
             /** New */
             new: number;
+            /** Possible */
+            possible: number;
             /** Sample */
             sample: components["schemas"]["PreviewRow"][];
             /** Total */
@@ -6866,15 +6868,26 @@ export interface components {
         PreviewRow: {
             /** Detail */
             detail: string;
+            /**
+             * Id
+             * @description For `accept`; none for a row merged into an earlier one in the file
+             */
+            id: number | null;
             /** Match */
             match: string;
             /** Name */
             name: string;
             /**
+             * Reason
+             * @description Why a possible duplicate might be `match`, e.g. 'Same phone'
+             * @default
+             */
+            reason: string;
+            /**
              * Status
              * @enum {string}
              */
-            status: "new" | "update" | "duplicate";
+            status: "new" | "update" | "duplicate" | "possible";
         };
         /** ProfileLink */
         ProfileLink: {
@@ -9983,6 +9996,11 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": {
+                    /**
+                     * Accept
+                     * @default
+                     */
+                    accept?: string;
                     /**
                      * File
                      * Format: binary

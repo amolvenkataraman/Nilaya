@@ -38,8 +38,11 @@ GUIDE_INTRO = """A private personal CRM: each user's contacts are visible only t
   *other is this person's manager*, and the other person gets the inverse (`report`).
 - **Import** (multipart `file`, max 5 MB / 5,000 contacts): vCard 2.1/3.0/4.0, Google Contacts CSV, Outlook CSV,
   LinkedIn `Connections.csv`, or any CSV with a `mapping` (JSON `{column: field}`). The format is detected.
-  `import/preview` returns new/updated/duplicate counts without writing; `import/commit` imports the same file.
-  Matches on email, phone, GitHub, GitLab or LinkedIn: `mode=merge` fills in blanks, `mode=skip` leaves them.
+  `import/preview` returns new/updated/duplicate/possible counts without writing; `import/commit` imports the
+  same file. Matches on email, GitHub, GitLab or LinkedIn when the names agree (same last name, same first name
+  or initial): `mode=merge` fills in blanks, `mode=skip` leaves them. A phone match, or a match whose names
+  disagree, is only a `possible` duplicate: it imports as a new contact unless its row `id` is in `accept`
+  (comma-separated). A key the file gives to people with different names (a home phone) matches no one else.
 - **Export:** `export?format=vcf` (vCard 4.0) or `format=csv` (Google Contacts layout), all or `ids=a,b`.
 - **Duplicates:** `GET duplicates` suggests pairs; `POST merge {keep_id, other_id, fields}` where `fields` maps a
   field name (or `profile:<network>`) to `keep` or `other`. Lists, tags, interactions and relationships combine."""
@@ -249,10 +252,12 @@ class TagPatch(Schema):
 
 
 class PreviewRow(Schema):
+    id: Optional[int] = Field(None, description="For `accept`; none for a row merged into an earlier one in the file")
     name: str
     detail: str
-    status: Literal["new", "update", "duplicate"]
+    status: Literal["new", "update", "duplicate", "possible"]
     match: str
+    reason: str = Field("", description="Why a possible duplicate might be `match`, e.g. 'Same phone'")
 
 
 class PreviewOut(Schema):
@@ -262,6 +267,7 @@ class PreviewOut(Schema):
     new: int
     updated: int
     duplicates: int
+    possible: int
     columns: list[str]
     mapping: dict[str, str]
     fields: dict[str, str]
@@ -662,16 +668,19 @@ def import_preview(request, file: File[UploadedFile], format: Form[str] = "auto"
     parsed = _parse_upload(file, format, mapping)
     plan = svc.plan_import(request.user, parsed, mode)
     return {"format": parsed.format, "format_label": importers.FORMATS[parsed.format], "total": plan["total"],
-            "new": plan["new"], "updated": plan["updated"], "duplicates": plan["duplicates"],
+            "new": plan["new"], "updated": plan["updated"], "duplicates": plan["duplicates"], "possible": plan["possible"],
             "columns": parsed.columns if parsed.format == "csv" else [], "mapping": parsed.mapping,
             "fields": importers.FIELDS if parsed.format == "csv" else {}, "sample": plan["sample"]}
 
 
 @router.post("/import/commit", response=CommitOut, summary="Import a file (send the same file and options as the preview)")
 def import_commit(request, file: File[UploadedFile], format: Form[str] = "auto", mapping: Form[str] = "",
-                  mode: Form[Literal["merge", "skip"]] = "merge"):
-    parsed = _parse_upload(file, format, mapping)
-    return svc.commit_import(request.user, parsed, mode)
+                  mode: Form[Literal["merge", "skip"]] = "merge", accept: Form[str] = ""):
+    try:
+        ids = {int(x) for x in accept.split(",") if x.strip()}
+    except ValueError:
+        raise HttpError(400, "accept must be comma-separated row ids") from None
+    return svc.commit_import(request.user, _parse_upload(file, format, mapping), mode, ids)
 
 
 @router.get("/export", summary="Download contacts as vCard 4.0 or CSV (Google Contacts layout)")

@@ -9935,6 +9935,10 @@
             "title": "New",
             "type": "integer"
           },
+          "possible": {
+            "title": "Possible",
+            "type": "integer"
+          },
           "sample": {
             "items": {
               "$ref": "#/components/schemas/PreviewRow"
@@ -9958,6 +9962,7 @@
           "new",
           "updated",
           "duplicates",
+          "possible",
           "columns",
           "mapping",
           "fields",
@@ -9972,6 +9977,18 @@
             "title": "Detail",
             "type": "string"
           },
+          "id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For `accept`; none for a row merged into an earlier one in the file",
+            "title": "Id"
+          },
           "match": {
             "title": "Match",
             "type": "string"
@@ -9980,21 +9997,30 @@
             "title": "Name",
             "type": "string"
           },
+          "reason": {
+            "default": "",
+            "description": "Why a possible duplicate might be `match`, e.g. 'Same phone'",
+            "title": "Reason",
+            "type": "string"
+          },
           "status": {
             "enum": [
               "new",
               "update",
-              "duplicate"
+              "duplicate",
+              "possible"
             ],
             "title": "Status",
             "type": "string"
           }
         },
         "required": [
+          "id",
           "name",
           "detail",
           "status",
-          "match"
+          "match",
+          "reason"
         ],
         "title": "PreviewRow",
         "type": "object"
@@ -17306,6 +17332,11 @@
             "multipart/form-data": {
               "schema": {
                 "properties": {
+                  "accept": {
+                    "default": "",
+                    "title": "Accept",
+                    "type": "string"
+                  },
                   "file": {
                     "format": "binary",
                     "title": "File",

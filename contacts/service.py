@@ -2,7 +2,7 @@
 
 - clean(data): strict validation of API input (raises ValueError with a readable message)
 - apply(person, cleaned): write cleaned fields, tags and groups
-- plan_import / commit_import: preview counts and the actual import, with dedupe
+- plan_import / commit_import: preview counts and the actual import, with dedupe (rules in matching.py)
 - duplicates(owner) / merge(keep, other, choices)
 - export_vcf / export_csv, sanitize_photo
 Every function takes an owner or an owner-scoped object; nothing crosses users.
@@ -20,6 +20,7 @@ from django.db.models import Q
 
 from users.models import ComptechUser
 
+from . import matching as M
 from . import profiles
 from . import records as R
 from .models import DismissedDuplicate, Interaction, Person, Relationship, Tag
@@ -28,9 +29,8 @@ from .vcard import to_vcard
 SCALARS = ["prefix", "first_name", "middle_name", "last_name", "suffix", "nickname", "display_name",
            "company", "title", "department"]
 LONG_TEXT = ["how_met", "notes"]
-LISTS = {"emails": "value", "phones": "phone", "addresses": None, "links": "url", "custom_fields": "key"}
+LISTS = {"emails": "value", "phones": "phone", "addresses": None, "links": "url", "custom_fields": None}
 MERGE_FIELDS = SCALARS + LONG_TEXT + ["birthday", "anniversary", "keep_in_touch_days", "user", "avatar"]
-MATCH_NETWORKS = ("github", "linkedin", "gitlab")
 # What Person.name reads: load these (with .only()) wherever a list shows names, so no row loads a deferred field.
 NAME_FIELDS = ("id", "first_name", "middle_name", "last_name", "display_name", "nickname", "company", "emails")
 
@@ -179,13 +179,6 @@ def has_identity(person):
 
 # ------------------------------------------------------------------ matching / merging records
 
-def match_keys(emails, phones, profs):
-    keys = {"e:" + e["value"].lower() for e in emails}
-    keys |= {"p:" + k for k in (R.phone_key(p["value"]) for p in phones) if k}
-    keys |= {f"{n}:{profs[n].lower()}" for n in MATCH_NETWORKS if profs.get(n)}
-    return keys
-
-
 def _cap(field):
     return R.CUSTOM_MAX if field == "custom_fields" else R.LIST_MAX
 
@@ -281,53 +274,76 @@ def _record_detail(rec):
 
 # ------------------------------------------------------------------ import
 
-def plan_import(owner, parsed, mode="merge"):
-    """Group the file's records into entries and decide new / update / duplicate for each, without writing."""
-    people = {p.id: p for p in Person.objects.filter(owner=owner).defer("avatar", "search")}
-    index = {}
-    for p in people.values():
-        for k in match_keys(p.emails, p.phones, p.profiles):
-            index.setdefault(k, p.id)
+def _holders(keysets):
+    """key -> indexes of the key sets holding it, in order."""
+    out = {}
+    for i, ks in enumerate(keysets):
+        for k in ks:
+            out.setdefault(k, []).append(i)
+    return out
+
+
+def plan_import(owner, parsed, mode="merge", accept=frozenset()):
+    """Group the file's records into entries and decide new / update / duplicate / possible for each, without
+    writing (matching rules in contacts.matching). A possible duplicate imports as a new contact unless its entry
+    index is in `accept`, which merges it like a sure match."""
+    people = list(Person.objects.filter(owner=owner).defer("avatar", "search").order_by("id"))
+    pkeys = [M.keys(p.emails, p.phones, p.profiles) for p in people]
+    pnames = [M.name_of(p) for p in people]
     tagsets = {}
     for pid, kind, name in Person.tags.through.objects.filter(person__owner=owner).values_list(
             "person_id", "tag__kind", "tag__name"):
         tagsets.setdefault(pid, set()).add((kind, name.lower()))
+    rnames = [M.name_of(r) for r in parsed.records]
+    raw = [M.keys(r["emails"], r["phones"], r["profiles"]) for r in parsed.records]
+    shared = M.shared(zip(raw, rnames)) | M.shared(zip(pkeys, pnames))
+    pkeys = [M.links(ks, nm, shared) for ks, nm in zip(pkeys, pnames)]
+    # Within the file only sure matches count, so a phone joins rows only with the same name.
+    same_name = shared | {k for ks in raw for k in ks if k.startswith("p:")}
 
-    entries, file_index, in_file = [], {}, []
-    for rec in parsed.records:
-        keys = match_keys(rec["emails"], rec["phones"], rec["profiles"])
-        j = next((file_index[k] for k in keys if k in file_index), None)
-        if j is not None:
+    entries, names, holders, in_file = [], [], {}, []
+    for rec, ks, nm in zip(parsed.records, raw, rnames):
+        fkeys = M.links(ks, nm, same_name)
+        m = M.best(fkeys, nm, holders, names)
+        if m and m[1]:
+            j = m[0]
             merge_record(entries[j]["rec"], rec)
-            for k in keys:
-                file_index.setdefault(k, j)
+            entries[j]["keys"] |= M.links(ks, nm, shared)
+            names[j] = M.name_of(entries[j]["rec"])
             in_file.append(rec)
-            continue
-        pid = next((index[k] for k in keys if k in index), None)
-        entries.append({"rec": rec, "pid": pid})
-        for k in keys:
-            file_index[k] = len(entries) - 1
+        else:
+            j = len(entries)
+            entries.append({"rec": rec, "keys": M.links(ks, nm, shared)})
+            names.append(nm)
+        for k in fkeys:
+            holders.setdefault(k, {})[j] = None  # a dict: ordered, no repeats
 
-    counts = {"new": 0, "updated": 0, "duplicates": len(in_file)}
-    for e in entries:
-        if e["pid"] is None:
+    pholders = _holders(pkeys)
+    counts = {"new": 0, "updated": 0, "duplicates": len(in_file), "possible": 0}
+    for i, e in enumerate(entries):
+        m = M.best(e["keys"], names[i], pholders, pnames)
+        e["person"], e["reason"] = (people[m[0]], m[2]) if m else (None, "")
+        if m is None:
             e["status"] = "new"
+        elif not (m[1] or i in accept):
+            e["status"] = "possible"
         elif mode == "skip":
             e["status"] = "duplicate"
         else:
-            p = copy.copy(people[e["pid"]])
+            p = copy.copy(e["person"])
             for k in list(LISTS) + ["profiles"]:
                 setattr(p, k, copy.deepcopy(getattr(p, k)))
             changed, _, _ = fill_from_record(p, {k: v for k, v in e["rec"].items() if k != "photo"},
-                                             tagsets.get(e["pid"], set()))
+                                             tagsets.get(p.id, set()))
             e["status"] = "update" if changed else "duplicate"
-        counts[{"new": "new", "update": "updated", "duplicate": "duplicates"}[e["status"]]] += 1
-    sample = [{"name": _record_name(e["rec"]), "detail": _record_detail(e["rec"]), "status": e["status"],
-               "match": people[e["pid"]].name if e["pid"] else ""} for e in entries[:200]]
-    sample += [{"name": _record_name(r), "detail": _record_detail(r), "status": "duplicate", "match": "earlier in this file"}
-               for r in in_file[:max(0, 200 - len(sample))]]
-    return {"entries": entries, "people": people, "tagsets": tagsets, "total": len(parsed.records),
-            "sample": sample, **counts}
+        counts[{"new": "new", "update": "updated", "duplicate": "duplicates", "possible": "possible"}[e["status"]]] += 1
+    # Every possible duplicate is listed, so each can be ticked.
+    sample = [{"id": i, "name": _record_name(e["rec"]), "detail": _record_detail(e["rec"]), "status": e["status"],
+               "match": e["person"].name if e["person"] else "", "reason": e["reason"]}
+              for i, e in enumerate(entries) if i < 200 or e["status"] == "possible"]
+    sample += [{"id": None, "name": _record_name(r), "detail": _record_detail(r), "status": "duplicate",
+                "match": "earlier in this file", "reason": ""} for r in in_file[:max(0, 200 - len(sample))]]
+    return {"entries": entries, "tagsets": tagsets, "total": len(parsed.records), "sample": sample, **counts}
 
 
 def _new_person(owner, rec, source):
@@ -350,26 +366,26 @@ def _new_person(owner, rec, source):
 
 
 @transaction.atomic
-def commit_import(owner, parsed, mode="merge"):
-    plan = plan_import(owner, parsed, mode)
+def commit_import(owner, parsed, mode="merge", accept=frozenset()):
+    plan = plan_import(owner, parsed, mode, accept)
     source = parsed.format
     cache, through = {}, Person.tags.through
     links, uid_map, created, updated = [], {}, [], 0
     for e in plan["entries"]:
         rec = e["rec"]
-        if e["status"] == "new":
+        if e["status"] in ("new", "possible"):
             p = _new_person(owner, rec, source)
             created.append(p)
             tags, groups = rec.get("tags", []), rec.get("groups", [])
         elif e["status"] == "update":
-            p = plan["people"][e["pid"]]
+            p = e["person"]
             _, tags, groups = fill_from_record(p, rec, plan["tagsets"].get(p.id, set()))
             if source not in p.sources:
                 p.sources = [*p.sources, source]
             p.save()
             updated += 1
         else:
-            p = plan["people"][e["pid"]]
+            p = e["person"]
             tags = groups = []
         if rec.get("uid"):
             uid_map[rec["uid"].lower()] = p.id
@@ -422,15 +438,12 @@ def unrelate(rel):
 
 # ------------------------------------------------------------------ duplicates & merge
 
-REASONS = profiles.VOCAB["duplicate_reasons"]
-
-
 def duplicates(owner, limit=100):
     groups = {}
     people = {}
     for p in Person.objects.filter(owner=owner).only(*NAME_FIELDS, "phones", "profiles"):
         people[p.id] = p
-        keys = match_keys(p.emails, p.phones, p.profiles)
+        keys = M.keys(p.emails, p.phones, p.profiles)
         if p.first_name and p.last_name:
             keys.add(f"n:{p.first_name.lower()} {p.last_name.lower()}")
         for k in keys:
@@ -445,7 +458,7 @@ def duplicates(owner, limit=100):
                 pair = tuple(sorted((a, b), key=str))
                 if pair in dismissed:
                     continue
-                reason = REASONS[k.split(":", 1)[0]]
+                reason = M.REASONS[k.split(":", 1)[0]]
                 pairs.setdefault(pair, [])
                 if reason not in pairs[pair]:
                     pairs[pair].append(reason)

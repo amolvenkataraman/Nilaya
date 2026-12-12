@@ -1,0 +1,7 @@
+{
+  "networks": ["github", "linkedin", "gitlab"],
+  "sure_kinds": ["e", "github", "linkedin", "gitlab"],
+  "reasons": {"e": "Same email", "p": "Same phone", "github": "Same GitHub", "linkedin": "Same LinkedIn",
+              "gitlab": "Same GitLab", "n": "Same name"},
+  "different_name": "different name"
+}

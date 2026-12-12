@@ -209,11 +209,15 @@ function importForm(file: File, o: ImportOptions): FormData {
 }
 export const importPreview = (file: File, o: ImportOptions) => upload<ImportPreview>('contacts/import/preview', importForm(file, o))
 
+/** `accept`: the preview rows' ids of the possible duplicates the user ticked (merged instead of added). */
 export function useImportCommit() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ file, opts }: { file: File; opts: ImportOptions }) =>
-      upload<ImportResult>('contacts/import/commit', importForm(file, opts)),
+    mutationFn: ({ file, opts, accept }: { file: File; opts: ImportOptions; accept: Iterable<number> }) => {
+      const fd = importForm(file, opts)
+      fd.append('accept', [...accept].join(','))
+      return upload<ImportResult>('contacts/import/commit', fd)
+    },
     onSuccess: () => refresh(qc),
   })
 }

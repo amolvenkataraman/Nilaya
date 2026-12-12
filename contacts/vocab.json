@@ -138,5 +138,8 @@
     "linkedin": "Same LinkedIn",
     "gitlab": "Same GitLab",
     "n": "Same name"
-  }
+  },
+  "match_networks": ["github", "linkedin", "gitlab"],
+  "match_sure_kinds": ["e", "github", "linkedin", "gitlab"],
+  "match_different_name": "different name"
 }

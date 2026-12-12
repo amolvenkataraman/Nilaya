@@ -244,9 +244,10 @@ class ApiTests(Base):
         self.make(first_name="Linus", emails=[{"label": "", "value": "LINUS@example.com"}])
         self.make(first_name="Other", phones=[{"label": "", "value": "+1 416 555 0102"}])
         # Linus matches by email; a second Linus row (same GitHub) merges into the first row.
-        text = GOOGLE_CSV + "Linus,,T,,,,,,,,,,,,,,https://github.com/torvalds\r\nNew,,Person,,,,,,new@example.com,,,,,,,,\r\n"
+        text = GOOGLE_CSV + "Linus,,Torvalds,,,,,,,,,,,,,,https://github.com/torvalds\r\nNew,,Person,,,,,,new@example.com,,,,,,,,\r\n"
         p = self.client.post(API + "import/preview", {"file": upload("g.csv", text)}).json()
-        self.assertEqual((p["format"], p["total"], p["new"], p["updated"], p["duplicates"]), ("google", 3, 1, 1, 1))
+        self.assertEqual((p["format"], p["total"], p["new"], p["updated"], p["duplicates"], p["possible"]),
+                         ("google", 3, 1, 1, 1, 0))
         self.assertEqual(Person.objects.count(), 2)
         r = self.client.post(API + "import/commit", {"file": upload("g.csv", text)}).json()
         self.assertEqual((r["created"], r["updated"]), (1, 1))
@@ -258,7 +259,11 @@ class ApiTests(Base):
         for _ in range(2):  # re-importing used to cut the 50 imported custom fields to 20
             self.client.post(API + "import/commit", {"file": upload("m.csv", many)})
             self.assertEqual(len(Person.objects.get(first_name="Many").custom_fields), 50)
-        r = self.client.post(API + "import/commit", {"file": upload("o.csv", OUTLOOK_CSV), "mode": "skip"}).json()
+        # Bill's number is Other's: a different name makes that a possible duplicate; ticked, skip leaves it.
+        [bill] = self.client.post(API + "import/preview", {"file": upload("o.csv", OUTLOOK_CSV)}).json()["sample"]
+        self.assertEqual((bill["status"], bill["match"]), ("possible", "Other"))
+        r = self.client.post(API + "import/commit", {"file": upload("o.csv", OUTLOOK_CSV), "mode": "skip",
+                                                     "accept": str(bill["id"])}).json()
         self.assertEqual((r["created"], r["duplicates"]), (0, 1))
         self.assertEqual(self.client.post(API + "import/preview", {"file": upload("x.vcf", b"\x00\xff garbage")}).status_code, 400)
 
@@ -316,6 +321,68 @@ class ApiTests(Base):
         self.assertEqual(sorted((x.event.name, x.contact_id == a.id) for x in EventAttendee.objects.select_related("event")),
                          [("Lunch", True), ("Talk", True)])  # moved, and one row per event
 
+
+
+class ImportMatchingTests(Base):
+    """Shared keys link people only when their names agree (contacts.matching)."""
+
+    def preview(self, rows):
+        r = self.client.post(API + "import/preview", {"file": upload("p.csv", "Name,Email,Phone\n" + rows)})
+        return {x["name"]: x for x in r.json()["sample"]}
+
+    def commit(self, rows, accept=""):
+        r = self.client.post(API + "import/commit", {"file": upload("p.csv", "Name,Email,Phone\n" + rows), "accept": accept})
+        self.assertEqual(r.status_code, 200, r.content)
+        return r.json()
+
+    def test_a_household_phone_matches_only_the_same_name(self):
+        alice = self.make(first_name="Alice", last_name="Smith", phones=[{"label": "home", "value": "416 555 0100"}])
+        rows = self.preview("Alice Smith,,4165550100\nBob Smith,,(416) 555-0100\nSmith,,416-555-0100\n")
+        self.assertEqual((rows["Alice Smith"]["status"], rows["Alice Smith"]["match"]), ("duplicate", "Alice Smith"))
+        self.assertEqual(rows["Bob Smith"]["status"], "new")  # the file gives the number to two people: shared
+        self.assertEqual(rows["Smith"]["status"], "new")  # agrees with both, so it can't pick
+        # On its own (not shared in the file), a phone with a different name is only a possible duplicate.
+        bob = self.preview("Bob Smith,,416 555 0100\n")["Bob Smith"]
+        self.assertEqual((bob["status"], bob["match"], bob["reason"]), ("possible", "Alice Smith", "Same phone, different name"))
+        self.commit("Bob Smith,,416 555 0100\n")
+        self.assertEqual(Person.objects.count(), 2)
+        self.assertEqual(Person.objects.get(id=alice["id"]).first_name, "Alice")
+
+    def test_initials_and_nameless_rows(self):
+        self.make(first_name="Jane", last_name="Doe", emails=[{"label": "", "value": "jane@x.io"}])
+        self.assertEqual(self.preview("J. Doe,jane@x.io,\n")["J. Doe"]["status"], "duplicate")  # an initial agrees
+        roe = self.preview("J Roe,JANE@x.io,\n")["J Roe"]
+        self.assertEqual((roe["status"], roe["reason"]), ("possible", "Same email, different name"))
+        nameless = self.preview(",jane@x.io,555 0199\n")["jane@x.io"]
+        self.assertEqual((nameless["status"], nameless["match"]), ("update", "Jane Doe"))  # no name agrees with anyone
+        # In one file, J Doe and J Roe disagree, so jane@x.io is shared and matches only the same name.
+        rows = self.preview("J Doe,jane@x.io,\nJ Roe,jane@x.io,\nJane Doe,jane@x.io,\n")
+        self.assertEqual([rows[n]["status"] for n in ("J Doe", "J Roe", "Jane Doe")], ["new", "new", "duplicate"])
+        self.make(first_name="Pat", last_name="Lee", phones=[{"label": "", "value": "416 555 0111"}])
+        rows = self.preview("Pat,,416 555 0111\nPat Lee,,416 555 0111\n")
+        self.assertEqual(rows["Pat"]["status"], "possible")  # a phone with agreeing names is still only possible
+        self.assertEqual(rows["Pat Lee"]["status"], "duplicate")  # ...but the same name makes it sure
+
+    def test_rows_in_the_file_merge_only_on_a_sure_match(self):
+        # The family email is shared (Tom and Ann), so the nameless row can't join either; A Lee joins Ann on her own email.
+        r = self.commit("Tom Lee,fam@x.io,\nAnn Lee,fam@x.io,\n,fam@x.io,\nAnn Lee,ann@x.io,\nA Lee,ann@x.io,\n")
+        self.assertEqual((r["created"], r["duplicates"]), (4, 1))
+        self.assertEqual(Person.objects.filter(first_name="Ann").count(), 2)
+
+    def test_ticking_a_possible_duplicate_merges_it(self):
+        bob = self.make(first_name="Robert", last_name="Smith", emails=[{"label": "", "value": "bob@x.io"}])
+        rows = self.preview("Bobby Smith,bob@x.io,416 555 0133\nNew Person,new@x.io,\n")
+        self.assertEqual(rows["Bobby Smith"]["status"], "possible")
+        r = self.commit("Bobby Smith,bob@x.io,416 555 0133\nNew Person,new@x.io,\n", accept=str(rows["Bobby Smith"]["id"]))
+        self.assertEqual((r["created"], r["updated"]), (1, 1))
+        self.assertEqual(Person.objects.get(id=bob["id"]).phones, [{"label": "", "value": "416 555 0133"}])
+        self.assertEqual(self.client.post(API + "import/commit", {"file": upload("p.csv", "Name\nX\n"), "accept": "1,x"}).status_code, 400)
+
+    def test_merging_keeps_custom_fields_with_the_same_key(self):
+        a = self.make(first_name="Ann", custom_fields=[{"key": "Child", "value": "Tom"}])
+        b = self.make(first_name="Ann", custom_fields=[{"key": "Child", "value": "Sue"}, {"key": "Child", "value": "Tom"}])
+        r = self.post("merge", {"keep_id": a["id"], "other_id": b["id"], "fields": {}}).json()
+        self.assertEqual([c["value"] for c in r["custom_fields"]], ["Tom", "Sue"])
 
 class ReminderTests(Base):
     def test_birthdays_and_keep_in_touch_notify_once(self):

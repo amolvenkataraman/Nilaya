@@ -1,5 +1,8 @@
 // Import wizard: drop or pick a file -> preview (detected format, counts, per-row result, CSV column
 // mapping, what to do with existing contacts) -> import. Nothing is written until "Import".
+// Possible duplicates (a shared phone, or a shared email whose names disagree) come unticked: they import
+// as new people unless ticked, which merges them like a sure match. A new file, format or column mapping clears
+// the ticks (the row ids change with them).
 // Each opening starts over (the dialog remounts), so a closed import never leaves a file behind.
 import { useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
@@ -15,6 +18,7 @@ const STATUS: Record<PreviewRow['status'], [string, ChipTone]> = {
   new: ['New', 'success'],
   update: ['Update', 'accent'],
   duplicate: ['Duplicate', 'neutral'],
+  possible: ['Possible duplicate', 'warning'],
 }
 const ACCEPT = '.vcf,.vcard,.csv,.txt,text/vcard,text/x-vcard,text/csv'
 const fmtSize = (b: number) =>
@@ -45,6 +49,7 @@ function ImportWizard({ open, onClose }: Props) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<Error | null>(null)
   const [show, setShow] = useState<'' | PreviewRow['status']>('')
+  const [accept, setAccept] = useState<ReadonlySet<number>>(new Set())
   const run = useRef(0)
 
   const load = async (f: File, o: ImportOptions) => {
@@ -74,18 +79,20 @@ function ImportWizard({ open, onClose }: Props) {
     setFile(f)
     setPreview(null)
     setShow('')
+    setAccept(new Set())
     setOpts(o)
     load(f, o)
   }
   const change = (patch: Partial<ImportOptions>) => {
     const o = { ...opts, ...patch }
+    if (patch.mode === undefined) setAccept(new Set())
     setOpts(o)
     if (file) load(file, o)
   }
   const doImport = () => {
     if (!file) return
     commit.mutate(
-      { file, opts },
+      { file, opts, accept },
       {
         onSuccess: (r) => {
           onClose()
@@ -99,7 +106,15 @@ function ImportWizard({ open, onClose }: Props) {
     )
   }
   const toggle = (s: PreviewRow['status']) => setShow(show === s ? '' : s)
-  const n = preview ? preview.new + preview.updated : 0
+  const tick = (id: number, on: boolean) =>
+    setAccept((a) => {
+      const next = new Set(a)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  // An unticked possible duplicate is a new contact; a ticked one is merged, or skipped with "Skip".
+  const n = preview ? preview.new + preview.updated + preview.possible - (opts.mode === 'skip' ? accept.size : 0) : 0
   const rows = preview?.sample.filter((r) => !show || r.status === show) ?? []
   const cell = 'border-b border-border px-3 py-1.5'
 
@@ -158,7 +173,7 @@ function ImportWizard({ open, onClose }: Props) {
                 </Select>
               </div>
               <div className="text-xs text-muted">
-                {plural(preview.total, 'contact')} in the file · matched on email, phone, GitHub, GitLab or LinkedIn
+                {plural(preview.total, 'contact')} in the file · matched on email, phone, GitHub, GitLab or LinkedIn when the names agree
               </div>
             </div>
             <div className="grid justify-items-start gap-1">
@@ -166,9 +181,18 @@ function ImportWizard({ open, onClose }: Props) {
               <Segmented label="Existing contacts" value={opts.mode} options={MODES} onChange={(mode) => change({ mode })} />
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className={cn('grid gap-2', preview.possible ? 'grid-cols-4 max-md:grid-cols-2' : 'grid-cols-3')}>
             <Tile n={preview.new} label="New" tone="text-success" on={show === 'new'} onClick={() => toggle('new')} />
             <Tile n={preview.updated} label="Updated" tone="text-accent" on={show === 'update'} onClick={() => toggle('update')} />
+            {preview.possible > 0 && (
+              <Tile
+                n={preview.possible}
+                label={preview.possible === 1 ? 'Possible duplicate' : 'Possible duplicates'}
+                tone="text-warning"
+                on={show === 'possible'}
+                onClick={() => toggle('possible')}
+              />
+            )}
             <Tile
               n={preview.duplicates}
               label={preview.duplicates === 1 ? 'Duplicate' : 'Duplicates'}
@@ -227,11 +251,16 @@ function ImportWizard({ open, onClose }: Props) {
                     </td>
                     <td className={cn(cell, 'w-2/5')}>
                       <Chip tone={STATUS[r.status][1]}>{STATUS[r.status][0]}</Chip>
-                      {r.match && r.status !== 'new' && (
-                        <div className="truncate text-xs text-muted" title={r.match}>
-                          {r.status === 'update' ? 'Into ' : 'Matches '}
-                          {r.match}
-                        </div>
+                      {r.status === 'possible' && r.id != null ? (
+                        <PossibleMatch row={r} id={r.id} on={accept.has(r.id)} onChange={tick} />
+                      ) : (
+                        r.match &&
+                        r.status !== 'new' && (
+                          <div className="truncate text-xs text-muted" title={r.match}>
+                            {r.status === 'update' ? 'Into ' : 'Matches '}
+                            {r.match}
+                          </div>
+                        )
                       )}
                     </td>
                   </tr>
@@ -248,7 +277,8 @@ function ImportWizard({ open, onClose }: Props) {
           </div>
           {preview.sample.length < preview.total && (
             <p className="text-xs text-muted">
-              Showing the first {preview.sample.length} of {preview.total}.
+              Showing {preview.sample.length} of {preview.total}
+              {preview.possible ? ', with every possible duplicate' : ''}.
             </p>
           )}
         </div>
@@ -274,5 +304,27 @@ function Tile({ n, label, tone, on, onClick }: { n: number; label: string; tone:
       <strong className={cn('text-lg font-semibold tabular-nums max-md:text-md', tone)}>{n.toLocaleString()}</strong>
       <span>{label}</span>
     </button>
+  )
+}
+
+function PossibleMatch({
+  row,
+  id,
+  on,
+  onChange,
+}: {
+  row: PreviewRow
+  id: number
+  on: boolean
+  onChange: (id: number, on: boolean) => void
+}) {
+  return (
+    <label className="mt-0.5 flex items-start gap-1.5 text-xs">
+      <input type="checkbox" className="m-0 mt-px size-3.5 shrink-0" checked={on} onChange={(e) => onChange(id, e.target.checked)} />
+      <span className="min-w-0">
+        <span className="block break-words">Same person as {row.match}</span>
+        <span className="block text-muted">{row.reason}</span>
+      </span>
+    </label>
   )
 }
