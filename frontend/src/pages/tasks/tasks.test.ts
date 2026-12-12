@@ -180,7 +180,7 @@ describe('task helpers', () => {
       ['p0', ['a']],
     ])
     const now = new Date(2026, 10, 9, 12)
-    const soon = [t('e', 0, at(11, 9))]
+    const soon = [t('e', 0, at(11, 9)), t('w', 0, at(16, 9))] // a week today: the server's upcoming has it too
     const upcoming = groupTasks({
       view: 'upcoming',
       items: soon,
@@ -199,8 +199,10 @@ describe('task helpers', () => {
       'day:2026-11-13',
       'day:2026-11-14',
       'day:2026-11-15',
+      'day:2026-11-16',
     ])
     expect(upcoming[2].items.map((x) => x.id)).toEqual(['e'])
+    expect(upcoming[7].items.map((x) => x.id)).toEqual(['w'])
     expect(upcoming.every((g) => g.keep)).toBe(true)
   })
   it('applies a PATCH as the server returns it: usernames become the people already assigned', () => {

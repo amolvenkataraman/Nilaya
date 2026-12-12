@@ -1,5 +1,5 @@
 // How a list is cut into sections: subtasks nested under their loaded parents, then sections by due date
-// (Upcoming as a 7-day planner), priority or project, or none; the Completed view by the day each task was
+// (Upcoming as an 8-day planner), priority or project, or none; the Completed view by the day each task was
 // done. Section keys double as drop targets (a due-date section reschedules, a priority one re-prioritises,
 // a project one moves). Pure, unit-tested.
 import { addDays, dayKey, fmtDate, groupByDay, groupByDue, isSameDay, parseDayKey, startOfDay, weekdayName } from '../../lib/dates'
@@ -80,13 +80,16 @@ export function groupTasks({
   }
   const byDue = groupByDue(roots, (t) => t.due, now).map((x) => ({ ...x, keep: false }))
   if (view !== 'upcoming') return byDue
-  // Upcoming reads like a planner: one section per day for the coming week, empty ones included (drop targets).
+  // Upcoming reads like a planner: one section per day, empty ones included (drop targets). Today and the 7 days
+  // after it, as the server's upcoming view: the eighth day is "later" to groupByDue (a weekday name would repeat).
   const today = startOfDay(now)
-  const days = Array.from({ length: 7 }, (_, i) => {
+  const later = byDue.find((x) => x.key === 'later')?.items ?? []
+  const days = Array.from({ length: 8 }, (_, i) => {
     const d = addDays(today, i)
     const key = i === 0 ? 'today' : i === 1 ? 'tomorrow' : `day:${dayKey(d)}`
     const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${weekdayName(d)}, ${fmtDate(d)}`
-    return { key, label, items: byDue.find((x) => x.key === key)?.items ?? [], keep: true }
+    const items = i < 7 ? byDue.find((x) => x.key === key)?.items : later.filter((t) => t.due && isSameDay(new Date(t.due), d))
+    return { key, label, items: items ?? [], keep: true }
   })
   return [...byDue.filter((x) => x.key === 'overdue'), ...days]
 }
