@@ -2,6 +2,7 @@
 // of zones. The calendar shows a picked display zone, and the account's zone decides which day a photo or habit
 // check-in belongs to, as the server reckons it (users/preferences.py). `tz` undefined means the browser's own
 // zone (the fast path through Date's local methods).
+import FALLBACK_ZONES from './zones.json'
 
 export type Zone = string | undefined
 
@@ -120,69 +121,7 @@ export function shiftWall(t: number, days: number, mins: number, tz: Zone): Date
 }
 
 // ---------------------------------------------------------------- zone list
-const FALLBACK_ZONES = [
-  'Pacific/Honolulu',
-  'America/Anchorage',
-  'America/Los_Angeles',
-  'America/Vancouver',
-  'America/Denver',
-  'America/Phoenix',
-  'America/Chicago',
-  'America/Mexico_City',
-  'America/Toronto',
-  'America/New_York',
-  'America/Halifax',
-  'America/St_Johns',
-  'America/Bogota',
-  'America/Lima',
-  'America/Santiago',
-  'America/Sao_Paulo',
-  'America/Argentina/Buenos_Aires',
-  'Atlantic/Azores',
-  'Atlantic/Reykjavik',
-  'Europe/London',
-  'Europe/Dublin',
-  'Europe/Lisbon',
-  'Europe/Paris',
-  'Europe/Berlin',
-  'Europe/Madrid',
-  'Europe/Rome',
-  'Europe/Amsterdam',
-  'Europe/Stockholm',
-  'Europe/Warsaw',
-  'Europe/Athens',
-  'Europe/Helsinki',
-  'Europe/Istanbul',
-  'Europe/Moscow',
-  'Africa/Lagos',
-  'Africa/Cairo',
-  'Africa/Johannesburg',
-  'Africa/Nairobi',
-  'Asia/Jerusalem',
-  'Asia/Riyadh',
-  'Asia/Tehran',
-  'Asia/Dubai',
-  'Asia/Karachi',
-  'Asia/Kolkata',
-  'Asia/Kathmandu',
-  'Asia/Dhaka',
-  'Asia/Bangkok',
-  'Asia/Jakarta',
-  'Asia/Singapore',
-  'Asia/Shanghai',
-  'Asia/Hong_Kong',
-  'Asia/Taipei',
-  'Asia/Manila',
-  'Asia/Seoul',
-  'Asia/Tokyo',
-  'Australia/Perth',
-  'Australia/Adelaide',
-  'Australia/Brisbane',
-  'Australia/Sydney',
-  'Pacific/Auckland',
-  'Pacific/Fiji',
-  'UTC',
-]
+// zones.json: the short list offered where Intl can't enumerate zones (west to east, UTC last).
 
 /** Every IANA zone this browser knows (a short list where Intl can't enumerate them), the browser's own and UTC
  *  always among them, and `keep` (a zone already chosen) first if the list lacks it. */
