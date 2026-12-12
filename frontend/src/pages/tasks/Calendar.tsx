@@ -20,7 +20,8 @@ import { allowDrop, beginDrag, draggedId, leftTarget } from './dnd'
 import { prioColour } from './priority'
 import { RangeHeader } from './RangeHeader'
 import { isOverdue, isTempId, rescheduleTo } from './task'
-import { calendarRange, calendarParams, rangeGaps } from './calendarRange'
+import { calendarRange, calendarParams } from './calendarRange'
+import { rangeGaps } from '../../lib/spans'
 
 const MAX = 4 // chips in a day cell
 const OPEN_MAX = 60 // chips in an expanded day (the agenda below lists the rest)

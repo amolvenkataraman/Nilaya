@@ -1,6 +1,7 @@
 // Working hours on the time grids (Settings › Preferences): which minutes of a day to shade as outside them, and
 // where the week/day view opens. Spans are wall-clock minutes in a column, [0, 1440]. Pure, so it's unit-tested.
 import { clockMinutes, type Preferences } from '../../lib/preferences'
+import { rangeGaps } from '../../lib/spans'
 import { DAY_MIN } from './layout'
 
 export type MinSpan = readonly [from: number, to: number]
@@ -14,15 +15,7 @@ export function workSpans(day: Date, p: WorkPrefs): MinSpan[] {
 
 /** The rest of the day: the gaps between `open` spans (any order, may overlap or spill past the day). */
 export function offSpans(open: readonly MinSpan[]): MinSpan[] {
-  const off: MinSpan[] = []
-  let at = 0
-  for (const [a, z] of [...open].sort((x, y) => x[0] - y[0])) {
-    if (a > at) off.push([at, Math.min(a, DAY_MIN)])
-    at = Math.max(at, z)
-    if (at >= DAY_MIN) return off
-  }
-  if (at < DAY_MIN) off.push([at, DAY_MIN])
-  return off
+  return rangeGaps(open, 0, DAY_MIN)
 }
 
 /** Where the week/day view opens, in minutes: a little before now while the clock is within working hours (what's
