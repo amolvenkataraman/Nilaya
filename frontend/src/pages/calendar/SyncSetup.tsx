@@ -42,7 +42,8 @@ export function SourceTypes({ type, onType, disabled }: { type: SourceType; onTy
   )
 }
 
-/** Type picker, link field, and (for iCal and Google) a Preview of what the source holds. */
+/** Type picker (none with `onType` left out: an iCalendar link only), link field, and (for iCal and Google) a
+ *  Preview of what the source holds. */
 export function SourceFields({
   type,
   url,
@@ -53,7 +54,7 @@ export function SourceFields({
 }: {
   type: SourceType
   url: string
-  onType: (t: SourceType) => void
+  onType?: (t: SourceType) => void
   onUrl: (u: string) => void
   /** What a preview finds: the feed's own name and colour, when it has them. */
   onFound?: (p: Preview) => void
@@ -67,10 +68,12 @@ export function SourceFields({
   const problem = url.trim() ? sourceProblem(type, url) : null
   return (
     <div className="grid gap-2.5">
-      <div className="grid gap-1.25">
-        <span className="text-xs font-medium text-muted">Source</span>
-        <SourceTypes type={type} onType={onType} />
-      </div>
+      {onType && (
+        <div className="grid gap-1.25">
+          <span className="text-xs font-medium text-muted">Source</span>
+          <SourceTypes type={type} onType={onType} />
+        </div>
+      )}
       <Field
         label={src.field}
         error={problem}

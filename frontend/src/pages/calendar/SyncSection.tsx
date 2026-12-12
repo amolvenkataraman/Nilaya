@@ -1,5 +1,6 @@
 // The settings drawer's Sync section: a synced calendar's source, status and options (owners and admins can
-// change them), or, for a local calendar, a way to connect it to a source.
+// change them), or, for a local calendar, a way to connect it to a source. A subscription copies all of its link (no
+// window or range) and isn't disconnected, only made into your own calendar.
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Button, Confirm, Field, FieldRow, Input, PanelRow, PanelSection, Switch } from '../../components/ui'
@@ -23,6 +24,7 @@ export function SyncSection({ cal, canSync }: { cal: CalendarDetail; canSync: bo
   const run = useSyncCalendar(cal.id, cal.name)
   const [ranging, setRanging] = useState(false)
   const [disconnecting, setDisconnecting] = useState(false)
+  const subscribed = cal.kind === 'subscribed'
   const s = cal.sync
   const err = s?.last_sync_error || s?.last_error
   const type = (cal.calendar_type === 2 || cal.calendar_type === 50 ? cal.calendar_type : 1) as SourceType
@@ -42,8 +44,14 @@ export function SyncSection({ cal, canSync }: { cal: CalendarDetail; canSync: bo
     </Field>
   )
   return (
-    <PanelSection id="cs-sync" title="Sync">
-      {canSync && (
+    <PanelSection id="cs-sync" title={subscribed ? 'Subscription' : 'Sync'}>
+      {subscribed && (
+        <p className="text-xs text-muted">
+          A read-only copy of all of this link, kept in step with it: what the link drops goes here too. Its events can't be added, changed
+          or deleted here.
+        </p>
+      )}
+      {canSync && !subscribed && (
         <div className="grid gap-1.25">
           <span className="text-xs font-medium text-muted">Source</span>
           <SourceTypes
@@ -70,11 +78,13 @@ export function SyncSection({ cal, canSync }: { cal: CalendarDetail; canSync: bo
           <PanelRow label="Sync automatically">
             <Switch checked={s.auto_sync} onChange={(v) => save.mutate({ sync: { auto_sync: v } })} ariaLabel="Auto sync" />
           </PanelRow>
-          {/* key: the fields restart from the saved values after each save */}
-          <FieldRow key={`${s.past_months}-${s.future_months}`}>
-            {months('Months back', s.past_months, 'past_months')}
-            {months('Months ahead', s.future_months, 'future_months')}
-          </FieldRow>
+          {/* key: the fields restart from the saved values after each save. A subscription has no window. */}
+          {!subscribed && (
+            <FieldRow key={`${s.past_months}-${s.future_months}`}>
+              {months('Months back', s.past_months, 'past_months')}
+              {months('Months ahead', s.future_months, 'future_months')}
+            </FieldRow>
+          )}
         </>
       )}
       {canSync && (
@@ -83,13 +93,15 @@ export function SyncSection({ cal, canSync }: { cal: CalendarDetail; canSync: bo
             <Icon name="refresh" size={14} />
             {run.isPending ? 'Syncing…' : 'Sync now'}
           </Button>
-          <Button size="sm" onClick={() => setRanging(true)}>
-            <Icon name="calendar" size={14} />
-            Sync a range…
-          </Button>
+          {!subscribed && (
+            <Button size="sm" onClick={() => setRanging(true)}>
+              <Icon name="calendar" size={14} />
+              Sync a range…
+            </Button>
+          )}
           <span className="flex-1" />
           <Button variant="ghost" size="sm" onClick={() => setDisconnecting(true)}>
-            Disconnect
+            {subscribed ? 'Make it my own…' : 'Disconnect'}
           </Button>
         </div>
       )}
@@ -97,12 +109,21 @@ export function SyncSection({ cal, canSync }: { cal: CalendarDetail; canSync: bo
       <Confirm
         open={disconnecting}
         onClose={() => setDisconnecting(false)}
-        title={`Disconnect "${cal.name}"?`}
-        body="It becomes a local calendar: the events already synced stay, and automatic syncing stops. You can connect it again later."
-        confirmLabel="Disconnect"
         danger={false}
         disabled={save.isPending}
-        onConfirm={() => save.mutate({ calendar_type: 0 }, { onSuccess: () => toast.show(`"${cal.name}" is a local calendar now`) })}
+        {...(subscribed
+          ? {
+              title: `Make "${cal.name}" your own?`,
+              body: "You can add events to it. Its events stay and keep following the link (a window of months from now on), and you can change their category, colour and reminders. This can't be undone.",
+              confirmLabel: 'Make it my own',
+              onConfirm: () => save.mutate({ kind: 'own' }, { onSuccess: () => toast.show(`"${cal.name}" is your own calendar now`) }),
+            }
+          : {
+              title: `Disconnect "${cal.name}"?`,
+              body: 'It becomes a local calendar: the events already synced stay and become fully yours to change, and syncing stops. You can connect it again later.',
+              confirmLabel: 'Disconnect',
+              onConfirm: () => save.mutate({ calendar_type: 0 }, { onSuccess: () => toast.show(`"${cal.name}" is a local calendar now`) }),
+            })}
       />
     </PanelSection>
   )

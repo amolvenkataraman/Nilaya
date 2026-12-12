@@ -18,12 +18,13 @@ export function useSetVisible() {
     mutationFn: ({ id, visible }: { id: number; visible: boolean }) => patch<Calendar>(`calendar/calendars/${id}`, { visible }),
     onMutate: async ({ id, visible }) => {
       await cancelRefetches(qc, ck.calendars)
-      const prev = qc.getQueryData<Calendar[]>(ck.calendars)
-      qc.setQueryData<Calendar[]>(ck.calendars, (old) => old?.map((c) => (c.id === id ? { ...c, visible } : c)))
+      // The calendar list, or the generated calendars' (a separate list under the same key).
+      const lists = [ck.calendars, ck.generated].map((key) => [key, qc.getQueryData<Calendar[]>(key)] as const)
+      for (const [key] of lists) qc.setQueryData<Calendar[]>(key, (old) => old?.map((c) => (c.id === id ? { ...c, visible } : c)))
       const restore = visible ? () => {} : patchEventCaches(qc, (l) => l.filter((e) => e.calendar_id !== id))
       return {
         rollback: () => {
-          qc.setQueryData(ck.calendars, prev)
+          for (const [key, prev] of lists) qc.setQueryData(key, prev)
           restore()
         },
       }
@@ -95,13 +96,10 @@ export function useDeleteCalendar() {
   })
 }
 
-export interface NewCalendar {
-  name: string
-  colour: string
-  icon: string
-  sync?: { calendar_type: number; calendar_url: string; auto_sync: boolean; sync_past_months: number; sync_future_months: number }
+export type NewCalendar = Pick<Schemas['CalendarIn'], 'name' | 'colour' | 'icon' | 'kind' | 'generator' | 'time_zone'> & {
+  sync?: Pick<Schemas['CalendarIn'], 'calendar_type' | 'calendar_url' | 'auto_sync' | 'sync_past_months' | 'sync_future_months'>
 }
-/** Create a calendar; one synced from a link syncs right away and that result is the toast. */
+/** Create a calendar (own, subscribed or generated); one with a link syncs right away and that result is the toast. */
 export function useCreateCalendar() {
   const qc = useQueryClient()
   return useMutation({

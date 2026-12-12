@@ -19,7 +19,7 @@ import { eventDetailQuery, useDeleteEvent, useTaskFromEvent, useUpdateEvent, typ
 import { dot, pill } from './chips'
 import { FALLBACK_COLOUR } from './colours'
 import { minutesText } from '../../lib/format'
-import { categoryName, eventIcon, homeWhen, whenLine } from './format'
+import { accessNote, categoryName, eventIcon, homeWhen, whenLine } from './format'
 import { eventDayKey } from './range'
 import { useCalPrefs } from './zone'
 import { DuplicateMenu } from './DuplicateMenu'
@@ -47,7 +47,8 @@ export function EventPeek({
   const popup = useRef<HTMLDivElement>(null)
   const detail = useQuery(eventDetailQuery(event.id))
   const e: EventOrDetail = { ...event, ...(detail.data ?? {}) }
-  const canEdit = !!calendar?.can_edit
+  // full: everything; limited: a synced event (no moving or deleting); none: view only. A ghost stays read-only.
+  const canEdit = event.access !== 'none'
   const recurring = !!(e.recurring || e.series_id)
   const remove = useDeleteEvent()
   const colour = e.display_colour || calendar?.colour || FALLBACK_COLOUR
@@ -74,7 +75,7 @@ export function EventPeek({
     if (ev.key === 'e' || (ev.key === 'Enter' && ev.target === popup.current)) {
       ev.preventDefault()
       onEdit(event)
-    } else if (!recurring && (ev.key === 'Delete' || ev.key === 'Backspace')) {
+    } else if (!recurring && event.access === 'full' && (ev.key === 'Delete' || ev.key === 'Backspace')) {
       ev.preventDefault()
       doDelete()
     }
@@ -183,6 +184,9 @@ function PeekBody({
   const toTask = useTaskFromEvent()
   const update = useUpdateEvent()
   const recurring = !!(e.recurring || e.series_id)
+  const full = event.access === 'full'
+  const generated = calendar?.kind === 'generated' // nothing stored: no tasks or countdowns from it
+  const note = accessNote(event, calendar)
   const meeting = safeHref(e.meeting_url || null) ?? (e.location?.match(MEETING_RE)?.[0] || e.description?.match(MEETING_RE)?.[0] || null)
   const place = e.place?.name ?? ''
   const location = [e.location && e.location !== meeting ? e.location : '', place && place !== e.location ? place : '']
@@ -198,7 +202,7 @@ function PeekBody({
   const photosHref = `/photos?${new URLSearchParams({ after: new Date(e.start).toISOString(), before: new Date(e.end ? e.end : new Date(e.start).getTime() + 3600_000).toISOString(), title: e.name })}`
   const dayHref = `/photos?date=${eventDayKey(e)}`
   // The countdown page (/calendar/countdown/<id>/start|end, works signed out) opens for editors and public calendars.
-  const countdown = canEdit || calendar?.public ? `/calendar/countdown/${encodeURIComponent(event.id)}/` : null
+  const countdown = !generated && (canEdit || calendar?.public) ? `/calendar/countdown/${encodeURIComponent(event.id)}/` : null
   const icon = eventIcon(e)
   const link = buttonClass({ variant: 'ghost', size: 'sm' })
   const sub = 'mt-0.5 flex items-center gap-1 text-xs text-muted'
@@ -221,12 +225,12 @@ function PeekBody({
             <Icon name="edit" />
           </Button>
         )}
-        {canEdit && !recurring && (
+        {full && !recurring && (
           <Button variant="ghost" size="sm" icon onClick={() => onDelete()} aria-label="Delete event" title="Delete (Del)">
             <Icon name="trash" />
           </Button>
         )}
-        {canEdit && recurring && (
+        {full && recurring && (
           <Menu
             label="Delete repeating event"
             trigger={(p) => (
@@ -346,11 +350,18 @@ function PeekBody({
         {row(
           'cal',
           'calendar',
-          <span className="flex items-center gap-1.5">
-            <span className={dot} style={{ background: calendar?.colour || colour }} />
-            {calendar?.name ?? 'Calendar'}
-            {!canEdit && <span className={pill}>View only</span>}
-          </span>,
+          <>
+            <span className="flex items-center gap-1.5">
+              <span className={dot} style={{ background: calendar?.colour || colour }} />
+              {calendar?.name ?? 'Calendar'}
+              {note && (
+                <span className={pill} title={note.text}>
+                  {note.label}
+                </span>
+              )}
+            </span>
+            {note && note.label !== 'View only' && <p className={sub}>{note.text}</p>}
+          </>,
         )}
         <div className="-ml-2 flex flex-wrap gap-1">
           {WITH.photos && (
@@ -378,9 +389,10 @@ function PeekBody({
             </>
           )}
         </div>
-        {((e.kind === 'deadline' && canEdit) || WITH.tasks) && (
+        {/* A synced series' occurrence changes alone only where its source changed it. */}
+        {((e.kind === 'deadline' && canEdit && (full || !recurring || !!event.override_id)) || (WITH.tasks && !generated)) && (
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {e.kind === 'deadline' && canEdit && (
+            {(e.kind === 'deadline' && canEdit && (full || !recurring || !!event.override_id)) && (
               <Button
                 size="sm"
                 onClick={() =>
@@ -396,6 +408,7 @@ function PeekBody({
               </Button>
             )}
             {WITH.tasks &&
+              !generated &&
               (e.task_id ? (
                 <Button size="sm" onClick={() => navigate(`/tasks?view=all&task=${e.task_id}`)}>
                   <Icon name="tasks" size={14} />

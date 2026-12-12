@@ -50,6 +50,7 @@ const ev = (id: string, s: Date, e: Date | null, all_day = false): CalEvent => (
   tags: [],
   time_zone: '',
   masked: false,
+  access: 'full',
 })
 const at = (d: number, h: number, m = 0) => new Date(2026, 10, d, h, m)
 

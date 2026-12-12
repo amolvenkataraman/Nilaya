@@ -1,7 +1,8 @@
 // How calendar things are put into words and glyphs: when an event happens (in the display zone and on the home
-// clock), reminder offsets, an event's icon and its category's name. Every view says them the same way.
+// clock), reminder offsets, an event's icon, its category's name and why it can't be changed. Every view says them
+// the same way.
 import { fmtDate, isSameDay } from '../../lib/dates'
-import type { CalEvent, CategoryRef } from '../../lib/types'
+import type { CalEvent, Calendar, CategoryRef } from '../../lib/types'
 import { eventDays } from './range'
 import { fmtDateIn, fmtTimeIn, gmtLabel, zoneCity } from './zone'
 import { HOME_ZONE, zoneDayKey, type Zone } from '../../lib/zones'
@@ -52,4 +53,17 @@ export function homeWhen(e: CalEvent): string {
       : `${fmtTimeIn(s, undefined)} – ${day(en)}, ${fmtTimeIn(en, undefined)}`
     : fmtTimeIn(s, undefined)
   return `${zoneCity(HOME_ZONE)} (${gmtLabel(s.getTime(), HOME_ZONE)}): ${day(s)}, ${span}`
+}
+
+/** Why an event can't be changed, or only partly (null: it's yours to change): a short label and a sentence. */
+export function accessNote(e: Pick<CalEvent, 'access'>, cal?: Pick<Calendar, 'kind'>): { label: string; text: string } | null {
+  if (e.access === 'full') return null
+  if (e.access === 'limited')
+    return {
+      label: 'Synced',
+      text: "Its title, times, repeat, location and notes come from the calendar's source. Category, colour, icon, tags, reminders and people are yours.",
+    }
+  if (cal?.kind === 'subscribed') return { label: 'Subscribed', text: 'A copy of the calendar it follows: view only.' }
+  if (cal?.kind === 'generated') return { label: 'Generated', text: 'Made by its calendar on request: view only.' }
+  return { label: 'View only', text: 'This calendar is read-only for you.' }
 }

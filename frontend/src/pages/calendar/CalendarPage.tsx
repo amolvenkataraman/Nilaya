@@ -41,6 +41,7 @@ const AvailabilityPage = lazy(() => import('./Availability'))
 // Opened on demand: the settings drawer (with its time-zone list), New calendar, categories, Insights, zones.
 const CalendarSettings = lazy(() => import('./CalendarSettings').then((m) => ({ default: m.CalendarSettings })))
 const NewCalendarDialog = lazy(() => import('./NewCalendarDialog'))
+const NewGeneratedDialog = lazy(() => import('./GeneratedCalendars').then((m) => ({ default: m.NewGeneratedDialog })))
 const CategoriesDialog = lazy(() => import('./Categories').then((m) => ({ default: m.CategoriesDialog })))
 const InsightsPanel = lazy(() => import('./Insights').then((m) => ({ default: m.InsightsPanel })))
 const ZonePicker = lazy(() => import('./ZonePicker'))
@@ -100,17 +101,18 @@ function CalendarMain() {
   const [draft, setDraft] = useState<EventDraft | null>(null)
   const [zoneOpen, setZoneOpen] = useState(false)
   const [settingsFor, setSettingsFor] = useState<Calendar | null>(null)
-  const [newCal, setNewCal] = useState(false)
+  const [newCal, setNewCal] = useState<'own' | 'generated' | null>(null)
   const [dlg, setDlg] = useState<SidebarDialog | null>(null)
   const [showDisabled, setShowDisabled] = usePref<boolean>('app.calendar.showDisabled', false)
   const calendars = useCalendars()
   const allCalendars = useCalendars(showDisabled)
-  const { colour, byCalendar } = useEventColours(calendars.data)
+  const { colour } = useEventColours(calendars.data)
 
   const openTask = url.openTask
   const onTask = useCallback((t: Task) => openTask(t), [openTask])
   const data = useCalendarData({ state, weekDays, weekStart, tz, onTask })
   const { range, events, byDay, layers } = data
+  const calendarOf = (id: number) => calendars.data?.find((c) => c.id === id) ?? data.generatedCalendars?.find((c) => c.id === id)
 
   // ?new=1 (from the app's "New event" menus) opens the create dialog once.
   useEffect(() => {
@@ -157,12 +159,10 @@ function CalendarMain() {
     }
   }
 
-  // Drag in the week/day grid: move or resize (an occurrence of a repeating event moves alone).
+  // Drag in the week/day grid: move or resize (an occurrence of a repeating event moves alone). Not a synced
+  // event: its times are its source's.
   const updateEvent = useUpdateEvent()
-  const canMove = useCallback(
-    (e: CalEvent) => e.kind !== 'all_day' && !!calendars.data?.find((c) => c.id === e.calendar_id)?.can_edit,
-    [calendars.data],
-  )
+  const canMove = useCallback((e: CalEvent) => e.kind !== 'all_day' && e.access === 'full', [])
   const moveEvent = (e: CalEvent, start: Date, end: Date | null) => {
     const recurring = !!(e.recurring || e.series_id)
     const before = { start: e.start, end: e.end }
@@ -268,6 +268,7 @@ function CalendarMain() {
           <CalendarSidebar
             mini={{ date: state.date, today: todayZ, onDate: (d) => update({ date: d }) }}
             calendars={(showDisabled ? allCalendars.data : null) ?? calendars.data}
+            generated={data.generatedCalendars}
             peek={data.peek}
             show={{
               tasks: data.toggles.showTasks,
@@ -278,7 +279,12 @@ function CalendarMain() {
               setDisabled: setShowDisabled,
             }}
             view={{ weekStart, setWeekStart, tz, now, onZone: () => setZoneOpen(true) }}
-            open={{ settings: setSettingsFor, newCalendar: () => setNewCal(true), dialog: setDlg }}
+            open={{
+              settings: setSettingsFor,
+              newCalendar: () => setNewCal('own'),
+              newGenerated: () => setNewCal('generated'),
+              dialog: setDlg,
+            }}
             refresh={{
               at: events.dataUpdatedAt,
               busy: events.isFetching,
@@ -313,7 +319,7 @@ function CalendarMain() {
               onDoubleClick={(ev) => {
                 const id = (ev.target as HTMLElement).closest<HTMLElement>('[data-ev]')?.dataset.ev
                 const e = id && data.allEvents.find((x) => x.id === id)
-                if (e && byCalendar.has(e.calendar_id) && calendars.data?.find((c) => c.id === e.calendar_id)?.can_edit) editEvent(e)
+                if (e && e.access !== 'none') editEvent(e)
               }}
             >
               {/* A failed request never blanks the grid: the rest (tasks, birthdays, photos) still shows. */}
@@ -386,7 +392,7 @@ function CalendarMain() {
             key={peek.event.id}
             event={peek.event}
             anchor={peek.anchor}
-            calendar={calendars.data?.find((c) => c.id === peek.event.calendar_id)}
+            calendar={calendarOf(peek.event.calendar_id)}
             onClose={closePeek}
             onEdit={editEvent}
           />
@@ -398,7 +404,11 @@ function CalendarMain() {
         )}
         {newCal && (
           <Suspense fallback={null}>
-            <NewCalendarDialog onClose={() => setNewCal(false)} onCreated={setSettingsFor} />
+            {newCal === 'own' ? (
+              <NewCalendarDialog onClose={() => setNewCal(null)} onCreated={setSettingsFor} />
+            ) : (
+              <NewGeneratedDialog onClose={() => setNewCal(null)} onCreated={setSettingsFor} />
+            )}
           </Suspense>
         )}
         {dlg === 'categories' && (
@@ -412,7 +422,7 @@ function CalendarMain() {
           </Suspense>
         )}
         {dlg === 'subscribe' && (
-          <SubscribeDialog onClose={() => setDlg(null)} onSettings={setSettingsFor} onNewCalendar={() => setNewCal(true)} />
+          <SubscribeDialog onClose={() => setDlg(null)} onSettings={setSettingsFor} onNewCalendar={() => setNewCal('own')} />
         )}
         {dlg === 'person' && <PersonDialog onClose={() => setDlg(null)} />}
         {draft && (

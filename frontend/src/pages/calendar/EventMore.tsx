@@ -1,17 +1,18 @@
 // The event form's "More" section: colour, icon, tags, meeting link, place, status, show-as, visibility and
-// people. Its lists (icons, places) load only once it's opened.
+// people. Its lists (icons, places) load only once it's opened. A synced event's status and show-as are its source's.
 import { Field, FieldRow, Input, Select } from '../../components/ui'
 import type { Attendee, Calendar, CalEvent } from '../../lib/types'
 import { Attendees, type AttendeeDraft } from './Attendees'
 import { useCalendarIcons, usePlaces } from './api'
 import { ColourChoice } from './ColourChoice'
-import type { EventForm } from './eventForm'
+import { type EventForm, lockedClass } from './eventForm'
 import { IconPicker } from './IconPicker'
 import { WITH } from './layers'
 
 export function EventMore({
   f,
   set,
+  locked,
   cal,
   editing,
   attendees,
@@ -20,6 +21,7 @@ export function EventMore({
 }: {
   f: EventForm
   set: <K extends keyof EventForm>(k: K, v: EventForm[K]) => void
+  locked?: boolean
   cal?: Calendar
   editing: CalEvent | null
   attendees: Attendee[]
@@ -66,19 +68,21 @@ export function EventMore({
         </Field>
       )}
       <FieldRow cols={3}>
-        <Field label="Status">
-          <Select value={f.status} onChange={(e) => set('status', e.target.value as EventForm['status'])}>
-            <option value="confirmed">Confirmed</option>
-            <option value="tentative">Tentative</option>
-            <option value="cancelled">Cancelled</option>
-          </Select>
-        </Field>
-        <Field label="Show as">
-          <Select value={f.busy ? 'busy' : 'free'} onChange={(e) => set('busy', e.target.value === 'busy')}>
-            <option value="busy">Busy</option>
-            <option value="free">Free</option>
-          </Select>
-        </Field>
+        <fieldset disabled={locked} className={lockedClass}>
+          <Field label="Status">
+            <Select value={f.status} onChange={(e) => set('status', e.target.value as EventForm['status'])}>
+              <option value="confirmed">Confirmed</option>
+              <option value="tentative">Tentative</option>
+              <option value="cancelled">Cancelled</option>
+            </Select>
+          </Field>
+          <Field label="Show as">
+            <Select value={f.busy ? 'busy' : 'free'} onChange={(e) => set('busy', e.target.value === 'busy')}>
+              <option value="busy">Busy</option>
+              <option value="free">Free</option>
+            </Select>
+          </Field>
+        </fieldset>
         <Field label="Visibility">
           <Select value={f.visibility} onChange={(e) => set('visibility', e.target.value as EventForm['visibility'])}>
             <option value="default">Calendar default</option>

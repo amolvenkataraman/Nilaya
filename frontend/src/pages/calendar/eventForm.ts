@@ -42,10 +42,17 @@ function repeatRule(f: { repeat: string; rrule: string }): string {
   return f.repeat && f.rrule && repeatPreset(f.rrule) === f.repeat ? f.rrule : f.repeat
 }
 
+/** Calendars that take new events: mine to edit, enabled, and my own kind (not a subscription). */
+export const takesEvents = (c: Calendar) => c.can_edit && c.active && c.kind === 'own'
+
+/** A group of fields that can't change (a synced event's): read as text, on the page colour. */
+export const lockedClass =
+  'm-0 contents border-0 p-0 [&:disabled_:is(input,select,textarea)]:bg-bg [&:disabled_:is(input,select,textarea)]:opacity-100'
+
 /** The calendar a new event goes in: the last one used, else the first local one, else any editable one. */
 export const LAST_CAL = 'app.cal.last'
 export function defaultCalendar(cals: Calendar[]): number | undefined {
-  const editable = cals.filter((c) => c.can_edit && c.active)
+  const editable = cals.filter(takesEvents)
   const last = readPref<number>(LAST_CAL, 0) || null
   return (editable.find((c) => c.id === last) ?? editable.find((c) => !c.synced) ?? editable[0])?.id
 }
