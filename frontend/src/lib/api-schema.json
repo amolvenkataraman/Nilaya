@@ -4602,11 +4602,23 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "why_not": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why Not"
           }
         },
         "required": [
           "name",
-          "library"
+          "library",
+          "why_not"
         ],
         "title": "FolderOut",
         "type": "object"
@@ -4616,6 +4628,14 @@
           "base": {
             "title": "Base",
             "type": "string"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "files_more": {
+            "title": "Files More",
+            "type": "boolean"
           },
           "folders": {
             "items": {
@@ -4648,6 +4668,8 @@
           "base",
           "path",
           "why_not",
+          "files",
+          "files_more",
           "folders",
           "more"
         ],
@@ -6431,6 +6453,17 @@
             "maxLength": 1024,
             "title": "Path",
             "type": "string"
+          },
+          "screenshots_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screenshots To"
           }
         },
         "required": [

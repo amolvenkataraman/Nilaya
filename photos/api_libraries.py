@@ -6,7 +6,9 @@ Album whose folder (Album.location) holds photos or screenshots, with an Ingest 
   are paths under it) that no other library uses, nor sits inside or holds one. The folder picker browses only
   there. A path from the browser is relative to PHOTOS_ROOT and checked one part at a time: no "." or "..", no
   hidden folders and no symlinks (a link could lead out of PHOTOS_ROOT, or give a library's folder a second name).
-  The last part may be new: it is made, with its Ingest folder.
+  The last part may be new: it is made, with its Ingest folder. The picker says which folders are taken and why, and
+  how many files a folder already holds (only what arrives in Ingest is imported). Album.location is unique, so two
+  admins adding the same folder at once get a 409 rather than two libraries.
 - "Screenshots go to" (the photo library's owner): the screenshot library its screenshots are sent to
   (Album.screenshots_to, photos.screenshots.ingest), or none."""
 
@@ -15,7 +17,7 @@ import stat
 from typing import Literal, Optional
 
 from django.conf import settings
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Count
 from django.shortcuts import get_object_or_404
 from ninja import Field, Router, Schema
@@ -30,6 +32,7 @@ from .models import PHOTOS, SCREENSHOTS, Album, Album_Subscriber, Photo
 
 router = Router(tags=["photos"])
 LISTED = 500  # subfolders listed per folder
+COUNTED, WALKED = 1000, 200  # the picker counts a folder's files up to this many, in at most this many folders
 ROLES = ("owner", "editor", "viewer")
 
 
@@ -114,21 +117,45 @@ def why_not(rel, used):
         if rel == there:
             return f"{name} uses this folder"
         if rel.startswith(there):
-            return f"It's inside {name}'s folder"
+            return f"Inside {name}'s folder"
         if there.startswith(rel):
-            return f"It holds {name}'s folder"
+            return f"Holds {name}'s folder"
     return None
+
+
+def files_in(path):
+    """(files, more): how many files the folder at `path` already holds, at any depth but not in its Ingest folder,
+    nor hidden ones or links; `more` when it stopped counting (COUNTED files, or WALKED folders looked in)."""
+    files, todo, walked, ingest = 0, [path], 0, ingest_folder(path)
+    while todo and files < COUNTED and walked < WALKED:
+        walked += 1
+        try:
+            with os.scandir(todo.pop()) as it:
+                for e in it:
+                    if e.name.startswith("."):
+                        continue
+                    if e.is_dir(follow_symlinks=False):
+                        if e.path != ingest:
+                            todo.append(e.path)
+                    elif e.is_file(follow_symlinks=False):
+                        files += 1
+        except OSError:  # unreadable: nothing to count there
+            pass
+    return min(files, COUNTED), bool(todo) or files >= COUNTED
 
 
 class FolderOut(Schema):
     name: str
     library: Optional[str] = None  # the library using it, if any
+    why_not: Optional[str] = None  # why a library can't go in it (None: it can)
 
 
 class FoldersOut(Schema):
     base: str                 # PHOTOS_ROOT on the server
     path: str                 # this folder, relative to base ("" or ending in /)
     why_not: Optional[str]    # why a library can't go here (None: it can)
+    files: int                # files already in it, outside Ingest: a new library doesn't import them (files_in)
+    files_more: bool          # it holds more than that
     folders: list[FolderOut]  # subfolders, by name (at most LISTED)
     more: bool                # there were more than that
 
@@ -147,11 +174,18 @@ def library_folders(request, path: str = ""):
     except BadFolder as e:
         raise HttpError(400, str(e)) from None
     rel, used = here[len(settings.PHOTOS_ROOT):], _used()
-    with os.scandir(here) as it:
-        names = sorted((e.name for e in it if not e.name.startswith(".") and e.is_dir(follow_symlinks=False)),
-                       key=str.casefold)
-    return {"base": settings.PHOTOS_ROOT, "path": rel, "why_not": why_not(rel, used), "more": len(names) > LISTED,
-            "folders": [{"name": n, "library": used.get(f"{rel}{n}/")} for n in names[:LISTED]]}
+    try:
+        with os.scandir(here) as it:
+            names = sorted((e.name for e in it if not e.name.startswith(".") and e.is_dir(follow_symlinks=False)),
+                           key=str.casefold)
+    except OSError:
+        raise HttpError(400, "That folder can't be read") from None
+    problem = why_not(rel, used)
+    files, files_more = files_in(here) if rel and not problem else (0, False)
+    return {"base": settings.PHOTOS_ROOT, "path": rel, "why_not": problem, "files": files, "files_more": files_more,
+            "more": len(names) > LISTED,
+            "folders": [{"name": n, "library": used.get(f"{rel}{n}/"), "why_not": why_not(f"{rel}{n}/", used)}
+                        for n in names[:LISTED]]}
 
 
 class ManagedLibraryOut(Schema):
@@ -189,6 +223,16 @@ class LibraryIn(Schema):
     name: str = Field(..., min_length=1, max_length=64)
     kind: Literal["photos", "screenshots"] = PHOTOS
     path: str = Field(..., max_length=1024)  # relative to the libraries' folder; its last part may be new
+    screenshots_to: Optional[int] = None     # a photo library's: a screenshot library you own or edit
+
+
+def _screenshot_library(user, library_id):
+    """The screenshot library `library_id` that `user` owns or edits, or a 400."""
+    target = Album.objects.filter(kind=SCREENSHOTS, id=library_id, users_subscribed__user=user,
+                                  users_subscribed__subscribe_type__in=(0, 1)).first()
+    if target is None:
+        raise HttpError(400, "That isn't a screenshot library you own or edit")
+    return target
 
 
 @router.post("/libraries", response={201: ManagedLibraryOut}, auth=django_auth,
@@ -205,10 +249,19 @@ def add_library(request, payload: LibraryIn):
             raise BadFolder(problem)
     except BadFolder as e:
         raise HttpError(400, str(e)) from None
+    target = None
+    if payload.screenshots_to is not None:
+        if payload.kind != PHOTOS:
+            raise HttpError(400, "Only a photo library sends its screenshots elsewhere")
+        target = _screenshot_library(request.user, payload.screenshots_to)
     os.makedirs(ingest_folder(location), exist_ok=True)  # the folder too, when it's new
-    with transaction.atomic():
-        album = Album.objects.create(name=name, owner=request.user, location=location, kind=payload.kind)
-        sub = Album_Subscriber.all_kinds.create(album=album, user=request.user, subscribe_type=0)
+    try:
+        with transaction.atomic():
+            album = Album.objects.create(name=name, owner=request.user, location=location, kind=payload.kind,
+                                         screenshots_to=target)
+            sub = Album_Subscriber.all_kinds.create(album=album, user=request.user, subscribe_type=0)
+    except IntegrityError:  # another admin added a library in this folder since the check (Album.location is unique)
+        raise HttpError(409, "Another library was just added in that folder") from None
     return 201, _managed([sub])[0]
 
 
@@ -221,12 +274,7 @@ class ScreenshotsToIn(Schema):
 def set_screenshots_to(request, album_id: int, payload: ScreenshotsToIn):
     sub = get_object_or_404(Album_Subscriber.objects.select_related("album"), user=request.user, album_id=album_id,
                             subscribe_type=0)  # photo libraries only (the default manager)
-    target = None
-    if payload.library_id is not None:
-        target = Album.objects.filter(kind=SCREENSHOTS, id=payload.library_id, users_subscribed__user=request.user,
-                                      users_subscribed__subscribe_type__in=(0, 1)).first()
-        if target is None:
-            raise HttpError(400, "That isn't a screenshot library you own or edit")
-    sub.album.screenshots_to = target
+    target = payload.library_id
+    sub.album.screenshots_to = None if target is None else _screenshot_library(request.user, target)
     sub.album.save(update_fields=["screenshots_to"])
     return _managed([sub])[0]

@@ -47,7 +47,7 @@ class Album(models.Model):
     oldestdate = models.DateTimeField(null=True, blank=True)
     newestdate = models.DateTimeField(null=True, blank=True)
     picture = models.ImageField(upload_to=parse_album_path, null=True, blank=True)
-    location = models.CharField(max_length=128)
+    location = models.CharField(max_length=128, unique=True)  # two libraries never share a folder (or an Ingest)
     split = models.BooleanField(default=True) # Whether photos are split in different folders by year and month
     kind = models.CharField(max_length=16, default=PHOTOS, choices=((PHOTOS, "Photos"), (SCREENSHOTS, "Screenshots")))
     # A photo library's "screenshots go to": screenshots arriving in its Ingest are filed in this screenshot library

@@ -341,8 +341,8 @@ class LibraryTests(ScreenshotCase):
     def folders(self, path=""):
         return self.client.get("/api/v2/photos/libraries/folders", {"path": path})
 
-    def create(self, path, name="Kids", kind="photos"):
-        return self.client.post("/api/v2/photos/libraries", {"name": name, "kind": kind, "path": path},
+    def create(self, path, name="Kids", kind="photos", **more):
+        return self.client.post("/api/v2/photos/libraries", {"name": name, "kind": kind, "path": path, **more},
                                 content_type="application/json")
 
     def test_the_picker_lists_folders_under_the_base_only(self):
@@ -354,9 +354,26 @@ class LibraryTests(ScreenshotCase):
         self.assertEqual([f["name"] for f in self.folders("family").json()["folders"]], ["kids"])  # no link
         self.assertIsNone(self.folders("family/kids").json()["why_not"])
         self.assertIn("uses this folder", self.folders("lib").json()["why_not"])
-        self.assertIn("inside Phone", self.folders("lib/Ingest").json()["why_not"])
+        self.assertIn("Inside Phone", self.folders("lib/Ingest").json()["why_not"])
         for bad in ("..", "family/../..", "family/away", "family/away/x", self.elsewhere, ".hidden", "nope"):
             self.assertEqual(self.folders(bad).status_code, 400, bad)
+
+    def test_the_picker_says_why_a_folder_is_taken_and_what_it_holds(self):
+        os.makedirs(self.dir + "/family/kids/2019/.cache")
+        os.makedirs(self.dir + "/family/kids/Ingest")
+        for name in ("2019/a.jpg", "2019/b.jpg", "c.jpg", ".hidden.jpg", "2019/.cache/d.jpg", "Ingest/new.jpg"):
+            open(f"{self.dir}/family/kids/{name}", "w").close()
+        os.symlink(self.elsewhere, self.dir + "/family/kids/link.jpg")
+        kids = self.folders("family/kids").json()
+        self.assertEqual((kids["files"], kids["files_more"]), (3, False))  # not hidden, in Ingest, or links
+        with mock.patch("photos.api_libraries.COUNTED", 2):
+            self.assertEqual(self.folders("family/kids").json()["files"], 2)
+            self.assertTrue(self.folders("family/kids").json()["files_more"])
+        top = {f["name"]: f["why_not"] for f in self.folders().json()["folders"]}
+        self.assertEqual((top["family"], top["thumbs"]), (None, None))
+        self.assertIn("Phone uses", top["lib"])
+        self.assertEqual(self.create("family/kids/2019").status_code, 201)
+        self.assertIn("Holds Kids", {f["name"]: f["why_not"] for f in self.folders("family").json()["folders"]}["kids"])
 
     def test_making_a_library(self):
         r = self.create("family/kids/")
@@ -372,8 +389,25 @@ class LibraryTests(ScreenshotCase):
                     "../x", "lib/2024"):
             self.assertEqual(self.create(bad).status_code, 400, bad)
         self.assertFalse(os.path.exists(self.dir + "/family/a"))
-        self.assertIn("holds Kids", self.folders("family").json()["why_not"])
+        self.assertIn("Holds Kids", self.folders("family").json()["why_not"])
         self.assertEqual(os.listdir(self.elsewhere), [])
+
+    def test_where_a_new_photo_librarys_screenshots_go(self):
+        r = self.create("family/kids", screenshots_to=self.screens.id)
+        self.assertEqual((r.status_code, r.json()["screenshots_to"]), (201, self.screens.id))
+        self.assertEqual(self.create("family/a", kind="screenshots", screenshots_to=self.screens.id).status_code, 400)
+        self.assertEqual(self.create("family/b", screenshots_to=self.album.id).status_code, 400)  # a photo library
+        Album_Subscriber.all_kinds.filter(album=self.screens).update(subscribe_type=2)
+        self.assertEqual(self.create("family/c", screenshots_to=self.screens.id).status_code, 400)  # only viewed
+        self.assertEqual(sorted(os.listdir(self.dir + "/family")), ["away", "kids"])  # nothing made for those refused
+
+    def test_two_admins_adding_the_same_folder_at_once(self):
+        self.assertEqual(self.create("family/kids").status_code, 201)
+        with mock.patch("photos.api_libraries._used", return_value={}):  # the second checked before the first saved
+            r = self.create("family/kids", name="Kids again")
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(Album.objects.filter(location=self.dir + "/family/kids/").count(), 1)
+        self.assertFalse(Album.objects.filter(name="Kids again").exists())
 
     def test_only_staff_and_only_in_a_browser(self):
         from apikeys.models import ApiKey

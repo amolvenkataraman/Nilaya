@@ -4858,11 +4858,17 @@ export interface components {
             library: string | null;
             /** Name */
             name: string;
+            /** Why Not */
+            why_not: string | null;
         };
         /** FoldersOut */
         FoldersOut: {
             /** Base */
             base: string;
+            /** Files */
+            files: number;
+            /** Files More */
+            files_more: boolean;
             /** Folders */
             folders: components["schemas"]["FolderOut"][];
             /** More */
@@ -5496,6 +5502,8 @@ export interface components {
             name: string;
             /** Path */
             path: string;
+            /** Screenshots To */
+            screenshots_to?: number | null;
         };
         /** LibraryOut */
         LibraryOut: {

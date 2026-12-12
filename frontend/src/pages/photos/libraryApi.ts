@@ -5,6 +5,7 @@ import { keepPreviousData, type QueryClient, queryOptions } from '@tanstack/reac
 import { toast } from '../../components/toast'
 import { api, get, post } from '../../lib/api'
 import type { Schemas } from '../../lib/types'
+import { startIngest } from './actions'
 
 export type ManagedLibrary = Schemas['ManagedLibraryOut']
 export type Libraries = Schemas['LibrariesOut']
@@ -24,9 +25,11 @@ export const foldersQuery = (path: string) =>
     placeholderData: keepPreviousData,
   })
 
-export async function addLibrary(qc: QueryClient, body: { name: string; kind: LibraryKind; path: string }) {
+export async function addLibrary(qc: QueryClient, body: Schemas['LibraryIn']) {
   const made = await post<ManagedLibrary>('photos/libraries', body)
-  toast.show(`Added “${made.name}”. New files go in its Ingest folder.`)
+  toast.show(`Added ${made.name}. Put new files in its Ingest folder, then ingest.`, {
+    action: { label: 'Ingest now', run: () => startIngest(qc) },
+  })
   await qc.invalidateQueries({ queryKey: ['photos'] })
   return made
 }

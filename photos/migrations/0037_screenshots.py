@@ -1,5 +1,5 @@
 """Screenshots: Album.kind, Album.screenshots_to and Photo.kind, the photos-only default managers, the Screenshot
-proxy and the review list (ScreenshotCandidate).
+proxy and the review list (ScreenshotCandidate); Album.location unique (two libraries never share a folder).
 
 The two photo views read photos_photo directly (no manager), so they get `kind = 0` here: the heat map and the
 per-day counts never count a screenshot. Postgres materialized views are recreated with their unique indexes; the
@@ -39,6 +39,17 @@ def _sqlite(*sql):
 
 
 DROP_VIEWS = ("DROP VIEW IF EXISTS photos_photo_location_cache", "DROP VIEW IF EXISTS photos_photo_daily")
+
+
+def _no_shared_folders(apps, schema_editor):
+    """Album.location becomes unique: say which libraries share a folder rather than fail on the index."""
+    from django.db.models import Count
+    Album = apps.get_model("photos", "Album")
+    shared = list(Album.objects.values("location").annotate(n=Count("id")).filter(n__gt=1)
+                  .values_list("location", flat=True))
+    if shared:
+        raise RuntimeError("Libraries share a folder; give each its own (Django admin › Albums) and migrate again: "
+                           + ", ".join(shared))
 
 
 class Migration(migrations.Migration):
@@ -113,6 +124,12 @@ class Migration(migrations.Migration):
         migrations.AddIndex(
             model_name='photo',
             index=models.Index(fields=['kind', 'date_taken', 'id'], name='photo_kind_date_idx'),
+        ),
+        migrations.RunPython(_no_shared_folders, migrations.RunPython.noop),
+        migrations.AlterField(
+            model_name='album',
+            name='location',
+            field=models.CharField(max_length=128, unique=True),
         ),
         PostgresOnly(migrations.RunSQL(PG_PLACES, _places.PG_FORWARD)),
         PostgresOnly(migrations.RunSQL(PG_DAILY, _daily.PG_FORWARD)),
