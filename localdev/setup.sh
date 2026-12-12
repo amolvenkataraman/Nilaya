@@ -15,7 +15,7 @@ grep -vE '^\s*(psycopg|django)\s*($|[<>=~!#])' requirements.txt > "$DATA/require
 uv pip install -q --python .venv -r "$DATA/requirements.txt" "django>=5.1,<5.2" "psycopg[binary]"
 
 # 2. generated secrets (never the server's)
-for f in secret.txt salt.txt; do
+for f in secret.txt salt.txt totp_key.txt; do
   [ -s "$DATA/secrets/$f" ] || .venv/bin/python -c "import secrets; print(secrets.token_urlsafe(48))" > "$DATA/secrets/$f"
 done
 chmod 700 "$DATA/secrets"; chmod 600 "$DATA/secrets"/*

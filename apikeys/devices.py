@@ -2,7 +2,9 @@
 
 A phone signs in once with a username and password and gets two things back: a device token, and an
 API key for the app that asked. The phone never stores the password. Every other app on that phone
-trades the device token for its own key (/app-key), limited to that app's data.
+trades the device token for its own key (/app-key), limited to that app's data. With two-step sign-in on
+(users/two_factor.py), signing in also needs a code: once per phone, never for /app-key. Phones signed in before
+it was turned on stay signed in.
 
 The phone endpoints take no cookie and no API key (auth=None): the password or the device token in
 the body is the credential, so there is nothing for CSRF to protect. Signing out from the phone
@@ -21,7 +23,8 @@ from ninja.errors import HttpError
 from ninja.security import django_auth
 
 from notifications.service import Priority, notify
-from users.auth_api import check_credentials, retry_after
+from users import two_factor
+from users.auth_api import CodeRequired, check_code, check_credentials, retry_after
 
 from Comptech import registry
 
@@ -48,6 +51,7 @@ class SignInIn(Schema):
     password: str = Field(..., max_length=4096)
     device_name: str = Field(..., min_length=1, max_length=40)  # e.g. "Pixel 8"
     app: str
+    code: str = Field("", max_length=32)  # with two-step sign-in on: the authenticator app's code, or a recovery code
 
 
 class AppKeyIn(Schema):
@@ -74,12 +78,16 @@ def _check_app(app):
         raise HttpError(400, f"Unknown app: {app}")
 
 
-@router.post("/sign-in", auth=None, response={201: SignedIn},
-             summary="Phone: sign in with a username and password; returns a device token and a key for one app")
+@router.post("/sign-in", auth=None, response={201: SignedIn, 403: CodeRequired},
+             summary="Phone: sign in with a username and password; returns a device token and a key for one app. "
+                     "With two-step sign-in on, a right password gets 403 code_required: send it again with `code`")
 @retry_after
 def sign_in(request, payload: SignInIn):
     _check_app(payload.app)
     user = check_credentials(request, payload.username, payload.password)
+    account = two_factor.of(user)
+    if account:  # asked once per phone: the device token is what the code was for
+        check_code(request, account, payload.code)
     if Device.objects.filter(user=user).count() >= MAX_DEVICES:
         raise HttpError(400, f"You can have at most {MAX_DEVICES} devices; remove one in Settings first")
     device, device_token = Device.issue(user, payload.device_name.strip())

@@ -2324,6 +2324,31 @@
         "title": "CheckIn",
         "type": "object"
       },
+      "CodeRequired": {
+        "description": "The password was right; send it again with a code (wrong or used codes get this answer too).",
+        "properties": {
+          "code_required": {
+            "default": true,
+            "title": "Code Required",
+            "type": "boolean"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "trust_days": {
+            "title": "Trust Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "detail",
+          "code_required",
+          "trust_days"
+        ],
+        "title": "CodeRequired",
+        "type": "object"
+      },
       "CommentIn": {
         "properties": {
           "body": {
@@ -6716,6 +6741,12 @@
       },
       "LoginIn": {
         "properties": {
+          "code": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Code",
+            "type": "string"
+          },
           "next": {
             "default": "",
             "maxLength": 2048,
@@ -6726,6 +6757,11 @@
             "maxLength": 4096,
             "title": "Password",
             "type": "string"
+          },
+          "remember": {
+            "default": false,
+            "title": "Remember",
+            "type": "boolean"
           },
           "username": {
             "maxLength": 150,
@@ -7641,6 +7677,20 @@
           "next_before_id"
         ],
         "title": "PageOut",
+        "type": "object"
+      },
+      "PasswordCheck": {
+        "properties": {
+          "password": {
+            "maxLength": 4096,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password"
+        ],
+        "title": "PasswordCheck",
         "type": "object"
       },
       "PasswordIn": {
@@ -10991,6 +11041,22 @@
         "title": "Rates",
         "type": "object"
       },
+      "RecoveryCodesOut": {
+        "properties": {
+          "codes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Codes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "codes"
+        ],
+        "title": "RecoveryCodesOut",
+        "type": "object"
+      },
       "RelationIn": {
         "properties": {
           "kind": {
@@ -12434,6 +12500,12 @@
         "properties": {
           "app": {
             "title": "App",
+            "type": "string"
+          },
+          "code": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Code",
             "type": "string"
           },
           "device_name": {
@@ -14602,6 +14674,90 @@
         "title": "Totals",
         "type": "object"
       },
+      "TwoFactorConfirm": {
+        "properties": {
+          "code": {
+            "maxLength": 32,
+            "title": "Code",
+            "type": "string"
+          },
+          "password": {
+            "maxLength": 4096,
+            "title": "Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "password",
+          "code"
+        ],
+        "title": "TwoFactorConfirm",
+        "type": "object"
+      },
+      "TwoFactorOut": {
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "enabled_on": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled On"
+          },
+          "recovery_codes_left": {
+            "title": "Recovery Codes Left",
+            "type": "integer"
+          },
+          "trust_days": {
+            "title": "Trust Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "available",
+          "enabled",
+          "enabled_on",
+          "recovery_codes_left",
+          "trust_days"
+        ],
+        "title": "TwoFactorOut",
+        "type": "object"
+      },
+      "TwoFactorSetup": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "qr": {
+            "title": "Qr",
+            "type": "string"
+          },
+          "uri": {
+            "title": "Uri",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "uri",
+          "qr"
+        ],
+        "title": "TwoFactorSetup",
+        "type": "object"
+      },
       "UpcomingBirthday": {
         "properties": {
           "age": {
@@ -15011,9 +15167,19 @@
               }
             },
             "description": "OK"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeRequired"
+                }
+              }
+            },
+            "description": "Forbidden"
           }
         },
-        "summary": "Sign in with a username and password (browser session)",
+        "summary": "Sign in with a username and password (browser session); with two-step sign-in on, also a code",
         "tags": [
           "auth"
         ]
@@ -18463,9 +18629,19 @@
               }
             },
             "description": "Created"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CodeRequired"
+                }
+              }
+            },
+            "description": "Forbidden"
           }
         },
-        "summary": "Phone: sign in with a username and password; returns a device token and a key for one app",
+        "summary": "Phone: sign in with a username and password; returns a device token and a key for one app. With two-step sign-in on, a right password gets 403 code_required: send it again with `code`",
         "tags": [
           "devices"
         ]
@@ -19735,6 +19911,164 @@
           }
         ],
         "summary": "Update Me",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v2/me/2fa": {
+      "get": {
+        "operationId": "users_api_v2_two_factor_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Whether two-step sign-in is on",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v2/me/2fa/disable": {
+      "post": {
+        "operationId": "users_api_v2_two_factor_disable",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Turn two-step sign-in off",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v2/me/2fa/enable": {
+      "post": {
+        "operationId": "users_api_v2_two_factor_enable",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwoFactorConfirm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesOut"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Turn two-step sign-in on with a code from the new key; returns the recovery codes",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v2/me/2fa/recovery-codes": {
+      "post": {
+        "operationId": "users_api_v2_two_factor_recovery_codes",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordCheck"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecoveryCodesOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "New recovery codes; the old ones stop working",
+        "tags": [
+          "me"
+        ]
+      }
+    },
+    "/api/v2/me/2fa/setup": {
+      "post": {
+        "operationId": "users_api_v2_two_factor_setup",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwoFactorSetup"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Start turning two-step sign-in on: a new key for the authenticator app (replaces one not yet confirmed)",
         "tags": [
           "me"
         ]

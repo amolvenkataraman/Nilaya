@@ -268,6 +268,21 @@ LOGIN_URL = '/login'  # the app's sign-in page (Comptech/spa.py)
 
 SESSION_COOKIE_AGE = 60 * 60 * 24 * 30 # 30 days
 
+# Two-step sign-in (users/two_factor.py, docs/users/TWO_STEP_SIGN_IN.md). The authenticator apps' keys are stored
+# encrypted with totp_key.txt (a long random string next to secret.txt; back it up with it). Without the file,
+# two-step sign-in can't be turned on. step_seconds and digits are what authenticator apps expect: changing them
+# breaks every enrolled app.
+TWO_FACTOR_KEY = _read_secret('totp_key.txt', required=False)
+TWO_FACTOR = {
+    'issuer': 'Nilaya',       # the name authenticator apps show next to the account
+    'step_seconds': 30,
+    'digits': 6,
+    'drift_steps': 1,         # also accept the code just before and just after (a phone's clock a little off)
+    'recovery_codes': 10,
+    'fail_limit': 5,          # wrong codes per account (local and remote apart), then waits of 1, 2, 4 ... 60 min
+    'trust_days': 30,         # "Don't ask again on this browser"
+}
+
 # HTTPS only: nginx terminates TLS and tells Django in X-Forwarded-Proto (set by nginx, replacing any
 # value a client sent), so request.is_secure() is right and the session and CSRF cookies never travel
 # over plain http. site.json "secure_cookies": false keeps sign-in working for a site opened over http

@@ -30,7 +30,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in with a username and password (browser session) */
+        /** Sign in with a username and password (browser session); with two-step sign-in on, also a code */
         post: operations["users_auth_api_sign_in"];
         delete?: never;
         options?: never;
@@ -956,7 +956,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Phone: sign in with a username and password; returns a device token and a key for one app */
+        /** Phone: sign in with a username and password; returns a device token and a key for one app. With two-step sign-in on, a right password gets 403 code_required: send it again with `code` */
         post: operations["apikeys_devices_sign_in"];
         delete?: never;
         options?: never;
@@ -1345,6 +1345,91 @@ export interface paths {
         head?: never;
         /** Update Me */
         patch: operations["users_api_v2_update_me"];
+        trace?: never;
+    };
+    "/api/v2/me/2fa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether two-step sign-in is on */
+        get: operations["users_api_v2_two_factor_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/me/2fa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn two-step sign-in off */
+        post: operations["users_api_v2_two_factor_disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/me/2fa/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn two-step sign-in on with a code from the new key; returns the recovery codes */
+        post: operations["users_api_v2_two_factor_enable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/me/2fa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** New recovery codes; the old ones stop working */
+        post: operations["users_api_v2_two_factor_recovery_codes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/me/2fa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start turning two-step sign-in on: a new key for the authenticator app (replaces one not yet confirmed) */
+        post: operations["users_api_v2_two_factor_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v2/me/guide.md": {
@@ -4342,6 +4427,21 @@ export interface components {
              */
             done?: boolean | null;
         };
+        /**
+         * CodeRequired
+         * @description The password was right; send it again with a code (wrong or used codes get this answer too).
+         */
+        CodeRequired: {
+            /**
+             * Code Required
+             * @default true
+             */
+            code_required: boolean;
+            /** Detail */
+            detail: string;
+            /** Trust Days */
+            trust_days: number;
+        };
         /** CommentIn */
         CommentIn: {
             /** Body */
@@ -5798,12 +5898,22 @@ export interface components {
         /** LoginIn */
         LoginIn: {
             /**
+             * Code
+             * @default
+             */
+            code?: string;
+            /**
              * Next
              * @default
              */
             next?: string;
             /** Password */
             password: string;
+            /**
+             * Remember
+             * @default false
+             */
+            remember?: boolean;
             /** Username */
             username: string;
         };
@@ -6134,6 +6244,11 @@ export interface components {
             next_before: string | null;
             /** Next Before Id */
             next_before_id: string | null;
+        };
+        /** PasswordCheck */
+        PasswordCheck: {
+            /** Password */
+            password: string;
         };
         /** PasswordIn */
         PasswordIn: {
@@ -7235,6 +7350,11 @@ export interface components {
             /** D90 */
             d90: number | null;
         };
+        /** RecoveryCodesOut */
+        RecoveryCodesOut: {
+            /** Codes */
+            codes: string[];
+        };
         /** RelationIn */
         RelationIn: {
             /**
@@ -7745,6 +7865,11 @@ export interface components {
         SignInIn: {
             /** App */
             app: string;
+            /**
+             * Code
+             * @default
+             */
+            code?: string;
             /** Device Name */
             device_name: string;
             /** Password */
@@ -8488,6 +8613,35 @@ export interface components {
             /** Week */
             week: number;
         };
+        /** TwoFactorConfirm */
+        TwoFactorConfirm: {
+            /** Code */
+            code: string;
+            /** Password */
+            password: string;
+        };
+        /** TwoFactorOut */
+        TwoFactorOut: {
+            /** Available */
+            available: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Enabled On */
+            enabled_on: string | null;
+            /** Recovery Codes Left */
+            recovery_codes_left: number;
+            /** Trust Days */
+            trust_days: number;
+        };
+        /** TwoFactorSetup */
+        TwoFactorSetup: {
+            /** Key */
+            key: string;
+            /** Qr */
+            qr: string;
+            /** Uri */
+            uri: string;
+        };
         /** UpcomingBirthday */
         UpcomingBirthday: {
             /** Age */
@@ -8671,6 +8825,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoginOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRequired"];
                 };
             };
         };
@@ -10432,6 +10595,15 @@ export interface operations {
                     "application/json": components["schemas"]["SignedIn"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRequired"];
+                };
+            };
         };
     };
     apikeys_devices_sign_out: {
@@ -11120,6 +11292,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+        };
+    };
+    users_api_v2_two_factor_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoFactorOut"];
+                };
+            };
+        };
+    };
+    users_api_v2_two_factor_disable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordCheck"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    users_api_v2_two_factor_enable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorConfirm"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesOut"];
+                };
+            };
+        };
+    };
+    users_api_v2_two_factor_recovery_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordCheck"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesOut"];
+                };
+            };
+        };
+    };
+    users_api_v2_two_factor_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoFactorSetup"];
                 };
             };
         };

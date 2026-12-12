@@ -2,6 +2,9 @@
 
 These operations run without authentication (auth=None), so Ninja's session auth doesn't check CSRF
 for them: each one checks it itself. API keys never sign in here; they're sent on every request.
+
+With two-step sign-in on (users/two_factor.py), a right password is answered with 403 {"code_required": true}
+unless this browser is remembered; the form sends the username and password again with the code.
 """
 
 import functools
@@ -13,12 +16,14 @@ import time
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout
 from django.core.cache import cache
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 from ninja.utils import check_csrf
 
 from Comptech.utils import local_path
+
+from . import two_factor
 
 router = Router(tags=["auth"])
 log = logging.getLogger(__name__)
@@ -31,6 +36,8 @@ log = logging.getLogger(__name__)
 #    the account wait (1, 2, 4 ... up to 60 minutes) before the next try from that side. It stops attackers
 #    spread over many addresses, and they can't lock the owner out at home. The count is forgotten an hour
 #    after the last failure, or on signing in.
+# Wrong codes for two-step sign-in (check_code) are counted per account like step 2, apart from wrong passwords,
+# from settings.TWO_FACTOR["fail_limit"] on.
 IP_FAIL_LIMIT, IP_FAIL_WINDOW = 20, 15 * 60
 USER_FAIL_LIMIT, USER_FAIL_WINDOW, USER_MAX_WAIT = 30, 60 * 60, 60 * 60
 LOCAL_NETWORKS = [ipaddress.ip_network(n) for n in (
@@ -52,14 +59,25 @@ class TooManyAttempts(HttpError):
         self.retry_after = retry_after
 
 
+class CodeNeeded(HttpError):
+    """403 that says the password was right and a code is needed (again, if one was sent)."""
+
+    def __init__(self, message):
+        super().__init__(403, message)
+
+
 def retry_after(view):
-    """Turns TooManyAttempts into a 429 that carries Retry-After (Ninja's error handler drops headers)."""
+    """Turns TooManyAttempts into a 429 that carries Retry-After, and CodeNeeded into a 403 with "code_required"
+    (Ninja's error handler drops headers and extra fields)."""
     @functools.wraps(view)
     def wrapper(request, *args, **kwargs):
         try:
             return view(request, *args, **kwargs)
         except TooManyAttempts as exc:
             return JsonResponse({"detail": exc.message}, status=429, headers={"Retry-After": str(exc.retry_after)})
+        except CodeNeeded as exc:
+            return JsonResponse({"detail": exc.message, "code_required": True,
+                                 "trust_days": two_factor.conf("trust_days")}, status=403)
     return wrapper
 
 
@@ -139,14 +157,42 @@ def _cache_failed():
         log.warning("Sign-in failure limits skipped: cache unavailable")
 
 
+def _count_failure(key, now, limit):
+    """One more failure for an account's counter; from the limit-th on, each makes it wait 1, 2, 4 ... 60 minutes."""
+    try:
+        failures = _bump(key, USER_FAIL_WINDOW)
+        cache.touch(key, USER_FAIL_WINDOW)  # forgotten an hour after the last failure, not the first
+        if failures >= limit:
+            wait = min(60 * 2 ** min(failures - limit, 6), USER_MAX_WAIT)
+            cache.set(key + ":until", now + wait, wait)
+    except Exception:
+        _cache_failed()
+
+
+def _forget_failures(key):
+    try:
+        cache.delete_many([key, key + ":until"])
+    except Exception:
+        pass
+
+
 class LoginIn(Schema):
     username: str = Field(..., max_length=150)
     password: str = Field(..., max_length=4096)
     next: str = Field("", max_length=2048)
+    code: str = Field("", max_length=32)  # when asked for: the authenticator app's code, or a recovery code
+    remember: bool = False  # with the code: don't ask for one again on this browser (trust_days)
 
 
 class LoginOut(Schema):
     next: str
+
+
+class CodeRequired(Schema):
+    """The password was right; send it again with a code (wrong or used codes get this answer too)."""
+    detail: str
+    code_required: bool = True
+    trust_days: int  # how long "Don't ask again on this browser" lasts
 
 
 def check_credentials(request, username, password):
@@ -173,30 +219,62 @@ def check_credentials(request, username, password):
         raise TooManyAttempts(f"Too many failed sign-ins to this account. Try again in {_minutes(wait)}.", wait)
     user = authenticate(request, username=username, password=password)
     if user is None:
-        try:
-            if ip_key:
+        if ip_key:
+            try:
                 _bump(ip_key, IP_FAIL_WINDOW)
-            failures = _bump(user_key, USER_FAIL_WINDOW)
-            cache.touch(user_key, USER_FAIL_WINDOW)  # forgotten an hour after the last failure, not the first
-            if failures >= USER_FAIL_LIMIT:
-                wait = min(60 * 2 ** min(failures - USER_FAIL_LIMIT, 6), USER_MAX_WAIT)
-                cache.set(user_key + ":until", now + wait, wait)
-        except Exception:
-            _cache_failed()
+            except Exception:
+                _cache_failed()
+        _count_failure(user_key, now, USER_FAIL_LIMIT)
         raise HttpError(400, "Please enter a correct username and password. Passwords are case-sensitive.")
-    try:
-        # The per-address count stays: one good account mustn't wipe a spray's tally.
-        cache.delete_many([user_key, user_key + ":until"])
-    except Exception:
-        pass
+    _forget_failures(user_key)  # the per-address count stays: one good account mustn't wipe a spray's tally
     return user
 
 
-@router.post("/login", auth=None, response=LoginOut, summary="Sign in with a username and password (browser session)")
+def check_code(request, account, code):
+    """The second step, for an account with two-step sign-in on (account: its TwoFactor row). Raises CodeNeeded
+    without a code or with a wrong or used one, and 429 after too many wrong ones (counted like wrong passwords, local
+    and remote apart). The first wrong code each hour tells the person: someone has their password."""
+    user, now = account.user, time.time()
+    key = f"login-fail-code:{'local' if is_local(client_ip(request)) else 'remote'}:{user.pk}"
+    try:
+        wait = math.ceil(cache.get(key + ":until", 0) - now)
+    except Exception:
+        _cache_failed()
+        wait = 0
+    if wait > 0:
+        raise TooManyAttempts(f"Too many wrong codes. Try again in {_minutes(wait)}.", wait)
+    if not code.strip():
+        raise CodeNeeded("Enter the code from your authenticator app.")
+    used = two_factor.verify(account, code)
+    if used is None:
+        _count_failure(key, now, two_factor.conf("fail_limit"))
+        try:
+            first = cache.add(f"login-code-warned:{user.pk}", 1, 3600)
+        except Exception:
+            first = False
+        if first:
+            two_factor.tell(user, "A wrong sign-in code was entered",
+                            "Your password was right but the code wasn't. If that wasn't you, change your password.")
+        raise CodeNeeded(f"That code didn't work. Codes change every {two_factor.conf('step_seconds')} seconds and "
+                         "each works once: try the newest one, or a recovery code.")
+    _forget_failures(key)
+    if used == "recovery":
+        two_factor.tell(user, "A recovery code was used to sign in",
+                        f"You have {len(account.recovery_codes)} left. If you lost your phone or are running low, "
+                        "make new ones in Settings.")
+
+
+@router.post("/login", auth=None, response={200: LoginOut, 403: CodeRequired},
+             summary="Sign in with a username and password (browser session); with two-step sign-in on, also a code")
 @retry_after
-def sign_in(request, payload: LoginIn):
+def sign_in(request, response: HttpResponse, payload: LoginIn):
     _csrf(request)
     user = check_credentials(request, payload.username, payload.password)
+    account = two_factor.of(user)
+    if account and not two_factor.trusted(request, account):
+        check_code(request, account, payload.code)
+        if payload.remember:
+            two_factor.trust(response, account)
     login(request, user)  # new session id and CSRF token
     return {"next": local_path(payload.next)}  # only a path on this site
 

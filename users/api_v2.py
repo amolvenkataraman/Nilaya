@@ -7,8 +7,10 @@ from typing import Optional
 import pytz
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
+from ninja.security import django_auth
 
 from . import preferences as prefs
+from . import two_factor
 from .preferences import Preferences, PreferencesPatch
 
 router = Router(tags=["me"])
@@ -159,8 +161,7 @@ def change_password(request, payload: PasswordIn):
     if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Change your password from a signed-in browser")
     user = request.user
-    if not user.check_password(payload.old):
-        raise HttpError(400, "Your current password is wrong")
+    _check_password(user, payload.old)
     try:
         password_validation.validate_password(payload.new, user)
     except ValidationError as exc:
@@ -168,6 +169,99 @@ def change_password(request, payload: PasswordIn):
     user.set_password(payload.new)
     user.save(update_fields=["password"])
     update_session_auth_hash(request, user)  # stay signed in here (ComptechUser.save signs the phones out)
+    return 204, None
+
+
+def _check_password(user, password):
+    if not user.check_password(password):
+        raise HttpError(400, "Your current password is wrong")
+
+
+# ---------------------------------------------------------------- two-step sign-in (users/two_factor.py)
+# From a signed-in browser only, never with an API key; changes need the password again, so a browser left signed in
+# can't turn it on with someone else's phone, or off.
+
+class TwoFactorOut(Schema):
+    available: bool  # false while the server has no totp_key.txt
+    enabled: bool
+    enabled_on: Optional[datetime.datetime]
+    recovery_codes_left: int
+    trust_days: int  # how long a browser told to remember you skips the code
+
+
+class TwoFactorSetup(Schema):
+    key: str  # for typing into the app, in groups of 4
+    uri: str  # otpauth://, for an authenticator app on the same device
+    qr: str  # the same as a QR code: a data:image/svg+xml URL
+
+
+class PasswordCheck(Schema):
+    password: str = Field(..., max_length=4096)
+
+
+class TwoFactorConfirm(PasswordCheck):
+    code: str = Field(..., max_length=32)
+
+
+class RecoveryCodesOut(Schema):
+    codes: list[str]  # shown once
+
+
+def _two_factor_is(user, on):
+    """The person's TwoFactor row (None while off); 400 unless two-step sign-in is on (on=True) or off."""
+    account = two_factor.of(user)
+    if on and account is None:
+        raise HttpError(400, "Two-step sign-in is off")
+    if not on and account is not None:
+        raise HttpError(400, "Two-step sign-in is already on")
+    return account
+
+
+@router.get("/2fa", auth=django_auth, response=TwoFactorOut, summary="Whether two-step sign-in is on")
+def two_factor_status(request):
+    account = two_factor.of(request.user)
+    return {"available": two_factor.available(), "enabled": account is not None,
+            "enabled_on": account and account.enabled_on,
+            "recovery_codes_left": len(account.recovery_codes) if account else 0,
+            "trust_days": two_factor.conf("trust_days")}
+
+
+@router.post("/2fa/setup", auth=django_auth, response=TwoFactorSetup,
+             summary="Start turning two-step sign-in on: a new key for the authenticator app (replaces one not yet confirmed)")
+def two_factor_setup(request):
+    _two_factor_is(request.user, False)
+    return two_factor.start(request)
+
+
+@router.post("/2fa/enable", auth=django_auth, response={201: RecoveryCodesOut},
+             summary="Turn two-step sign-in on with a code from the new key; returns the recovery codes")
+def two_factor_enable(request, payload: TwoFactorConfirm):
+    _two_factor_is(request.user, False)
+    _check_password(request.user, payload.password)
+    if two_factor.PENDING not in request.session:
+        raise HttpError(400, "Start again: this setup has expired")
+    codes = two_factor.confirm(request, payload.code)
+    if codes is None:
+        raise HttpError(400, "That code didn't match. Check that your phone sets its time automatically, then enter "
+                             "the newest code.")
+    return 201, {"codes": codes}
+
+
+@router.post("/2fa/recovery-codes", auth=django_auth, response=RecoveryCodesOut,
+             summary="New recovery codes; the old ones stop working")
+def two_factor_recovery_codes(request, payload: PasswordCheck):
+    account = _two_factor_is(request.user, True)
+    _check_password(request.user, payload.password)
+    codes = two_factor.new_recovery_codes(account)
+    two_factor.tell(request.user, "New recovery codes made", "The old ones no longer work.")
+    return {"codes": codes}
+
+
+@router.post("/2fa/disable", auth=django_auth, response={204: None}, summary="Turn two-step sign-in off")
+def two_factor_disable(request, payload: PasswordCheck):
+    _two_factor_is(request.user, True)
+    _check_password(request.user, payload.password)
+    two_factor.turn_off(request.user)
     return 204, None
 
 
