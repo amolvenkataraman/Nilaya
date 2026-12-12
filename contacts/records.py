@@ -18,10 +18,7 @@ CUSTOM_MAX = 50  # custom fields per contact (imports bring many: Google's Custo
 EMAIL_RE = re.compile(r"^[^@\s<>\"',;]{1,64}@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")
 PHONE_RE = re.compile(r"^[0-9+()#*.,;/ xext\-]{3,40}$", re.I)
 
-LABELS = {"cell": "mobile", "mobile": "mobile", "iphone": "mobile", "cellular": "mobile", "home": "home",
-          "work": "work", "business": "work", "office": "work", "fax": "fax", "pager": "pager", "main": "main",
-          "other": "other", "school": "school", "personal": "home", "internet": "", "voice": "", "pref": "",
-          "text": "", "msg": "", "x400": "", "dom": "", "intl": "", "postal": "", "parcel": ""}
+LABELS = profiles.VOCAB["labels"]  # vCard TYPEs and CSV labels -> our label ("" = says nothing)
 
 
 class ImportFailed(ValueError):

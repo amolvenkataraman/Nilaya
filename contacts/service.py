@@ -422,8 +422,7 @@ def unrelate(rel):
 
 # ------------------------------------------------------------------ duplicates & merge
 
-REASONS = {"e": "Same email", "p": "Same phone", "github": "Same GitHub", "linkedin": "Same LinkedIn",
-           "gitlab": "Same GitLab", "n": "Same name"}
+REASONS = profiles.VOCAB["duplicate_reasons"]
 
 
 def duplicates(owner, limit=100):

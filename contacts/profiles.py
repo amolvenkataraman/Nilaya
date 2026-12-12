@@ -6,7 +6,9 @@ URL from the handle ourselves, so a stored value can never smuggle in another si
 Nothing here touches the network.
 """
 
+import json
 import re
+from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit, urlunsplit
 
 HOST_RE = re.compile(r"^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$")
@@ -14,56 +16,21 @@ CTRL_RE = re.compile(r"[\x00-\x20\x7f]")
 MAX_LEN = 500
 
 
+# The contacts app's tables and word lists (networks, labels, import columns): data, not code.
+VOCAB = json.loads(Path(__file__).with_name("vocab.json").read_text())
+
+
 class Net:
     def __init__(self, label, template=None, hosts=(), pattern=r"[A-Za-z0-9_.-]{1,64}", path=0, query=None,
-                 kind="handle", prefix="", group="dev"):
-        self.label, self.template, self.hosts, self.kind, self.group = label, template, hosts, kind, group
+                 kind="handle", group="dev"):
+        self.label, self.template, self.hosts, self.kind, self.group = label, template, tuple(hosts), kind, group
         self.pattern = re.compile(pattern)
-        self.path, self.query, self.prefix = path, query, prefix  # where the handle sits in a profile URL
+        self.path, self.query = path, query  # where the handle sits in a profile URL
 
 
 # Order is display order.
-NETWORKS = {
-    "website": Net("Website", kind="url", group="web"),
-    "blog": Net("Blog", kind="url", group="web"),
-    "github": Net("GitHub", "https://github.com/{h}", ("github.com",), r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})"),
-    "gitlab": Net("GitLab", "https://gitlab.com/{h}", ("gitlab.com",), r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,254}"),
-    "linkedin": Net("LinkedIn", "https://www.linkedin.com/{h}", ("linkedin.com",),
-                    r"(?:in|company|school|pub)/[A-Za-z0-9_%-]{2,100}", path="linkedin"),
-    "stackoverflow": Net("Stack Overflow", "https://stackoverflow.com/users/{h}", ("stackoverflow.com",),
-                         r"\d{1,10}(?:/[A-Za-z0-9-]{1,80})?", path="stackoverflow"),
-    "hackernews": Net("Hacker News", "https://news.ycombinator.com/user?id={h}", ("news.ycombinator.com",),
-                      r"[A-Za-z0-9_-]{2,15}", query="id"),
-    "twitter": Net("X / Twitter", "https://x.com/{h}", ("twitter.com", "x.com"), r"[A-Za-z0-9_]{1,15}", group="social"),
-    "mastodon": Net("Mastodon", None, (), r"[A-Za-z0-9_]{1,64}@[a-z0-9.-]+\.[a-z]{2,}", path="mastodon", group="social"),
-    "bluesky": Net("Bluesky", "https://bsky.app/profile/{h}", ("bsky.app",),
-                   r"(?:[a-z0-9-]+\.)+[a-z]{2,}|did:plc:[a-z0-9]{24}", path=1, group="social"),
-    "devto": Net("dev.to", "https://dev.to/{h}", ("dev.to",), r"[A-Za-z0-9_]{1,60}"),
-    "codeberg": Net("Codeberg", "https://codeberg.org/{h}", ("codeberg.org",), r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,39}"),
-    "sourcehut": Net("SourceHut", "https://sr.ht/{h}", ("sr.ht", "git.sr.ht"), r"~[a-z0-9_-]{1,64}", path="sourcehut"),
-    "huggingface": Net("Hugging Face", "https://huggingface.co/{h}", ("huggingface.co",), r"[A-Za-z0-9][A-Za-z0-9_.-]{0,95}"),
-    "kaggle": Net("Kaggle", "https://www.kaggle.com/{h}", ("kaggle.com",), r"[A-Za-z0-9_-]{1,60}"),
-    "leetcode": Net("LeetCode", "https://leetcode.com/u/{h}/", ("leetcode.com",), r"[A-Za-z0-9_-]{1,60}", path="leetcode"),
-    "npm": Net("npm", "https://www.npmjs.com/~{h}", ("npmjs.com",), r"[a-z0-9][a-z0-9._-]{0,213}", path="tilde"),
-    "pypi": Net("PyPI", "https://pypi.org/user/{h}/", ("pypi.org",), r"[A-Za-z0-9_.-]{1,64}", path=1),
-    "orcid": Net("ORCID", "https://orcid.org/{h}", ("orcid.org",), r"\d{4}-\d{4}-\d{4}-\d{3}[\dX]", group="research"),
-    "scholar": Net("Google Scholar", "https://scholar.google.com/citations?user={h}", ("scholar.google",),
-                   r"[A-Za-z0-9_-]{12}", query="user", group="research"),
-    "keybase": Net("Keybase", "https://keybase.io/{h}", ("keybase.io",), r"[A-Za-z0-9_]{2,16}"),
-    "medium": Net("Medium", "https://medium.com/@{h}", ("medium.com",), r"[A-Za-z0-9_.]{1,64}", path="at", group="social"),
-    "youtube": Net("YouTube", "https://www.youtube.com/@{h}", ("youtube.com",), r"[A-Za-z0-9_.-]{3,30}", path="at", group="social"),
-    "instagram": Net("Instagram", "https://www.instagram.com/{h}", ("instagram.com",), r"[A-Za-z0-9_.]{1,30}", group="social"),
-    "reddit": Net("Reddit", "https://www.reddit.com/user/{h}", ("reddit.com",), r"[A-Za-z0-9_-]{3,20}", path=1, group="social"),
-    "discord": Net("Discord", None, ("discord.com",), r"[a-z0-9_.]{2,32}|.{2,32}#\d{4}|\d{17,20}", path=1, group="chat"),
-    "telegram": Net("Telegram", "https://t.me/{h}", ("t.me", "telegram.me"), r"[A-Za-z0-9_]{5,32}", group="chat"),
-    "signal": Net("Signal", None, (), r"\+\d{7,15}|[A-Za-z0-9_]{3,32}\.\d{2,10}", group="chat"),
-    "matrix": Net("Matrix", "https://matrix.to/#/{h}", ("matrix.to",),
-                  r"@[a-z0-9._=/+-]{1,255}:[a-z0-9.-]+\.[a-z]{2,}(?::\d{1,5})?", path="matrix", group="chat"),
-}
-ALIASES = {"x": "twitter", "twitter/x": "twitter", "x / twitter": "twitter", "stack overflow": "stackoverflow",
-           "hacker news": "hackernews", "hn": "hackernews", "dev.to": "devto", "google scholar": "scholar",
-           "homepage": "website", "home page": "website", "personal": "website", "web": "website", "site": "website",
-           "personal website": "website", "web page": "website", "hugging face": "huggingface", "sourcehut": "sourcehut"}
+NETWORKS = {key: Net(**spec) for key, spec in VOCAB["networks"].items()}
+ALIASES = VOCAB["network_aliases"]
 
 
 def network_key(label):

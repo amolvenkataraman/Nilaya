@@ -20,37 +20,10 @@ from .vcard import parse_vcards
 MAX_BYTES = 5 * 1024 * 1024
 MAX_CONTACTS = 5000
 
-FORMATS = {"vcard": "vCard", "google": "Google Contacts CSV", "outlook": "Outlook CSV",
-           "linkedin": "LinkedIn connections", "csv": "CSV"}
-
+FORMATS = profiles.VOCAB["import_formats"]
 # Generic CSV targets (column -> field). Network keys are allowed too.
-FIELDS = {
-    "": "Don't import", "full_name": "Full name", "first_name": "First name", "middle_name": "Middle name",
-    "last_name": "Last name", "nickname": "Nickname", "company": "Company", "title": "Title / role",
-    "department": "Department", "email": "Email", "phone": "Phone", "street": "Street", "city": "City",
-    "region": "State / region", "postcode": "Postal code", "country": "Country", "birthday": "Birthday",
-    "anniversary": "Anniversary", "notes": "Notes", "how_met": "How we met", "tags": "Tags", "groups": "Groups",
-    **{k: n.label for k, n in profiles.NETWORKS.items()},
-}
-SYNONYMS = {
-    "full_name": ["name", "fullname", "contact", "contactname", "displayname", "person", "contactperson"],
-    "first_name": ["firstname", "givenname", "first", "forename"],
-    "middle_name": ["middlename", "additionalname", "middle"],
-    "last_name": ["lastname", "surname", "familyname", "last"],
-    "nickname": ["nickname", "nick"],
-    "company": ["company", "companyname", "organization", "organisation", "org", "employer", "organizationname"],
-    "title": ["title", "jobtitle", "position", "role"],
-    "department": ["department", "dept"],
-    "email": ["email", "emailaddress", "mail", "workemail", "homeemail", "personalemail"],
-    "phone": ["phone", "phonenumber", "mobile", "cell", "telephone", "tel", "mobilephone", "workphone", "homephone"],
-    "street": ["address", "street", "streetaddress"],
-    "city": ["city", "town"], "region": ["state", "region", "province"],
-    "postcode": ["zip", "zipcode", "postcode", "postalcode"], "country": ["country"],
-    "birthday": ["birthday", "dob", "dateofbirth", "bday", "birthdate"],
-    "anniversary": ["anniversary"], "notes": ["notes", "note", "comments", "comment", "description"],
-    "how_met": ["howwemet", "howmet", "met"], "tags": ["tags", "tag", "labels", "categories"],
-    "groups": ["groups", "group", "lists", "list"], "website": ["website", "url", "homepage", "web", "site"],
-}
+FIELDS = {**profiles.VOCAB["import_fields"], **{k: n.label for k, n in profiles.NETWORKS.items()}}
+SYNONYMS = profiles.VOCAB["column_synonyms"]  # header words (lowercase, letters and digits only) per field
 
 
 @dataclass
