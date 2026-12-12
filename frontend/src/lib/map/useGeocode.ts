@@ -3,7 +3,8 @@
 // characters, up to 6 hits. A 503 means placewise isn't running on the server: search reports `off` and
 // sends no more requests this session. Used by Places' top search and location entry's map search.
 import { useQuery } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
+import { useDebounced } from '../../components/ui'
 import { ApiError, get } from '../api'
 
 export interface GeoHit {
@@ -25,11 +26,7 @@ let offline = false
 /** `text` as typed; `enabled` false keeps it quiet (e.g. while the results aren't shown). */
 export function useGeocode(text: string, enabled = true) {
   const typed = text.trim()
-  const [q, setQ] = useState(typed)
-  useEffect(() => {
-    const t = setTimeout(() => setQ(typed), 300)
-    return () => clearTimeout(t)
-  }, [typed])
+  const q = useDebounced(typed, 300)
   const [off, setOff] = useState(offline)
   const query = useQuery({
     queryKey: ['places', 'geocode', q],
