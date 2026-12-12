@@ -326,6 +326,8 @@ def create_label(request, payload: LabelIn):
 @router.patch("/labels/{int:label_id}", response=LabelOut)
 def update_label(request, label_id: int, payload: LabelPatch):
     label = get_object_or_404(Label, id=label_id, owner=request.user)
+    if payload.name and Label.objects.filter(owner=request.user, name__iexact=payload.name).exclude(id=label.id).exists():
+        raise HttpError(400, "You already have a label with that name")
     for key, value in payload.dict(exclude_unset=True).items():
         if value is None:
             continue

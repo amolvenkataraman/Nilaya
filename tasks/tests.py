@@ -84,6 +84,15 @@ class TaskApiTests(TestCase):
         order = [t["title"] for t in self.client.get(f"/api/v2/tasks/?project={p['id']}&sort=position").json()["items"]]
         self.assertEqual(order, ["B", "Fix bug", "A"])
 
+    def test_renaming_a_label_to_one_you_have_is_refused(self):
+        self.post("labels", {"name": "home"})
+        work = self.post("labels", {"name": "work"}).json()
+        for name in ("home", "HOME"):
+            r = self.client.patch(f"/api/v2/tasks/labels/{work['id']}", {"name": name}, content_type="application/json")
+            self.assertEqual(r.status_code, 400)
+        r = self.client.patch(f"/api/v2/tasks/labels/{work['id']}", {"name": "Work"}, content_type="application/json")
+        self.assertEqual(r.json()["name"], "Work")  # its own name in other capitals is fine
+
     def test_overview_can_include_projects_labels_and_views(self):
         self.post("labels", {"name": "home"})
         r = self.client.get("/api/v2/tasks/overview?include=projects,labels,views").json()
