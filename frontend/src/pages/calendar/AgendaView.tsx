@@ -5,11 +5,12 @@ import { Link } from 'react-router'
 import { Icon, type IconName } from '../../components/Icon'
 import { EmptyState, QueryView, SkeletonRows } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { dayDiff, dayKey, fmtDate, groupByDay, isEndOfDay, placedStart } from '../../lib/dates'
+import { dayDiff, dayKey, fmtDate, isEndOfDay, placedStart } from '../../lib/dates'
 import { useAgenda } from '../../lib/queries'
 import type { AgendaItem } from '../../lib/types'
-import { fmtDateIn, fmtTimeIn, toZoneInput, useCalPrefs } from './zone'
-import { dayStartIn, zoneDay, type Zone } from '../../lib/zones'
+import { agendaSections, dateOnly } from './agendaDays'
+import { fmtDateIn, fmtTimeIn, useCalPrefs } from './zone'
+import type { Zone } from '../../lib/zones'
 
 const AGENDA_DAYS = 14
 const page = 'mx-auto w-full max-w-208 px-4 pt-3 pb-8'
@@ -49,9 +50,6 @@ export function AgendaLine({
   )
 }
 
-/** Date-only items (all-day events, tasks due "on a day" at 23:59) stay on their own date in any zone. */
-const dateOnly = (i: AgendaItem) => i.kind === 'all_day' || (i.kind === 'todo' && !!i.start && isEndOfDay(new Date(i.start)))
-
 function dayHeading(d: Date, now: Date): string {
   const diff = dayDiff(now, d)
   const date = fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric' })
@@ -84,24 +82,7 @@ export function AgendaView({ onOpen }: { onOpen: (item: AgendaItem) => void }) {
 }
 
 function Agenda({ items, tz, onOpen }: { items: AgendaItem[]; tz: Zone; onOpen: (item: AgendaItem) => void }) {
-  const today = zoneDay(Date.now(), tz) // today in the display zone
-  const todayStart = dayStartIn(today, tz)
-  const overdue = items.filter((i) => i.kind !== 'all_day' && i.start && new Date(i.start).getTime() < todayStart && !i.done)
-  // All-day items by their own date (in another zone their instant falls on the neighbouring day);
-  // one that began earlier and is still on shows under today.
-  const todayAt = `${dayKey(today)}T00:00:00`
-  // Timed items by their wall clock in the display zone (a zone-less local string, like all-day ones).
-  const placeOf = (i: AgendaItem) => {
-    const at = placedStart(i)
-    if (at && !dateOnly(i)) return toZoneInput(at, tz)
-    return i.kind === 'all_day' && at && at < todayAt ? todayAt : at
-  }
-  const rest = items
-    .filter((i) => !overdue.includes(i))
-    .map((i, n) => ({ i, n, key: placeOf(i) ? dayKey(new Date(placeOf(i)!)) : '~' }))
-    .sort((a, b) => a.key.localeCompare(b.key) || a.n - b.n)
-    .map((x) => x.i)
-  const groups = groupByDay(rest, placeOf)
+  const { today, overdue, groups } = agendaSections(items, tz)
   const section = 'border-b border-border py-2 last:border-b-0'
   return (
     <div className={page}>
