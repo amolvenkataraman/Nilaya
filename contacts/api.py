@@ -622,6 +622,8 @@ def overview(request):
 def rename_tag(request, tag_id: int, payload: TagPatch):
     t = get_object_or_404(Tag, id=tag_id, owner=request.user)
     name = payload.name.strip()
+    if not name:
+        raise HttpError(400, "Give the tag a name")
     if Tag.objects.filter(owner=request.user, kind=t.kind, name__iexact=name).exclude(id=t.id).exists():
         raise HttpError(400, "That name is already in use")
     t.name = name

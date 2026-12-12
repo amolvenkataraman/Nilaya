@@ -289,6 +289,12 @@ class ApiTests(Base):
         self.assertEqual(Interaction.objects.get().person_id.hex, a["id"].replace("-", ""))
         self.assertEqual(self.client.get(API + "duplicates").json(), [])
 
+    def test_a_tag_cant_be_renamed_to_blank(self):
+        self.make(tags=["friends"])
+        [tag] = self.client.get(API + "tags").json()
+        self.assertEqual(self.patch(f"tags/{tag['id']}", {"name": "   "}).status_code, 400)
+        self.assertEqual(self.client.get(API + "tags").json()[0]["name"], "friends")
+
     def test_duplicates_rank_without_a_query_per_person(self):
         from .service import duplicates
         for i in range(4):
