@@ -1,0 +1,38 @@
+/* Chart colours (components/charts reads them through tokens.ts). Categorical slots go in this fixed order and are
+ * never cycled; the order is what keeps neighbours apart for colour-blind readers. Checked with the dataviz palette
+ * validator against the chart surface (--app-surface):
+ *   light on #ffffff: worst adjacent CVD ΔE 14.8, normal-vision 22.2; slot 4 (amber) is 2.5:1, so charts that use it
+ *   keep values in text or the table view.
+ *   dark on #171e26: worst adjacent CVD ΔE 13.8, normal-vision 21.3; every slot ≥ 3:1.
+ *   Slots 1–3 also pass all-pairs (scatter-style forms) in both modes: CVD ΔE ≥ 13.
+ * Slot 1 is Nilaya's teal, so a one-series chart reads as the app. Dark steps are chosen for the dark surface, not
+ * flipped. Magnitude ramps are mixed from a hue into the surface in tokens.ts, so they flip with the theme on their
+ * own. Chrome sits one step off the surface: hairline grid, a slightly stronger baseline, a grey for context marks. */
+:root,
+[data-bs-theme='light'] {
+  --chart-1: #0894a0; /* teal */
+  --chart-2: #cf5c00; /* orange */
+  --chart-3: #8d6bee; /* violet */
+  --chart-4: #d79700; /* amber */
+  --chart-5: #e567a5; /* magenta */
+  --chart-6: #05893e; /* green */
+  --chart-7: #4081e1; /* blue */
+  --chart-8: #df504d; /* red */
+  --chart-grid: #e9edf2;
+  --chart-axis: #c5ccd6;
+  --chart-muted: #b4bcc8;
+}
+
+[data-bs-theme='dark'] {
+  --chart-1: #02abb8;
+  --chart-2: #db640e;
+  --chart-3: #9270f4;
+  --chart-4: #c18703;
+  --chart-5: #e768a6;
+  --chart-6: #079343;
+  --chart-7: #498beb;
+  --chart-8: #e55551;
+  --chart-grid: #232d38;
+  --chart-axis: #3a4654;
+  --chart-muted: #4a5666;
+}

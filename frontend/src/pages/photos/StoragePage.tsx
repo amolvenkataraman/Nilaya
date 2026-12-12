@@ -1,46 +1,41 @@
 // Photos › Storage (/photos/storage): disk space of optimized files and the originals and RAW files kept
 // next to them, as the classic Storage page shows it: tiles, a table by library / year / month (header,
-// first column and totals stay in view), bars by camera and type, and the largest items. The four series
-// colours are the classic page's validated set, one per theme.
+// first column and totals stay in view), bars by camera and type, and the largest items. Photos and videos wear the
+// chart kit's slots 1 and 2 (as on Stats); the RAW files and video originals kept beside them a lighter step of the
+// same hue.
 import { type ReactNode, useMemo } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Icon } from '../../components/Icon'
-import { HBars, StackBar } from '../../components/charts'
+import { BarList, ChartCard, SegmentedBar, Swatch, series as slot, tint } from '../../components/charts'
 import { InlineFail } from '../../components/resilience'
 import { pageClass, PageHead, QueryView, SkeletonRows } from '../../components/ui'
 import { safeHref } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { fmtDate } from '../../lib/dates'
 import { fmtBytes } from '../../lib/format'
-import { CardHead, StatCard, StatTile, cardGridClass, helpClass, statCardClass, tilesClass } from './StatCards'
-import { type Breakdown, type Group, type Storage, allMonths, n, pct, storageOf, storageQuery, sumRows } from './statsData'
+import { CardHead, StatTile, cardGridClass, statCardClass, tilesClass } from './StatCards'
+import { type Breakdown, type Group, type Storage, allMonths, n, storageOf, storageQuery, sumRows } from './statsData'
 import { useParamSetter } from './useParamSetter'
 import { fmtHms } from './util'
 
 const fb = (kb: number) => fmtBytes(kb, true) // the classic page's precision
 type SeriesKey = 'photo' | 'raw' | 'video' | 'orig'
-const COLOUR: Record<SeriesKey, string> = {
-  photo: 'bg-[#2a78d6] dark:bg-[#3987e5]',
-  raw: 'bg-[#1baf7a] dark:bg-[#199e70]',
-  video: 'bg-[#6250d6] dark:bg-[#9085e9]',
-  orig: 'bg-[#eb6834] dark:bg-[#d95926]',
-}
+const COLOUR: Record<SeriesKey, string> = { photo: slot(0), raw: tint(slot(0)), video: slot(1), orig: tint(slot(1)) }
 const SERIES: { key: SeriesKey; label: string }[] = [
   { key: 'photo', label: 'Photos' },
   { key: 'raw', label: 'Photos RAW' },
   { key: 'video', label: 'Videos' },
   { key: 'orig', label: 'Video originals' },
 ]
-const Swatch = ({ k }: { k: SeriesKey }) => (
-  <i className={cn('inline-block size-2.5 flex-none rounded-[2px]', COLOUR[k])} aria-hidden="true" />
-)
-
 function UsageBar({ r }: { r: Breakdown }) {
   const vals = { photo: r.photo_kb, raw: r.raw_kb, video: r.video_kb, orig: r.original_kb }
-  const label = SERIES.map((x) => `${x.label} ${fb(vals[x.key])} (${pct(vals[x.key], r.total_kb)})`).join(' · ')
   return (
-    <StackBar label={label} parts={SERIES.map((x) => ({ key: x.key, value: vals[x.key], className: COLOUR[x.key], label: x.label }))} />
+    <SegmentedBar
+      label="Usage breakdown"
+      className="min-w-24"
+      parts={SERIES.map((x) => ({ name: x.label, value: vals[x.key], color: COLOUR[x.key], display: fb(vals[x.key]) }))}
+    />
   )
 }
 
@@ -89,13 +84,7 @@ function StorageTable({
   empty: string
   tall?: boolean
 }) {
-  const group = (k: 'photo' | 'video') =>
-    cn(
-      pad,
-      head,
-      'top-0 z-2 box-border h-[2.125rem] border-b-2 text-center',
-      k === 'photo' ? 'border-b-[#2a78d6] dark:border-b-[#3987e5]' : 'border-b-[#6250d6] dark:border-b-[#9085e9]',
-    )
+  const group = cn(pad, head, 'top-0 z-2 box-border h-[2.125rem] border-b-2 text-center')
   const top = cn(cell, head, 'top-0 z-2')
   const sub = cn(cell, head, num, 'top-[2.125rem] z-2')
   return (
@@ -114,15 +103,15 @@ function StorageTable({
             <th rowSpan={2} scope="col" className={cn(cell, head, firstCol, 'top-0 z-3 text-left align-bottom')}>
               {first}
             </th>
-            <th colSpan={3} scope="colgroup" className={group('photo')}>
+            <th colSpan={3} scope="colgroup" className={group} style={{ borderBottomColor: COLOUR.photo }}>
               <span className="inline-flex items-center gap-1.5 font-semibold text-fg">
-                <Swatch k="photo" />
+                <Swatch color={COLOUR.photo} />
                 Photos
               </span>
             </th>
-            <th colSpan={4} scope="colgroup" className={group('video')}>
+            <th colSpan={4} scope="colgroup" className={group} style={{ borderBottomColor: COLOUR.video }}>
               <span className="inline-flex items-center gap-1.5 font-semibold text-fg">
-                <Swatch k="video" />
+                <Swatch color={COLOUR.video} />
                 Videos
               </span>
             </th>
@@ -185,20 +174,15 @@ function groupLabel(g: Group, what: string) {
   return `${what[0].toUpperCase() + what.slice(1)} not recorded`
 }
 
-function GroupBars({ rows, what }: { rows: Group[]; what: string }) {
-  if (!rows.length) return <p className={helpClass}>Nothing here yet.</p>
+function GroupBars({ title, rows, what }: { title: string; rows: Group[]; what: string }) {
   return (
-    <HBars
-      items={rows.map((r, i) => {
-        const label = groupLabel(r, what)
-        const split = `${n(r.count - r.videos)} photos, ${n(r.videos)} videos`
-        return {
-          key: i,
-          label,
-          value: r.total_kb,
-          title: `${label}: ${fmtBytes(r.total_kb)} (${fmtBytes(r.optimized_kb)} optimized) in ${n(r.count)} items · ${split}`,
-        }
-      })}
+    <BarList
+      title={title}
+      rows={rows.map((r) => ({
+        label: groupLabel(r, what),
+        value: r.total_kb,
+        detail: `${fmtBytes(r.optimized_kb)} optimized · ${n(r.count)} items: ${n(r.count - r.videos)} photos, ${n(r.videos)} videos`,
+      }))}
       format={fmtBytes}
     />
   )
@@ -287,7 +271,6 @@ function StorageBody({ s, failed, retry }: { s: Storage; failed: boolean; retry:
           }
         />
         <StatTile
-          swatch="bg-accent"
           label="Combined library"
           value={fb(s.all.total_kb)}
           sub={
@@ -332,7 +315,7 @@ function StorageBody({ s, failed, retry }: { s: Storage; failed: boolean; retry:
           <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-muted" aria-hidden="true">
             {SERIES.map((x) => (
               <span key={x.key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <Swatch k={x.key} />
+                <Swatch color={COLOUR[x.key]} />
                 {x.label}
               </span>
             ))}
@@ -352,19 +335,19 @@ function StorageBody({ s, failed, retry }: { s: Storage; failed: boolean; retry:
         </div>
       </section>
       <div className={cardGridClass}>
-        <StatCard title="By camera">
-          <GroupBars rows={s.by_camera} what="camera" />
-        </StatCard>
-        <StatCard title="By type">
-          <GroupBars rows={s.by_type} what="type" />
-        </StatCard>
-        <StatCard title="Largest items" wide>
+        <ChartCard title="By camera">
+          <GroupBars title="Storage by camera" rows={s.by_camera} what="camera" />
+        </ChartCard>
+        <ChartCard title="By type">
+          <GroupBars title="Storage by type" rows={s.by_type} what="type" />
+        </ChartCard>
+        <ChartCard title="Largest items" className="col-span-full">
           <div className="grid grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-1.5">
             {s.largest.map((p) => (
               <LargestItem key={p.id} p={p} />
             ))}
           </div>
-        </StatCard>
+        </ChartCard>
       </div>
     </>
   )

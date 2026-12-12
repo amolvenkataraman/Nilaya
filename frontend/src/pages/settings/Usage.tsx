@@ -1,20 +1,8 @@
 // Staff usage dashboard from GET /analytics/summary: page views and API calls per person, app and day.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Columns, HBars } from '../../components/charts'
-import {
-  Card,
-  CardBody,
-  cardClass,
-  CardCount,
-  CardHead,
-  EmptyState,
-  QueryView,
-  SectionHead,
-  Segmented,
-  SkeletonRows,
-  useIsPhone,
-} from '../../components/ui'
+import { BarList, binSums, ChartCard, Columns } from '../../components/charts'
+import { Card, cardClass, CardCount, CardHead, EmptyState, QueryView, SectionHead, Segmented, SkeletonRows } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { addDays, dayKey, fmtDate, parseDayKey, startOfDay } from '../../lib/dates'
 import { type UsageSummary, usageQuery } from './api'
@@ -31,32 +19,24 @@ const fmt = (v: number) => v.toLocaleString()
 const none = <EmptyState>No usage in this period yet.</EmptyState>
 
 /** Daily columns up to a month; weekly beyond (one column per 7 days, newest on the right). */
-function series(d: UsageSummary, maxLabels: number) {
+function series(d: UsageSummary) {
   const byDay = new Map(d.per_day.map((r) => [r.day, n(r.views)]))
   const today = startOfDay(new Date())
-  const daily = Array.from({ length: d.days }, (_, i) => dayKey(addDays(today, i - d.days + 1)))
-  if (d.days <= 31) {
-    const every = Math.ceil(d.days / maxLabels)
+  const days = Array.from({ length: d.days }, (_, i) => parseDayKey(dayKey(addDays(today, i - d.days + 1))))
+  const views = days.map((day) => byDay.get(dayKey(day)) ?? 0)
+  if (d.days <= 31)
     return {
-      values: daily.map((k) => byDay.get(k) ?? 0),
-      labels: daily.map((k, i) =>
-        (d.days - 1 - i) % every === 0
-          ? fmtDate(parseDayKey(k), d.days <= 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' })
-          : '',
-      ),
+      values: views,
+      labels: days.map((day) => fmtDate(day, d.days <= 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' })),
+      tips: days.map((day) => fmtDate(day, { weekday: 'short', month: 'short', day: 'numeric' })),
       unit: 'day',
     }
-  }
-  const weeks: { start: string; v: number }[] = []
-  for (let end = daily.length; end > 0; end -= 7) {
-    const chunk = daily.slice(Math.max(0, end - 7), end)
-    weeks.unshift({ start: chunk[0], v: chunk.reduce((a, k) => a + (byDay.get(k) ?? 0), 0) })
-  }
-  const every = Math.ceil(weeks.length / Math.max(2, maxLabels - 2))
+  const weeks = binSums(views, 7)
   return {
-    values: weeks.map((w) => w.v),
-    labels: weeks.map((w, i) =>
-      (weeks.length - 1 - i) % every === 0 ? fmtDate(parseDayKey(w.start), { month: 'short', day: 'numeric' }) : '',
+    values: weeks.map((w) => w.sum),
+    labels: weeks.map((w) => fmtDate(days[w.start], { month: 'short', day: 'numeric' })),
+    tips: weeks.map(
+      (w) => `${fmtDate(days[w.start], { month: 'short', day: 'numeric' })} – ${fmtDate(days[w.end], { month: 'short', day: 'numeric' })}`,
     ),
     unit: 'week',
   }
@@ -66,9 +46,7 @@ export function UsagePage() {
   const [period, setPeriod] = useState<Period>('30')
   const q = useQuery(usageQuery(Number(period)))
   return (
-    // The charts' label rows may not shrink below their text (the shared stylesheet's 1fr would), and the
-    // dates never wrap. `!` because that stylesheet isn't in a layer yet.
-    <div className="[&_.cols-labels]:grid-cols-[repeat(var(--n),minmax(0,1fr))]! [&_.cols-labels_span]:whitespace-nowrap [&_.cols-values]:grid-cols-[repeat(var(--n),minmax(0,1fr))]!">
+    <div>
       <SectionHead className="mb-4">
         <div className="min-w-0 flex-1 max-md:basis-full">
           <h1 className="text-lg font-semibold">Usage</h1>
@@ -93,12 +71,11 @@ export function UsagePage() {
 }
 
 function UsageBody({ d, stale }: { d: UsageSummary; stale: boolean }) {
-  const phone = useIsPhone()
   const totals = useMemo(
     () => ({ views: d.apps.reduce((a, x) => a + n(x.views), 0), calls: d.apps.reduce((a, x) => a + n(x.calls), 0) }),
     [d],
   )
-  const chart = useMemo(() => series(d, phone ? 5 : 10), [d, phone])
+  const chart = useMemo(() => series(d), [d])
   const cells = useMemo(() => new Map(d.matrix.map((m) => [`${m.user__username}|${m.app}`, m])), [d])
   const kpis = [
     [fmt(totals.views), 'page views'],
@@ -120,34 +97,29 @@ function UsageBody({ d, stale }: { d: UsageSummary; stale: boolean }) {
         ))}
       </div>
       <div className="grid grid-cols-[minmax(0,3fr)_minmax(0,2fr)] items-start gap-4 max-md:grid-cols-1">
-        <Card>
-          <CardHead title={`Page views per ${chart.unit}`} />
-          <CardBody>
-            {chart.values.some((v) => v > 0) ? (
-              <Columns values={chart.values} labels={chart.labels} format={fmt} height={200} title={`Page views per ${chart.unit}`} />
-            ) : (
-              none
-            )}
-          </CardBody>
-        </Card>
-        <Card>
-          <CardHead title="Page views by app" />
-          <CardBody>
-            {d.apps.length ? (
-              <HBars
-                items={d.apps.map((a) => ({
-                  key: a.app,
-                  label: a.app,
-                  value: n(a.views),
-                  title: `${a.app}: ${fmt(n(a.views))} views · ${fmt(n(a.calls))} API calls · ${a.people} ${a.people === 1 ? 'person' : 'people'}`,
-                }))}
-                format={fmt}
-              />
-            ) : (
-              none
-            )}
-          </CardBody>
-        </Card>
+        <ChartCard title={`Page views per ${chart.unit}`}>
+          <Columns
+            title={`Page views per ${chart.unit}`}
+            series={[{ name: 'Page views', values: chart.values }]}
+            labels={chart.labels}
+            tipTitle={(i) => chart.tips[i]}
+            labelFrom="end"
+            height={220}
+            empty="No usage in this period yet."
+          />
+        </ChartCard>
+        <ChartCard title="Page views by app">
+          <BarList
+            title="Page views by app"
+            rows={d.apps.map((a) => ({
+              label: a.app,
+              value: n(a.views),
+              detail: `${fmt(n(a.calls))} API calls · ${a.people} ${a.people === 1 ? 'person' : 'people'}`,
+            }))}
+            format={fmt}
+            empty="No usage in this period yet."
+          />
+        </ChartCard>
       </div>
       <Card>
         <CardHead title="People × apps">

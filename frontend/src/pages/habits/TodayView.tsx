@@ -2,6 +2,7 @@
 // and the others in their own list (drag or Alt+↑/↓ to reorder), archived habits on demand and the shortcuts.
 import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import { Ring } from '../../components/charts'
 import { Icon } from '../../components/Icon'
 import { Button, cardClass, ErrorBox, SkeletonRows } from '../../components/ui'
 import { cn } from '../../lib/cn'
@@ -24,7 +25,6 @@ export function TodayView({ onNew, onEdit }: { onNew: () => void; onEdit: (h: Ha
   const { rows, move, drag, keepFocus } = useRowReorder(loaded, isDue)
   const due = rows.filter(isDue)
   const other = rows.filter((r) => !isDue(r))
-  const pct = t?.total ? t.done / t.total : 0
   // Best current streak (limits after goals on a tie), from Today alone like the classic page.
   const best = useMemo(() => [...loaded].sort((a, b) => b.streak - a.streak || (a.habit.goal === 'at_least' ? -1 : 1))[0], [loaded])
   useTodayHotkeys({ rows, today: t?.date, move, keepFocus, onEdit })
@@ -47,21 +47,10 @@ export function TodayView({ onNew, onEdit }: { onNew: () => void; onEdit: (h: Ha
           <p className="text-sm text-muted">{t ? fmtLongDate(parseDayKey(t.date)) : ' '}</p>
         </div>
         {t && t.total > 0 && (
-          <div
-            className={cn(
-              'relative grid size-13 flex-none place-items-center rounded-full',
-              'before:absolute before:inset-0 before:rounded-full before:bg-[conic-gradient(var(--app-accent)_calc(var(--p)*360deg),var(--app-surface-2)_0)]',
-              'before:[mask:radial-gradient(farthest-side,transparent_calc(100%-5px),#000_calc(100%-4px))]',
-            )}
-            role="img"
-            aria-label={`${t.done} of ${t.total} done`}
-            style={{ ['--p' as string]: pct }}
-          >
-            <span className="absolute inset-0 flex items-center justify-center text-sm font-semibold tabular-nums">
-              {t.done}
-              <small className="font-normal text-muted">/{t.total}</small>
-            </span>
-          </div>
+          <Ring value={t.done} max={t.total} label={`${t.done} of ${t.total} done`}>
+            {t.done}
+            <small className="font-normal text-muted">/{t.total}</small>
+          </Ring>
         )}
       </header>
 

@@ -1,11 +1,11 @@
-// The Stats tab: totals, the status split as a stacked bar, places per category, and the most visited places
-// (days with your photos within 150 m).
-import { HBars } from '../../components/charts'
+// The Stats tab: totals, the status split as a segmented bar (its list below names each part), places per category,
+// and the most visited places (days with your photos within 150 m).
+import { BarList, SegmentedBar } from '../../components/charts'
 import { QueryView, SkeletonRows } from '../../components/ui'
 import { STATUSES, usePlaceStats } from './api'
 import { fmtDistance } from '../../lib/map/geo'
 import { fmtDay, PHOTO_RADIUS_M } from './placeText'
-import { STATUS_BG, StatusDot } from './StatusDot'
+import { STATUS_COLOUR, StatusDot } from './StatusDot'
 
 const h3 = 'mb-2 flex gap-1.5 text-sm'
 
@@ -14,7 +14,6 @@ export function StatsTab({ onSelect, catLabel }: { onSelect: (id: string) => voi
   return (
     <QueryView query={q} skeleton={<SkeletonRows rows={6} />}>
       {(s) => {
-        const total = Math.max(1, s.total)
         return (
           <div className="grid gap-5 overflow-auto px-4 pt-3 pb-6">
             <div className="grid grid-cols-3 gap-2">
@@ -35,17 +34,15 @@ export function StatsTab({ onSelect, catLabel }: { onSelect: (id: string) => voi
               <h3 className={h3}>
                 By status <span className="text-muted">{s.total}</span>
               </h3>
-              <div
-                className="flex h-2.5 gap-0.5 overflow-hidden rounded-xs bg-surface-2"
-                role="img"
-                aria-label={STATUSES.map((st) => `${st.label} ${s.by_status[st.key] ?? 0}`).join(', ')}
-              >
-                {STATUSES.map((st) =>
-                  s.by_status[st.key] ? (
-                    <span key={st.key} className={STATUS_BG[st.key]} style={{ width: `${(s.by_status[st.key] / total) * 100}%` }} />
-                  ) : null,
-                )}
-              </div>
+              <SegmentedBar
+                label="Places by status"
+                parts={STATUSES.map((st) => ({
+                  name: st.label,
+                  value: s.by_status[st.key] ?? 0,
+                  color: STATUS_COLOUR[st.key],
+                  display: String(s.by_status[st.key] ?? 0),
+                }))}
+              />
               <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
                 {STATUSES.map((st) => (
                   <li key={st.key} className="inline-flex items-center gap-1.5">
@@ -58,7 +55,7 @@ export function StatsTab({ onSelect, catLabel }: { onSelect: (id: string) => voi
             </section>
             <section>
               <h3 className={h3}>By category</h3>
-              <HBars items={s.by_category.map((c) => ({ key: c.key, label: c.label, value: c.count }))} format={(v) => String(v)} />
+              <BarList title="Places by category" rows={s.by_category.map((c) => ({ label: c.label, value: c.count }))} />
             </section>
             <section>
               <h3 className={h3}>

@@ -12,6 +12,7 @@ Rules for people and coding agents changing `frontend/`. [README.md](README.md) 
 | `src/styles/base.css` | Shadow/scrim/easing tokens, element resets (in `@layer base`) and the shared keyframes. No component CSS |
 | `src/lib/map/` | Everything Leaflet: `useLeafletMap`, heat layer, viewport box, clustering, geocoding, `geo.ts`, `map.css` (only what Leaflet renders) |
 | `src/components/ui/` | Shared primitives: `button`, `dialog` (Dialog, Confirm, Drawer), `menu` (Menu, MenuItem, Popover), `controls` (Segmented, ColourPicker, SearchBox), `form` (Field, Input, Select, Textarea with `size`/`width`/`variant`), `settings` (page rows: SettingsSection, SettingRow; drawer/dialog rows: PanelSection, PanelRow), `chip` (Chip/chipClass, Kbd, Dot), `card` (Card, CardHead, TitledCard), `page` (PageHead, pageClass), `feedback` (SkeletonRows, ErrorBox, EmptyState), `query-view`. Overlays are Base UI underneath |
+| `src/components/charts/` | The chart kit, the only way to draw a chart: Columns, LineChart, BarList, HeatGrid, CalendarHeat, SegmentedBar, Meter, Ring, ChartCard. Colours in `src/styles/charts.css`. See [docs/CHARTS.md](../docs/CHARTS.md) |
 | `src/components/AppShell.tsx` | The app chrome, SideItem/SideSection, and `sideItemClass` for pages that build their own sidebar rows |
 | `src/components/ui.tsx` | Re-exports the above plus hotkeys, Avatar, Switch, small hooks. Pages import from `components/ui` |
 | `src/components/layers.ts` | Which overlays are open. Page shortcuts check `layerOpen()`; custom overlays register with `useLayer()` |

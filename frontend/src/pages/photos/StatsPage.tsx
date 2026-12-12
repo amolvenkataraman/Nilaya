@@ -1,16 +1,15 @@
-// Photos › Stats (/photos/stats): everything the classic Stats page shows, plus extras. Charts are the shared
-// measured SVG columns (components/charts.tsx): one hue per chart (the media switch picks the series),
-// tooltips on hover and keyboard focus.
+// Photos › Stats (/photos/stats): everything the classic Stats page shows, plus extras, on the chart kit. Photos and
+// videos keep one colour each everywhere (slots 1 and 2): "All media" stacks them, the other switches show one.
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Icon } from '../../components/Icon'
-import { HBars, PlotColumns } from '../../components/charts'
+import { BarList, ChartCard, Columns, type Series, series as slot } from '../../components/charts'
 import { InlineFail } from '../../components/resilience'
 import { pageClass, PageHead, QueryView, SkeletonRows } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { fmtDate, fmtHour, weekdayName } from '../../lib/dates'
-import { StatCard, StatTile, Unit, cardGridClass, helpClass, smallSelectClass, tilesClass } from './StatCards'
-import { type MonthCount, type Series, monthKey, n, pct, statsOf, statsQuery } from './statsData'
+import { StatTile, Unit, cardGridClass, smallSelectClass, tilesClass } from './StatCards'
+import { type MonthCount, type Series as MediaSeries, monthKey, n, pct, statsOf, statsQuery } from './statsData'
 import { fmtHms } from './util'
 import { placeText } from '../../lib/format'
 
@@ -44,15 +43,34 @@ type Counts = { photos: number; videos: number; length_s: number }
 const pick = (s: Counts, k: Kind) => (k === 'all' ? s.photos + s.videos : k === 'photo' ? s.photos : k === 'video' ? s.videos : s.length_s)
 const fmtKind = (k: Kind) => (v: number) =>
   k === 'duration' ? fmtHms(v) : `${n(v)} ${k === 'photo' ? 'photos' : k === 'video' ? 'videos' : 'items'}`
-/** Readout for one column: the chosen series first, then the rest of the breakdown. */
-function tipText(label: string, s: Counts, k: Kind) {
-  const rest = [
-    k !== 'all' && k !== 'duration' ? '' : `${n(s.photos)} photos`,
-    k === 'video' || k === 'photo' ? '' : `${n(s.videos)} videos`,
-    k !== 'duration' && s.length_s ? `${fmtHms(s.length_s)} of video` : '',
-  ].filter(Boolean)
-  return `${label}: ${fmtKind(k)(pick(s, k))}${rest.length ? ` · ${rest.join(' · ')}` : ''}`
+const PHOTOS = slot(0)
+const VIDEOS = slot(1)
+const LEGEND = [
+  { label: 'Photos', color: PHOTOS },
+  { label: 'Videos', color: VIDEOS },
+]
+
+/** The chart's series for a media switch: photos and videos stacked, or the one asked for in its own colour. */
+function kindSeries(rows: Counts[], k: Kind): Series[] {
+  const of = (key: keyof Counts) => rows.map((r) => r[key])
+  if (k === 'all')
+    return [
+      { name: 'Photos', values: of('photos'), color: PHOTOS },
+      { name: 'Videos', values: of('videos'), color: VIDEOS },
+    ]
+  if (k === 'photo') return [{ name: 'Photos', values: of('photos'), color: PHOTOS }]
+  return [{ name: k === 'video' ? 'Videos' : 'Video duration', values: of(k === 'video' ? 'videos' : 'length_s'), color: VIDEOS }]
 }
+/** What the readout adds to the chosen series: the rest of the column's breakdown. */
+const tipExtra = (s: Counts, k: Kind) =>
+  [
+    k === 'video' ? `${n(s.photos)} photos` : '',
+    k === 'photo' || k === 'duration' ? `${n(s.videos)} videos` : '',
+    k !== 'duration' && s.length_s ? `${fmtHms(s.length_s)} of video` : '',
+  ]
+    .filter(Boolean)
+    .map((value) => ({ value }))
+const fmtValue = (k: Kind) => (v: number) => (k === 'duration' ? fmtHms(v) : n(v))
 
 function KindSelect({ value, onChange, label }: { value: Kind; onChange: (k: Kind) => void; label: string }) {
   return (
@@ -77,12 +95,14 @@ function ActivityCard({
   series,
   labels,
   tipLabels,
+  labelSteps,
   note,
 }: {
   title: string
-  series: Series
+  series: MediaSeries
   labels: string[]
   tipLabels: string[]
+  labelSteps?: number[]
   note: (peak: string) => string
 }) {
   const [kind, setKind] = useState<Kind>('all')
@@ -90,17 +110,23 @@ function ActivityCard({
   const values = rows.map((r) => pick(r, kind))
   const peak = values.some((v) => v > 0) ? values.indexOf(Math.max(...values)) : -1
   return (
-    <StatCard title={title} actions={<KindSelect value={kind} onChange={setKind} label={title} />}>
-      <PlotColumns
+    <ChartCard
+      title={title}
+      actions={<KindSelect value={kind} onChange={setKind} label={title} />}
+      legend={kind === 'all' ? LEGEND : undefined}
+      note={peak >= 0 ? note(tipLabels[peak]) : undefined}
+    >
+      <Columns
         title={title}
-        values={values}
         labels={labels}
-        tips={rows.map((r, i) => tipText(tipLabels[i], r, kind))}
-        highlight={peak >= 0 ? peak : undefined}
-        height={110}
+        series={kindSeries(rows, kind)}
+        format={fmtValue(kind)}
+        tipTitle={(i) => tipLabels[i]}
+        tipRows={(i) => tipExtra(rows[i], kind)}
+        labelSteps={labelSteps}
+        height={170}
       />
-      <p className={helpClass}>{peak >= 0 ? note(tipLabels[peak]) : 'Nothing here yet.'}</p>
-    </StatCard>
+    </ChartCard>
   )
 }
 
@@ -157,9 +183,10 @@ function UploadHistory({ byMonth }: { byMonth: MonthCount[] }) {
   const total = values.reduce((a, b) => a + b, 0)
   const peak = total > 0 ? values.indexOf(Math.max(...values)) : -1
   return (
-    <StatCard
+    <ChartCard
       title="Upload history"
-      wide
+      className="col-span-full"
+      legend={kind === 'all' ? LEGEND : undefined}
       actions={
         <>
           <KindSelect value={kind} onChange={setKind} label="Upload history" />
@@ -177,24 +204,26 @@ function UploadHistory({ byMonth }: { byMonth: MonthCount[] }) {
           </select>
         </>
       }
-    >
-      <PlotColumns
-        title="Upload history"
-        values={values}
-        labels={rows.map((r) => r.label)}
-        tips={rows.map((r) => tipText(r.full, r, kind))}
-        height={160}
-      />
-      <p className={helpClass}>
-        {total > 0 ? (
+      note={
+        total > 0 && (
           <>
             {RANGES.find(([k]) => k === range)?.[1]}: {fmtKind(kind)(total)} · busiest {rows[peak].full} ({fmtKind(kind)(values[peak])})
           </>
-        ) : (
-          'Nothing in this range.'
-        )}
-      </p>
-    </StatCard>
+        )
+      }
+    >
+      <Columns
+        title="Upload history"
+        labels={rows.map((r) => r.label)}
+        series={kindSeries(rows, kind)}
+        format={fmtValue(kind)}
+        tipTitle={(i) => rows[i].full}
+        tipRows={(i) => tipExtra(rows[i], kind)}
+        labelFrom="end"
+        height={220}
+        empty="Nothing in this range."
+      />
+    </ChartCard>
   )
 }
 
@@ -208,7 +237,7 @@ const weekday = (i: number, style: 'short' | 'long') => weekdayName(new Date(202
 /** The activity charts' axis labels and tips in the account's formats: per mount, not module constants, as a
  *  format change remounts the page. Hour ticks every 3 hours: "3p", or "15" on a 24-hour clock. */
 const activityLabels = () => ({
-  hours: range(24, (h) => (h % 3 ? '' : hour(h).replace(/:00$/, '').replace(/\s/g, '').toLowerCase().replace(/m$/, ''))),
+  hours: range(24, (h) => hour(h).replace(/:00$/, '').replace(/\s/g, '').toLowerCase().replace(/m$/, '')),
   hourTips: range(24, (h) => `${hour(h)}–${hour((h + 1) % 24)}`),
   months: range(12, (i) => month(i, 'short')),
   monthTips: range(12, (i) => month(i, 'long')),
@@ -295,6 +324,7 @@ function StatsBody({ s, failed, retry }: { s: ReturnType<typeof statsOf>; failed
           series={s.by_hour}
           labels={labels.hours}
           tipLabels={labels.hourTips}
+          labelSteps={[3, 6, 12]}
           note={(p) => `Busiest hour: ${p}.`}
         />
         <ActivityCard
@@ -302,6 +332,7 @@ function StatsBody({ s, failed, retry }: { s: ReturnType<typeof statsOf>; failed
           series={s.by_day_of_month}
           labels={DAYS}
           tipLabels={DAY_TIPS}
+          labelSteps={[1, 2, 7]}
           note={(p) => `Busiest: ${p.toLowerCase()}.`}
         />
         <ActivityCard
@@ -318,33 +349,30 @@ function StatsBody({ s, failed, retry }: { s: ReturnType<typeof statsOf>; failed
           tipLabels={labels.weekdayTips}
           note={(p) => `Busiest day: ${p}.`}
         />
-        <StatCard title="Top equipment">
-          {s.cameras.length ? (
-            <HBars
-              items={s.cameras.map((c, i) => {
-                const name = [c.make, c.model].filter(Boolean).join(' ') || 'Unknown camera'
-                return { key: i, label: name, value: c.count, title: `${name}: ${n(c.count)} captures` }
-              })}
-              format={n}
-            />
-          ) : (
-            <p className={helpClass}>No camera metadata available.</p>
-          )}
-        </StatCard>
-        <StatCard title="Countries">
-          {s.countries.length ? (
-            <HBars items={s.countries.map((c) => ({ key: c.name, label: placeText(c.name), value: c.count }))} format={n} />
-          ) : (
-            <p className={helpClass}>No places yet.</p>
-          )}
-        </StatCard>
-        <StatCard title="Cities">
-          {s.cities.length ? (
-            <HBars items={s.cities.map((c) => ({ key: c.name, label: placeText(c.name), value: c.count }))} format={n} />
-          ) : (
-            <p className={helpClass}>No places yet.</p>
-          )}
-        </StatCard>
+        <ChartCard title="Top equipment">
+          <BarList
+            title="Top equipment"
+            rows={s.cameras.map((c) => ({ label: [c.make, c.model].filter(Boolean).join(' ') || 'Unknown camera', value: c.count }))}
+            format={n}
+            empty="No camera metadata available."
+          />
+        </ChartCard>
+        <ChartCard title="Countries">
+          <BarList
+            title="Countries"
+            rows={s.countries.map((c) => ({ label: placeText(c.name), value: c.count }))}
+            format={n}
+            empty="No places yet."
+          />
+        </ChartCard>
+        <ChartCard title="Cities">
+          <BarList
+            title="Cities"
+            rows={s.cities.map((c) => ({ label: placeText(c.name), value: c.count }))}
+            format={n}
+            empty="No places yet."
+          />
+        </ChartCard>
       </div>
     </>
   )
