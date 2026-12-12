@@ -6969,6 +6969,19 @@
         "title": "MoveIn",
         "type": "object"
       },
+      "NotSameIn": {
+        "properties": {
+          "other": {
+            "title": "Other",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "other"
+        ],
+        "title": "NotSameIn",
+        "type": "object"
+      },
       "NoteOut": {
         "properties": {
           "date": {
@@ -7156,6 +7169,29 @@
           "new"
         ],
         "title": "PasswordIn",
+        "type": "object"
+      },
+      "PeopleMergeIn": {
+        "properties": {
+          "into": {
+            "title": "Into",
+            "type": "integer"
+          },
+          "people": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "required": [
+          "into",
+          "people"
+        ],
+        "title": "PeopleMergeIn",
         "type": "object"
       },
       "PersonBrief": {
@@ -7818,19 +7854,6 @@
           }
         },
         "title": "PersonIn",
-        "type": "object"
-      },
-      "PersonMergeIn": {
-        "properties": {
-          "into": {
-            "title": "Into",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "into"
-        ],
-        "title": "PersonMergeIn",
         "type": "object"
       },
       "PersonPage": {
@@ -8585,6 +8608,13 @@
             "title": "People",
             "type": "array"
           },
+          "same": {
+            "items": {
+              "$ref": "#/components/schemas/SamePersonOut"
+            },
+            "title": "Same",
+            "type": "array"
+          },
           "unavailable": {
             "anyOf": [
               {
@@ -8600,7 +8630,8 @@
         "required": [
           "unavailable",
           "people",
-          "hidden_faces"
+          "hidden_faces",
+          "same"
         ],
         "title": "PhotoPeopleOut",
         "type": "object"
@@ -10877,6 +10908,29 @@
           "log"
         ],
         "title": "RunOut",
+        "type": "object"
+      },
+      "SamePersonOut": {
+        "properties": {
+          "a": {
+            "title": "A",
+            "type": "integer"
+          },
+          "b": {
+            "title": "B",
+            "type": "integer"
+          },
+          "similarity": {
+            "title": "Similarity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "similarity"
+        ],
+        "title": "SamePersonOut",
         "type": "object"
       },
       "SchedulerPlaceOut": {
@@ -20766,6 +20820,49 @@
         ]
       }
     },
+    "/api/v2/photos/people/merge": {
+      "post": {
+        "operationId": "photos_api_people_merge",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeopleMergeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPersonOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Merge some of your people into one of them",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
     "/api/v2/photos/people/{person_id}": {
       "patch": {
         "operationId": "photos_api_people_update_person",
@@ -20876,9 +20973,9 @@
         ]
       }
     },
-    "/api/v2/photos/people/{person_id}/merge": {
+    "/api/v2/photos/people/{person_id}/not-same": {
       "post": {
-        "operationId": "photos_api_people_merge",
+        "operationId": "photos_api_people_not_same",
         "parameters": [
           {
             "in": "path",
@@ -20894,22 +20991,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PersonMergeIn"
+                "$ref": "#/components/schemas/NotSameIn"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PhotoPersonOut"
-                }
-              }
-            },
-            "description": "OK"
+          "204": {
+            "description": "No Content"
           }
         },
         "security": [
@@ -20923,7 +21013,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Merge this person into another of yours",
+        "summary": "Not the same person: never suggest merging these two of yours",
         "tags": [
           "photos"
         ]

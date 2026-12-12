@@ -39,7 +39,7 @@ Represents a named collection of photos stored at a filesystem path.
 | `picture` | ImageField | Cover photo stored at `photos/album/{id}/` |
 | `location` | CharField(128) | Absolute filesystem path to the album root (e.g. `/mnt/data/Photos/MyAlbum/`) |
 | `split` | BooleanField | If true, photos are organized in `{year}/{month}/` subdirectories |
-| `faces` | BooleanField | Default true: faces are looked for in it (Photos › People); off deletes its faces |
+| `faces` | BooleanField | Default true: faces are looked for in it (Photos › Browse › People); off deletes its faces |
 
 ---
 
@@ -193,7 +193,7 @@ Connects a user to a share album with an access role.
 
 ---
 
-### `Face`, `Person`, `FaceAssignment` (Photos › People)
+### `Face`, `Person`, `FaceAssignment` (Photos › Browse › People)
 
 Faces found in photos and videos (`photos/AI/faces.py`) and who they are, per account (`photos/people.py`). Only
 made in libraries with face scanning on (`Album.faces`), and deleted when it's switched off.
@@ -211,8 +211,9 @@ made in libraries with face scanning on (`Album.faces`), and deleted when it's s
 | | `contact` | FK → contacts.Person | SET_NULL; one of the owner's contacts: its name wins |
 | | `name` | CharField(128) | blank = unnamed |
 | | `cover` | FK → Face | SET_NULL |
-| | `hidden` | BooleanField | left off the People page (strangers) |
+| | `hidden` | BooleanField | left off People (strangers) |
 | | `centroid` | BinaryField | 512 int8, the direction of its faces' mean |
+| | `not_same` | JSONField | ids of the owner's people it isn't ("No" to *Same person?*), kept on both; merging carries them over |
 | `FaceAssignment` | `account`, `face`, `person` | FKs | CASCADE; unique (account, face); `person` null for a hidden face |
 | | `source` | PositiveSmallIntegerField | 0 auto (grouping), 1 confirmed, 2 rejected ("not this person": never placed there again), 3 hidden (nobody, never placed) |
 

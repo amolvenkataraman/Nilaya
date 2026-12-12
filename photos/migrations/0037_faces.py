@@ -42,6 +42,7 @@ class Migration(migrations.Migration):
                 ('name', models.CharField(blank=True, max_length=128)),
                 ('hidden', models.BooleanField(default=False)),
                 ('centroid', models.BinaryField()),
+                ('not_same', models.JSONField(blank=True, default=list)),
                 ('contact', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to='contacts.person')),
                 ('cover', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='+', to='photos.face')),
                 ('owner', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='+', to=settings.AUTH_USER_MODEL)),

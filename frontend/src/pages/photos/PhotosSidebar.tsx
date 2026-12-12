@@ -8,7 +8,6 @@ import { cn } from '../../lib/cn'
 import { placeText } from '../../lib/format'
 import { usePref } from '../../lib/storage'
 import { startIngest, useAlbums, useHiddenMode, useLibraries, useLibraryVisibility, useToggleHidden } from './actions'
-import { usePeople } from './people'
 import { usePhotoSummary } from './queries'
 import { isPlainTimeline } from './timelineState'
 
@@ -23,7 +22,6 @@ export function Sidebar() {
   const s = usePhotoSummary().data
   const albums = useAlbums().data
   const libs = useLibraries().data
-  const people = usePeople().data
   const hidden = useHiddenMode().data
   const toggleHidden = useToggleHidden()
   const { toggle, only } = useLibraryVisibility()
@@ -65,16 +63,14 @@ export function Sidebar() {
           active={location.pathname.startsWith('/photos/albums')}
           count={albums?.length}
         />
-        <SideItem
-          icon="users"
-          label="People"
-          to="/photos/people"
-          active={location.pathname.startsWith('/photos/people')}
-          count={people?.people.filter((p) => !p.hidden).length || undefined}
-        />
       </SideSection>
       <SideSection title="Explore">
-        <SideItem icon="search" label="Browse" to="/photos/browse" active={at('browse')} />
+        <SideItem
+          icon="search"
+          label="Browse"
+          to="/photos/browse"
+          active={at('browse') || location.pathname.startsWith('/photos/people')}
+        />
         <SideItem icon="map" label="Map" to="/photos/map" active={at('map')} />
         <SideItem icon="trophy" label="Superlatives" to="/photos/superlatives" active={at('superlatives')} />
         <SideItem icon="chart" label="Stats" to="/photos/stats" active={at('stats')} />

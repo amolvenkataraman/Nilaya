@@ -280,7 +280,7 @@ function NoResults({ q, page }: { q: string; page: SearchPage | null }) {
             ? page!.interpreted.length > 1
               ? 'Terms of different kinds must all match; remove one above to widen the search.'
               : 'Nothing in your libraries matches it yet. Objects need the AI index to have run.'
-            : 'Search by person (the names you gave in People), place (city or country), thing (dog, car, food), camera (pixel 7, canon), date (2019, june 2023, last summer), type (videos, raw) or album name.'}
+            : 'Search by person (the names you gave in Browse › People), place (city or country), thing (dog, car, food), camera (pixel 7, canon), date (2019, june 2023, last summer), type (videos, raw) or album name.'}
         </p>
         {examples.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted">

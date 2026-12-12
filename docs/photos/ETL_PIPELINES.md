@@ -249,7 +249,7 @@ reads frames sampled across it, spaced by its length (`photos/AI/pipeline.json`:
 `python manage.py index_photos [--feature=duplicates|quality|objects|faces] [--force] [--sleep=0.1]` runs the same
 steps over the whole library (resumable: done photos are skipped unless `--force`).
 
-### Faces (Photos › People)
+### Faces (Photos › Browse › People)
 
 YuNet 2023mar (OpenCV Zoo, MIT, 230 KB, through OpenCV's `FaceDetectorYN`) finds faces at 640 px, and again at
 1280 px on photos where it found anything; faces scoring >= 0.8, >= 40 px wide in the decoded picture and sharp
@@ -259,13 +259,14 @@ stored as its direction in int8 (0.5 KB a face). Only that file of the AuraFace 
 InsightFace's (non-commercial). Thresholds and model pins are data: `photos/AI/faces.json`.
 
 Faces are looked for whenever the face models are installed, in every library with face scanning on (`Album.faces`,
-on by default; its owners and editors switch it in Photos › People, `PATCH /api/v2/photos/libraries/{id}`; off
+on by default; its owners and editors switch it in Photos › Browse › People, `PATCH /api/v2/photos/libraries/{id}`; off
 deletes its faces and done markers). They're found after each ingest (`ai_index_photos`), nightly for anything not
 looked at yet (`find_faces`: a library switched on, models newly installed) and at once when a library is switched
 on. Each account's faces are grouped into its own people (`photos/people.py`): new faces join the nearest person
 centroid at cosine >= 0.5; the rest are clustered (mutual 10-nearest neighbours at cosine >= 0.4, connected
 components, numpy only) and groups of 3+ become people; an account given a library has its faces grouped
-(`group_faces`). People, names, assignments and hidden faces (`Person`, `FaceAssignment`) are per account and never
+(`group_faces`). People whose centroids are alike at cosine >= 0.6 (`same_person`) are offered as *Same person?*
+pairs to merge, or tell apart for good (`Person.not_same`). People, names, assignments and hidden faces (`Person`, `FaceAssignment`) are per account and never
 shared; `Face` rows are shared. Face pictures are cut by the browser from the thumbnail, or for a video face from
 the frame it was found in (`GET /api/v2/photos/faces/{id}/picture`, read from the video when asked for). In a
 video, a face overlapping one in the frame before is taken to be the same person and not embedded again, and of

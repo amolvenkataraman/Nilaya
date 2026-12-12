@@ -1,10 +1,11 @@
-// The dialogs of a person in Photos › People: naming (typed, or one of your contacts, whose name it then
-// follows) and picking another person (merge into them, or move faces to them or to someone new).
+// The dialogs of people in Photos › Browse › People: naming (typed, or one of your contacts, whose name it then
+// follows), picking another person (merge with them, or move faces to them or to someone new) and merging some
+// (which one is kept, and so which name).
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Avatar, Button, Dialog, DialogCancel, Input, useDebounced } from '../../components/ui'
 import { avatarSrc, usePeopleSearch } from '../contacts/api'
-import { type PhotoPerson, personName, usePeople, useUpdatePerson } from './people'
+import { keeper, type PhotoPerson, personName, useMergePeople, usePeople, useUpdatePerson } from './people'
 import { peopleGrid, PersonTile } from './PersonTile'
 
 const row =
@@ -161,6 +162,64 @@ export function PersonPicker({
           )}
         </div>
       </div>
+    </Dialog>
+  )
+}
+
+/** Merge people into one of them, picked here: the named one with most faces unless you say otherwise (two names:
+ *  which is right?). The others' faces move to it; it keeps its name, contact and cover. */
+export function MergeDialog({
+  people,
+  onClose,
+  onMerged,
+}: {
+  people: PhotoPerson[]
+  onClose: () => void
+  onMerged?: (kept: PhotoPerson) => void
+}) {
+  const merge = useMergePeople()
+  const [kept, setKept] = useState(() => keeper(people).id)
+  const into = people.find((p) => p.id === kept) ?? people[0]
+  const names = new Set(people.map((p) => p.name.toLowerCase()).filter(Boolean))
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      title={names.size > 1 ? 'They have different names' : `Merge ${people.length} people`}
+      width="34rem"
+      footer={
+        <>
+          <DialogCancel />
+          <Button
+            variant="primary"
+            disabled={merge.isPending}
+            onClick={() =>
+              merge.mutate(
+                { into: into.id, people: people.filter((p) => p !== into).map((p) => p.id) },
+                {
+                  onSuccess: (p) => {
+                    onClose()
+                    onMerged?.(p)
+                  },
+                },
+              )
+            }
+          >
+            {into.name ? `Merge as ${into.name}` : 'Merge'}
+          </Button>
+        </>
+      }
+    >
+      <p className="mb-3 text-sm text-muted">
+        {names.size > 1 ? 'Which is right? The one you pick keeps its name' : 'Pick the one to keep: it keeps its name'} and cover; the
+        others' faces all move to it.
+      </p>
+      <div className={peopleGrid}>
+        {people.map((p) => (
+          <PersonTile key={p.id} person={p} picked={p.id === into.id} onClick={() => setKept(p.id)} />
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-muted">Wrong? Open them, pick faces under Faces and Move to… someone else or someone new.</p>
     </Dialog>
   )
 }

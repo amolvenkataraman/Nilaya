@@ -62,10 +62,17 @@ class PhotoPersonOut(Schema):
         return face_out(o.cover) if o.cover_id else None
 
 
+class SamePersonOut(Schema):
+    a: int
+    b: int
+    similarity: float  # how alike their faces are on average (cosine of the centroids)
+
+
 class PhotoPeopleOut(Schema):
     unavailable: Optional[str] = None  # why faces can't run on this server
     people: list[PhotoPersonOut]
     hidden_faces: int  # faces you hid (people/hidden-faces)
+    same: list[SamePersonOut]  # "Same person?": two of them who may be one, most alike first
 
 
 def _mine(request, person_id):
@@ -85,8 +92,9 @@ def _counted(request, person_id):
 
 @router.get("/people", response=PhotoPeopleOut, summary="Your people (faces grouped in your photos), most photos first")
 def list_people(request):
-    return {"unavailable": ai.missing(), "people": list(people.people(request.user)),
-            "hidden_faces": _hidden(request.user).count()}
+    persons = list(people.people(request.user))
+    return {"unavailable": ai.missing(), "people": persons, "hidden_faces": _hidden(request.user).count(),
+            "same": [{"a": a.id, "b": b.id, "similarity": sim} for a, b, sim in people.suggestions(persons)]}
 
 
 @router.get("/people/hidden-faces", response=list[FaceOut], summary="Faces you hid (nobody: never grouped), newest photo first")
@@ -167,17 +175,36 @@ def update_person(request, person_id: int, payload: PhotoPersonPatch):
     return _counted(request, person.id)
 
 
-class PersonMergeIn(Schema):
-    into: int
+class PeopleMergeIn(Schema):
+    into: int  # the one kept: its name, contact and cover stay
+    people: list[int] = Field(..., min_length=1, max_length=500)  # the others: their faces move to it
 
 
-@router.post("/people/{int:person_id}/merge", response=PhotoPersonOut, summary="Merge this person into another of yours")
-def merge(request, person_id: int, payload: PersonMergeIn):
-    source, target = _mine(request, person_id), _mine(request, payload.into)
-    if source.id == target.id:
+@router.post("/people/merge", response=PhotoPersonOut, summary="Merge some of your people into one of them")
+def merge(request, payload: PeopleMergeIn):
+    target = _mine(request, payload.into)
+    ids = set(payload.people) - {target.id}
+    sources = list(Person.objects.filter(owner=request.user, id__in=ids).select_related("contact"))
+    if len(sources) != len(ids):
+        raise HttpError(404, "Not found")
+    if not sources:
         raise HttpError(422, "That's the same person")
-    people.merge(request.user, source, target)
+    people.merge(request.user, target, sources)
     return _counted(request, target.id)
+
+
+class NotSameIn(Schema):
+    other: int
+
+
+@router.post("/people/{int:person_id}/not-same", response={204: None},
+             summary="Not the same person: never suggest merging these two of yours")
+def not_same(request, person_id: int, payload: NotSameIn):
+    a, b = _mine(request, person_id), _mine(request, payload.other)
+    if a.id == b.id:
+        raise HttpError(422, "That's the same person")
+    people.tell_apart(a, b)
+    return 204, None
 
 
 class FacesIn(Schema):

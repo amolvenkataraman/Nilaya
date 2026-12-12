@@ -50,7 +50,7 @@ export function FaceList({ photo, faces, onOpen }: { photo: Photo; faces: PhotoF
             disabled={place.isPending}
             onClick={() => place.mutate({ ids: [f.id], action: 'hide', person: null, name: '' })}
             aria-label="Hide this face"
-            title="Hide this face: nobody, never suggested again (People › Hidden shows it)"
+            title="Hide this face: nobody, never suggested again (Browse › People › Hidden shows it)"
           >
             <Icon name="eyeOff" size={14} />
           </button>

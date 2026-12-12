@@ -1,7 +1,7 @@
-// Photos › People: the account's own people (faces grouped in its photos; photos/api_people.py), their queries and
-// the writes (name, link a contact, hide or merge a person; confirm, reject, hide or show faces; a library's face
-// scanning). Every write refreshes the people list, that person's faces and photo details (the info panel shows
-// names).
+// Photos › Browse › People: the account's own people (faces grouped in its photos; photos/api_people.py), their
+// queries and the writes (name, link a contact, hide or merge people, tell two apart; confirm, reject, hide or show
+// faces; a library's face scanning). Every write refreshes the people list, that person's faces and photo details
+// (the info panel shows names).
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { get, patch, post } from '../../lib/api'
 import type { Library, Schemas } from '../../lib/types'
@@ -12,6 +12,10 @@ export type PhotoPerson = Schemas['PhotoPersonOut']
 export type Face = Schemas['FaceOut']
 export type PersonFace = Schemas['PersonFaceOut']
 export type PhotoFace = Schemas['PhotoFaceOut']
+export type SamePerson = Schemas['SamePersonOut']
+
+/** Where your people are listed. */
+export const PEOPLE = '/photos/browse?tab=people'
 
 export const peopleQuery = queryOptions({
   queryKey: ['photos', 'people'],
@@ -33,6 +37,12 @@ export const hiddenFacesQuery = queryOptions({
 
 /** "Mum", or "Unnamed person" until it has a name. */
 export const personName = (p: { name: string }) => p.name || 'Unnamed person'
+
+/** Of people to merge, the one kept by default: named, shown, then the one with most faces. */
+export function keeper(people: PhotoPerson[]) {
+  const weight = (p: PhotoPerson) => (p.name ? 2 : 0) + (p.hidden ? 0 : 1)
+  return people.reduce((k, p) => (weight(p) > weight(k) || (weight(p) === weight(k) && p.faces > k.faces) ? p : k))
+}
 
 function refresh(qc: QueryClient) {
   return qc.invalidateQueries({
@@ -65,15 +75,26 @@ export function useUpdatePerson(id: number) {
   })
 }
 
-export function useMergePerson() {
+/** Merge `people` into `into` (kept: its name, contact and cover stay). */
+export function useMergePeople() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, into }: { id: number; into: number }) => post<PhotoPerson>(`photos/people/${id}/merge`, { into }),
+    mutationFn: (body: Schemas['PeopleMergeIn']) => post<PhotoPerson>('photos/people/merge', body),
     onSuccess: (p) => {
       refresh(qc)
       toast.show(`Merged into ${personName(p)}`)
     },
     meta: { errorMessage: () => "Couldn't merge them." },
+  })
+}
+
+/** "No" to "Same person?": these two are never suggested again. */
+export function useNotSame() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ a, b }: { a: number; b: number }) => post<void>(`photos/people/${a}/not-same`, { other: b }),
+    onSuccess: () => refresh(qc),
+    meta: { errorMessage: () => "Couldn't save that." },
   })
 }
 

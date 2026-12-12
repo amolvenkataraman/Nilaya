@@ -1,4 +1,4 @@
-// A contact's photos: when the contact is linked to one of your people in Photos › People, their latest photos
+// A contact's photos: when the contact is linked to one of your people in Photos › Browse › People, their latest photos
 // and a link to all of them. Nothing (and no extra request) for contacts that aren't linked.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'

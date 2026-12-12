@@ -123,11 +123,71 @@ class GroupingTests(PeopleTestCase):
         p1 = Person.objects.get(id=self.person_of(self.amol, self.faces1[0])[0])
         p1.name = "Bob"
         p1.save()
-        people.merge(self.amol, p1, p0)
+        people.place(self.amol, [self.faces1[1].id], p1, FaceAssignment.REJECTED)
+        people.merge(self.amol, p0, [p1])
         p0.refresh_from_db()
         self.assertEqual(p0.name, "Bob")
         self.assertFalse(Person.objects.filter(id=p1.id).exists())
-        self.assertEqual(people.people(self.amol).get(id=p0.id).photos, 9)
+        self.assertEqual(people.people(self.amol).get(id=p0.id).photos, 8)  # 9, less the one rejected
+        self.assertEqual(self.person_of(self.amol, self.faces1[1]), (p0.id, FaceAssignment.REJECTED))
+        # split back: move faces to someone new (named), as from the person's Faces
+        bob, moved = people.place(self.amol, [f.id for f in self.faces1[2:]], None, FaceAssignment.CONFIRMED, "Bobby")
+        self.assertEqual((moved, people.people(self.amol).get(id=bob.id).photos), (3, 3))
+
+    def test_merging_several_keeps_the_ones_name_and_contact_and_who_was_told_apart(self):
+        bob = Contact.objects.create(owner=self.amol, first_name="Bob")
+        kept, same_name, linked, apart = (Person.objects.create(owner=self.amol, centroid=ai.direction(look(0)), **kw)
+                                          for kw in ({"name": "Bob", "hidden": True}, {"name": "Bob"},
+                                                     {"contact": bob, "hidden": True}, {"name": "Ann"}))
+        people.tell_apart(same_name, apart)
+        people.merge(self.amol, kept, [same_name, linked])
+        kept.refresh_from_db()
+        apart.refresh_from_db()
+        self.assertEqual((kept.label, kept.contact_id, kept.hidden), ("Bob", bob.id, False))  # one was shown
+        self.assertEqual((kept.not_same, apart.not_same), ([apart.id], [kept.id]))
+        self.assertEqual(Person.objects.filter(owner=self.amol).count(), 2)
+        # another name never replaces the kept one's
+        ann = Person.objects.create(owner=self.amol, centroid=ai.direction(look(0)),
+                                    contact=Contact.objects.create(owner=self.amol, first_name="Ann"))
+        people.merge(self.amol, kept, [ann])
+        kept.refresh_from_db()
+        self.assertEqual((kept.label, kept.contact_id), ("Bob", bob.id))
+
+
+class SamePersonTests(PeopleTestCase):
+    def setUp(self):
+        people.update(self.amol)
+        self.p0 = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
+        # grouping split person 0: two of its faces are someone else now
+        self.split = people.place(self.amol, [self.faces0[0].id, self.faces0[1].id], None, FaceAssignment.CONFIRMED)[0]
+        self.client.force_login(self.amol)
+
+    def same(self):
+        return [(s["a"], s["b"]) for s in self.client.get("/api/v2/photos/people").json()["same"]]
+
+    def test_people_alike_are_suggested_until_told_apart_or_merged(self):
+        self.assertEqual(self.same(), [(self.p0.id, self.split.id)])  # person 1 and the stranger aren't alike
+        r = self.client.post(f"/api/v2/photos/people/{self.split.id}/not-same", {"other": self.p0.id},
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 204)
+        self.assertEqual(self.same(), [])
+        r = self.client.post("/api/v2/photos/people/merge", {"into": self.p0.id, "people": [self.split.id]},
+                             content_type="application/json")
+        self.assertEqual((r.status_code, r.json()["faces"]), (200, 5), r.content)
+        self.assertFalse(Person.objects.filter(id=self.split.id).exists())
+
+    def test_hidden_people_and_different_names_are_not_suggested(self):
+        Person.objects.filter(id=self.p0.id).update(name="Ann")
+        Person.objects.filter(id=self.split.id).update(name="ann")
+        self.assertEqual(len(self.same()), 1)  # one name, typed twice
+        Person.objects.filter(id=self.split.id).update(name="Bea")
+        self.assertEqual(self.same(), [])
+        Person.objects.filter(id=self.split.id).update(name="", hidden=True)
+        self.assertEqual(self.same(), [])
+
+    def test_the_threshold_is_data(self):
+        with mock.patch.dict(people.SAME, similarity=0.999):
+            self.assertEqual(self.same(), [])
 
 
 class IsolationTests(PeopleTestCase):
@@ -154,12 +214,20 @@ class IsolationTests(PeopleTestCase):
         for r in (self.client.get(f"/api/v2/photos/people/{self.mine.id}/photos"),
                   self.client.get(f"/api/v2/photos/people/{self.mine.id}/faces"),
                   self.client.patch(f"/api/v2/photos/people/{self.mine.id}", {"name": "x"}, content_type="application/json"),
-                  self.client.post(f"/api/v2/photos/people/{theirs.id}/merge", {"into": self.mine.id}, content_type="application/json"),
+                  self.client.post("/api/v2/photos/people/merge", {"into": theirs.id, "people": [self.mine.id]},
+                                   content_type="application/json"),
+                  self.client.post("/api/v2/photos/people/merge", {"into": self.mine.id, "people": [theirs.id]},
+                                   content_type="application/json"),
+                  self.client.post(f"/api/v2/photos/people/{theirs.id}/not-same", {"other": self.mine.id},
+                                   content_type="application/json"),
+                  self.client.post(f"/api/v2/photos/people/{self.mine.id}/not-same", {"other": theirs.id},
+                                   content_type="application/json"),
                   self.client.post("/api/v2/photos/people/faces", {"ids": [self.faces0[0].id], "action": "reject",
                                                                   "person": self.mine.id}, content_type="application/json")):
             self.assertEqual(r.status_code, 404, r.content)
         self.mine.refresh_from_db()
-        self.assertEqual(self.mine.name, "Mum")
+        self.assertEqual((self.mine.name, self.mine.not_same), ("Mum", []))
+        self.assertTrue(Person.objects.filter(id=theirs.id, not_same=[]).exists())
         # nor link one of your contacts: only the account's own
         contact = Contact.objects.create(owner=self.amol, first_name="Mum")
         r = self.client.patch(f"/api/v2/photos/people/{theirs.id}", {"contact_id": str(contact.id)},

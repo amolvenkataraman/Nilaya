@@ -27,6 +27,7 @@
   "min_sharpness": 30,
   "cluster": {"similarity": 0.4, "neighbours": 10, "min_faces": 3},
   "assign_similarity": 0.5,
+  "same_person": {"similarity": 0.6, "people": 1000, "pairs": 30},
   "same_face": 0.5,
   "video_same_person": 0.5,
   "video_picture": 512

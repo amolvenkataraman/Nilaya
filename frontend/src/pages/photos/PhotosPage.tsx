@@ -2,7 +2,7 @@
 // (PhotosSidebar), the timeline (Timeline) and the other screens are their own files; the rarely opened ones
 // load on demand.
 import { lazy, Suspense } from 'react'
-import { Route, Routes, useLocation } from 'react-router'
+import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { AppShell } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { useHotkey } from '../../components/ui'
@@ -15,6 +15,7 @@ import { FiltersButton } from './Filters'
 import type { Zoom } from './PhotoStream'
 import { SearchBox } from './Search'
 import { SuperlativesPage } from './Superlatives'
+import { PEOPLE } from './people'
 import { LabelMenu, SelectToggle, ZoomSwitch } from './ToolbarControls'
 import { Sidebar } from './PhotosSidebar'
 import { TimelinePage } from './Timeline'
@@ -26,11 +27,10 @@ const LocatePage = lazy(() => import('./LocatePage').then((m) => ({ default: m.L
 const BrowsePage = lazy(() => import('./BrowsePage').then((m) => ({ default: m.BrowsePage })))
 const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })))
 const StoragePage = lazy(() => import('./StoragePage').then((m) => ({ default: m.StoragePage })))
-const PeoplePage = lazy(() => import('./PeoplePage').then((m) => ({ default: m.PeoplePage })))
 const PersonPage = lazy(() => import('./PersonPage').then((m) => ({ default: m.PersonPage })))
 
 /** Screens without a photo grid (no zoom, filters, select or label controls). */
-const NO_GRID = /\/(map|stats|storage|browse|superlatives|geoguessr|locate|people)\/?$/
+const NO_GRID = /\/(map|stats|storage|browse|superlatives|geoguessr|locate)\/?$/
 
 export default function PhotosPage() {
   const [storedZoom, setZoom] = usePref<string>('app.photos.zoom', 'm')
@@ -97,7 +97,7 @@ export default function PhotosPage() {
           <Route path="map" element={<PhotoMapPage />} />
           <Route path="geoguessr" element={<GeoguessrPage />} />
           <Route path="locate" element={<LocatePage />} />
-          <Route path="people" element={<PeoplePage />} />
+          <Route path="people" element={<Navigate to={PEOPLE} replace />} />
           <Route path="people/:id" element={<PersonPage zoom={zoom} />} />
           <Route path="*" element={<TimelinePage zoom={zoom} />} />
         </Routes>

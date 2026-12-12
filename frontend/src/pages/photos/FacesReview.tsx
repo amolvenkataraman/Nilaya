@@ -80,7 +80,7 @@ export function FacesReview({ person }: { person: PhotoPerson }) {
                     size="sm"
                     disabled={place.isPending}
                     onClick={() => act('hide', ids, clear)}
-                    title="Nobody: left out of People and never suggested again (People › Hidden shows them)"
+                    title="Nobody: left out of People and never suggested again (Browse › People › Hidden shows them)"
                   >
                     <Icon name="eyeOff" size={14} />
                     Hide

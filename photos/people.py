@@ -13,6 +13,10 @@ Grouping, per account, over the faces in photos it can see (its libraries; hidde
    "cluster.similarity", connected components); each group of "cluster.min_faces" or more becomes a new person.
 A face the account confirmed stays where it was put; one it rejected is never placed with that person again; one
 it hid is nobody and never placed at all, until it's shown again.
+
+Grouping splits someone over two people more often than it mixes two (a phone in front of the face, profiles):
+suggestions() offers pairs whose centroids are alike at cosine >= faces.json "same_person.similarity" ("Same
+person?"); yes merges them (merge), no is remembered on both (Person.not_same, tell_apart).
 """
 
 import numpy as np
@@ -26,6 +30,7 @@ from .models import Album, Album_Subscriber, Face, FaceAssignment, Person, Photo
 
 ASSIGN = ai.DATA["assign_similarity"]
 CLUSTER = ai.DATA["cluster"]
+SAME = ai.DATA["same_person"]
 PLACED = (FaceAssignment.AUTO, FaceAssignment.CONFIRMED)
 
 
@@ -140,15 +145,56 @@ def show(user, face_ids):
     return count
 
 
-def merge(user, source, target):
-    """Everything of `source` moves to `target` (both this account's); `source` goes."""
+def merge(user, target, sources):
+    """`sources` become `target` (all this account's people): their faces move there, confirmed, suggested and
+    rejected alike, and they go. The one kept keeps its name and contact; with no name it takes the first named
+    one's, and a contact comes along while the names agree. Hidden only when all were. Anyone told apart from one
+    of them is told apart from it. Undone by moving faces to someone else (place)."""
+    gone = {s.id for s in sources}
     with transaction.atomic():
-        FaceAssignment.objects.filter(account=user, person=source).update(person=target)
-        if not (target.name or target.contact_id) and (source.name or source.contact_id):
-            target.name, target.contact_id = source.name, source.contact_id
-            target.save(update_fields=["name", "contact"])
-        source.delete()
+        FaceAssignment.objects.filter(account=user, person_id__in=gone).update(person=target)
+        for s in sources:
+            if not target.contact_id and s.label and target.label in ("", s.label):
+                target.name, target.contact = target.name or s.name, s.contact
+        target.hidden = target.hidden and all(s.hidden for s in sources)
+        apart = set(target.not_same).union(*(s.not_same for s in sources)) - gone - {target.id}
+        target.not_same = sorted(apart)
+        Person.objects.filter(id__in=gone).delete()
+        target.save(update_fields=["name", "contact", "hidden", "not_same"])
+        for p in Person.objects.filter(owner=user, id__in=apart):
+            p.not_same = sorted(set(p.not_same) - gone | {target.id})
+            p.save(update_fields=["not_same"])
         refresh({target.id})
+
+
+def tell_apart(a, b):
+    """Two of an account's people aren't the same: never suggest merging them."""
+    with transaction.atomic():
+        for p, other in ((a, b), (b, a)):
+            p.not_same = sorted(set(p.not_same) | {other.id})
+            p.save(update_fields=["not_same"])
+
+
+def suggestions(persons):
+    """Pairs of one account's people (people()) who may be one person, most alike first: [(a, b, cosine)].
+    Centroids alike at >= "same_person.similarity", over the "people" with most photos (n x n, numpy); people
+    hidden or with no face, pairs told apart and two people named differently are left out."""
+    shown = [p for p in persons if p.faces and not p.hidden][:SAME["people"]]
+    if len(shown) < 2:
+        return []
+    c = ai.vectors([p.centroid for p in shown])
+    sims = np.triu(c @ c.T, 1)
+    rows, cols = np.nonzero(sims >= SAME["similarity"])
+    out = []
+    for k in np.argsort(-sims[rows, cols], kind="stable"):
+        a, b = shown[rows[k]], shown[cols[k]]
+        names = {a.label.casefold(), b.label.casefold()} - {""}
+        if b.id in a.not_same or len(names) > 1:
+            continue
+        out.append((a, b, round(float(sims[rows[k], cols[k]]), 3)))
+        if len(out) == SAME["pairs"]:
+            break
+    return out
 
 
 def switch(album, on):

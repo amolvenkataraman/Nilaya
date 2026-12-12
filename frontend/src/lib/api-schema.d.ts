@@ -2161,7 +2161,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/people/{person_id}/merge": {
+    "/api/v2/photos/people/{person_id}/not-same": {
         parameters: {
             query?: never;
             header?: never;
@@ -2170,8 +2170,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Merge this person into another of yours */
-        post: operations["photos_api_people_merge"];
+        /** Not the same person: never suggest merging these two of yours */
+        post: operations["photos_api_people_not_same"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2223,6 +2223,23 @@ export interface paths {
         get: operations["photos_api_people_hidden_faces"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge some of your people into one of them */
+        post: operations["photos_api_people_merge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5681,6 +5698,11 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** NotSameIn */
+        NotSameIn: {
+            /** Other */
+            other: number;
+        };
         /** ObjectOut */
         ObjectOut: {
             /** Id */
@@ -5720,6 +5742,13 @@ export interface components {
             new: string;
             /** Old */
             old: string;
+        };
+        /** PeopleMergeIn */
+        PeopleMergeIn: {
+            /** Into */
+            into: number;
+            /** People */
+            people: number[];
         };
         /** PersonBrief */
         PersonBrief: {
@@ -6008,11 +6037,6 @@ export interface components {
              */
             username?: string;
         };
-        /** PersonMergeIn */
-        PersonMergeIn: {
-            /** Into */
-            into: number;
-        };
         /** PersonPage */
         PersonPage: {
             /** Items */
@@ -6191,6 +6215,8 @@ export interface components {
             hidden_faces: number;
             /** People */
             people: components["schemas"]["PhotoPersonOut"][];
+            /** Same */
+            same: components["schemas"]["SamePersonOut"][];
             /** Unavailable */
             unavailable: string | null;
         };
@@ -6967,6 +6993,15 @@ export interface components {
             summary: string;
             /** Total */
             total: number | null;
+        };
+        /** SamePersonOut */
+        SamePersonOut: {
+            /** A */
+            a: number;
+            /** B */
+            b: number;
+            /** Similarity */
+            similarity: number;
         };
         /** PlaceOut */
         SchedulerPlaceOut: {
@@ -11741,7 +11776,7 @@ export interface operations {
             };
         };
     };
-    photos_api_people_merge: {
+    photos_api_people_not_same: {
         parameters: {
             query?: never;
             header?: never;
@@ -11752,18 +11787,16 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PersonMergeIn"];
+                "application/json": components["schemas"]["NotSameIn"];
             };
         };
         responses: {
-            /** @description OK */
-            200: {
+            /** @description No Content */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["PhotoPersonOut"];
-                };
+                content?: never;
             };
         };
     };
@@ -11835,6 +11868,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FaceOut"][];
+                };
+            };
+        };
+    };
+    photos_api_people_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeopleMergeIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPersonOut"];
                 };
             };
         };

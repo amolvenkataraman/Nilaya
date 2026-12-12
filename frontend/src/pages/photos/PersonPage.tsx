@@ -1,5 +1,6 @@
-// Photos › People › one person: a banner (face, name or "Name this person", the linked contact, counts; name,
-// merge, hide) over their photos as the usual stream, or their faces to check (?view=faces).
+// Photos › Browse › People › one person: a banner (face, name or "Name this person", the linked contact, counts;
+// name, merge, hide), "Same person?" for them, over their photos as the usual stream, or their faces to check
+// (?view=faces).
 import { useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Icon } from '../../components/Icon'
@@ -7,9 +8,10 @@ import { Button, buttonClass, chipClass, Menu, MenuItem, pageClass, PageHead, Se
 import { plural } from '../../lib/format'
 import { FaceThumb } from './FaceThumb'
 import { FacesReview } from './FacesReview'
-import { personName, useMergePerson, usePeople, useUpdatePerson } from './people'
-import { NameDialog, PersonPicker } from './PersonDialogs'
+import { PEOPLE, type PhotoPerson, personName, usePeople, useUpdatePerson } from './people'
+import { MergeDialog, NameDialog, PersonPicker } from './PersonDialogs'
 import { PhotoStream, type Zoom } from './PhotoStream'
+import { SamePeople } from './SamePeople'
 
 /** Button labels give way to icons on phones. */
 const label = 'max-md:hidden'
@@ -21,14 +23,15 @@ export function PersonPage({ zoom }: { zoom: Zoom }) {
   const [params, setParams] = useSearchParams()
   const view = params.get('view') === 'faces' ? 'faces' : 'photos'
   const [naming, setNaming] = useState(false)
-  const [merging, setMerging] = useState(false)
+  const [picking, setPicking] = useState(false)
+  const [merging, setMerging] = useState<PhotoPerson[] | null>(null)
   const hide = useUpdatePerson(id)
-  const merge = useMergePerson()
   const navigate = useNavigate()
+  const merged = (kept: PhotoPerson) => kept.id !== id && navigate(`/photos/people/${kept.id}`, { replace: true })
   if (!person)
     return (
       <div className={pageClass(true)}>
-        <PageHead back="/photos/people" title={people.isPending ? 'Person' : 'Not found'} />
+        <PageHead back={PEOPLE} title={people.isPending ? 'Person' : 'Not found'} />
         {!people.isPending && <p className="text-sm text-muted">This person isn't one of yours, or was merged into someone else.</p>}
       </div>
     )
@@ -37,7 +40,7 @@ export function PersonPage({ zoom }: { zoom: Zoom }) {
     <div className={pageClass(true)}>
       <header className="mb-4 flex items-center gap-3.5 rounded-md border border-border bg-surface p-3 max-md:flex-wrap max-md:gap-2.5 max-md:p-2.5">
         <Link
-          to="/photos/people"
+          to={PEOPLE}
           className={buttonClass({ variant: 'ghost', icon: true, className: 'max-md:hidden' })}
           aria-label="Back to people"
           title="Back to people"
@@ -102,6 +105,10 @@ export function PersonPage({ zoom }: { zoom: Zoom }) {
             <Icon name="edit" size={14} />
             <span className={label}>{person.name ? 'Rename' : 'Name'}</span>
           </Button>
+          <Button size="sm" onClick={() => setPicking(true)} aria-label="Merge" title="Merge with someone (the same person)">
+            <Icon name="users" size={14} />
+            <span className={label}>Merge</span>
+          </Button>
           <Menu
             align="end"
             label="More person actions"
@@ -118,30 +125,20 @@ export function PersonPage({ zoom }: { zoom: Zoom }) {
             )}
           >
             {(close) => (
-              <>
-                <MenuItem
-                  icon="users"
-                  onClick={() => {
-                    close()
-                    setMerging(true)
-                  }}
-                >
-                  Merge with someone…
-                </MenuItem>
-                <MenuItem
-                  icon={person.hidden ? 'eye' : 'eyeOff'}
-                  onClick={() => {
-                    close()
-                    hide.mutate({ hidden: !person.hidden })
-                  }}
-                >
-                  {person.hidden ? 'Show on People' : 'Hide from People'}
-                </MenuItem>
-              </>
+              <MenuItem
+                icon={person.hidden ? 'eye' : 'eyeOff'}
+                onClick={() => {
+                  close()
+                  hide.mutate({ hidden: !person.hidden })
+                }}
+              >
+                {person.hidden ? 'Show on People' : 'Hide from People'}
+              </MenuItem>
             )}
           </Menu>
         </div>
       </header>
+      <SamePeople pairs={people.data?.same ?? []} people={people.data?.people ?? []} of={id} onMerged={merged} />
       {view === 'faces' ? (
         <FacesReview person={person} />
       ) : (
@@ -153,27 +150,21 @@ export function PersonPage({ zoom }: { zoom: Zoom }) {
         />
       )}
       {naming && <NameDialog person={person} onClose={() => setNaming(false)} />}
-      {merging && (
+      {picking && (
         <PersonPicker
           title={`Merge ${name} with…`}
           exclude={person.id}
-          action="Merge"
-          pending={merge.isPending}
-          onPick={(t) =>
-            'id' in t &&
-            merge.mutate(
-              { id: person.id, into: t.id },
-              {
-                onSuccess: (p) => {
-                  setMerging(false)
-                  navigate(`/photos/people/${p.id}`, { replace: true })
-                },
-              },
-            )
-          }
-          onClose={() => setMerging(false)}
+          action="Next"
+          onPick={(t) => {
+            const other = 'id' in t && people.data?.people.find((p) => p.id === t.id)
+            if (!other) return
+            setPicking(false)
+            setMerging([person, other])
+          }}
+          onClose={() => setPicking(false)}
         />
       )}
+      {merging && <MergeDialog people={merging} onClose={() => setMerging(null)} onMerged={merged} />}
     </div>
   )
 }
