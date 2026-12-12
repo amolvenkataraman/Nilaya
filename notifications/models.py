@@ -1,7 +1,7 @@
 import datetime
 import uuid
 
-from django.db import models
+from django.db import IntegrityError, models
 
 from users.models import ComptechUser
 
@@ -97,3 +97,12 @@ class SentReminder(models.Model):
 
     class Meta:
         unique_together = [("user", "key")]
+
+    @classmethod
+    def claim(cls, user, key):
+        """True the first time (user, key) is claimed, so the caller sends its reminder; False ever after, also when
+        another worker claimed it at the same moment."""
+        try:
+            return cls.objects.get_or_create(user=user, key=key[:160])[1]
+        except IntegrityError:
+            return False

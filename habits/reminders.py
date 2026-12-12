@@ -11,7 +11,6 @@ habit / user per local day (notifications.SentReminder keys).
 
 import datetime as dt
 
-from django.db import IntegrityError
 from django.utils import timezone
 
 from notifications.models import SentReminder
@@ -38,13 +37,6 @@ def _in_window(now, user, at):
     local = timezone.localtime(now, tz)
     start = _local_moment(now, tz, local.date(), at)
     return preferences.local_day(user, start, tz), start <= now < start + WINDOW
-
-
-def _once(user, key):
-    try:
-        return SentReminder.objects.get_or_create(user=user, key=key[:160])[1]
-    except IntegrityError:
-        return False
 
 
 def _unit(n, period):
@@ -74,7 +66,7 @@ def habit_reminders(now):
     sent = 0
     for h, day, key in due:
         row = service.today_row(h, entries[h.pk], day)
-        if not service.is_left(row) or not _once(h.user, key):  # a weekly habit logged today waits
+        if not service.is_left(row) or not SentReminder.claim(h.user, key):  # a weekly habit logged today waits
             continue
         if h.kind == Habit.Kind.MEASURABLE or h.period != Habit.Period.DAY:
             what = h.unit or "times"
@@ -99,7 +91,7 @@ def evening_nudges(now):
             continue
         summary = service.today_summary(st.user, now)
         left = [r["habit"].name for r in summary["habits"] if service.is_left(r)]
-        if not left or not _once(st.user, key):
+        if not left or not SentReminder.claim(st.user, key):
             continue
         n = len(left)
         body = ", ".join(left[:6]) + (f" and {n - 6} more" if n > 6 else "")

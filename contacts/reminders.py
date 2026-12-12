@@ -11,7 +11,6 @@ the task more than once a day is harmless.
 
 import datetime
 
-from django.db import IntegrityError
 from django.db.models import Q
 from django.utils import timezone
 
@@ -29,14 +28,6 @@ DEFAULTS = ContactSettings()
 def _today(user):
     """The calendar date in the user's zone (midnight to midnight: birthdays don't follow the day start)."""
     return timezone.localtime(timezone.now(), preferences.zone(user)).date()
-
-
-def _once(user, key):
-    try:
-        _, created = SentReminder.objects.get_or_create(user=user, key=key[:160])
-        return created
-    except IntegrityError:
-        return False
 
 
 def _md(d):
@@ -61,7 +52,7 @@ def birthday_reminders(today, settings, local):
         days = (nb - t).days if nb else 99
         if days > (1 if st.birthday_reminders == "day_before" else 0):
             continue
-        if not _once(p.owner, f"ct:bday:{p.id}:{nb.year}"):
+        if not SentReminder.claim(p.owner, f"ct:bday:{p.id}:{nb.year}"):
             continue
         when = "today" if days == 0 else "tomorrow"
         if p.birthday_year:
@@ -83,7 +74,7 @@ def keep_in_touch_reminders(today, settings, local):
         if not settings(p.owner_id).keep_in_touch_reminders:
             continue
         t = local(p.owner)
-        if p.next_due > t or not _once(p.owner, f"ct:kit:{p.id}:{p.next_due.isoformat()}"):
+        if p.next_due > t or not SentReminder.claim(p.owner, f"ct:kit:{p.id}:{p.next_due.isoformat()}"):
             continue
         due.setdefault(p.owner_id, (p.owner, []))[1].append(p)
     sent = 0
