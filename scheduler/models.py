@@ -1,4 +1,7 @@
 import datetime as _dt
+import json
+import re
+from pathlib import Path
 
 from django.db import IntegrityError, models, transaction
 from django.db.models import Q
@@ -25,6 +28,10 @@ LEGACY_CATEGORIES = {
 }
 DEFAULT_CATEGORIES = (0, 1, 2, 3, 4, 5, 6, 8, 9, 100)  # for new users (no "Tech Break")
 ROLES = ("owner", "admin", "subscriber")
+# Calendar kinds, the fields of a synced event people may change, and the registry of generated calendars'
+# providers (docs/calendar/KINDS.md).
+KINDS_CONFIG = json.loads(Path(__file__).with_name("calendar_kinds.json").read_text())
+SYNCED_EDITABLE = frozenset(KINDS_CONFIG["synced_editable"])
 
 
 class Invite(models.Model):
@@ -77,6 +84,12 @@ class Calendar(models.Model):
         (50, 'UWaterloo WCMS'),
     ), default=0)
     calendar_url = models.CharField(max_length=256, null=True, blank=True)
+    # own: yours, and it may also import events from its source (those keep the source's times and text);
+    # subscribed: a read-only copy of one iCalendar link; generated: events a provider computes on request,
+    # none stored (generator = {"provider": key, "spec": {...}}).
+    kind = models.CharField(max_length=10, choices=(('own', 'Own'), ('subscribed', 'Subscribed'),
+                                                    ('generated', 'Generated')), default='own')
+    generator = models.JSONField(null=True, blank=True)
     time_zone = models.CharField(max_length=64, blank=True, default='')  # "" = settings.TIME_ZONE
     tags = models.JSONField(default=list, blank=True)
     auto_sync = models.BooleanField(default=False)

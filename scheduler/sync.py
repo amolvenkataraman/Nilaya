@@ -8,6 +8,9 @@ ICS and Google share one ingest step (_ingest) that maps the source onto the eve
 - events that disappeared from the source are marked cancelled (custom_info
   "removed_from_source"), never deleted, and come back if the source lists them again;
   only overrides that disappeared are deleted (the occurrence goes back to the rule).
+  A subscribed calendar is an exact copy of its whole feed: no window, and what left the feed goes.
+
+The fields a sync writes are the source's: people may change only the others (models.SYNCED_EDITABLE).
 """
 
 from scheduler.models import *
@@ -39,6 +42,7 @@ FEED_MAX_BYTES = 20 * 1024 * 1024  # a sync or preview reads at most this much o
 READ_CHUNK = 64 * 1024
 PREVIEW_MAX_BYTES = FEED_MAX_BYTES
 SYNC_LOCK_SECONDS = 15 * 60  # longer than any sync; a crashed run's lock expires by itself
+ALL_TIME = ("1000-01-01T00:00:00+00:00", "9000-01-01T00:00:00+00:00")  # a subscribed calendar's "window"
 
 
 def source_url(url):
@@ -430,7 +434,8 @@ def _ingest(calendar, items, lo, hi):
                 parent.save(update_fields=["exdates"])
             counts["cancelled_occurrences"] += len(keys)
 
-        # Gone from the source: overrides revert to the rule; everything else is marked cancelled.
+        # Gone from the source: overrides revert to the rule; everything else is marked cancelled, or deleted from a
+        # subscribed calendar (an exact copy, so nothing in it is anyone's own).
         for sid, e in existing.items():
             if sid in present:
                 continue
@@ -443,7 +448,10 @@ def _ingest(calendar, items, lo, hi):
             # window (or starts after it) isn't in the answer either way.
             in_window = ((e.startdate < hi and (e.recurrence_end is None or e.recurrence_end > lo)) if e.rrule
                          else lo <= e.startdate < hi)
-            if in_window and e.status != "cancelled":
+            if in_window and calendar.kind == "subscribed":
+                e.delete()
+                counts["removed"] += 1
+            elif in_window and e.status != "cancelled":
                 e.status = "cancelled"
                 e.custom_info = {**(e.custom_info or {}), "removed_from_source": now.isoformat()}
                 e.save(update_fields=["status", "custom_info"])
@@ -717,8 +725,10 @@ def preview_source(calendar_type, url, tz):
 
 
 def window_strings(cal, now=None):
-    """The calendar's sync window as the ISO strings the sync functions take."""
+    """The calendar's sync window as the ISO strings the sync functions take (a subscribed calendar: all of it)."""
     from scheduler.service import sync_window
+    if cal.kind == "subscribed":
+        return ALL_TIME
     a, b = sync_window(cal, now)
     return a.isoformat(), b.isoformat()
 
@@ -741,7 +751,8 @@ def _sync_calendar(cal, start, end, token, conditional):
         timezone.localtime(cal.last_synced_at, cal.tz).strftime("%Y%m") == timezone.localtime(now, cal.tz).strftime("%Y%m")
     try:
         if cal.calendar_type == 1:
-            status = sync_ical(cal, start, end, conditional=conditional and same_month and not cal.last_sync_error)
+            unchanged_window = same_month or cal.kind == "subscribed"
+            status = sync_ical(cal, start, end, conditional=conditional and unchanged_window and not cal.last_sync_error)
         elif cal.calendar_type == 2:
             status = sync_google(cal, start, end, token)
         elif cal.calendar_type == 50:

@@ -9,16 +9,17 @@ from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from ninja import Field, Router, Schema
+from ninja import Field, Query, Router, Schema
 from ninja.errors import HttpError
 
 from Comptech import registry
 from Comptech.colours import HexColourOrEmpty
 
+from . import generators
 from . import recurrence as rec
 from . import service as svc
 from .api_common import CATEGORIES, ICON, Scope, _aware, _bad, _sub
-from .models import Event, EventAttendee, EventCategory, EventReminder, Subscriber
+from .models import SYNCED_EDITABLE, Event, EventAttendee, EventCategory, EventReminder, Subscriber
 
 router = Router()  # tags come from scheduler.api_v2.router
 
@@ -74,6 +75,9 @@ class EventOut(Schema):
     updated_on: datetime.datetime
     created_by: Optional[str]
     masked: bool = False                  # a private event you can only see as busy
+    # What you may change: full; limited (it comes from its calendar's source: only GET /calendar/kinds'
+    # synced_editable fields); none (no edit rights, or a subscribed or generated calendar's event)
+    access: Literal["full", "limited", "none"]
 
 
 class AttendeeOut(Schema):
@@ -162,7 +166,8 @@ MASKED = {"name": "Busy", "description": None, "location": None, "place": None, 
           "recurrence_text": "", "exdates": [], "rdates": [], "priority": 10, "completed": False, "created_by": None}
 
 
-def _event_out(e, sub_colour=None, masked=False, detail=False, user=None):
+def _event_out(e, role, sub_colour=None, detail=False, user=None):
+    masked = svc.masked_for(e, user, role)
     cat = e.event_category if e.event_category_id else None
     place = e.place if e.place_id and registry.on("calendar.places") else None
     series = e.series()
@@ -184,10 +189,13 @@ def _event_out(e, sub_colour=None, masked=False, detail=False, user=None):
         "exdates": e.exdates or [], "rdates": e.rdates or [], "recurrence_end": e.recurrence_end,
         "completed": e.completed, "priority": e.priority, "created_on": e.created_on, "updated_on": e.updated_on,
         "created_by": str(e.created_by_id) if e.created_by_id else None, "masked": masked,
+        "access": svc.event_access(e, role),
     }
     if masked:
         out.update(MASKED, display_colour=e.display_colour(sub_colour, masked=True))
-    if detail:
+    if detail and e._state.adding:  # a generated event: nothing is stored about it
+        out.update(reminders=[], attendees=[], task_id=None)
+    elif detail:
         src = e.recurrence_parent_id or e.pk  # occurrences share their series' reminders and attendees
         out["reminders"] = list(EventReminder.objects.filter(event_id=src).values_list("minutes_before", flat=True))
         out["attendees"] = [] if masked else [_attendee_out(a) for a in EventAttendee.objects.filter(event_id=src)]
@@ -200,8 +208,7 @@ def _event_out(e, sub_colour=None, masked=False, detail=False, user=None):
 
 def _out_for(user, e, detail=False):
     sub = Subscriber.objects.filter(user=user, calendar_id=e.calendar_id).select_related("calendar").first()
-    role = sub.role if sub else e.calendar.role_of(user)
-    return _event_out(e, sub.colour if sub else None, svc.masked_for(e, user, role), detail, user)
+    return _event_out(e, sub.role if sub else e.calendar.role_of(user), sub.colour if sub else None, detail, user)
 
 
 def _aware_times(data, tz):
@@ -213,11 +220,34 @@ def _aware_times(data, tz):
 
 def _resolve(user, event_id, editor=False):
     """(row, original_start, subscription) for an event id the user can see (404 otherwise)."""
+    if editor and generators.parse_ident(event_id):
+        raise HttpError(403, _READ_ONLY["generated"])
     e, original = svc.resolve(event_id, Event.objects.filter(calendar__users_subscribed__user=user))
     if e is None:
         raise HttpError(404, "Event not found")
     sub = _sub(user, e.calendar_id, editor=editor)
     return e, original, sub
+
+
+_READ_ONLY = {"subscribed": "A subscribed calendar's events come from its link: they can't be added, changed or deleted",
+              "generated": "A generated calendar's events can't be added, changed or deleted"}
+
+
+def _own(cal):
+    """Only own calendars take new events (403 otherwise)."""
+    if cal.kind != "own":
+        raise HttpError(403, _READ_ONLY[cal.kind])
+
+
+def _check_access(e, sub, need):
+    """The user's access to the event ("full" or "limited"); 403 when it's less than ``need``."""
+    access = svc.event_access(e, sub.role)
+    if access == "none":
+        _own(e.calendar)
+        raise HttpError(403, "Read-only calendar")
+    if access == "limited" and need == "full":
+        raise HttpError(403, "This event comes from the calendar's source: it can't be moved or deleted here")
+    return access
 
 
 def _apply(e, data, user):
@@ -227,6 +257,7 @@ def _apply(e, data, user):
     try:
         if "calendar_id" in data and data["calendar_id"] != e.calendar_id:
             new_cal = _sub(user, data["calendar_id"], editor=True).calendar
+            _own(new_cal)
             if e.event_category_id and new_cal.owner_id != cal.owner_id and "category_id" not in data:
                 old = e.event_category
                 e.set_category(EventCategory.for_legacy(new_cal.owner_id, old.legacy_id) if old.legacy_id is not None
@@ -341,34 +372,41 @@ def _save(e):
 
 # ---------------------------------------------------------------- events
 
-@router.get("/events", response=list[EventOut], summary="Events overlapping [start, end), repeating events expanded")
+@router.get("/events", response=list[EventOut],
+            summary="Events overlapping [start, end), repeating events expanded. Generated calendars only when asked for")
 def list_events(request, start: datetime.datetime, end: datetime.datetime,
-                calendar: Optional[int] = None, include_hidden: bool = False, q: str = "", tag: str = "",
+                calendar: list[int] = Query([]), include_hidden: bool = False, q: str = "", tag: str = "",
                 include_cancelled: bool = False, include_inactive: bool = False):
     tz = rec.zone(request.user.timezone if rec.valid_zone(request.user.timezone) else "")
     start, end = _aware(start, tz), _aware(end, tz)
     if end <= start or end - start > datetime.timedelta(days=400):
         raise HttpError(400, "Pick a range of up to 400 days")
     # Inactive (disabled) calendars stay out of the normal view, but asking for one by id, or with
-    # include_inactive, shows its events (to look something up before re-enabling it).
-    subs = svc.visible_calendar_ids(request.user, include_hidden=include_hidden or calendar is not None,
-                                    include_inactive=include_inactive or calendar is not None).select_related("calendar")
-    if calendar is not None:
-        subs = subs.filter(calendar_id=calendar)
+    # include_inactive, shows its events (to look something up before re-enabling it). Generated calendars are
+    # listed only by id (calendar=…), so a slow one never holds up the rest.
+    subs = svc.visible_calendar_ids(request.user, include_hidden=include_hidden or bool(calendar),
+                                    include_inactive=include_inactive or bool(calendar)).select_related("calendar")
+    subs = subs.filter(calendar_id__in=calendar) if calendar else subs.exclude(calendar__kind="generated")
     subs = {s.calendar_id: s for s in subs}
+    stored = [i for i, s in subs.items() if s.calendar.kind != "generated"]
     extra = Q(name__icontains=q) if q else None
-    events = svc.events_in_range(list(subs), start, end, include_cancelled=include_cancelled, extra=extra)
+    events = svc.events_in_range(stored, start, end, include_cancelled=include_cancelled, extra=extra) if stored else []
+    made = [e for s in subs.values() if s.calendar.kind == "generated" for e in generators.events(s.calendar, start, end)
+            if q.lower() in e.name.lower()]
+    if made:
+        events = sorted(events + made, key=svc._sort_key)
     if tag:
         events = [e for e in events if svc.in_tags(e, tag)]
-    out = ((e, svc.masked_for(e, request.user, subs[e.calendar_id].role)) for e in events)
+    out = ((e, subs[e.calendar_id]) for e in events)
     # q and tag only match what the caller can see: a masked event ("Busy", no tags) never matches,
     # or a search could spell out a private title letter by letter.
-    return [_event_out(e, subs[e.calendar_id].colour, masked) for e, masked in out if not (masked and (q or tag))]
+    return [_event_out(e, s.role, s.colour) for e, s in out if not ((q or tag) and svc.masked_for(e, request.user, s.role))]
 
 
 @router.post("/events", response={201: EventDetailOut})
 def create_event(request, payload: EventIn):
     sub = _sub(request.user, payload.calendar_id, editor=True)
+    _own(sub.calendar)
     data = payload.dict()
     if data["start"] is None and data["start_date"] is None:
         raise HttpError(400, "start (or start_date for an all-day event) is required")
@@ -382,17 +420,24 @@ def create_event(request, payload: EventIn):
     with transaction.atomic():
         _save(e)
         _set_reminders(e, data.get("reminders"))
-    return 201, _event_out(e, sub.colour, False, detail=True)
+    return 201, _event_out(e, sub.role, sub.colour, detail=True)
 
 
 @router.get("/events/{event_id}", response=EventDetailOut, summary="One event or occurrence")
 def get_event(request, event_id: str):
+    gen = generators.parse_ident(event_id)
+    if gen:
+        sub = _sub(request.user, gen[0])
+        e = generators.find(sub.calendar, gen[1]) if sub.calendar.kind == "generated" else None
+        if e is None:
+            raise HttpError(404, "Event not found")
+        return _event_out(e, sub.role, sub.colour, detail=True, user=request.user)
     e, original, sub = _resolve(request.user, event_id)
     if original is not None:
         e = svc.occurrence_view(e, original)
         if e is None:
             raise HttpError(404, "No such occurrence")
-    return _event_out(e, sub.colour, svc.masked_for(e, request.user, sub.role), detail=True, user=request.user)
+    return _event_out(e, sub.role, sub.colour, detail=True, user=request.user)
 
 
 def _shift_data(data, occ, series):
@@ -428,6 +473,16 @@ _REPEAT = {"rrule", "rdates", "start", "end", "start_date", "end_date", "kind", 
 def update_event(request, event_id: str, payload: EventPatch, scope: Optional[Scope] = None):
     e, original, sub = _resolve(request.user, event_id, editor=True)
     data = _aware_times(payload.dict(exclude_unset=True), e.calendar.tz)
+    if data.get("calendar_id") == e.calendar_id:
+        data.pop("calendar_id")
+    if _check_access(e, sub, "limited") == "limited":
+        locked = sorted(set(data) - SYNCED_EDITABLE)
+        if locked:
+            raise HttpError(403, f"Set by the calendar's source: {', '.join(locked)}. A synced event takes only "
+                                 f"{', '.join(sorted(SYNCED_EDITABLE))}")
+        if e.rrule and (scope == "following" or (original is not None and scope != "all"
+                                                 and svc.override_for(e, original) is None)):
+            raise HttpError(403, "This series comes from the calendar's source: change all of its events")
     reminders = data.pop("reminders", None)
     if "calendar_id" in data and data["calendar_id"] != e.calendar_id and (original is not None or e.rrule):
         if original is not None and (scope or "this") == "this":
@@ -486,6 +541,7 @@ def update_event(request, event_id: str, payload: EventPatch, scope: Optional[Sc
 @router.post("/events/{event_id}/duplicate", response={201: EventDetailOut})
 def duplicate_event(request, event_id: str, days: int = 0):
     e, original, sub = _resolve(request.user, event_id, editor=True)
+    _check_access(e, sub, "limited")  # a copy of a synced event is your own
     src = svc.occurrence_view(e, original) if original is not None else e
     if src is None:
         raise HttpError(404, "No such occurrence")
@@ -498,13 +554,14 @@ def duplicate_event(request, event_id: str, days: int = 0):
                       rrule="" if original is not None else e.rrule, created_by=request.user)
     copy.calendar = e.calendar
     _save(copy)
-    return 201, _event_out(copy, sub.colour, False, detail=True)
+    return 201, _event_out(copy, sub.role, sub.colour, detail=True)
 
 
 @router.delete("/events/{event_id}", response={204: None},
                summary="Delete; for repeating events scope = this (one occurrence), following or all")
 def delete_event(request, event_id: str, scope: Optional[Scope] = None):
-    e, original, _ = _resolve(request.user, event_id, editor=True)
+    e, original, sub = _resolve(request.user, event_id, editor=True)
+    _check_access(e, sub, "full")
     scope = scope or ("this" if original is not None else "all")
     if original is None or scope == "all":
         e.delete()
@@ -540,8 +597,10 @@ def _attendee_out(a):
 
 
 def _attendee_event(request, event_id, editor):
-    """Attendees belong to the series (or the plain event)."""
+    """Attendees belong to the series (or the plain event); a synced event's too (a sync never writes them)."""
     e, original, sub = _resolve(request.user, event_id, editor=editor)
+    if editor:
+        _check_access(e, sub, "limited")
     return e, original, sub
 
 

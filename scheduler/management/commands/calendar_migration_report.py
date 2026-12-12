@@ -66,7 +66,7 @@ class Command(BaseCommand):
                                "fixes": [d for d in l.details if d.get("step") in (
                                    "duplicate_sync_id", "owner_row_created", "owner_row_fixed", "non_owner_demoted",
                                    "repeat_skipped", "end_before_start", "calendar_colour", "subscriber_colour",
-                                   "duplicate_subscriber_rows")]}
+                                   "duplicate_subscriber_rows", "calendar_kind")]}
                               for l in CalendarMigrationLog.objects.all()],
         }
         if opts["json"]:
@@ -93,6 +93,11 @@ class Command(BaseCommand):
         for l in r["migration_log"]:
             c = l["counts"]
             w(f"Migration {l['step']} ran {l['ran_on']}")
+            if "subscribed" in c:  # 0040: calendar kinds
+                w(f"  kinds: {c['subscribed']} subscribed, {c['own']} own")
+                for d in l["fixes"]:
+                    w(f"    #{d['calendar']} {d['name']}: {d['kind']} ({d['why']})")
+                continue
             w("  normalisations: " + ", ".join(f"{label}: {c.get(k, 0)}" for k, label in (
                 ("calendar_colours_fixed", "calendar colours fixed"), ("subscriber_colours_fixed", "subscriber colours fixed"),
                 ("duplicate_sync_ids_cleared", "duplicate sync ids cleared"), ("end_before_start_fixed", "ends before starts fixed"),

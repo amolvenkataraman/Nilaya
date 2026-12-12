@@ -201,7 +201,7 @@ class LegacyDataMigrationTests(TransactionTestCase):
         windows = {c.name: (c.sync_past_months, c.sync_future_months) for c in Calendar.objects.all()}
         self.assertEqual(windows["ICS"][0], 0)
         self.assertEqual(windows["Google"][1], 12)  # no end month → default, noted in the log
-        log = CalendarMigrationLog.objects.get().counts
+        log = CalendarMigrationLog.objects.get(step="0036_calendar_schema_data").counts
         self.assertEqual((log["calendar_colours_fixed"], log["subscriber_colours_fixed"], log["duplicate_subscriber_rows"],
                           log["end_before_start_fixed"], log["all_day_utc_midnight"], log["repeat_skipped"]),
                          (4, 3, 1, 1, 1, 2))

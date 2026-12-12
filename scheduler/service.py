@@ -25,7 +25,7 @@ def overlapping(start, end):
     return Q(startdate__lt=end) & (Q(enddate__gt=start) | Q(enddate__isnull=True, startdate__gte=start))
 
 
-def _overlaps(e, start, end):
+def overlaps(e, start, end):
     return e.startdate < end and ((e.enddate is not None and e.enddate > start)
                                   or (e.enddate is None and e.startdate >= start))
 
@@ -67,7 +67,7 @@ def events_in_range(calendar_ids, start, end, *, include_cancelled=False, extra=
         skip = defaultdict(set)
         for o in overrides:
             skip[o.recurrence_parent_id].add(rec.key(o.original_start))
-            if (_overlaps(o, start, end) and (include_cancelled or o.status != "cancelled")
+            if (overlaps(o, start, end) and (include_cancelled or o.status != "cancelled")
                     and (shown is None or o.id in shown)):
                 o.series_id, o.override_id = o.recurrence_parent_id, o.id
                 out.append(o)
@@ -358,6 +358,16 @@ def visible_calendar_ids(user, include_hidden=False, include_inactive=False):
     if not include_hidden:
         subs = subs.filter(visible=True)
     return subs
+
+
+def event_access(e, role_):
+    """What an owner or admin may change: "full"; "limited" for an event its calendar's source keeps up to date (only
+    models.SYNCED_EDITABLE, the fields a sync never writes; a disconnected calendar's events are its own again); or
+    "none" (anyone else, and every event of a subscribed or generated calendar)."""
+    cal = e.calendar
+    if role_ not in ("owner", "admin") or cal.kind != "own":
+        return "none"
+    return "limited" if e.sync_id and cal.calendar_type else "full"
 
 
 def masked_for(e, user, role_):

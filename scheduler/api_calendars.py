@@ -15,6 +15,7 @@ from ninja.errors import HttpError
 from Comptech.colours import HexColourOrEmpty
 from notifications.service import notify
 
+from . import generators
 from . import recurrence as rec
 from . import service as svc
 from .api_common import (
@@ -33,6 +34,7 @@ from .api_common import (
 )
 from .models import (
     ICONS,
+    SYNCED_EDITABLE,
     Calendar,
     Event,
     EventCategory,
@@ -51,9 +53,39 @@ def icons(request):
     return list(ICONS)
 
 
-@router.get("/calendars", response=list[CalendarOut])
-def list_calendars(request, include_inactive: bool = False):
+class ProviderOut(Schema):
+    key: str
+    label: str
+    description: str
+    example: dict  # a spec to start from
+    slow: bool
+
+
+class KindsOut(Schema):
+    synced_editable: list[str]  # EventPatch fields a synced event accepts (a sync never writes them)
+    providers: list[ProviderOut]  # what generated calendars can be made from
+
+
+@router.get("/kinds", response=KindsOut, summary="The fields a synced event accepts, and the providers of generated calendars")
+def kinds(request):
+    return {"synced_editable": sorted(SYNCED_EDITABLE),
+            "providers": [{"key": k, "label": p["label"], "description": p.get("description", ""),
+                           "example": p.get("example", {}), "slow": generators.slow(k)}
+                          for k, p in generators.providers().items()]}
+
+
+def _clean_generator(value):
+    try:
+        return generators.clean(value)
+    except ValueError as ex:
+        raise HttpError(400, str(ex))
+
+
+@router.get("/calendars", response=list[CalendarOut],
+            summary="Your calendars (generated=true: your generated calendars instead, which aren't in the list)")
+def list_calendars(request, include_inactive: bool = False, generated: bool = False):
     subs = Subscriber.objects.filter(user=request.user).select_related("calendar").order_by("calendar__name", "subscribe_type", "id")
+    subs = subs.filter(calendar__kind="generated") if generated else subs.exclude(calendar__kind="generated")
     if not include_inactive:
         subs = subs.filter(calendar__active=True)
     seen = set()  # old data can hold duplicate rows for one user and calendar: list it once
@@ -66,13 +98,18 @@ def create_calendar(request, payload: CalendarIn):
         raise HttpError(400, "Unknown icon")
     if payload.time_zone and not rec.valid_zone(payload.time_zone):
         raise HttpError(400, "Unknown time zone")
-    url = _check_source(payload.calendar_type, payload.calendar_url)
+    kind = payload.kind
+    source = 1 if kind == "subscribed" and not payload.calendar_type else payload.calendar_type
+    url = _check_source(source, payload.calendar_url, kind)
+    if (kind == "generated") != (payload.generator is not None):
+        raise HttpError(400, "A generated calendar needs a generator, and only it has one")
+    generator = _clean_generator(payload.generator.dict()) if payload.generator else None
     with transaction.atomic():
         c = Calendar.objects.create(name=bleach.clean(payload.name), colour=payload.colour, owner=request.user,
                                     icon=payload.icon, description=bleach.clean(payload.description),
                                     time_zone=payload.time_zone, tags=svc.clean_tags(payload.tags),
-                                    calendar_type=payload.calendar_type, calendar_url=url,
-                                    auto_sync=payload.auto_sync and payload.calendar_type != 0,
+                                    calendar_type=source, calendar_url=url, kind=kind, generator=generator,
+                                    auto_sync=payload.auto_sync and source != 0,
                                     sync_past_months=payload.sync_past_months, sync_future_months=payload.sync_future_months)
         sub = Subscriber.objects.create(user=request.user, calendar=c, subscribe_type=0, colour=payload.colour)
     return 201, _calendar_out(sub)
@@ -112,6 +149,12 @@ def update_calendar(request, calendar_id: int, payload: CalendarPatch):
             raise HttpError(400, "Unknown icon")
         if k == "time_zone" and v and not rec.valid_zone(v):
             raise HttpError(400, "Unknown time zone")
+        if k == "kind" and c.kind == "generated":
+            raise HttpError(400, "A generated calendar stays generated")
+        if k == "generator":
+            if c.kind != "generated":
+                raise HttpError(400, "Only generated calendars have a generator")
+            v = _clean_generator(v)
         if k == "calendar_url":
             v = _check_source(data.get("calendar_type", c.calendar_type), v) if v.strip() else None
             if v != c.calendar_url:
@@ -124,6 +167,8 @@ def update_calendar(request, calendar_id: int, payload: CalendarPatch):
         field = "colour" if k == "calendar_colour" else k
         setattr(c, field, v)
         changed.append(field)
+    if c.kind != "own":  # a subscription keeps its link, a generated calendar has none
+        _check_source(c.calendar_type, c.calendar_url, c.kind)
     if changed:
         old_tz = rec.zone(Calendar.objects.filter(pk=c.pk).values_list("time_zone", flat=True).first())
         with transaction.atomic():
@@ -170,9 +215,11 @@ def sync_now(request, calendar_id: int):
 
     c = _sub(request.user, calendar_id, editor=True).calendar
     if c.calendar_type == 0:
-        raise HttpError(400, "This is a local calendar")
+        raise HttpError(400, "This calendar has no source")
     if not c.calendar_url:
         raise HttpError(400, "Add the calendar's link first")
+    if c.kind == "subscribed" and payload and (payload.start or payload.end):
+        raise HttpError(400, "A subscribed calendar always copies its whole feed")
     if not settings.ONLINE_MODE:
         raise HttpError(503, "The server is in offline mode")
     start = end = None
