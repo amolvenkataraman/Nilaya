@@ -2986,7 +2986,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Your places by category and status, and the most visited */
+        /** Your places by category and status, and the most visited (an API key needs photos access too for most visited, else it's empty) */
         get: operations["map_api_v2_stats"];
         put?: never;
         post?: never;

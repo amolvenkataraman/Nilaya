@@ -58,17 +58,23 @@ class ScopeTests(PlacesTestCase):
         self.assertEqual(self.upload("a.geojson", b"{}", group_id=self.public.id).status_code, 404)
 
     def test_photo_derived_endpoints_need_photos_access_on_a_key(self):
-        """Suggestions, stats (most visited) and photos here say where and when your photos were taken."""
+        """Suggestions, most visited and photos here say where and when your photos were taken."""
         from apikeys.models import ApiKey
         place = self.place()
+        self.photo(43.47, -80.54, at(1))
         self.client.logout()
-        for scopes, status in ((["places:read"], 403), (["places:read", "photos:read"], 200)):
+        for scopes, status, visited in ((["places:read"], 403, 0), (["places:read", "photos:read"], 200, 1)):
             _, token = ApiKey.issue(self.amol, "k", scopes)
             auth = {"HTTP_AUTHORIZATION": f"Bearer {token}"}
-            for url, params in ((f"{API}/suggestions", {}), (f"{API}/stats", {}), (f"{API}/{place.id}/photos", {}),
+            for url, params in ((f"{API}/suggestions", {}), (f"{API}/{place.id}/photos", {}),
                                 (f"{API}/photos-near", {"latitude": 43.47, "longitude": -80.54})):
                 self.assertEqual(self.client.get(url, params, **auth).status_code, status, (scopes, url))
             self.assertEqual(self.client.get(f"{API}/", **auth).status_code, 200)  # places alone are fine
+            # Stats are places data: a places-only key gets them, just not most visited (from photos).
+            stats = self.client.get(f"{API}/stats", **auth)
+            self.assertEqual((stats.status_code, stats.json()["total"], len(stats.json()["most_visited"])), (200, 1, visited))
+        _, token = ApiKey.issue(self.amol, "k", ["photos:read"])
+        self.assertEqual(self.client.get(f"{API}/stats", HTTP_AUTHORIZATION=f"Bearer {token}").status_code, 403)
 
 
 class StatusTests(PlacesTestCase):

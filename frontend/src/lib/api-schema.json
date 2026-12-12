@@ -25128,7 +25128,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Your places by category and status, and the most visited",
+        "summary": "Your places by category and status, and the most visited (an API key needs photos access too for most visited, else it's empty)",
         "tags": [
           "places"
         ]

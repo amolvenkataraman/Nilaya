@@ -37,11 +37,17 @@ def _authenticate(request, token):
     return key
 
 
+def allows_also(request, app, write=False):
+    """Whether the request may also see another app's data: always signed in, and with a key that has that app's
+    access. For endpoints that leave the other app's part out instead of refusing (see require_also)."""
+    key = getattr(request, "auth", None)
+    return not isinstance(key, ApiKey) or key.allows(app, write)
+
+
 def require_also(request, app, write=False):
     """For endpoints that hand out another app's data (e.g. photo links from Places): an API key
     also needs that app's access. Signed-in browsers are unaffected."""
-    key = getattr(request, "auth", None)
-    if isinstance(key, ApiKey) and not key.allows(app, write):
+    if not allows_also(request, app, write):
         raise HttpError(403, f"This API key also needs {app}:{'write' if write else 'read'} access")
 
 

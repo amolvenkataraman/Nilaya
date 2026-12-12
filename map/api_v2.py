@@ -2,6 +2,7 @@
 
 Photo-derived features (photos here, visits, suggestions, most visited) live in map/api_photos.py, mounted only
 while the places.photos integration is on (Comptech/registry.py).
+Stats are places data, so a places-only API key gets them, with most visited (from photos) left empty.
 """
 
 import datetime
@@ -23,7 +24,7 @@ from ninja.errors import HttpError
 from ninja.files import UploadedFile
 from placewise.geo import distance as _distance
 
-from apikeys.auth import require_also
+from apikeys.auth import allows_also
 from Comptech import registry
 
 from .importers import ALTITUDE_LIMIT, CATEGORIES, STATUSES, _parse_geojson, _parse_kml
@@ -314,7 +315,8 @@ def import_places(request, file: File[UploadedFile], group_id: Form[int], dry_ru
             "sample": [it["name"] for it in new[:8]]}
 
 
-@router.get("/stats", response=StatsOut, summary="Your places by category and status, and the most visited")
+@router.get("/stats", response=StatsOut, summary="Your places by category and status, and the most visited "
+            "(an API key needs photos access too for most visited, else it's empty)")
 def stats(request):
     own = Location.objects.filter(group__owner=request.user)
     by_status = dict.fromkeys(STATUSES, 0)
@@ -322,8 +324,7 @@ def stats(request):
     by_category = [{"key": r["category"], "label": CATEGORIES.get(r["category"], r["category"]), "count": r["n"]}
                    for r in own.values("category").annotate(n=Count("id")).order_by("-n", "category")]
     visited = []
-    if registry.on("places.photos"):  # most visited: the days you took photos at each place
-        require_also(request, "photos")
+    if registry.on("places.photos") and allows_also(request, "photos"):  # most visited: from your photos
         from .api_photos import most_visited
         visited = most_visited(request.user, own)
     return {"total": sum(by_status.values()), "by_status": by_status, "by_category": by_category,
