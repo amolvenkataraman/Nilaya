@@ -1,9 +1,10 @@
 """Faces for Photos: YuNet finds them (OpenCV's FaceDetectorYN), AuraFace v1 turns each into 512 numbers (ONNX
 Runtime). Who is who is worked out per account from those numbers (photos/people.py).
 
-Optional twice over: it needs the AI install (onnxruntime) and the two model files in PHOTOS_FACE_MODELS (fetched
-once with `manage.py fetch_object_model --faces`), and it only looks at photos an account with faces switched on
-can see (biometric data: opt-in). Without the install or files, start() logs one line and returns None.
+Part of the server's AI install: it needs onnxruntime and the two model files in PHOTOS_FACE_MODELS (fetched once
+with `manage.py fetch_object_model --faces`; a blank setting switches faces off). Without them, start() logs one
+line and returns None. Faces are looked for in the photos and videos of every library with face scanning on
+(Album.faces, on by default; photos/people.py).
 
 The models and every threshold are data: faces.json next to this file.
 - "id": stored with each face (Face.model) and as the photo's done marker (ai_index_info["faces"]).
@@ -18,6 +19,10 @@ The models and every threshold are data: faces.json next to this file.
 - "cluster", "assign_similarity": photos/people.py.
 - "same_face": when a photo is looked at again (--force, a new model), a face whose box overlaps an old one by at
   least this much (intersection over union) is the same face: it keeps its id, so who it is (FaceAssignment) stays.
+- Videos (frames sampled by photos/AI/pipeline.py): a face overlapping one in the frame before by "same_face" is
+  taken to be the same person and isn't embedded again; of the faces left, those alike at cosine >=
+  "video_same_person" are one person and only the biggest is kept, so a video adds one face per person in it.
+  A video face's picture is its frame (Face.frame), read again when asked for, no side over 2 x "video_picture".
 """
 
 import json
@@ -36,6 +41,7 @@ TEMPLATE = np.array(DATA["template"], dtype=np.float64)
 CROP = DATA["crop"]
 DIMS = 512
 SAME_FACE = DATA["same_face"]
+VIDEO_PICTURE = DATA["video_picture"]
 
 
 def not_done():
@@ -129,6 +135,15 @@ def clusters(vecs, similarity, k, block=1024):
     return sorted(groups.values(), key=len, reverse=True)
 
 
+def distinct(faces, similarity):
+    """Of faces alike (cosine >= similarity of their "vector"), only the biggest: one face per person."""
+    kept = []
+    for face in sorted(faces, key=lambda f: -f["box"][2]):
+        if all(float(face["vector"] @ k["vector"]) < similarity for k in kept):
+            kept.append(face)
+    return kept
+
+
 def similarity_transform(src, dst):
     """2x3 matrix of the rotation + uniform scale + shift that best takes points src onto dst (Umeyama)."""
     src_mean, dst_mean = src.mean(0), dst.mean(0)
@@ -187,9 +202,9 @@ class Engine:
         out = self.session.run(None, {self.input_name: x.transpose(2, 0, 1)[None]})[0][0]
         return unit(out.astype(np.float32))
 
-    def faces(self, image):
-        """The faces worth keeping in one upright RGB PIL picture: [dict(box=(x, y, w, h) as fractions, score,
-        quality, vector)]."""
+    def find(self, image):
+        """The faces worth keeping in one upright RGB PIL picture, aligned but not yet embedded: [dict(box=(x, y,
+        w, h) as fractions, score, quality, crop)]."""
         import cv2
 
         from photos.AI.quality import sharpness
@@ -208,7 +223,7 @@ class Engine:
             x0, y0 = max(0.0, x), max(0.0, y)
             out.append({"box": (x0 / width, y0 / height, (min(width, x + w) - x0) / width,
                                 (min(height, y + h) - y0) / height),
-                        "score": float(row[14]), "quality": sharp, "vector": self.embed(crop)})
+                        "score": float(row[14]), "quality": sharp, "crop": crop})
         return out
 
 
@@ -241,11 +256,11 @@ def to_row(photo, face):
     """One found face as an unsaved Face row."""
     from photos.models import Face
     x, y, w, h = (min(10000, max(0, round(v * 10000))) for v in face["box"])
-    return Face(photo=photo, x=x, y=y, w=w, h=h, score=round(face["score"] * 1000), model=MODEL_ID,
-                embedding=direction(face["vector"]), quality=min(32767, round(face["quality"])))
+    return Face(photo=photo, frame=face["frame"], x=x, y=y, w=w, h=h, score=round(face["score"] * 1000),
+                model=MODEL_ID, embedding=direction(face["vector"]), quality=min(32767, round(face["quality"])))
 
 
-FOUND = ("x", "y", "w", "h", "score", "model", "embedding", "quality")  # what looking again rewrites
+FOUND = ("frame", "x", "y", "w", "h", "score", "model", "embedding", "quality")  # what looking again rewrites
 
 
 def _box(face):
@@ -253,7 +268,7 @@ def _box(face):
 
 
 class Step:
-    """Photos (not videos) in libraries an account with faces on can see, not yet done with this model."""
+    """Photos and videos in libraries with face scanning on, not yet done with this model."""
     name = "faces"
     decode = DATA["decode"]
 
@@ -263,20 +278,37 @@ class Step:
         self.moved = False  # faces looked at again kept their ids but have new numbers: people need new centroids
 
     def wants(self, photo):
-        if photo.video or photo.album_id not in self.albums:
+        if photo.album_id not in self.albums:
             return False
         return self.force or (photo.ai_index_info or {}).get("faces") != MODEL_ID
 
-    def index(self, photo, image):
+    def look(self, image):
+        return self.engine.find(image)
+
+    def embedded(self, photo, found):
+        """[(frame, faces found in it)] -> the faces to keep, embedded (a video's: one per person, see above)."""
+        kept, before = [], []
+        for frame, faces in found:
+            same = {j for _, j in same_faces([f["box"] for f in before], [f["box"] for f in faces])}
+            kept += [{**f, "frame": frame, "vector": self.engine.embed(f["crop"])}
+                     for j, f in enumerate(faces) if j not in same]
+            before = faces
+        return distinct(kept, DATA["video_same_person"]) if photo.video else kept
+
+    def save(self, photo, found):
         from django.db import transaction
 
-        from photos.models import Face
-        found = [to_row(photo, f) for f in self.engine.faces(image)]
+        from photos.models import Album, Face
+        if not Album.objects.filter(id=photo.album_id, faces=True).exists():
+            return  # the library's face scanning was switched off while this batch ran
+        found = [to_row(photo, f) for f in self.embedded(photo, found)]
         with transaction.atomic():
             # Looked at again (--force, a new model): a face found where one was keeps its id, and so who it is
-            old = list(Face.objects.select_for_update().filter(photo=photo).only("id", "x", "y", "w", "h"))
-            for i, j in same_faces([_box(f) for f in old], [_box(f) for f in found]):
-                found[j].id = old[i].id
+            old = list(Face.objects.select_for_update().filter(photo=photo).only("id", "frame", "x", "y", "w", "h"))
+            for frame in {f.frame for f in found}:
+                was, now = [f for f in old if f.frame == frame], [f for f in found if f.frame == frame]
+                for i, j in same_faces([_box(f) for f in was], [_box(f) for f in now]):
+                    now[j].id = was[i].id
             again = [f for f in found if f.id]
             Face.objects.filter(photo=photo).exclude(id__in=[f.id for f in again]).delete()  # gone
             Face.objects.bulk_update(again, FOUND)
@@ -284,7 +316,7 @@ class Step:
         self.moved = self.moved or bool(again)
         photo.merge_ai_index_info(faces=MODEL_ID)
         self.albums_done.add(photo.album_id)
-        print(f"Photo {photo.id}: {len(found)} face{'s' if len(found) != 1 else ''}")
+        print(f"Photo {photo.id}{' (video)' if photo.video else ''}: {len(found)} face{'s' if len(found) != 1 else ''}")
 
     def finish(self):
         from photos import people
@@ -296,6 +328,6 @@ def start(force=False):
     from photos import people
     albums = people.scanned_albums()
     if not albums:
-        return None  # nobody has faces on: nothing to look at, and the models aren't loaded
+        return None  # no library has face scanning on: nothing to look at, and the models aren't loaded
     engine = load_engine()
     return Step(engine, force, albums) if engine is not None else None

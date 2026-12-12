@@ -17,9 +17,10 @@ Features
                Needs the optional AI install (requirements-ai.txt) and the model file
                (manage.py fetch_object_model); without them it's skipped with one line.
 
-  faces        Faces (YuNet + AuraFace on ONNX Runtime), in photos an account with faces switched
-               on can see (Photos › People); then each such account's faces are grouped into people.
-               ~0.1 s/photo, plus ~0.3 s per face. Shares one decode per photo with objects.
+  faces        Faces (YuNet + AuraFace on ONNX Runtime), in the photos and videos of libraries with
+               face scanning on (Photos › People); then each account's faces are grouped into people.
+               ~0.1 s/photo, plus ~0.3 s per face. Shares one decode per photo (and the sampled
+               frames of a video) with objects.
                Needs the AI install and `manage.py fetch_object_model --faces`.
                --force looks again at photos already done (their faces, and who they were, are replaced).
 
@@ -55,7 +56,7 @@ class Command(BaseCommand):
                 "  duplicates  MD5 for duplicate detection (fast)\n"
                 "  quality     Laplacian blur score — images only (fast)\n"
                 "  objects     object detection (optional AI install) — slow\n"
-                "  faces       faces, for accounts that switched them on (optional AI install) — slow"
+                "  faces       faces, in libraries with face scanning on (optional AI install) — slow"
             ),
         )
         parser.add_argument(
@@ -122,7 +123,7 @@ class Command(BaseCommand):
                 if "objects" in steps:
                     todo |= Q(ai_index_info__objects__isnull=True)
                 if "faces" in steps:
-                    todo |= Q(video=False) & faces.not_done()
+                    todo |= faces.not_done()
                 qs = qs.filter(todo)
             photos = list(qs.select_related("album").iterator(chunk_size=200))
             self.stdout.write(f"Running {' and '.join(steps)} on up to {len(photos)} photo(s)...\n"

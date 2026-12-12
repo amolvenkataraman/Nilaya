@@ -26,8 +26,8 @@ photo_ingest_for_album()          [photos/indeximg.py]
 ai_index_photos                    [photos/tasks.py, photos/AI/]
         ├── duplicates: md5         → Photo.md5_hash
         ├── quality: blur score     → ai_index_info.blur_score
-        ├── objects: D-FINE (ONNX)  → ai_index_info.objects   (optional install)  ┐ one decode per photo
-        └── faces: YuNet + AuraFace → Face rows, people       (optional, opt-in)  ┘ (photos/AI/pipeline.py)
+        ├── objects: D-FINE (ONNX)  → ai_index_info.objects   (optional install)  ┐ one decode per photo, one read
+        └── faces: YuNet + AuraFace → Face rows, people       (optional install)  ┘ per video frame (AI/pipeline.py)
 ```
 
 ---
@@ -239,10 +239,12 @@ cheap ones go first:
 | duplicates | `photos/AI/duplicates.py` | `Photo.md5_hash` | nothing extra |
 | quality | `photos/AI/quality.py` | `ai_index_info["blur_score"]` (Laplacian variance; images only) | OpenCV (base install) |
 | objects | `photos/AI/objects.py` | `ai_index_info["objects"]` (+ `"objects_model"`) | **the optional AI install** and the model file |
-| faces | `photos/AI/faces.py` | `Face` rows, `ai_index_info["faces"]` (the model id: done) | the AI install, the two face model files, and an account that switched faces on (Photos › People) |
+| faces | `photos/AI/faces.py` | `Face` rows, `ai_index_info["faces"]` (the model id: done) | the AI install and the two face model files; only in libraries with face scanning on (`Album.faces`, default on) |
 
 objects and faces look at the picture: `photos/AI/pipeline.py` runs them photo by photo and decodes each photo
-once, at the larger size either wants (faces: both sides >= 1024, so ~2000 px for a 12 MP JPEG).
+once, at the larger size either wants (faces: both sides >= 1024, so ~2000 px for a 12 MP JPEG). For a video it
+reads frames sampled across it, spaced by its length (`photos/AI/pipeline.json`: under 15 s every 0.5 s, under
+5 min every 2 s, under 30 min every 10 s, else every 30 s; at most 60), one at a time, each read once for both.
 
 `python manage.py index_photos [--feature=duplicates|quality|objects|faces] [--force] [--sleep=0.1]` runs the same
 steps over the whole library (resumable: done photos are skipped unless `--force`).
@@ -256,13 +258,18 @@ embedded by AuraFace v1 (`glintr100.onnx` from fal/AuraFace-v1, Apache-2.0, 261 
 stored as its direction in int8 (0.5 KB a face). Only that file of the AuraFace repo is used: its other files are
 InsightFace's (non-commercial). Thresholds and model pins are data: `photos/AI/faces.json`.
 
-Faces are only looked for in libraries an account with faces switched on can see (`users.preferences` `faces`,
-off by default; switched with `POST /api/v2/photos/people/switch`). Each such account's faces are grouped into its
-own people (`photos/people.py`): new faces join the nearest person centroid at cosine >= 0.5; the rest are
-clustered (mutual 10-nearest neighbours at cosine >= 0.4, connected components, numpy only) and groups of 3+ become
-people. People, names and assignments (`Person`, `FaceAssignment`) are per account and never shared; `Face` rows are
-shared and deleted once no account with faces on can see their photo. Face pictures are cut from the thumbnail by
-the browser. `python manage.py fetch_object_model --faces` fetches and checks the two files (`PHOTOS_FACE_MODELS`).
+Faces are looked for whenever the face models are installed, in every library with face scanning on (`Album.faces`,
+on by default; its owners and editors switch it in Photos › People, `PATCH /api/v2/photos/libraries/{id}`; off
+deletes its faces and done markers). They're found after each ingest (`ai_index_photos`), nightly for anything not
+looked at yet (`find_faces`: a library switched on, models newly installed) and at once when a library is switched
+on. Each account's faces are grouped into its own people (`photos/people.py`): new faces join the nearest person
+centroid at cosine >= 0.5; the rest are clustered (mutual 10-nearest neighbours at cosine >= 0.4, connected
+components, numpy only) and groups of 3+ become people; an account given a library has its faces grouped
+(`group_faces`). People, names, assignments and hidden faces (`Person`, `FaceAssignment`) are per account and never
+shared; `Face` rows are shared. Face pictures are cut by the browser from the thumbnail, or for a video face from
+the frame it was found in (`GET /api/v2/photos/faces/{id}/picture`, read from the video when asked for). In a
+video, a face overlapping one in the frame before is taken to be the same person and not embedded again, and of
+faces alike (cosine >= 0.5) only the biggest is kept: one face per person per video. `python manage.py fetch_object_model --faces` fetches and checks the two files (`PHOTOS_FACE_MODELS`).
 Looking at a photo again (`--force`, or a new model id in faces.json) updates its faces in place: a face found where
 one was (boxes overlapping by IoU >= 0.5) keeps its id, so confirmed and rejected faces stay so; only faces that
 appeared or vanished are added or deleted, and the people's centroids are worked out anew.
@@ -283,7 +290,7 @@ extra search words (`synonyms`, `groups`). Changing the model means changing tha
 
 ```
 1. Decode the photo upright (EXIF orientation), RGB; JPEGs decoded at 1/2-1/8 scale (at least 640 px)
-   — HEIF through pi-heif; videos: up to 60 frames through OpenCV
+   — HEIF through pi-heif; videos: up to 60 frames through OpenCV (photos/AI/pipeline.py, shared with faces)
 2. Squash to 640x640 (bilinear), scale to 0..1                        [photos/AI/dfine.py, numpy + Pillow]
 3. ONNX Runtime: 300 queries -> logits (300, 80), boxes (300, 4)
 4. Sigmoid scores, best 300 (query, class) pairs, keep score >= threshold
@@ -368,8 +375,8 @@ def ingest_all_photos(user_id=None):
 
 `Comptech.sh` starts the worker with `--concurrency` = the CPU cores less one (left for Daphne and Postgres), at
 least 1 and at most 4: 2 cores → 1, a 4-core Pi → 3, 8 or more → 4. Set `CELERY_CONCURRENCY` in the environment
-of `Comptech.sh` to choose (`CELERY_CONCURRENCY=2 ./Comptech.sh`). AI indexing (`ai_index_photos`,
-`faces_for_account`) is routed to the `ai` queue (`CELERY_TASK_ROUTES`), served by a separate worker with
+of `Comptech.sh` to choose (`CELERY_CONCURRENCY=2 ./Comptech.sh`). AI indexing (`ai_index_photos`, `find_faces`,
+`group_faces`) is routed to the `ai` queue (`CELERY_TASK_ROUTES`), served by a separate worker with
 concurrency 1 (window 5), so the models (~200 MB objects, ~1 GB faces) are loaded once, with `PHOTOS_AI_THREADS`
 threads.
 

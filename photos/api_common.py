@@ -113,6 +113,7 @@ class LibraryOut(Schema):
     role: str
     visible: bool
     count: int
+    faces: bool  # faces are looked for in it (Photos › People); owners and editors switch it
 
 
 class ShareAlbumOut(Schema):

@@ -42,7 +42,7 @@ class AiIndexTests(TestCase):
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
         user = ComptechUser.objects.create_user("ai", password="pw")
-        album = Album.objects.create(name="Phone", owner=user, location=cls.dir + "/")
+        album = Album.objects.create(name="Phone", owner=user, location=cls.dir + "/", faces=False)  # objects here
         noise = (np.random.default_rng(1).random((120, 160, 3)) * 255).astype(np.uint8)
         Image.fromarray(noise).save(f"{cls.dir}/a.jpg")
         cls.photo = Photo.objects.create(owner=user, album=album, filepath="a.jpg", orientation="")

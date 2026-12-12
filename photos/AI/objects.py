@@ -11,7 +11,8 @@ Which model, and what its labels mean, is data: objects.json next to this file.
   Objects365 models stored, so tags from before keep their meaning; names are the ones those tags had.
 - "synonyms" and "groups": more search words for those names (photos/search.py).
 
-Runs as a step of photos/AI/pipeline.py (one decode per photo, shared with faces).
+Runs as a step of photos/AI/pipeline.py (one decode per photo, and one read of each sampled video frame, shared
+with faces).
 Stored: ai_index_info["objects"] = the ids found, ai_index_info["objects_model"] = the model file's name.
 """
 
@@ -36,8 +37,6 @@ OBJECT_GROUPS = DATA["groups"]
 
 # 0.5: docs/photos/OBJECT_DETECTION_COMPARISON.md (0.4 finds more, and more wrong ones)
 CONFIDENCE_THRESHOLD = DATA["threshold"]
-
-MAX_FRAMES = 60
 
 
 def label_to_id(label):
@@ -85,59 +84,9 @@ def detect_ids(detector, image):
     return found
 
 
-def _frame_interval_seconds(duration_seconds):
-    """Returns the sampling interval in seconds based on video duration."""
-    if duration_seconds < 15:
-        return 0.5
-    elif duration_seconds < 300:   # up to 5 minutes
-        return 2
-    elif duration_seconds < 1800:  # up to 30 minutes
-        return 10
-    else:
-        return 30
-
-
-def _extract_video_frames(filepath, duration_seconds=None):
-    """Extract evenly-spaced frames from a video. Returns list of PIL Images (RGB)."""
-    import cv2
-    from PIL import Image
-
-    cap = cv2.VideoCapture(filepath)
-    if not cap.isOpened():
-        return []
-
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-
-    if fps <= 0 or total_frames <= 0:
-        cap.release()
-        return []
-
-    if duration_seconds is None or duration_seconds <= 0:
-        duration_seconds = total_frames / fps
-
-    interval_sec = _frame_interval_seconds(duration_seconds)
-    frame_step = max(1, int(fps * interval_sec))
-
-    # Skip the very first frame (often black/loading) by starting at frame_step // 2
-    start = min(frame_step // 2, total_frames - 1)
-
-    frames = []
-    pos = start
-    while pos < total_frames and len(frames) < MAX_FRAMES:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, pos)
-        ret, frame = cap.read()
-        if not ret:
-            break
-        frames.append(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)))
-        pos += frame_step
-
-    cap.release()
-    return frames
-
-
 class Step:
-    """The objects step of photos/AI/pipeline.py: photos (decoded at least 640 x 640) and videos (sampled frames)."""
+    """The objects step of photos/AI/pipeline.py: photos (decoded at least 640 x 640) and videos (their sampled
+    frames: the objects of all of them)."""
     name = "objects"
     decode = DFINE_INPUT
 
@@ -147,20 +96,13 @@ class Step:
     def wants(self, photo):
         return self.force or not (photo.ai_index_info or {}).get("objects")  # an empty list is tried again
 
-    def index(self, photo, image):
-        if photo.video:
-            frames = _extract_video_frames(photo.get_filepath(), photo.length or None)
-            if not frames:
-                print(f"Photo {photo.id} could not extract frames, skipping.")
-                return
-        else:
-            frames = [image]
-        found = set()
-        for frame in frames:
-            found |= detect_ids(self.detector, frame)
-        print(f"Photo {photo.id}{' (video, %d frames)' % len(frames) if photo.video else ''} "
-              f"indexed with objects: {sorted(found)}")
-        photo.merge_ai_index_info(objects=sorted(found), objects_model=getattr(self.detector, "name", None))
+    def look(self, image):
+        return detect_ids(self.detector, image)
+
+    def save(self, photo, found):
+        ids = sorted(set().union(*(ids for _, ids in found)))
+        print(f"Photo {photo.id}{' (video, %d frames)' % len(found) if photo.video else ''} indexed with objects: {ids}")
+        photo.merge_ai_index_info(objects=ids, objects_model=getattr(self.detector, "name", None))
 
     def finish(self):
         pass

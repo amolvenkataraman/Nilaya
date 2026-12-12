@@ -32,9 +32,6 @@ class Preferences(Schema):
     work_start: datetime.time = datetime.time(9, 0)
     work_end: datetime.time = datetime.time(17, 0)
     quiet_hours: QuietHours = Field(default_factory=QuietHours)
-    # Photos › People: faces are looked for and grouped (biometric data, so off until the account switches it on).
-    # Changed only through /photos/people/switch, which also starts or deletes the face data (photos/people.py).
-    faces: bool = False
 
     @field_validator("day_starts_at")
     @classmethod

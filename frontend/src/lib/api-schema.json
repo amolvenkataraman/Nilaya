@@ -4322,7 +4322,9 @@
           "action": {
             "enum": [
               "confirm",
-              "reject"
+              "reject",
+              "hide",
+              "show"
             ],
             "title": "Action",
             "type": "string"
@@ -4359,32 +4361,6 @@
           "action"
         ],
         "title": "FacesIn",
-        "type": "object"
-      },
-      "FacesSwitchIn": {
-        "properties": {
-          "on": {
-            "title": "On",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "on"
-        ],
-        "title": "FacesSwitchIn",
-        "type": "object"
-      },
-      "FacesSwitchOut": {
-        "properties": {
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "enabled"
-        ],
-        "title": "FacesSwitchOut",
         "type": "object"
       },
       "FeedIn": {
@@ -6197,6 +6173,10 @@
             "title": "Count",
             "type": "integer"
           },
+          "faces": {
+            "title": "Faces",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -6219,21 +6199,37 @@
           "name",
           "role",
           "visible",
-          "count"
+          "count",
+          "faces"
         ],
         "title": "LibraryOut",
         "type": "object"
       },
       "LibraryPatch": {
         "properties": {
+          "faces": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faces"
+          },
           "visible": {
-            "title": "Visible",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible"
           }
         },
-        "required": [
-          "visible"
-        ],
         "title": "LibraryPatch",
         "type": "object"
       },
@@ -8313,6 +8309,17 @@
             ],
             "title": "Person Id"
           },
+          "picture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture"
+          },
           "source": {
             "anyOf": [
               {
@@ -8332,6 +8339,7 @@
         "required": [
           "id",
           "box",
+          "picture",
           "person_id",
           "name",
           "source"
@@ -8566,9 +8574,9 @@
       },
       "PhotoPeopleOut": {
         "properties": {
-          "enabled": {
-            "title": "Enabled",
-            "type": "boolean"
+          "hidden_faces": {
+            "title": "Hidden Faces",
+            "type": "integer"
           },
           "people": {
             "items": {
@@ -8590,9 +8598,9 @@
           }
         },
         "required": [
-          "enabled",
           "unavailable",
-          "people"
+          "people",
+          "hidden_faces"
         ],
         "title": "PhotoPeopleOut",
         "type": "object"
@@ -9098,11 +9106,6 @@
             "title": "Day Starts At",
             "type": "string"
           },
-          "faces": {
-            "default": false,
-            "title": "Faces",
-            "type": "boolean"
-          },
           "quiet_hours": {
             "allOf": [
               {
@@ -9177,8 +9180,7 @@
           "work_days",
           "work_start",
           "work_end",
-          "quiet_hours",
-          "faces"
+          "quiet_hours"
         ],
         "title": "Preferences",
         "type": "object"
@@ -20072,6 +20074,42 @@
         ]
       }
     },
+    "/api/v2/photos/faces/{face_id}/picture": {
+      "get": {
+        "operationId": "photos_api_people_face_picture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "face_id",
+            "required": true,
+            "schema": {
+              "title": "Face Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "A video face's picture: the frame it was found in (JPEG)",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
     "/api/v2/photos/game/round": {
       "get": {
         "operationId": "photos_api_v2_game_round",
@@ -20350,7 +20388,7 @@
     },
     "/api/v2/photos/libraries/{album_id}": {
       "patch": {
-        "operationId": "photos_api_v2_set_library_visible",
+        "operationId": "photos_api_v2_update_library",
         "parameters": [
           {
             "in": "path",
@@ -20388,7 +20426,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Show or hide a library in the timeline and stats (Sources)",
+        "summary": "Show or hide a library in the timeline and stats (Sources); switch its face scanning (owners and editors)",
         "tags": [
           "photos"
         ]
@@ -20674,32 +20712,37 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Confirm faces as a person (moving them there), or reject them from one",
+        "summary": "Confirm faces as a person (moving them there), reject them from one, hide them or show them again",
         "tags": [
           "photos"
         ]
       }
     },
-    "/api/v2/photos/people/switch": {
-      "post": {
-        "operationId": "photos_api_people_switch",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FacesSwitchIn"
-              }
+    "/api/v2/photos/people/hidden-faces": {
+      "get": {
+        "operationId": "photos_api_people_hidden_faces",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 300,
+              "title": "Limit",
+              "type": "integer"
             }
-          },
-          "required": true
-        },
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/FacesSwitchOut"
+                  "items": {
+                    "$ref": "#/components/schemas/FaceOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
                 }
               }
             },
@@ -20717,7 +20760,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Switch faces on (looks for faces in your photos) or off (deletes all your face data)",
+        "summary": "Faces you hid (nobody: never grouped), newest photo first",
         "tags": [
           "photos"
         ]

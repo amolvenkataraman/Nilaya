@@ -1,5 +1,6 @@
 // One face as a square picture, cut on the fly from a picture the browser has anyway (the photo's thumbnail in
-// grids, the photo itself in the viewer's info panel): nothing extra is stored or fetched. The caller sizes it.
+// grids, the photo itself in the viewer's info panel; a video's face from the frame it was found in, which the
+// server reads from the video when asked): nothing extra is stored. The caller sizes it.
 import { safeHref } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { faceCrop } from './faceCrop'

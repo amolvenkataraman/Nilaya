@@ -14,10 +14,16 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.AddField(
+            model_name='album',
+            name='faces',
+            field=models.BooleanField(default=True),
+        ),
         migrations.CreateModel(
             name='Face',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
+                ('frame', models.PositiveIntegerField(blank=True, null=True)),
                 ('x', models.PositiveSmallIntegerField()),
                 ('y', models.PositiveSmallIntegerField()),
                 ('w', models.PositiveSmallIntegerField()),
@@ -45,10 +51,10 @@ class Migration(migrations.Migration):
             name='FaceAssignment',
             fields=[
                 ('id', models.BigAutoField(auto_created=True, primary_key=True, serialize=False, verbose_name='ID')),
-                ('source', models.PositiveSmallIntegerField(choices=[(0, 'auto'), (1, 'confirmed'), (2, 'rejected')])),
+                ('source', models.PositiveSmallIntegerField(choices=[(0, 'auto'), (1, 'confirmed'), (2, 'rejected'), (3, 'hidden')])),
                 ('account', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='+', to=settings.AUTH_USER_MODEL)),
                 ('face', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='assignments', to='photos.face')),
-                ('person', models.ForeignKey(on_delete=django.db.models.deletion.CASCADE, related_name='assignments', to='photos.person')),
+                ('person', models.ForeignKey(null=True, on_delete=django.db.models.deletion.CASCADE, related_name='assignments', to='photos.person')),
             ],
             options={
                 'constraints': [models.UniqueConstraint(fields=('account', 'face'), name='face_assignment_once')],

@@ -70,7 +70,7 @@ export function Sidebar() {
           label="People"
           to="/photos/people"
           active={location.pathname.startsWith('/photos/people')}
-          count={people?.enabled ? people.people.filter((p) => !p.hidden).length : undefined}
+          count={people?.people.filter((p) => !p.hidden).length || undefined}
         />
       </SideSection>
       <SideSection title="Explore">

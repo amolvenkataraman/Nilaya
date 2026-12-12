@@ -1,7 +1,8 @@
-"""Faces and people (photos/AI/faces.py, photos/people.py, photos/api_people.py): the numbers, grouping, opt-in and
-deleting, and that one account's people never reach another. Small made-up embeddings: no model needed, except in
-RealModelTests (skipped without onnxruntime and the model files)."""
+"""Faces and people (photos/AI/faces.py, photos/people.py, photos/api_people.py): the numbers, grouping, videos,
+hiding faces, the library switch, and that one account's people never reach another. Small made-up embeddings: no
+model needed, except in RealModelTests (skipped without onnxruntime and the model files)."""
 
+import io
 import os
 import shutil
 import tempfile
@@ -34,11 +35,6 @@ def look(who, noise=0.25):
 def add_face(photo, vector, x=1000):
     return Face.objects.create(photo=photo, x=x, y=1000, w=2000, h=2500, score=950, model=ai.MODEL_ID,
                                embedding=ai.direction(vector), quality=200)
-
-
-def switch_on(user):
-    user.preferences = {**(user.preferences or {}), "faces": True}
-    user.save(update_fields=["preferences"])
 
 
 class NumbersTests(TestCase):
@@ -95,12 +91,7 @@ class PeopleTestCase(TestCase):
 
 
 class GroupingTests(PeopleTestCase):
-    def test_nothing_happens_for_an_account_with_faces_off(self):
-        self.assertEqual(people.update(self.amol), set())
-        self.assertFalse(Person.objects.exists())
-
     def test_faces_are_grouped_and_new_ones_join_the_nearest_person(self):
-        switch_on(self.amol)
         people.update(self.amol)
         self.assertEqual(Person.objects.filter(owner=self.amol).count(), 2)
         p0 = self.person_of(self.amol, self.faces0[0])[0]
@@ -116,7 +107,6 @@ class GroupingTests(PeopleTestCase):
         self.assertEqual(self.person_of(self.amol, later), (p0, FaceAssignment.AUTO))
 
     def test_rejected_faces_are_never_placed_again_and_confirmed_ones_stay(self):
-        switch_on(self.amol)
         people.update(self.amol)
         p0 = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
         p1 = Person.objects.get(id=self.person_of(self.amol, self.faces1[0])[0])
@@ -128,7 +118,6 @@ class GroupingTests(PeopleTestCase):
         self.assertEqual(set(people.people(self.amol).values_list("faces", flat=True)), {3, 6})
 
     def test_merging_moves_faces_and_keeps_a_name(self):
-        switch_on(self.amol)
         people.update(self.amol)
         p0 = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
         p1 = Person.objects.get(id=self.person_of(self.amol, self.faces1[0])[0])
@@ -145,8 +134,6 @@ class IsolationTests(PeopleTestCase):
     """Two accounts see the same library: the faces are shared, the people never are."""
 
     def setUp(self):
-        switch_on(self.amol)
-        switch_on(self.alex)
         people.update(self.amol)
         people.update(self.alex)
         self.mine = Person.objects.filter(owner=self.amol).first()
@@ -207,68 +194,115 @@ class PrivacyTests(PeopleTestCase):
         album = ShareAlbum.objects.create(owner=self.amol, name="Trip", public=True)
         ShareAlbum_Photo.objects.create(sharealbum=album, photo=self.photos[0])
         album.sharealbum_users_subscribed.create(user=sam)
-        switch_on(sam)
         self.assertEqual(people.update(sam), set())
         self.client.force_login(sam)
         self.assertEqual(self.client.get(f"/api/v2/photos/{self.photos[0].id}/details").json()["faces"], [])
         public = self.client.get(f"/api/v2/photos/public/albums/{album.id}").content.decode()
         self.assertNotIn("face", public.lower())
 
-    def test_with_faces_off_you_see_no_faces_or_people(self):
-        switch_on(self.amol)
-        people.update(self.amol)
-        self.client.force_login(self.alex)
-        self.assertEqual(self.client.get("/api/v2/photos/people").json()["people"], [])
-        self.assertEqual(self.client.get(f"/api/v2/photos/{self.photos[0].id}/details").json()["faces"], [])
+    def test_someone_given_a_library_gets_its_faces_grouped(self):
+        sam = ComptechUser.objects.create_user("sam", password="pw")
+        with self.captureOnCommitCallbacks(execute=True):  # Celery runs inline here (settings_local)
+            Album_Subscriber.objects.create(album=self.lib, user=sam, subscribe_type=2)
+        self.assertEqual(Person.objects.filter(owner=sam).count(), 2)
 
 
-class SwitchTests(PeopleTestCase):
-    def test_switching_on_looks_for_faces_and_off_deletes_everything_of_yours(self):
-        self.client.force_login(self.amol)
-        with mock.patch("photos.tasks.faces_for_account.delay") as task, self.captureOnCommitCallbacks(execute=True):
-            r = self.client.post("/api/v2/photos/people/switch", {"on": True}, content_type="application/json")
-        self.assertEqual(r.json(), {"enabled": True})
-        task.assert_called_once_with(self.amol.id)
+class HideTests(PeopleTestCase):
+    def test_a_hidden_face_is_nobody_and_never_placed_until_shown_again(self):
         people.update(self.amol)
-        switch_on(self.alex)
         people.update(self.alex)
-        Photo.objects.filter(id=self.photos[0].id).update(ai_index_info={"faces": ai.MODEL_ID})
+        p0 = self.person_of(self.amol, self.faces0[0])[0]
+        self.client.force_login(self.amol)
+        r = self.client.post("/api/v2/photos/people/faces", {"ids": [self.faces0[0].id, self.stranger.id], "action": "hide"},
+                             content_type="application/json")
+        self.assertEqual(r.json(), {"count": 2, "person": None})
+        self.assertEqual(self.person_of(self.amol, self.faces0[0]), (None, FaceAssignment.HIDDEN))
+        people.update(self.amol)
+        self.assertEqual(self.person_of(self.amol, self.faces0[0]), (None, FaceAssignment.HIDDEN))  # not suggested
+        listed = self.client.get("/api/v2/photos/people").json()
+        self.assertEqual(listed["hidden_faces"], 2)
+        self.assertEqual({p["id"]: p["faces"] for p in listed["people"]}[p0], 4)
+        self.assertNotIn(self.faces0[0].id, [f["id"] for f in self.client.get(f"/api/v2/photos/people/{p0}/faces").json()])
+        self.assertEqual(self.client.get(f"/api/v2/photos/{self.photos[0].id}/details").json()["faces"], [])
+        self.assertEqual({f["id"] for f in self.client.get("/api/v2/photos/people/hidden-faces").json()},
+                         {self.faces0[0].id, self.stranger.id})
 
-        self.client.post("/api/v2/photos/people/switch", {"on": False}, content_type="application/json")
-        self.assertFalse(Person.objects.filter(owner=self.amol).exists())
-        self.assertFalse(FaceAssignment.objects.filter(account=self.amol).exists())
-        self.assertEqual(Face.objects.count(), 11)  # alex still has faces on and sees these photos
-        self.assertTrue(Person.objects.filter(owner=self.alex).exists())
-
+        # per account: alex still sees it as one of theirs, and can't show amol's again
         self.client.force_login(self.alex)
-        self.client.post("/api/v2/photos/people/switch", {"on": False}, content_type="application/json")
-        self.assertFalse(Face.objects.exists())  # nobody with faces on sees them: gone
-        self.assertFalse(FaceAssignment.objects.exists())
-        self.assertNotIn("faces", Photo.objects.get(id=self.photos[0].id).ai_index_info)
-        self.assertFalse(people.enabled(ComptechUser.objects.get(id=self.alex.id)))
+        self.assertEqual(len(self.client.get(f"/api/v2/photos/{self.photos[0].id}/details").json()["faces"]), 1)
+        r = self.client.post("/api/v2/photos/people/faces", {"ids": [self.faces0[0].id], "action": "show"},
+                             content_type="application/json")
+        self.assertEqual(r.json()["count"], 0)
+        self.assertEqual(self.person_of(self.amol, self.faces0[0]), (None, FaceAssignment.HIDDEN))
 
-    def test_the_task_looks_only_at_photos_not_done_yet_then_groups(self):
-        from .tasks import faces_for_account
-        switch_on(self.amol)
+        self.client.force_login(self.amol)
+        r = self.client.post("/api/v2/photos/people/faces", {"ids": [self.faces0[0].id], "action": "show"},
+                             content_type="application/json")
+        self.assertEqual(r.json()["count"], 1)
+        self.assertEqual(self.person_of(self.amol, self.faces0[0]), (p0, FaceAssignment.AUTO))  # placed again at once
+
+
+class LibrarySwitchTests(PeopleTestCase):
+    def switch(self, on):
+        return self.client.patch(f"/api/v2/photos/libraries/{self.lib.id}", {"faces": on}, content_type="application/json")
+
+    def test_owners_and_editors_switch_it_and_off_deletes_the_librarys_faces(self):
+        people.update(self.amol)
+        people.update(self.alex)
+        mum = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
+        mum.name = "Mum"
+        mum.save()
+        Photo.objects.filter(album=self.lib).update(ai_index_info={"faces": ai.MODEL_ID, "objects": [0]})
+        self.client.force_login(self.alex)  # a viewer
+        self.assertEqual(self.switch(False).status_code, 403)
+        self.assertEqual(Face.objects.count(), 11)
+
+        self.client.force_login(self.amol)
+        self.assertEqual(self.switch(False).json(), {"id": self.lib.id, "visible": True, "faces": False})
+        self.assertFalse(Face.objects.exists())
+        self.assertFalse(FaceAssignment.objects.exists())  # every account's
+        self.assertEqual(list(Person.objects.values_list("id", "cover")), [(mum.id, None)])  # a name stays
+        self.assertEqual(Photo.objects.get(id=self.photos[0].id).ai_index_info, {"objects": [0]})  # looked at afresh
+        self.assertFalse(self.client.get("/api/v2/photos/libraries").json()[0]["faces"])
+
+        with mock.patch("photos.tasks.find_faces.delay") as task, self.captureOnCommitCallbacks(execute=True):
+            self.switch(True)
+        task.assert_called_once_with([self.lib.id])
+
+    def test_the_task_looks_only_at_photos_not_done_in_libraries_switched_on(self):
+        from .tasks import find_faces
+        off = Album.objects.create(name="Landscapes", owner=self.amol, location="/y/", faces=False)
+        Photo.objects.create(owner=self.amol, album=off, filepath="hill.jpg", orientation="1")
         Photo.objects.filter(id__in=[p.id for p in self.photos[:6]]).update(ai_index_info={"faces": ai.MODEL_ID})
-        with mock.patch.object(pipeline, "run") as run:
-            faces_for_account(self.amol.id)
+        with mock.patch.object(ai, "missing", return_value=None), mock.patch.object(pipeline, "run") as run:
+            find_faces()
         self.assertEqual({p.id for p in run.call_args.args[0]}, {p.id for p in self.photos[6:]})
-        self.assertEqual(Person.objects.filter(owner=self.amol).count(), 2)
+        with mock.patch.object(ai, "missing", return_value="no models"), mock.patch.object(pipeline, "run") as run:
+            find_faces()
+        run.assert_not_called()
 
 
 class FakeEngine:
-    def __init__(self, boxes=((0.25, 0.25, 0.2, 0.3),)):
-        self.sizes, self.boxes = [], boxes
+    """Finds these boxes (made-up person 2) in every picture, or what faces(n) says for the n-th picture; the crop it
+    hands over is the face's vector, so embedding just gives it back."""
 
-    def faces(self, image):
+    def __init__(self, boxes=((0.25, 0.25, 0.2, 0.3),), faces=None):
+        self.sizes, self.embedded = [], 0
+        self.faces = faces or (lambda n: [(b, look(2)) for b in boxes])
+
+    def find(self, image):
         self.sizes.append(image.size)
-        return [{"box": b, "score": 0.93, "quality": 120.0, "vector": look(2)} for b in self.boxes]
+        return [{"box": b, "score": 0.93, "quality": 120.0, "crop": v} for b, v in self.faces(len(self.sizes) - 1)]
+
+    def embed(self, crop):
+        self.embedded += 1
+        return crop
 
 
 class StepTests(TestCase):
     @classmethod
     def setUpTestData(cls):
+        import cv2
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
         cls.user = ComptechUser.objects.create_user("ai", password="pw")
@@ -276,26 +310,30 @@ class StepTests(TestCase):
         Album_Subscriber.objects.create(album=album, user=cls.user, subscribe_type=0)
         Image.new("RGB", (3000, 2000), (90, 120, 150)).save(f"{cls.dir}/a.jpg")
         cls.photo = Photo.objects.create(owner=cls.user, album=album, filepath="a.jpg", orientation="")
-        cls.video = Photo.objects.create(owner=cls.user, album=album, filepath="b.mp4", orientation="", video=True)
+        # 3 s at 10 fps: under 15 s, a frame every 0.5 s (pipeline.json), so frames 2, 7, 12, 17, 22 and 27
+        out = cv2.VideoWriter(f"{cls.dir}/b.avi", cv2.VideoWriter_fourcc(*"MJPG"), 10, (64, 48))
+        for i in range(30):
+            out.write(np.full((48, 64, 3), i * 8, np.uint8))
+        out.release()
+        cls.video = Photo.objects.create(owner=cls.user, album=album, filepath="b.avi", orientation="", video=True,
+                                         length=3, thumbnail_width=64, thumbnail_height=48)
 
-    def test_nobody_with_faces_on_means_no_step_and_no_models(self):
-        with mock.patch.object(ai, "load_engine") as load:
-            self.assertIsNone(ai.start())
-        load.assert_not_called()
-
-    def test_faces_share_the_decode_with_objects_and_are_stored_once(self):
-        switch_on(self.user)
+    def test_faces_share_the_decode_and_the_video_frames_with_objects_and_are_stored_once(self):
         engine = FakeEngine()
 
         class Objects:  # a stand-in objects step
             name, decode = "objects", 640
-            sizes = []
+            sizes, saved = [], []
 
             def wants(self, photo):
                 return True
 
-            def index(self, photo, image):
-                self.sizes.append(image.size if image else None)
+            def look(self, image):
+                self.sizes.append(image.size)
+                return image.size
+
+            def save(self, photo, found):
+                self.saved.append([frame for frame, _ in found])
 
             def finish(self):
                 pass
@@ -303,23 +341,52 @@ class StepTests(TestCase):
         from .AI import objects
         with mock.patch.object(ai, "load_engine", return_value=engine), \
                 mock.patch.object(objects, "start", return_value=Objects()), \
-                mock.patch.object(pipeline, "decode", wraps=pipeline.decode) as decode:
+                mock.patch.object(pipeline, "decode", wraps=pipeline.decode) as decode, \
+                mock.patch.object(pipeline, "_read", wraps=pipeline._read) as read:
             pipeline.run([self.photo, self.video], ["objects", "faces"])
-            pipeline.run([self.photo], ["faces"])  # done: not looked at again
+            pipeline.run([self.photo, self.video], ["faces"])  # done: not looked at again
         self.assertEqual(decode.call_count, 1)  # one decode, at the size faces want
         self.assertEqual(decode.call_args.args[1], ai.DATA["decode"])
-        self.assertEqual(Objects.sizes, [(2048, 1365), None])  # 1/2 would be under 1024: full, then 2 x 1024
-        self.assertEqual(engine.sizes, [(2048, 1365)])
-        face = Face.objects.get()
-        self.assertEqual((face.photo_id, face.x, face.y, face.w, face.h, face.score), (self.photo.id, 2500, 2500, 2000, 3000, 930))
+        self.assertEqual(read.call_count, 6)  # and each video frame read once, for both
+        self.assertEqual(Objects.saved, [[None], [2, 7, 12, 17, 22, 27]])
+        self.assertEqual(Objects.sizes, [(2048, 1365)] + [(64, 48)] * 6)  # 1/2 would be under 1024: full, then 2 x 1024
+        self.assertEqual(engine.sizes, Objects.sizes)
+        face = Face.objects.get(photo=self.photo)
+        self.assertEqual((face.frame, face.x, face.y, face.w, face.h, face.score), (None, 2500, 2500, 2000, 3000, 930))
+        self.assertEqual(list(Face.objects.filter(photo=self.video).values_list("frame", flat=True)), [2])  # one person
         self.photo.refresh_from_db()
         self.assertEqual(self.photo.ai_index_info["faces"], ai.MODEL_ID)
         with mock.patch.object(ai, "load_engine", return_value=engine):
-            pipeline.run([self.photo], ["faces"], force=True)  # --force: found again, not twice
-        self.assertEqual(Face.objects.count(), 1)
+            pipeline.run([self.photo, self.video], ["faces"], force=True)  # --force: found again, not twice
+        self.assertEqual(Face.objects.count(), 2)
+
+    def test_a_video_keeps_one_face_per_person_and_shows_it_from_its_frame(self):
+        a, c = (0.1, 0.1, 0.2, 0.3), (0.75, 0.6, 0.2, 0.3)
+        # A stays put (followed from frame to frame: embedded once); B jumps about (embedded each time, one person);
+        # C is in one frame only
+        engine = FakeEngine(faces=lambda n: [(a, look(0)), ((0.4 + 0.3 * (n % 2), 0.1, 0.2, 0.3), look(1))]
+                            + ([(c, BASE[3])] if n == 4 else []))
+        with mock.patch.object(ai, "load_engine", return_value=engine):
+            pipeline.run([self.video], ["faces"])
+        self.assertEqual(engine.embedded, 1 + 6 + 1)
+        faces = list(Face.objects.filter(photo=self.video).order_by("x").values_list("frame", "x"))
+        self.assertEqual(faces, [(2, 1000), (2, 4000), (22, 7500)])
+
+        face = Face.objects.get(photo=self.video, x=7500)
+        self.client.force_login(self.user)
+        r = self.client.get(f"/api/v2/photos/faces/{face.id}/picture")
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/jpeg"))
+        self.assertEqual(Image.open(io.BytesIO(r.content)).size, (64, 48))
+        shown = self.client.get(f"/api/v2/photos/{self.video.id}/details").json()["faces"]
+        self.assertEqual(shown[-1]["picture"], f"/api/v2/photos/faces/{face.id}/picture?v=22")
+        # not for a photo's face (cut from its thumbnail), nor for someone who doesn't see the library
+        photo_face = Face.objects.create(photo=self.photo, x=0, y=0, w=10, h=10, score=900, model=ai.MODEL_ID,
+                                                  embedding=ai.direction(look(0)), quality=100)
+        self.assertEqual(self.client.get(f"/api/v2/photos/faces/{photo_face.id}/picture").status_code, 404)
+        self.client.force_login(ComptechUser.objects.create_user("eve", password="pw"))
+        self.assertEqual(self.client.get(f"/api/v2/photos/faces/{face.id}/picture").status_code, 404)
 
     def test_looking_again_keeps_the_faces_found_again_and_who_they_are(self):
-        switch_on(self.user)
 
         def run(*boxes):
             with mock.patch.object(ai, "load_engine", return_value=FakeEngine(boxes)):
@@ -337,7 +404,6 @@ class StepTests(TestCase):
         self.assertTrue(FaceAssignment.objects.filter(face=again, person=bob, source=FaceAssignment.CONFIRMED).exists())
 
     def test_without_onnxruntime_faces_are_skipped_with_one_line(self):
-        switch_on(self.user)
         with mock.patch("importlib.util.find_spec", return_value=None), \
                 self.assertLogs("photos.AI.faces", "WARNING") as logs:
             self.assertIsNone(ai.start())
@@ -369,7 +435,7 @@ class RealModelTests(TestCase):
 
     def test_the_real_models_load_and_embed(self):
         engine = ai.load_engine()
-        self.assertEqual(engine.faces(Image.new("RGB", (800, 600), (200, 200, 200))), [])
+        self.assertEqual(engine.find(Image.new("RGB", (800, 600), (200, 200, 200))), [])
         crop = (np.random.default_rng(1).random((ai.CROP, ai.CROP, 3)) * 255).astype(np.uint8)
         v = engine.embed(crop)
         self.assertEqual(v.shape, (ai.DIMS,))
@@ -377,4 +443,4 @@ class RealModelTests(TestCase):
         test_photo = os.path.join(os.path.dirname(__file__), "testdata", "IMG_0001.HEIC")
         from . import imaging
         imaging.register()
-        self.assertIsInstance(engine.faces(pipeline.decode(test_photo, ai.DATA["decode"])), list)
+        self.assertIsInstance(engine.find(pipeline.decode(test_photo, ai.DATA["decode"])), list)

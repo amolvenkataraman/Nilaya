@@ -83,6 +83,8 @@ class Album(models.Model):
     picture = models.ImageField(upload_to=parse_album_path, null=True, blank=True)
     location = models.CharField(max_length=128)
     split = models.BooleanField(default=True) # Whether photos are split in different folders by year and month
+    # Faces are looked for in its photos and videos (Photos › People). Off: none are, and its faces are deleted.
+    faces = models.BooleanField(default=True)
 
     def __str__(self):
         return f"{self.name} [{self.owner.username}]"
@@ -565,10 +567,11 @@ def delete_photo(p):
 class Face(models.Model):
     """A face found in a photo (photos/AI/faces.py): where it is and what the recognizer made of it, never who it
     is. One row per face, shared by every account that can see the photo; names are per account (FaceAssignment).
-    Only kept while an account with faces switched on can see the photo (photos/people.py)."""
+    Only kept while the photo's library has face scanning on (Album.faces; photos/people.py)."""
     photo = models.ForeignKey(Photo, on_delete=models.CASCADE, related_name="faces")
-    # The box in the upright photo, in 1/10000ths of its width and height: the thumbnail's too, so a face's
-    # picture is cut from the thumbnail on the fly (nothing else is stored).
+    frame = models.PositiveIntegerField(null=True, blank=True)  # a video's: the frame it was found in; a photo's: null
+    # The box in the upright photo (or frame), in 1/10000ths of its width and height: the thumbnail's too, so a
+    # photo's face picture is cut from the thumbnail on the fly (nothing else is stored).
     x = models.PositiveSmallIntegerField()
     y = models.PositiveSmallIntegerField()
     w = models.PositiveSmallIntegerField()
@@ -596,12 +599,14 @@ class Person(models.Model):
 
 class FaceAssignment(models.Model):
     """Who a face is, for one account: put there by clustering (auto), confirmed by the account, or rejected
-    ("not this person": the face is never given to anyone again by clustering)."""
-    AUTO, CONFIRMED, REJECTED = 0, 1, 2
+    ("not this person": the face is never given to anyone again by clustering); or hidden (no person: nobody,
+    left out of People and the info panel, never grouped) until the account shows it again."""
+    AUTO, CONFIRMED, REJECTED, HIDDEN = 0, 1, 2, 3
     account = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="+")
     face = models.ForeignKey(Face, on_delete=models.CASCADE, related_name="assignments")
-    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="assignments")
-    source = models.PositiveSmallIntegerField(choices=((AUTO, "auto"), (CONFIRMED, "confirmed"), (REJECTED, "rejected")))
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, null=True, related_name="assignments")
+    source = models.PositiveSmallIntegerField(choices=((AUTO, "auto"), (CONFIRMED, "confirmed"), (REJECTED, "rejected"),
+                                                       (HIDDEN, "hidden")))
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["account", "face"], name="face_assignment_once")]

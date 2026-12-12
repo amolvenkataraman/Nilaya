@@ -1883,6 +1883,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/photos/faces/{face_id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A video face's picture: the frame it was found in (JPEG) */
+        get: operations["photos_api_people_face_picture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/photos/game/round": {
         parameters: {
             query?: never;
@@ -2021,8 +2038,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Show or hide a library in the timeline and stats (Sources) */
-        patch: operations["photos_api_v2_set_library_visible"];
+        /** Show or hide a library in the timeline and stats (Sources); switch its face scanning (owners and editors) */
+        patch: operations["photos_api_v2_update_library"];
         trace?: never;
     };
     "/api/v2/photos/libraries/{album_id}/only": {
@@ -2187,7 +2204,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Confirm faces as a person (moving them there), or reject them from one */
+        /** Confirm faces as a person (moving them there), reject them from one, hide them or show them again */
         post: operations["photos_api_people_place_faces"];
         delete?: never;
         options?: never;
@@ -2195,17 +2212,17 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/people/switch": {
+    "/api/v2/photos/people/hidden-faces": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** Faces you hid (nobody: never grouped), newest photo first */
+        get: operations["photos_api_people_hidden_faces"];
         put?: never;
-        /** Switch faces on (looks for faces in your photos) or off (deletes all your face data) */
-        post: operations["photos_api_people_switch"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4690,7 +4707,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "confirm" | "reject";
+            action: "confirm" | "reject" | "hide" | "show";
             /** Ids */
             ids: number[];
             /**
@@ -4700,16 +4717,6 @@ export interface components {
             name?: string;
             /** Person */
             person?: number | null;
-        };
-        /** FacesSwitchIn */
-        FacesSwitchIn: {
-            /** On */
-            on: boolean;
-        };
-        /** FacesSwitchOut */
-        FacesSwitchOut: {
-            /** Enabled */
-            enabled: boolean;
         };
         /** FeedIn */
         FeedIn: {
@@ -5354,6 +5361,8 @@ export interface components {
         LibraryOut: {
             /** Count */
             count: number;
+            /** Faces */
+            faces: boolean;
             /** Id */
             id: number;
             /** Name */
@@ -5365,8 +5374,10 @@ export interface components {
         };
         /** LibraryPatch */
         LibraryPatch: {
+            /** Faces */
+            faces?: boolean | null;
             /** Visible */
-            visible: boolean;
+            visible?: boolean | null;
         };
         /** Link */
         Link: {
@@ -6111,6 +6122,8 @@ export interface components {
             name: string;
             /** Person Id */
             person_id: number | null;
+            /** Picture */
+            picture: string | null;
             /** Source */
             source: ("auto" | "confirmed") | null;
         };
@@ -6174,8 +6187,8 @@ export interface components {
         };
         /** PhotoPeopleOut */
         PhotoPeopleOut: {
-            /** Enabled */
-            enabled: boolean;
+            /** Hidden Faces */
+            hidden_faces: number;
             /** People */
             people: components["schemas"]["PhotoPersonOut"][];
             /** Unavailable */
@@ -6322,11 +6335,6 @@ export interface components {
              * @default 05:00:00
              */
             day_starts_at: string;
-            /**
-             * Faces
-             * @default false
-             */
-            faces: boolean;
             quiet_hours: components["schemas"]["QuietHours-Output"];
             /**
              * Time Format
@@ -11363,6 +11371,26 @@ export interface operations {
             };
         };
     };
+    photos_api_people_face_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                face_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     photos_api_v2_game_round: {
         parameters: {
             query?: never;
@@ -11531,7 +11559,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_set_library_visible: {
+    photos_api_v2_update_library: {
         parameters: {
             query?: never;
             header?: never;
@@ -11789,18 +11817,16 @@ export interface operations {
             };
         };
     };
-    photos_api_people_switch: {
+    photos_api_people_hidden_faces: {
         parameters: {
-            query?: never;
+            query?: {
+                limit?: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FacesSwitchIn"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {
@@ -11808,7 +11834,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FacesSwitchOut"];
+                    "application/json": components["schemas"]["FaceOut"][];
                 };
             };
         };

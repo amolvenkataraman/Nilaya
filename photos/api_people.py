@@ -1,12 +1,14 @@
 """/api/v2/photos/people: an account's own people (photos/people.py). Everything here reads and writes only the
 signed-in account's Person and FaceAssignment rows; faces come only from photos it sees through its libraries.
-A face's picture is cut from the photo's existing thumbnail by the client (FaceOut: the thumbnail + the box)."""
+A face's picture is cut by the client from a picture plus the box (FaceOut): a photo's existing thumbnail, or for
+a video the frame the face was found in (/photos/faces/{id}/picture, read from the video when asked for)."""
 
 import datetime
+import io
 import uuid
 from typing import Literal, Optional
 
-from django.db import transaction
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
@@ -19,19 +21,26 @@ from .models import Face, FaceAssignment, Person
 router = Router()  # tags come from photos.api_v2.router
 
 SOURCE = {FaceAssignment.AUTO: "auto", FaceAssignment.CONFIRMED: "confirmed", FaceAssignment.REJECTED: "rejected"}
+HIDDEN = FaceAssignment.HIDDEN
 
 
 class FaceOut(Schema):
     id: int
     photo_id: uuid.UUID
-    thumb_url: str
-    aspect: float  # the thumbnail's width / height
-    box: list[int]  # x, y, w, h in 1/10000ths of the photo
+    thumb_url: str  # the picture to cut the face from: the photo's thumbnail, or a video face's frame
+    aspect: float  # its width / height
+    box: list[int]  # x, y, w, h in 1/10000ths of it
+
+
+def picture_url(face):
+    """A video face's picture (the frame it was found in, face_picture); None for a photo's."""
+    return None if face.frame is None else f"/api/v2/photos/faces/{face.id}/picture?v={face.frame}"
 
 
 def face_out(face):
     p = face.photo
-    return {"id": face.id, "photo_id": p.id, "thumb_url": signed.thumb_url(p), "box": [face.x, face.y, face.w, face.h],
+    return {"id": face.id, "photo_id": p.id, "thumb_url": picture_url(face) or signed.thumb_url(p),
+            "box": [face.x, face.y, face.w, face.h],
             "aspect": round((p.thumbnail_width or 200) / (p.thumbnail_height or 200), 4)}
 
 
@@ -54,13 +63,17 @@ class PhotoPersonOut(Schema):
 
 
 class PhotoPeopleOut(Schema):
-    enabled: bool
     unavailable: Optional[str] = None  # why faces can't run on this server
     people: list[PhotoPersonOut]
+    hidden_faces: int  # faces you hid (people/hidden-faces)
 
 
 def _mine(request, person_id):
     return get_object_or_404(Person.objects.select_related("contact", "cover__photo"), id=person_id, owner=request.user)
+
+
+def _hidden(user):
+    return people.visible_faces(user).filter(assignments__account=user, assignments__source=HIDDEN)
 
 
 def _counted(request, person_id):
@@ -72,23 +85,29 @@ def _counted(request, person_id):
 
 @router.get("/people", response=PhotoPeopleOut, summary="Your people (faces grouped in your photos), most photos first")
 def list_people(request):
-    on = people.enabled(request.user)
-    return {"enabled": on, "unavailable": ai.missing(), "people": list(people.people(request.user)) if on else []}
+    return {"unavailable": ai.missing(), "people": list(people.people(request.user)),
+            "hidden_faces": _hidden(request.user).count()}
 
 
-class FacesSwitchIn(Schema):
-    on: bool
+@router.get("/people/hidden-faces", response=list[FaceOut], summary="Faces you hid (nobody: never grouped), newest photo first")
+def hidden_faces(request, limit: int = 300):
+    rows = _hidden(request.user).select_related("photo").order_by("-photo__date_taken", "id")[:max(1, min(limit, 1000))]
+    return [face_out(f) for f in rows]
 
 
-class FacesSwitchOut(Schema):
-    enabled: bool
-
-
-@router.post("/people/switch", response=FacesSwitchOut, summary="Switch faces on (looks for faces in your photos) or off (deletes all your face data)")
-def switch(request, payload: FacesSwitchIn):
-    with transaction.atomic():
-        people.switch(request.user, payload.on)
-    return {"enabled": payload.on}
+@router.get("/faces/{int:face_id}/picture", summary="A video face's picture: the frame it was found in (JPEG)")
+def face_picture(request, face_id: int):
+    from .AI import pipeline
+    face = get_object_or_404(people.visible_faces(request.user).select_related("photo__album"), id=face_id,
+                             frame__isnull=False)
+    frame = pipeline.video_frame(face.photo.get_filepath(), face.frame, ai.VIDEO_PICTURE)
+    if frame is None:
+        raise HttpError(404, "That frame can't be read")
+    out = io.BytesIO()
+    frame.save(out, "JPEG", quality=85)
+    response = HttpResponse(out.getvalue(), content_type="image/jpeg")
+    response["Cache-Control"] = "private, max-age=31536000, immutable"  # the URL carries the frame (?v=)
+    return response
 
 
 @router.get("/people/{int:person_id}/photos", response=PageOut, summary="Photos of one of your people, newest first")
@@ -163,7 +182,8 @@ def merge(request, person_id: int, payload: PersonMergeIn):
 
 class FacesIn(Schema):
     ids: list[int] = Field(..., min_length=1, max_length=1000)
-    action: Literal["confirm", "reject"]
+    # hide: nobody (left out of People, never grouped); show: hidden faces back (grouped again)
+    action: Literal["confirm", "reject", "hide", "show"]
     person: Optional[int] = None  # confirm without a person: a new person (named `name`)
     name: str = Field("", max_length=128)
 
@@ -173,8 +193,13 @@ class PlacedOut(Schema):
     person: Optional[int]  # where they went (a new person's id)
 
 
-@router.post("/people/faces", response=PlacedOut, summary="Confirm faces as a person (moving them there), or reject them from one")
+@router.post("/people/faces", response=PlacedOut,
+             summary="Confirm faces as a person (moving them there), reject them from one, hide them or show them again")
 def place_faces(request, payload: FacesIn):
+    if payload.action == "show":
+        return {"count": people.show(request.user, payload.ids), "person": None}
+    if payload.action == "hide":
+        return {"count": people.place(request.user, payload.ids, None, HIDDEN)[1], "person": None}
     person = _mine(request, payload.person) if payload.person is not None else None
     if person is None and payload.action == "reject":
         raise HttpError(422, "Say which person to reject the faces from")
@@ -188,21 +213,25 @@ def place_faces(request, payload: FacesIn):
 class PhotoFaceOut(Schema):
     id: int
     box: list[int]
+    picture: Optional[str]  # a video's face: the frame to cut it from; a photo's: none (cut from the photo shown)
     person_id: Optional[int]
     name: str
     source: Optional[Literal["auto", "confirmed"]]
 
 
 def photo_faces(photo, user):
-    """The faces in one photo, with who they are for this account: none when it has faces off, or sees the photo
-    only through a shared album (its people come from its own libraries)."""
-    if not people.enabled(user) or not user.album_subscribed.filter(album_id=photo.album_id).exists():
+    """The faces in one photo, with who they are for this account, leaving out the ones it hid: none when it sees
+    the photo only through a shared album (its people come from its own libraries)."""
+    if not user.album_subscribed.filter(album_id=photo.album_id).exists():
         return []
     mine = {a.face_id: a for a in FaceAssignment.objects.filter(account=user, face__photo=photo)
             .exclude(source=FaceAssignment.REJECTED).select_related("person__contact")}
     out = []
-    for f in photo.faces.order_by("x"):
+    for f in photo.faces.order_by("frame", "x"):
         a = mine.get(f.id)
-        out.append({"id": f.id, "box": [f.x, f.y, f.w, f.h], "person_id": a.person_id if a else None,
-                    "name": a.person.label if a else "", "source": SOURCE[a.source] if a else None})
+        if a and a.source == HIDDEN:
+            continue
+        out.append({"id": f.id, "box": [f.x, f.y, f.w, f.h], "picture": picture_url(f),
+                    "person_id": a.person_id if a else None, "name": a.person.label if a else "",
+                    "source": SOURCE[a.source] if a else None})
     return out

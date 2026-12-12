@@ -21,7 +21,7 @@ from . import cache as photo_cache
 from . import hidden as hidden_mode
 from . import search
 from .days import photo_day
-from .models import BROKEN_GPS, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo
+from .models import BROKEN_GPS, Album_Subscriber, Person, Photo, ShareAlbum, ShareAlbum_Photo
 
 router = Router(tags=["photos"])
 
@@ -77,11 +77,8 @@ def names(request):
     albums = (ShareAlbum.objects.filter(Q(owner=request.user) | Q(sharealbum_users_subscribed__user=request.user))
               .distinct().values_list("id", "name"))
     libs = Album_Subscriber.objects.filter(user=request.user).values_list("album_id", "album__name")
-    from . import people
-    found = []
-    if people.enabled(request.user):
-        for p in people.Person.objects.filter(owner=request.user).exclude(name="", contact=None).select_related("contact"):
-            found.append((p.id, p.label, [p.contact.first_name, p.contact.nickname] if p.contact_id else []))
+    found = [(p.id, p.label, [p.contact.first_name, p.contact.nickname] if p.contact_id else [])
+             for p in Person.objects.filter(owner=request.user).exclude(name="", contact=None).select_related("contact")]
     return search.names_vocab(list(albums), list(libs), found)
 
 

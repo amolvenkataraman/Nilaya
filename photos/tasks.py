@@ -94,16 +94,25 @@ def ai_index_photos(photo_ids):
 
 
 @shared_task
-def faces_for_account(user_id):
-    """An account switched faces on: look for faces in the photos it sees that nobody has looked at yet, then
-    group them into its people (photos/people.py). Also on the "ai" queue."""
-    from photos import people
-    from photos.AI import pipeline
-    from photos.AI.faces import not_done
-    from photos.api_common import library
-
-    user = ComptechUser.objects.filter(id=user_id).first()
-    if user is None or not people.enabled(user):
+def find_faces(album_ids=None):
+    """Look for faces in the photos and videos not looked at yet, in these libraries (default: every library with
+    face scanning on), then group them into each account's people (the step's finish). Nightly (catching up on
+    libraries the AI install hadn't seen yet) and when a library's face scanning is switched on. On the "ai" queue."""
+    from photos.AI import faces, pipeline
+    if faces.missing():
         return
-    pipeline.run(list(library(user).filter(not_done(), video=False)), ["faces"])
-    people.update(user)  # also when every photo was already done (another account had faces on)
+    albums = Album.objects.filter(faces=True)
+    if album_ids is not None:
+        albums = albums.filter(id__in=album_ids)
+    photos = list(Photo.objects.filter(album__in=albums).filter(faces.not_done()).select_related("album"))
+    if photos:
+        pipeline.run(photos, ["faces"])
+
+
+@shared_task
+def group_faces(user_id):
+    """Group the faces an account sees into its people: after it was given a library. On the "ai" queue."""
+    from photos import people
+    user = ComptechUser.objects.filter(id=user_id, is_active=True).first()
+    if user is not None:
+        people.update(user)

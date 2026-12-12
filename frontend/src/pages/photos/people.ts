@@ -1,9 +1,10 @@
 // Photos › People: the account's own people (faces grouped in its photos; photos/api_people.py), their queries and
-// the writes (name or link a contact, hide, merge, confirm or reject faces, switch faces on or off). Every write
-// refreshes the people list, that person's faces and photo details (the info panel shows names).
+// the writes (name, link a contact, hide or merge a person; confirm, reject, hide or show faces; a library's face
+// scanning). Every write refreshes the people list, that person's faces and photo details (the info panel shows
+// names).
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { get, patch, post } from '../../lib/api'
-import type { Schemas } from '../../lib/types'
+import type { Library, Schemas } from '../../lib/types'
 import { toast } from '../../components/toast'
 
 export type People = Schemas['PhotoPeopleOut']
@@ -25,6 +26,11 @@ export const personFacesQuery = (id: number) =>
     queryFn: ({ signal }) => get<PersonFace[]>(`photos/people/${id}/faces`, undefined, signal),
   })
 
+export const hiddenFacesQuery = queryOptions({
+  queryKey: ['photos', 'person-faces', 'hidden'],
+  queryFn: ({ signal }) => get<Face[]>('photos/people/hidden-faces', undefined, signal),
+})
+
 /** "Mum", or "Unnamed person" until it has a name. */
 export const personName = (p: { name: string }) => p.name || 'Unnamed person'
 
@@ -35,15 +41,18 @@ function refresh(qc: QueryClient) {
   })
 }
 
-export function useSwitchFaces() {
+/** A library's face scanning (its owners and editors): off deletes the faces found in it. */
+export function useLibraryFaces() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (on: boolean) => post<Schemas['FacesSwitchOut']>('photos/people/switch', { on }),
-    onSuccess: (r) => {
+    mutationFn: ({ id, faces }: { id: number; faces: boolean }) =>
+      patch<Pick<Library, 'id' | 'visible' | 'faces'>>(`photos/libraries/${id}`, { faces }),
+    onSuccess: (_r, { faces }) => {
       refresh(qc)
-      toast.show(r.enabled ? 'Faces are on: your photos are being looked at' : 'Faces are off, and your face data is deleted')
+      qc.invalidateQueries({ queryKey: ['photos', 'libraries'] })
+      toast.show(faces ? 'Faces will be looked for in this library' : 'Faces are no longer looked for in this library')
     },
-    meta: { errorMessage: () => "Couldn't switch faces." },
+    meta: { errorMessage: () => "Couldn't switch face scanning." },
   })
 }
 
