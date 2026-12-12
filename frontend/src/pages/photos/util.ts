@@ -1,4 +1,5 @@
 import { dayDiff, fmtDate } from '../../lib/dates'
+import { wrapLngs } from '../../lib/map/geo'
 
 /** Video length in seconds -> "1:05". */
 export function fmtDuration(sec: number | null): string {
@@ -31,11 +32,9 @@ export function fmtHms(sec: number): string {
   return `${Math.floor(t / 3600)}:${pad(Math.floor((t % 3600) / 60))}:${pad(t % 60)}`
 }
 
-/** The timeline filtered to a map area (GET /photos/timeline?north=&south=&east=&west=). Longitudes are
- *  wrapped into ±180 (a box across the date line has west > east); a box wider than the world is all of it. */
+/** The timeline filtered to a map area (GET /photos/timeline?north=&south=&east=&west=), longitudes wrapped (wrapLngs). */
 export function photosInArea(north: number, south: number, east: number, west: number): string {
-  const wrap = (v: number) => ((((v + 180) % 360) + 360) % 360) - 180
-  const whole = east - west >= 360
+  const [w, e] = wrapLngs(west, east)
   const r = (v: number) => v.toFixed(5)
-  return `/photos?north=${r(Math.min(90, north))}&south=${r(Math.max(-90, south))}&east=${r(whole ? 180 : wrap(east))}&west=${r(whole ? -180 : wrap(west))}`
+  return `/photos?north=${r(Math.min(90, north))}&south=${r(Math.max(-90, south))}&east=${r(e)}&west=${r(w)}`
 }

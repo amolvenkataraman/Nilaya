@@ -79,6 +79,14 @@ export interface Box {
 }
 export const WORLD: Box = { south: -90, west: -180, north: 90, east: 180 }
 
+/** A view's west and east edges in ±180, as the server's box filters take them: a box across the date line has
+ *  west > east; one wider than the world is all of it. (Leaflet's edges run past ±180 after a world-copy pan.) */
+export function wrapLngs(west: number, east: number): [west: number, east: number] {
+  if (east - west >= 360) return [-180, 180]
+  const wrap = (v: number) => (v >= -180 && v <= 180 ? v : ((((v + 180) % 360) + 360) % 360) - 180)
+  return [wrap(west), wrap(east)]
+}
+
 /** The box `r` metres around a point (longitude span widened by latitude, capped near the poles). */
 export function boxAround(lat: number, lng: number, r: number): Box {
   const dLat = r / 111320

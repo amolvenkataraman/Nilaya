@@ -2,23 +2,20 @@
 // area and filters share one cached request across pages. No Leaflet here, so it costs nothing to import.
 import { keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { get } from '../api'
-import type { Box } from './geo'
+import { type Box, wrapLngs } from './geo'
 
 export type HeatPoint = { lat: number; lng: number; count: number }
 
 /** A coordinate of exactly 0 is broken GPS (e.g. EXIF longitude 0.0), not a place: never draw it. */
 export const realPoints = (pts: HeatPoint[]) => pts.filter((p) => p.lat !== 0 && p.lng !== 0)
 
-/** The visible area clamped to the world and snapped outwards to 0.01°, so small pans reuse the cached box. */
+/** The visible area in the world's bounds (longitudes wrapped: a view across the date line has west > east) and
+ *  snapped outwards to 0.01°, so small pans reuse the cached box. */
 export function snapBox(b: Box): Box {
-  const down = (v: number) => Math.floor(v * 100) / 100
-  const up = (v: number) => Math.ceil(v * 100) / 100
-  return {
-    south: down(Math.max(-90, b.south)),
-    west: down(Math.max(-180, b.west)),
-    north: up(Math.min(90, b.north)),
-    east: up(Math.min(180, b.east)),
-  }
+  const down = (v: number) => Math.max(-180, Math.floor(v * 100) / 100)
+  const up = (v: number) => Math.min(180, Math.ceil(v * 100) / 100)
+  const [west, east] = wrapLngs(b.west, b.east)
+  return { south: down(Math.max(-90, b.south)), west: down(west), north: up(Math.min(90, b.north)), east: up(east) }
 }
 
 /** Filters as query params (unset ones are left out, so no filter at all is `{}`). */
