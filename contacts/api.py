@@ -337,6 +337,9 @@ class SettingsPatch(Schema):
 
 # ================================================================ helpers
 
+BIRTHDAY_FIELDS = ("birthday_year", "birthday_month", "birthday_day")
+
+
 def _people(user):
     return Person.objects.filter(owner=user)
 
@@ -394,7 +397,8 @@ def birthdays(request, start: datetime.date, end: datetime.date):
     if end < start or (end - start).days > 400:
         raise HttpError(400, "Pick a range of up to 400 days")
     out = []
-    for p in _people(request.user).filter(birthday_month__isnull=False, birthday_day__isnull=False):
+    for p in _people(request.user).filter(birthday_month__isnull=False, birthday_day__isnull=False).only(
+            *svc.NAME_FIELDS, *BIRTHDAY_FIELDS):
         day = start
         while day <= end:
             nxt = p.next_birthday(day)  # Feb 29 falls on Feb 28 in other years
@@ -411,9 +415,7 @@ def stats(request):
     today = timezone.localdate()
     qs = _people(request.user)
     upcoming = []
-    for p in qs.filter(birthday_month__isnull=False).only(
-            "id", "first_name", "middle_name", "last_name", "display_name", "nickname", "company", "emails",
-            "birthday_year", "birthday_month", "birthday_day"):
+    for p in qs.filter(birthday_month__isnull=False).only(*svc.NAME_FIELDS, *BIRTHDAY_FIELDS):
         nb = p.next_birthday(today)
         if nb and (nb - today).days <= 30:
             upcoming.append({"id": p.id, "name": p.name, "date": nb, "days": (nb - today).days,
@@ -432,8 +434,7 @@ def stats(request):
             "keep_in_touch": counts["kit"], "recent": counts["recent"], "birthdays_this_month": counts["bmonth"],
             "upcoming_birthdays": upcoming[:20],
             "overdue_people": [{"id": p.id, "name": p.name, "next_due": p.next_due, "days_overdue": (today - p.next_due).days}
-                               for p in overdue.only("id", "first_name", "middle_name", "last_name", "display_name",
-                                                     "nickname", "company", "emails", "next_due")[:20]],
+                               for p in overdue.only(*svc.NAME_FIELDS, "next_due")[:20]],
             "tags": _tags(request.user), "sources": sources}
 
 

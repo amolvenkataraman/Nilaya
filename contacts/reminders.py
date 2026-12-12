@@ -20,6 +20,7 @@ from notifications.service import Priority, notify
 from users import preferences
 
 from .models import ContactSettings, Person
+from .service import NAME_FIELDS
 
 DIGEST_OVER = 3
 DEFAULTS = ContactSettings()
@@ -51,8 +52,7 @@ def birthday_reminders(today, settings, local):
     for offset in range(-1, 3):  # owners' local dates can differ from the server's by a day
         window |= _md(today + datetime.timedelta(days=offset))
     for p in Person.objects.filter(window).select_related("owner").only(
-            "id", "first_name", "middle_name", "last_name", "display_name", "nickname", "company", "emails",
-            "birthday_year", "birthday_month", "birthday_day", "owner"):
+            *NAME_FIELDS, "birthday_year", "birthday_month", "birthday_day", "owner"):
         st = settings(p.owner_id)
         if st.birthday_reminders == "off":
             continue
@@ -77,8 +77,7 @@ def birthday_reminders(today, settings, local):
 def keep_in_touch_reminders(today, settings, local):
     due = {}
     qs = (Person.objects.filter(keep_in_touch_days__isnull=False, next_due__lte=today + datetime.timedelta(days=1))
-          .select_related("owner").only("id", "first_name", "middle_name", "last_name", "display_name", "nickname",
-                                        "company", "emails", "next_due", "last_contacted", "keep_in_touch_days", "owner")
+          .select_related("owner").only(*NAME_FIELDS, "next_due", "last_contacted", "keep_in_touch_days", "owner")
           .order_by("next_due"))
     for p in qs:
         if not settings(p.owner_id).keep_in_touch_reminders:
