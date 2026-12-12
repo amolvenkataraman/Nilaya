@@ -31,6 +31,8 @@ LONG_TEXT = ["how_met", "notes"]
 LISTS = {"emails": "value", "phones": "phone", "addresses": None, "links": "url", "custom_fields": "key"}
 MERGE_FIELDS = SCALARS + LONG_TEXT + ["birthday", "anniversary", "keep_in_touch_days", "user", "avatar"]
 MATCH_NETWORKS = ("github", "linkedin", "gitlab")
+# What Person.name reads: load these (with .only()) wherever a list shows names, so no row loads a deferred field.
+NAME_FIELDS = ("id", "first_name", "middle_name", "last_name", "display_name", "nickname", "company", "emails")
 
 
 # ------------------------------------------------------------------ validation (API)
@@ -427,8 +429,7 @@ REASONS = {"e": "Same email", "p": "Same phone", "github": "Same GitHub", "linke
 def duplicates(owner, limit=100):
     groups = {}
     people = {}
-    for p in Person.objects.filter(owner=owner).only("id", "first_name", "last_name", "display_name", "emails", "phones",
-                                                     "profiles"):
+    for p in Person.objects.filter(owner=owner).only(*NAME_FIELDS, "phones", "profiles"):
         people[p.id] = p
         keys = match_keys(p.emails, p.phones, p.profiles)
         if p.first_name and p.last_name:

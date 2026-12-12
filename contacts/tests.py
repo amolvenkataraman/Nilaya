@@ -289,6 +289,14 @@ class ApiTests(Base):
         self.assertEqual(Interaction.objects.get().person_id.hex, a["id"].replace("-", ""))
         self.assertEqual(self.client.get(API + "duplicates").json(), [])
 
+    def test_duplicates_rank_without_a_query_per_person(self):
+        from .service import duplicates
+        for i in range(4):
+            for name in ("Ann", "Anne"):
+                Person.objects.create(owner=self.me, first_name=name, middle_name="Q", emails=[{"label": "", "value": f"a{i}@x.io"}])
+        with self.assertNumQueries(2):  # the people, the dismissed pairs
+            self.assertEqual(len(duplicates(self.me)), 4)
+
     def test_merge_keeps_calendar_attendance(self):
         from scheduler.models import Calendar, Event, EventAttendee
         a, b = Person.objects.create(owner=self.me, first_name="Ada"), Person.objects.create(owner=self.me, first_name="Ada L")
