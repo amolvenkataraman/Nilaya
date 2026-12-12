@@ -30,6 +30,12 @@ Technical documentation for Nilaya (V1, code name Comptech), a self-hosted life 
 |----------|-------------|
 | [CHARTS.md](CHARTS.md) | The chart kit: which chart for which data, what every chart does, the palette and why |
 
+### Users (`users`)
+
+| Document | Description |
+|----------|-------------|
+| [users/TWO_STEP_SIGN_IN.md](users/TWO_STEP_SIGN_IN.md) | Two-step sign-in (TOTP): how it works, what never asks for a code, security choices, the API phones use, server setup |
+
 ---
 
 ## System Architecture (Brief)
