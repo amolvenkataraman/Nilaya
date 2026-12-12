@@ -189,21 +189,23 @@ def _stats(request):
     )
     qs = library(request.user, request, listing=True)
     tz, now = _local_now(request)
-    agg = qs.aggregate(total=Count("id"), videos=Count("id", filter=Q(video=True)), mp=Avg("megapixels", filter=Q(video=False)),
-                       length_s=Sum("length", filter=Q(video=True)), first=Min("date_taken"), last=Max("date_taken"))
-    periods = {}
+    # Each period against the one before it: [start, end) bounds, counted in the same pass as the totals.
+    spans = {}
     for key, days in (("week", 7), ("month", 30), ("year", 365)):
-        cur = qs.filter(date_taken__gte=now - datetime.timedelta(days=days)).count()
-        prev = qs.filter(date_taken__gte=now - datetime.timedelta(days=2 * days), date_taken__lt=now - datetime.timedelta(days=days)).count()
-        periods[key] = {"count": cur, "previous": prev}
+        cut = now - datetime.timedelta(days=days)
+        spans[key] = ((cut, None), (now - datetime.timedelta(days=2 * days), cut))
     # Year to date from the user's first day of the year, against the same stretch last year. Localized, not
     # now.replace(): a pytz time keeps its own UTC offset, so in summer 1 January began an hour early.
     year_start = lambda year: prefs.day_bounds(request.user, datetime.date(year, 1, 1), tz)[0]  # noqa: E731
     wall = now.replace(tzinfo=None)
     year_ago = tz.localize(wall.replace(year=now.year - 1, day=28) if (now.month, now.day) == (2, 29)
                            else wall.replace(year=now.year - 1))
-    periods["ytd"] = {"count": qs.filter(date_taken__gte=year_start(now.year)).count(),
-                      "previous": qs.filter(date_taken__gte=year_start(now.year - 1), date_taken__lt=year_ago).count()}
+    spans["ytd"] = ((year_start(now.year), None), (year_start(now.year - 1), year_ago))
+    between = lambda lo, hi: Count("id", filter=Q(date_taken__gte=lo) & (Q(date_taken__lt=hi) if hi else Q()))  # noqa: E731
+    agg = qs.aggregate(total=Count("id"), videos=Count("id", filter=Q(video=True)), mp=Avg("megapixels", filter=Q(video=False)),
+                       length_s=Sum("length", filter=Q(video=True)), first=Min("date_taken"), last=Max("date_taken"),
+                       **{f"{k}_{n}": between(*span) for k, pair in spans.items() for n, span in zip(("cur", "prev"), pair)})
+    periods = {k: {"count": agg[f"{k}_cur"], "previous": agg[f"{k}_prev"]} for k in spans}
     dated = qs.exclude(date_taken__isnull=True)
     live = dict(photos=Count("id", filter=Q(video=False)), videos=Count("id", filter=Q(video=True)),
                 length_s=Sum("length", filter=Q(video=True)))
