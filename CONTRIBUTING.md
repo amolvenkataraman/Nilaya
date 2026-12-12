@@ -6,9 +6,9 @@ Outside contributions are welcome, and a PR can be quite literally anything: a b
 
 **You must sign the Contributor License Agreement before your pull request can be merged.** You can open a PR before you sign, but it won't be merged until the CLA is signed.
 
-Nilaya is dual-licensed: it's available under the [GNU AGPL-3.0](LICENSE), and a commercial licence can be bought by those who want to use it outside the AGPL's terms (see [Licence](README.md#licence)). The CLA is what makes this possible: it lets contributions be included in both the AGPL and the commercial versions.
+Nilaya is dual-licensed (AGPL-3.0 or a commercial licence, see [Licence](README.md#licence)). The CLA lets contributions be included in both.
 
-**Major contributors may get a share of commercial licence sales.** The CLA isn't a way to take your work for free. I've put blood, sweat and tears into Nilaya for about six years, and if you put serious work in too, you should get something back. The details are agreed with each contributor individually, and other laws (employment contracts, tax and payment rules, and so on) may limit what's possible in your case, so nothing here is a promise of a specific amount. The CLA itself doesn't give anyone a right to a share.
+**Major contributors may get a share of commercial licence sales.** The CLA isn't a way to take your work for free. Details are agreed with each contributor individually, and other laws (employment contracts, tax and payment rules) may limit what's possible, so nothing here promises a specific amount, and the CLA itself gives no right to a share.
 
 To get the CLA, contact the owner: open an issue titled "Contributor agreement" in the [GitHub repository](https://github.com/amolvenkataraman/Nilaya/issues).
 
@@ -17,7 +17,7 @@ To get the CLA, contact the owner: open an issue titled "Contributor agreement" 
 ## Issues
 
 - **Bugs:** open an issue with what you did, what you expected and what happened instead. Include the app (Calendar, Photos, …), your browser or device, and any error from the browser console or the server log.
-- **Ideas and anything big:** open an issue first so we can agree on the approach before you write the code. Read [Is it for you?](README.md#is-it-for-you-read-this-first) and the [limitations](README.md#limitations) first; some things are left out on purpose.
+- **Ideas and anything big:** open an issue first so we can agree on the approach before you write the code. Read [What it stands for](README.md#what-it-stands-for) and [Is it for you?](README.md#is-it-for-you) first; some things are left out on purpose.
 - **Security problems:** don't put the details in a public issue. Open an issue asking for a private way to report it, without the details.
 
 ## Pull requests
@@ -65,11 +65,7 @@ Add tests for what your change does, and keep them small: cover the cases nothin
 - **No CDNs.** The app bundles its dependencies from npm, pinned in `frontend/package-lock.json`.
 - **No new outbound network calls** without a switch behind `ONLINE_MODE`. With it off, the server only talks to the LAN.
 - **Never commit secrets** or site-specific values. They live in untracked files (`Comptech/site.json`, `Comptech/*.txt`).
-- **Speed matters.** Keep requests few and queries indexed; the photo library in production has hundreds of thousands of photos.
+- **Speed matters.** Keep requests few and queries indexed; the production photo library has 80,000 to 100,000 photos, and search is load-tested at 300,000.
 - **Don't drop information.** A redesigned page keeps every field and detail the current one shows.
 - **The visible name is Nilaya;** the code name stays Comptech. Don't rename packages, models or the database.
-- **AI-written code is fine** as long as a human has read, understood and tested every line before opening the PR. That's the same standard this repo holds itself to (see [Credits](README.md#credits)).
-
-## Licence
-
-Contributions are accepted under the terms of the CLA above. Nilaya is available under the [GNU AGPL-3.0](LICENSE) or a commercial licence; see [Licence](README.md#licence) in the README.
+- **AI-written code is fine** as long as a human has read, understood and tested every line before opening the PR. That's the same standard this repo holds itself to (see [How AI was (and wasn't) used](README.md#how-ai-was-and-wasnt-used)).

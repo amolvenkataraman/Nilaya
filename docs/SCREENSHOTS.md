@@ -1,6 +1,6 @@
 # Screenshots
 
-The current Nilaya, a self-hosted life management and logging platform, as the React app served at `/`. Every screenshot shows fictional data: a March 2026 calendar and task list for a made-up user, Alex Morgan, and 34 landscape photos from one day in Sequoia National Park. They were rendered from the app's own build with no backend (static files, with the API answered by mocked data), at 1440 × 900 in light mode.
+The current app with fictional data: a made-up user, Alex Morgan, and 34 photos from one day in Sequoia National Park. Rendered from the app's own build with mocked API responses, 1440 × 900, light mode.
 
 ## Home
 
@@ -42,11 +42,4 @@ Smart views, projects, labels and saved views in the sidebar; here as a table of
 </tr>
 </table>
 
-## Through the years
-
-Each app has changed a lot since 2020. [Screenshots through the years](SCREENSHOTS-HISTORY.md) shows every major version, rendered from its own commit with the same fictional data:
-
-- [Calendar](SCREENSHOTS-HISTORY.md#calendar), from Docket, the 2020 school scheduler it grew out of, to today's React calendar;
-- [Tasks](SCREENSHOTS-HISTORY.md#tasks), a page of its own only since November 2026;
-- [Home](SCREENSHOTS-HISTORY.md#home), from a giant clock with link cards in 2021 to today's dashboard;
-- [Photos](SCREENSHOTS-HISTORY.md#photos), from PikPic, the Hack the North 2021 project that was the original Photos, to smart search.
+Every app through the years: [HISTORY.md](HISTORY.md#in-pictures).

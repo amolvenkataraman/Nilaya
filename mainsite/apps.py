@@ -16,5 +16,5 @@ def site_settings_check(app_configs, **kwargs):
         return []
     return [checks.Warning(
         "Site settings not found: the site only answers to example.com (every other host gets 400 Bad Request).",
-        hint=f"Create {settings.SECRETS_DIR / 'site.json'} (docs/UPGRADE-phase-1.md, 'Site settings').",
+        hint=f"Create {settings.SECRETS_DIR / 'site.json'} (docs/UPGRADING.md, 'site.json').",
         id="mainsite.W001")]

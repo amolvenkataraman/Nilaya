@@ -1,85 +1,24 @@
-# Nilaya (V1): technical documentation
+# Documentation
 
-Technical documentation for Nilaya (V1, code name Comptech), a self-hosted life management and logging platform. The project overview is in the [main README](../README.md).
+The project overview is in the [main README](../README.md).
 
-## Contents
+| Doc | What's in it |
+|---|---|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | How the pieces fit, the Django apps, the stack, the API, performance and naming quirks |
+| [UPGRADING.md](UPGRADING.md) | Server files and settings, the upgrade routine, one-time steps by version |
+| [APPS.md](APPS.md) | Picking your apps: switching apps and integrations on and off (`manage.py apps`) |
+| [CHARTS.md](CHARTS.md) | The web app's chart kit: which chart for which data, the palette and why |
+| [calendar/DATA_MODEL.md](calendar/DATA_MODEL.md) | Calendar models (`Calendar`, `Subscriber`, `Event`, `Todo`, `Invite`) |
+| [calendar/ETL_PIPELINES.md](calendar/ETL_PIPELINES.md) | ICS, Google and UWaterloo sync, and the auto-sync task |
+| [calendar/KINDS.md](calendar/KINDS.md) | Own, subscribed and generated calendars, and what a synced event lets you change |
+| [photos/DATA_MODEL.md](photos/DATA_MODEL.md) | Photos models (`Album`, `Photo`, `ShareAlbum`) and materialized views |
+| [photos/ETL_PIPELINES.md](photos/ETL_PIPELINES.md) | The ingest pipeline, object detection and the ingest task |
+| [users/TWO_STEP_SIGN_IN.md](users/TWO_STEP_SIGN_IN.md) | Two-step sign-in (TOTP): how it works, security choices, the API phones use |
+| [SCREENSHOTS.md](SCREENSHOTS.md) | The current app |
+| [HISTORY.md](HISTORY.md) | Timeline from 2020, and every app through the years in pictures |
+| [../localdev/README.md](../localdev/README.md) | Local setup and how it differs from the server |
+| [../frontend/README.md](../frontend/README.md) | The React app: layout, development, build and deploy |
+| [../frontend/AGENTS.md](../frontend/AGENTS.md) | Conventions for changing the React app |
+| [../CONTRIBUTING.md](../CONTRIBUTING.md) | The CLA, issues, pull requests and checks |
 
-### Running Nilaya
-
-| Document | Description |
-|----------|-------------|
-| [APPS.md](APPS.md) | Picking your apps: switch apps and cross-app integrations on and off (`manage.py apps`), what "off" means, adding an app |
-
-### Calendar App (`scheduler`)
-
-| Document | Description |
-|----------|-------------|
-| [calendar/DATA_MODEL.md](calendar/DATA_MODEL.md) | All models (`Calendar`, `Subscriber`, `Event`, `Todo`, `Invite`), field-by-field reference, relationships diagram |
-| [calendar/ETL_PIPELINES.md](calendar/ETL_PIPELINES.md) | ICalendar sync, Google Calendar sync, UWaterloo WCMS sync, Celery periodic task |
-
-### Photos App (`photos`)
-
-| Document | Description |
-|----------|-------------|
-| [photos/DATA_MODEL.md](photos/DATA_MODEL.md) | All models (`Album`, `Photo`, `ShareAlbum`, `PhotoLocationCache` materialized view), field-by-field reference, relationships diagram |
-| [photos/ETL_PIPELINES.md](photos/ETL_PIPELINES.md) | Photo ingest pipeline (date extraction, EXIF parsing, GPS geocoding, thumbnail generation, hash computation), AI object detection, Celery task |
-
-### Web app
-
-| Document | Description |
-|----------|-------------|
-| [CHARTS.md](CHARTS.md) | The chart kit: which chart for which data, what every chart does, the palette and why |
-
-### Users (`users`)
-
-| Document | Description |
-|----------|-------------|
-| [users/TWO_STEP_SIGN_IN.md](users/TWO_STEP_SIGN_IN.md) | Two-step sign-in (TOTP): how it works, what never asks for a code, security choices, the API phones use, server setup |
-
----
-
-## System Architecture (Brief)
-
-```
-Browser: the React app (frontend/, served at /)
-      │  JSON API /api/v2/ (Django Ninja), ICS feeds /feeds/
-      ▼
-Django under Daphne (ASGI, HTTP only)
-      │
-      ├── scheduler/      ← Calendar: calendars, subscribers, events, invites; Todo (the Tasks app's table)
-      ├── tasks/          ← Tasks API: projects, buckets, labels, saved views, comments, relations
-      ├── habits/         ← Habits and check-ins
-      ├── contacts/       ← People, groups, interactions, imports
-      ├── photos/         ← Albums (libraries), Photos, Share Albums, materialized views
-      ├── map/            ← Places: location groups and locations
-      ├── notifications/  ← Inbox, channels, automatic reminders
-      ├── feeds/          ← Private ICS feeds
-      ├── apikeys/        ← Per-app API keys
-      ├── analytics/      ← Daily usage counts
-      ├── users/          ← ComptechUser (custom AbstractUser)
-      └── mainsite/       ← Home and site-wide pieces
-      │
-      ▼
-PostgreSQL (Comptech database, psycopg 3 pool)
-      │
-Redis  ←→  Celery worker + beat
-             ├── autosync_calendars    (every 30 minutes)
-             ├── ingest_all_photos     (on demand)
-             ├── refresh_photo_views   (coalesced matview refresh)
-             └── reminders and clean-ups
-```
-
-## Key Technology
-
-| Component | Technology |
-|-----------|-----------|
-| Web framework | Django 5.1, Django Ninja (V2 API) |
-| Frontend | React 19, TypeScript, Vite, TanStack Query |
-| Database | PostgreSQL (materialized views, connection pool) |
-| Task queue | Celery + Redis + django-celery-beat |
-| ASGI server | Daphne |
-| Image processing | Pillow, OpenCV |
-| EXIF reading | Pillow, exifread, PyExifTool |
-| Place names, place search | placewise (offline, as a local service; `geo/`) |
-| AI object detection | D-FINE-N (COCO, 80 classes) on ONNX Runtime, optional (`requirements-ai.txt`) |
-| Calendar parsing | icalendar, python-dateutil |
+On a running server: the API reference at `/api/v2/docs`, and each app's guide at `/api/v2/<app>/guide.md`.

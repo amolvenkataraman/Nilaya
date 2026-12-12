@@ -70,7 +70,7 @@ in `skip`, single dates or `from/to` ranges, don't advance the cycle).
 asks for its fast generated calendars in one request and for each slow one separately, alongside the main events
 request; each arrives when ready.
 
-## Migration (0040)
+## Migration (0041)
 
 Existing calendars stay `own`, except clear mirrors of a link, which become `subscribed`: an iCalendar link that
 syncs automatically, where every event came from the link and none was changed in a field a sync doesn't write, is

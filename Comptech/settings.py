@@ -46,7 +46,7 @@ PHOTOS_LOCATE_PRESETS = _spots.get('presets', [])
 PHOTOS_LOCATE_FOCUS = _spots.get('focus', [])
 
 # This server's hostnames, addresses and names: an untracked JSON file next to the secrets, so the repo
-# carries only neutral defaults. Example and every key: docs/UPGRADE-phase-1.md ("Site settings").
+# carries only neutral defaults. Example and every key: docs/UPGRADING.md ("site.json").
 try:
     _site = _json.loads(_read_secret('site.json', required=False) or '{}')
 except ValueError as e:
@@ -174,7 +174,7 @@ ASGI_APPLICATION = 'Comptech.asgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.postgresql',  # psycopg 3
-        # Override only for rehearsals on a copy (docs/UPGRADE-phase-1.md); production uses "Comptech".
+        # Override only for rehearsals on a copy (docs/UPGRADING.md); production uses "Comptech".
         'NAME': os.environ.get('COMPTECH_DB_NAME', 'Comptech'),
         'USER': 'postgres',
         'PASSWORD': DB_PASSWORD,
@@ -286,7 +286,7 @@ TWO_FACTOR = {
 # HTTPS only: nginx terminates TLS and tells Django in X-Forwarded-Proto (set by nginx, replacing any
 # value a client sent), so request.is_secure() is right and the session and CSRF cookies never travel
 # over plain http. site.json "secure_cookies": false keeps sign-in working for a site opened over http
-# (e.g. http://<server>:8000 on the LAN, docs/UPGRADE-phase-1.md step 9), at the cost of that protection.
+# (e.g. http://<server>:8000 on the LAN, docs/UPGRADING.md "Daphne on the LAN"), at the cost of that protection.
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 SESSION_COOKIE_SECURE = CSRF_COOKIE_SECURE = _site.get('secure_cookies', True)
 
