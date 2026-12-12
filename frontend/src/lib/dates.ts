@@ -165,6 +165,11 @@ export function isEndOfDay(d: Date): boolean {
   return d.getHours() === 23 && d.getMinutes() === 59
 }
 
+/** A due moment that has passed; a 23:59 ("all day") one due today isn't past due until the day is over. */
+export function isPastDue(d: Date, now = new Date()): boolean {
+  return d < now && (dayDiff(now, d) < 0 || !isEndOfDay(d))
+}
+
 /** Short, human due label: "Today", "Today 5:00 PM", "Tomorrow", "Fri", "Nov 12", "Yesterday". */
 export function dueLabel(iso: string, now: Date = new Date()): string {
   const d = new Date(iso)
@@ -245,7 +250,7 @@ export function groupByDue<T>(items: T[], due: (t: T) => string | null, now: Dat
     else {
       const d = new Date(iso)
       const diff = dayDiff(now, d)
-      if (d.getTime() < now.getTime() && diff <= 0) key = diff < 0 || !isEndOfDay(d) ? 'overdue' : 'today'
+      if (isPastDue(d, now)) key = 'overdue'
       else if (diff === 0) key = 'today'
       else if (diff === 1) key = 'tomorrow'
       else if (diff < 7) key = `day:${dayKey(d)}` as DueGroupKey

@@ -3,7 +3,7 @@
 import { memo, type CSSProperties, type DragEvent, type ReactNode } from 'react'
 import { cn } from '../lib/cn'
 import { Icon } from './Icon'
-import { dayDiff, dueLabel, fmtNumericDay, fmtStamp, isEndOfDay } from '../lib/dates'
+import { dayDiff, dueLabel, fmtNumericDay, fmtStamp, isPastDue } from '../lib/dates'
 import type { Label, Project, Task } from '../lib/types'
 
 export function TaskCheck({ task, onToggle, size }: { task: Task; onToggle: () => void; size?: 'lg' }) {
@@ -99,7 +99,7 @@ export function dueTone(iso: string | null, done: boolean, now = new Date()): ''
   if (!iso || done) return ''
   const d = new Date(iso)
   const diff = dayDiff(now, d)
-  if (d < now && (diff < 0 || !isEndOfDay(d))) return 'overdue'
+  if (isPastDue(d, now)) return 'overdue'
   if (diff === 0) return 'today'
   if (diff === 1) return 'soon'
   return ''

@@ -1,7 +1,7 @@
 // Facts about one task or project that several Tasks views ask: is it saved yet, is it overdue, may I edit
 // it, what's its project called (and its path), where does it land when moved to another day, and what it looks like
 // after an optimistic PATCH. Pure (no React), unit-tested.
-import { addDays, dayDiff, isEndOfDay } from '../../lib/dates'
+import { addDays, isPastDue } from '../../lib/dates'
 import type { Project, Task } from '../../lib/types'
 
 /** The quick "This weekend" day: the coming Saturday, or today when it's already the weekend. */
@@ -31,9 +31,7 @@ export const isProjectAdmin = (p: Pick<Project, 'role'> | undefined): boolean =>
 
 /** Due before now; a 23:59 ("all day") task due today isn't overdue yet. */
 export function isOverdue(t: Pick<Task, 'due' | 'done'>, now = new Date()): boolean {
-  if (!t.due || t.done) return false
-  const d = new Date(t.due)
-  return d < now && (dayDiff(now, d) < 0 || !isEndOfDay(d))
+  return !!t.due && !t.done && isPastDue(new Date(t.due), now)
 }
 
 /** Whether I can edit a task, as the server decides (tasks.service.can_edit_task): a loose task is its
