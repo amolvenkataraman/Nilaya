@@ -24,6 +24,12 @@ Technical documentation for Nilaya (V1, code name Comptech), a self-hosted life 
 | [photos/DATA_MODEL.md](photos/DATA_MODEL.md) | All models (`Album`, `Photo`, `ShareAlbum`, `PhotoLocationCache` materialized view), field-by-field reference, relationships diagram |
 | [photos/ETL_PIPELINES.md](photos/ETL_PIPELINES.md) | Photo ingest pipeline (date extraction, EXIF parsing, GPS geocoding, thumbnail generation, hash computation), AI object detection, Celery task |
 
+### Web app
+
+| Document | Description |
+|----------|-------------|
+| [CHARTS.md](CHARTS.md) | The chart kit: which chart for which data, what every chart does, the palette and why |
+
 ---
 
 ## System Architecture (Brief)

@@ -1,8 +1,8 @@
 // Home › This week: scheduled hours against last week, hours per weekday, the top categories and the week's facts.
-import { Columns, HBars } from '../../components/charts'
+import { BarList, Columns } from '../../components/charts'
 import { Icon } from '../../components/Icon'
 import { CardBody, CardLink, ErrorBox } from '../../components/ui'
-import { addDays, dayKey, inWeekOrder, startOfWeek, weekdayName } from '../../lib/dates'
+import { addDays, dayKey, fmtDate, inWeekOrder, startOfWeek, weekdayName } from '../../lib/dates'
 import { usePreferences } from '../../lib/preferences'
 import { useInsights } from '../../lib/queries'
 import { DashCard } from './DashCard'
@@ -48,20 +48,19 @@ export function WeekCard({ now }: { now: Date }) {
             </div>
             <Columns
               title="Hours per day"
-              values={inWeekOrder(d.by_weekday, firstDay)}
+              series={[{ name: 'Hours', values: inWeekOrder(d.by_weekday, firstDay) }]}
               labels={dayLabels}
-              highlight={todayIdx}
+              marker={todayIdx}
               format={hours}
-              height={76}
+              tipTitle={(i) => fmtDate(addDays(weekStart, i), { weekday: 'long', month: 'short', day: 'numeric' })}
+              axis={false}
+              height={96}
+              empty="Nothing scheduled this week."
             />
             {d.by_category.length > 0 ? (
-              <HBars
-                items={d.by_category.slice(0, 5).map((c) => ({
-                  key: c.id,
-                  label: c.label,
-                  value: c.hours,
-                  title: `${c.label}: ${hours(c.hours)} in ${c.events} events`,
-                }))}
+              <BarList
+                title="Hours by category"
+                rows={d.by_category.slice(0, 5).map((c) => ({ label: c.label, value: c.hours, detail: `${c.events} events` }))}
                 format={hours}
               />
             ) : (

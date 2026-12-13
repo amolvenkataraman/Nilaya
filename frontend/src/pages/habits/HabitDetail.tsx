@@ -2,7 +2,7 @@
 // completion by weekday, totals (measurable habits) and the day notes.
 import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
-import { Columns } from '../../components/charts'
+import { Meter } from '../../components/charts'
 import { Icon } from '../../components/Icon'
 import { layerOpen } from '../../components/layers'
 import {
@@ -19,14 +19,14 @@ import {
   useHotkey,
 } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { fmtDate, fmtTime, inWeekOrder, parseDayKey } from '../../lib/dates'
+import { fmtDate, fmtTime, parseDayKey } from '../../lib/dates'
 import { usePreferences } from '../../lib/preferences'
 import { useArchiveHabit, useDeleteHabit, useHabits, usePauseHabit, useStats, useToday, type Habit } from './api'
 import { DayDialog, type DayTarget } from './DayEditor'
 import { HabitBadge, HabitIcon, hc } from './HabitBadge'
-import { Heatmap, ScoreTrend } from './HabitCharts'
+import { Heatmap, ScoreTrend, WeekdayRates } from './HabitCharts'
 import { HabitCheck, progressText } from './HabitRow'
-import { fmtNum, goalText, scheduleText, streakText, WEEKDAY_LETTERS } from './habitRules'
+import { fmtNum, goalText, scheduleText, streakText } from './habitRules'
 import { habitPage } from './page'
 
 /** "20:00:00" -> the app's time format. */
@@ -166,11 +166,8 @@ export function HabitDetail({ id, onEdit }: { id: string; onEdit: (h: Habit) => 
             <Tile
               label="Habit strength"
               extra={
-                <span className="mt-1 block h-1 max-w-64 overflow-hidden rounded-[2px] bg-surface-2" aria-hidden="true">
-                  <span
-                    className="block h-full rounded-[2px] bg-(--hc) transition-[width] duration-300 ease-out"
-                    style={{ width: `${s.score}%` }}
-                  />
+                <span className="mt-1 block max-w-64">
+                  <Meter value={Math.round(s.score)} max={100} label="Habit strength" color="var(--hc)" />
                 </span>
               }
             >
@@ -200,16 +197,7 @@ export function HabitDetail({ id, onEdit }: { id: string; onEdit: (h: Habit) => 
             </TitledCard>
             <TitledCard titleId="wd-h" title="By weekday">
               {s.weekdays.some((w) => w.judged) ? (
-                <Columns
-                  title="Completion by weekday"
-                  values={inWeekOrder(
-                    s.weekdays.map((w) => (w.rate ?? 0) * 100),
-                    firstDay,
-                  )}
-                  labels={inWeekOrder(WEEKDAY_LETTERS, firstDay)}
-                  format={(v) => `${Math.round(v)}%`}
-                  height={96}
-                />
+                <WeekdayRates stats={s} firstDay={firstDay} />
               ) : (
                 <div className={empty}>Not enough history yet.</div>
               )}

@@ -4,7 +4,13 @@
 import { cn } from '../../lib/cn'
 import type { PlaceStatus } from './api'
 
-export const STATUS_BG: Record<PlaceStatus, string> = { saved: 'bg-accent', want_to_go: 'bg-warning', visited: 'bg-success' }
+const STATUS_BG: Record<PlaceStatus, string> = { saved: 'bg-accent', want_to_go: 'bg-warning', visited: 'bg-success' }
+/** The same colours as CSS values, for the stats bar. */
+export const STATUS_COLOUR: Record<PlaceStatus, string> = {
+  saved: 'var(--app-accent)',
+  want_to_go: 'var(--app-warning)',
+  visited: 'var(--app-success)',
+}
 
 export function StatusDot({ status, ghost = false }: { status?: PlaceStatus; ghost?: boolean }) {
   return (
