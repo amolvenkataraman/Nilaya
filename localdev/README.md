@@ -27,7 +27,7 @@ Reseed from scratch: `DJANGO_SETTINGS_MODULE=Comptech.settings_local .venv/bin/p
 | `/mnt/data/Photos/`, `/www/private/`, `/www/static`, `/www/media` | All under `localdev/data/` (settings `PHOTOS_ROOT`, `PRIVATE_ROOT`, `THUMBNAIL_DIR`, `STATIC_ROOT`, `MEDIA_ROOT`) |
 | Secrets in `Comptech/*.txt` | Generated in `localdev/data/secrets/` (`COMPTECH_SECRETS_DIR`) |
 | Ingest copies files | Ingest **hardlinks** (`PHOTOS_INGEST_HARDLINK`): no extra disk, and the originals are never modified (no app code writes library files in place). |
-| AI indexing (ultralytics/torch) | Off, and not installed |
+| AI indexing after ingest (`PHOTOS_AI_INDEX_ON_INGEST`) | Off; the AI install (`requirements-ai.txt`) isn't installed by `setup.sh`. To try object tags: `uv pip install --python .venv -r requirements-ai.txt`, put the model at `models/dfine_n_coco.onnx` (`manage.py fetch_object_model` prints how), then `manage.py index_photos` |
 | `ONLINE_MODE = True` | `False` (no calendar sync) |
 | placewise on 8770 (`Comptech.sh`) | placewise on 8771, started by `localdev/run.sh`; packs from `~/.placewise` |
 

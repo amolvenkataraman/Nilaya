@@ -528,7 +528,7 @@ Dates are author dates; hashes are short hashes from this repo. "Inferred" marks
 | Materialized-view heatmap | 2025-05-09 `d835929` | SQL definition 2026-02-04 `c198aad` |
 | Shared albums | 2026-02-04 `f5c3341` | |
 | Scheduled ingest (Celery beat) | 2026-02-04 `0e8df87` | |
-| YOLO object search | 2026-02-05 `9f3873d` | YOLOv11 via `ultralytics` |
+| YOLO object search | 2026-02-05 `9f3873d` | YOLOv11 via `ultralytics`; replaced in 2026-12 by D-FINE-N (COCO) on ONNX Runtime (no AGPL, no Objects365, optional install) |
 | Sidebar filters, `photos_base.html` | 2026-02-05 `54f143f` | |
 | AI indexing on ingest | 2026-05-11 `9a5dec8` | Claude, PR #4 |
 | Video object detection | 2026-05-11 `9951ebf` | Claude; fixes in PRs #5 and #6 |

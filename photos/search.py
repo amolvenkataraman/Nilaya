@@ -11,7 +11,7 @@ parse(q, vocab, now) reads the query left to right, longest phrase first (up to 
   matches the photos' state, a lake or sea the photos taken on or near it (the caller finds those ids), an airport,
   landmark, park, postcode or town ("YYZ airport", "golden gate bridge") the photos near it;
 - cameras: makes, models, model prefixes ("pixel 7", "iphone", "canon eos"), Galaxy names for Samsung codes;
-- objects: the Objects365 classes the indexer detects, with plurals and synonyms (puppies -> dog, kids -> person,
+- objects: the classes the object detector tags (photos/AI/objects.json), with plurals and synonyms (puppies -> dog, kids -> person,
   food, animals...);
 - shared albums and libraries by name ("highlights", "phone library").
 A phrase found in several vocabularies goes to the first of: place, camera, object, album, library
@@ -118,55 +118,7 @@ SAMSUNG_CODES = {
     "SM-F936": "Galaxy Z Fold4", "SM-F946": "Galaxy Z Fold5", "SM-F721": "Galaxy Z Flip4", "SM-F731": "Galaxy Z Flip5",
 }
 MAKE_ALIASES = {"galaxy": "samsung", "moto": "motorola", "iphone": "apple", "ipad": "apple"}
-
-# Objects365 names -> extra words. Plurals are added automatically.
-OBJECT_SYNONYMS = {
-    "person": ["people", "persons", "man", "men", "woman", "women", "kid", "kids", "child", "children", "baby",
-               "babies", "boy", "girl", "friends", "family", "selfie", "selfies", "portrait", "human", "humans"],
-    "dog": ["puppy", "puppies", "pup", "doggy", "doggo"],
-    "cat": ["kitten", "kittens", "kitty"],
-    "cell_phone": ["phone", "smartphone", "mobile", "cellphone", "iphone"],
-    "tv": ["television"],
-    "bicycle": ["bike", "cycle"],
-    "motorcycle": ["motorbike"],
-    "airplane": ["plane", "aeroplane", "aircraft", "jet"],
-    "couch": ["sofa"],
-    "potted_plant": ["plant", "houseplant"],
-    "stuffed_toy": ["toy", "teddy", "teddy bear", "plush"],
-    "luggage": ["suitcase"],
-    "skiboard": ["ski", "skis", "skiing"],
-    "snowboard": ["snowboarding"],
-    "surfboard": ["surfing"],
-    "head_phone": ["headphones", "headphone"],
-    "trash_bin_can": ["trash", "bin", "trash can", "garbage"],
-    "other_fish": ["fish"],
-    "hot-air_balloon": ["hot air balloon"],
-    "glasses": ["sunglasses", "spectacles"],
-}
-OBJECT_GROUPS = {
-    "bird": ["wild_bird", "pigeon", "duck", "goose", "swan", "penguin", "chicken"],
-    "car": ["car", "suv", "sports_car"],
-    "vehicle": ["car", "suv", "van", "bus", "truck", "pickup_truck", "heavy_truck", "sports_car", "motorcycle",
-                "fire_truck", "ambulance", "machinery_vehicle"],
-    "truck": ["truck", "pickup_truck", "heavy_truck", "fire_truck"],
-    "boat": ["boat", "sailboat", "ship"],
-    "table": ["dining_table", "coffee_table", "side_table", "desk"],
-    "computer": ["laptop", "monitor", "computer_box", "keyboard"],
-    "shoes": ["sneakers", "other_shoes", "leather_shoes", "boots", "sandals", "high_heels", "slippers"],
-    "ball": ["other_balls", "soccer", "basketball", "baseball", "volleyball", "tennis", "golf_ball", "american_football"],
-    "bag": ["handbag", "backpack", "luggage", "briefcase"],
-    "food": ["bread", "cake", "dessert", "pizza", "hamburger", "hot_dog", "french_fries", "donut", "cookies", "pie",
-             "sausage", "egg", "rice", "ice_cream", "candy"],
-    "fruit": ["apple", "banana", "orange", "lemon", "strawberry", "grape", "pear", "peach", "watermelon", "mango",
-              "pineapple", "tomato"],
-    "vegetable": ["green_vegetables", "tomato", "broccoli", "carrot", "cucumber", "potato", "pumpkin", "onion", "cabbage",
-                  "lettuce", "corn", "garlic", "pepper", "green_beans", "green_onion"],
-    "veggies": ["green_vegetables", "broccoli", "carrot", "cucumber", "lettuce", "cabbage"],
-    "animal": ["dog", "cat", "horse", "cow", "sheep", "elephant", "zebra", "giraffe", "deer", "wild_bird", "duck",
-               "goose", "swan", "penguin", "pigeon", "chicken", "other_fish"],
-    "pet": ["dog", "cat"],
-    "lights": ["lamp", "street_lights", "lantern"],
-}
+# Object names, their extra words and groups: photos/AI/objects.json. Plurals are added automatically.
 
 
 def norm(s):
@@ -223,7 +175,7 @@ def _add(entries, phrase, type_, key, values, label):
 
 
 def _static_entries():
-    from .AI.objects import NAME_TO_ID_MAPPING
+    from .AI.objects import NAME_TO_ID_MAPPING, OBJECT_GROUPS, OBJECT_SYNONYMS
     e = {}
     label = lambda n: n.replace("_", " ").replace("-", " ").capitalize()
     for name, idx in NAME_TO_ID_MAPPING.items():

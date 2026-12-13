@@ -32,3 +32,6 @@ static_files/static/app/
 
 # Mobile apps (mobile/): local-only until they're ready to publish
 mobile/
+
+# Model files (photos/AI/objects.json; fetched with manage.py fetch_object_model)
+models/*.onnx

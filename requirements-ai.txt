@@ -1,0 +1,6 @@
+# Optional AI install: object tags in Photos (photos/AI/objects.py: D-FINE-N COCO on ONNX Runtime).
+#   pip install -r requirements.txt -r requirements-ai.txt
+#   python manage.py fetch_object_model      # the model file, once (docs/photos/ETL_PIPELINES.md)
+# Without it Photos works as before, without object tags. MIT; it pulls numpy (BSD), protobuf (BSD-3),
+# flatbuffers (Apache-2.0) and packaging (Apache-2.0/BSD). No PyTorch.
+onnxruntime>=1.17,<2

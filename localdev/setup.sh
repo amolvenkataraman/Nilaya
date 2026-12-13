@@ -9,9 +9,9 @@ DATA=localdev/data
 
 mkdir -p "$DATA"/{secrets,photos,private/photo_cache/thumbnail,static,media/users/profile_pictures}
 
-# 1. venv (Python 3.12, Django 5.1 like the server; no torch/ultralytics, no psycopg)
+# 1. venv (Python 3.12, Django 5.1 like the server; no psycopg build, and not the optional AI install, requirements-ai.txt)
 [ -d .venv ] || uv venv -q --python 3.12 .venv
-grep -vE '^\s*(ultralytics|psycopg|django)\s*($|[<>=~!#])' requirements.txt > "$DATA/requirements.txt"
+grep -vE '^\s*(psycopg|django)\s*($|[<>=~!#])' requirements.txt > "$DATA/requirements.txt"
 uv pip install -q --python .venv -r "$DATA/requirements.txt" "django>=5.1,<5.2" "psycopg[binary]"
 
 # 2. generated secrets (never the server's)

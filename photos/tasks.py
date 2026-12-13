@@ -65,18 +65,24 @@ def ingest_all_photos(user_id=None):
     logger.info("Photo ingestion and location cache refresh complete.")
 
 
+AI_STEPS = ("duplicates", "quality", "objects")  # cheap first: a crash in the detector can't cost the others
+
+
 @shared_task
 def ai_index_photos(photo_ids):
-    from photos.AI import objects as ai_objects
-    from photos.AI import duplicates as ai_duplicates
-    from photos.AI import quality as ai_quality
+    """md5 (duplicates), blur score (quality) and object tags for these photos. Each step runs on its own: one
+    that fails (a missing library or model, a bug) is logged and the others still run."""
+    import importlib
 
     photos = list(Photo.objects.filter(id__in=photo_ids))
     logger.info(f"Running AI indexing on {len(photos)} photos")
 
-    ai_objects.run(photos)
-    ai_duplicates.run(photos)
-    ai_quality.run(photos)
+    failed = []
+    for step in AI_STEPS:
+        try:
+            importlib.import_module(f"photos.AI.{step}").run(photos)
+        except Exception:
+            logger.exception(f"AI indexing: the {step} step failed; the other steps still run")
+            failed.append(step)
 
-    logger.info("AI indexing complete.")
-
+    logger.info("AI indexing complete." + (f" Failed: {', '.join(failed)}." if failed else ""))

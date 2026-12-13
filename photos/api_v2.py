@@ -393,7 +393,7 @@ class PhotoDetailOut(PhotoOut):
     @staticmethod
     def resolve_objects(o):
         ids = sorted(set((o.ai_index_info or {}).get("objects") or []))
-        return [{"id": i, "name": browse.object_label(i)} for i in ids]
+        return [{"id": i, "name": browse.object_label(i)} for i in ids if i in browse.ID_TO_NAMES]  # a retired label's id: not shown
     @staticmethod
     def resolve_mine(o, context): return hidden_mode.can_control(o, context["request"].user)  # may hide/unhide
 

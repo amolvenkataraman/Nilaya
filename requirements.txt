@@ -10,7 +10,7 @@ bleach
 icalendar        # scheduler/sync.py: ICS import with RRULE/EXDATE/RECURRENCE-ID (replaces ics 0.7, which ignored RRULE)
 
 numpy
-opencv-python
+opencv-python-headless  # video frames for thumbnails and object detection (cv2.VideoCapture) and the blur score; headless: no Qt/X11, the server has no screen
 celery
 daphne
 psycopg[pool]
@@ -24,7 +24,6 @@ tzdata           # zoneinfo data incl. legacy aliases like Canada/Eastern (TIME_
 pytz             # used directly in scheduler/photos (no longer pulled in by Django)
 python-dateutil  # scheduler: RRULE expansion (recurrence.py) and sync date parsing
 
-# AI indexing
-ultralytics      # photos/AI/objects.py (object detection)
+# Photo object detection is optional: requirements-ai.txt (onnxruntime)
 
 redis

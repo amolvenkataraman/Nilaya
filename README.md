@@ -108,7 +108,7 @@ Things that aren't planned, because they add too much overhead for a family or s
 Also worth knowing:
 
 - **Postgres in production.** SQLite is only for local testing.
-- **Object detection is optional and heavy.** It uses ultralytics/PyTorch and runs after each ingest.
+- **Object detection is optional.** Object tags in Photos need the AI install (`requirements-ai.txt`: ONNX Runtime, no PyTorch) and a 15 MB model file; it costs about a sixth of a second of one CPU core per photo after each ingest. Without it, Photos works without object tags. See [docs/photos/ETL_PIPELINES.md](docs/photos/ETL_PIPELINES.md#optional-ai-install).
 
 ## Inspirations
 
@@ -194,7 +194,7 @@ flowchart LR
 |---|---|
 | Backend | Python, Django 5.1, Django Ninja (V2 API), Channels + Daphne, Celery + django-celery-beat |
 | Data | PostgreSQL (psycopg 3 pool, materialized views), Redis (cache, broker, channels) |
-| Photos | Pillow, OpenCV, ExifRead/PyExifTool/piexif, offline reverse geocoding, ultralytics YOLO (optional) |
+| Photos | Pillow, OpenCV, ExifRead/PyExifTool/piexif, offline reverse geocoding, D-FINE object detection on ONNX Runtime (optional) |
 | Calendar | icalendar, python-dateutil (RRULE), dateparser |
 | Frontend | React 19, React Router 7, TanStack Query 5, TypeScript, Vite 7, Leaflet; no UI kit, no chart library |
 | Serving | nginx (HTTP/2, `gzip_static`, `secure_link`), WhiteNoise for local runs |
@@ -230,6 +230,7 @@ Run the tests with `DJANGO_SETTINGS_MODULE=Comptech.settings_local .venv/bin/pyt
 Production runs Postgres, Redis, Daphne, a Celery worker and Celery beat behind nginx, on one Linux server. Site-specific values (URL, hostnames, email sender) live in an untracked `Comptech/site.json`, and secrets in untracked files.
 
 - [docs/UPGRADE-new-ui-only.md](docs/UPGRADE-new-ui-only.md): the latest upgrade (the React app moves to `/`, the classic pages go), with the removed endpoints and their V2 replacements.
+- [docs/UPGRADE-object-detection.md](docs/UPGRADE-object-detection.md): object tags move from ultralytics (AGPL) to D-FINE on ONNX Runtime as an optional install; the Celery worker count follows the CPU (`CELERY_CONCURRENCY`).
 - [docs/UPGRADE-phase-1.md](docs/UPGRADE-phase-1.md): the full phase-1 upgrade guide, with a rehearsal on a copy of production, every command and a rollback plan.
 - [`nginx.conf`](nginx.conf): a template with the caching, HTTP/2 and signed-URL rules.
 

@@ -138,7 +138,7 @@ The central model. Represents a single photo or video file with full EXIF and GP
 | Field | Type | Notes |
 |-------|------|-------|
 | `metadata` | JSONField | Raw EXIF metadata dump (nullable) |
-| `ai_index_info` | JSONField | AI analysis results; `ai_index_info.objects` holds YOLO detections |
+| `ai_index_info` | JSONField | AI analysis results; `ai_index_info.objects` holds the detected object ids (Objects365 class indexes; `photos/AI/objects.json` names them), `objects_model` the model that found them, `blur_score` the sharpness |
 | `file_not_available` | BooleanField | Set when the file is missing from disk |
 
 #### Database Index
