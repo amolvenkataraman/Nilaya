@@ -1,6 +1,6 @@
 // The full-screen viewer's frame, shared by photos (Viewer) and screenshots (screenshots/ShotViewer): arrows or
 // swipe to move, Esc to close, "i" for details, wheel/pinch/keys to zoom (useZoom), the next original prefetched.
-// What differs (the title, actions, details panel, extra zoom tools and keys) comes in as props.
+// What differs (the title, actions, details panel, extra keys) comes in as props; zoom is the same for both.
 // Always dark, whatever the app theme, so its colours are fixed values, not tokens.
 // The root keeps the class `viewer`: dialogs opened from it check `body:has(.viewer)` to stack above it.
 // useViewerList is the other half both viewers share: where the open item sits in the loaded list.
@@ -14,11 +14,9 @@ import { safeHref } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { fmtDate } from '../../lib/dates'
 import { useLatest } from '../../lib/useLatest'
-import { type Fit, useZoom, type ZoomOptions } from './useZoom'
+import { useZoom } from './useZoom'
 import { roundBtn } from './ViewerActions'
 import { dim, Media, type MediaItem, naturalSize, spin, useFit } from './ViewerMedia'
-
-export type Zoom = ReturnType<typeof useZoom>
 
 /** The title's date: "Wed, Sep 2", with the year only when it isn't this one, so it fits a phone's top bar
  *  next to the actions. */
@@ -70,10 +68,7 @@ export function ViewerFrame({
   info,
   infoOpen,
   onToggleInfo,
-  zoomOptions,
-  tools,
   onKey,
-  onOpen,
 }: {
   item: MediaItem | undefined
   prevId: string | null
@@ -89,13 +84,8 @@ export function ViewerFrame({
   info: ReactNode
   infoOpen: boolean
   onToggleInfo: () => void
-  zoomOptions?: (fit: Fit | null) => ZoomOptions
-  /** Extra buttons in the top bar that act on the zoom (Screenshots: fit width, 100%). */
-  tools?: (zoom: Zoom, fit: Fit | null) => ReactNode
   /** Extra keys; return true when handled. Called after the viewer's own (Esc, arrows, +, -, 0, i). */
-  onKey?: (e: KeyboardEvent, zoom: Zoom, fit: Fit | null) => boolean
-  /** Once per item, when its fit box is known: an opening zoom (Screenshots: a tall capture opens at width). */
-  onOpen?: (zoom: Zoom, fit: Fit) => void
+  onKey?: (e: KeyboardEvent) => boolean
 }) {
   const isTop = useLayer('viewer', true)
   const root = useRef<HTMLDivElement>(null)
@@ -105,16 +95,8 @@ export function ViewerFrame({
   const [natural, setNatural] = useState<{ id: string; w: number; h: number } | null>(null)
   const dims = item && !item.video ? naturalSize(item, natural) : null
   const fit = useFit(stage, dims?.w ?? 0, dims?.h ?? 0)
-  const zoom = useZoom(stage, !!item && !item.video, item?.id ?? '', fit, zoomOptions?.(fit))
+  const zoom = useZoom(stage, !!item && !item.video, item?.id ?? '', fit)
   const nextId = nextItem?.id ?? null
-
-  const opened = useRef<string | null>(null)
-  const openRef = useLatest(onOpen)
-  useEffect(() => {
-    if (!item || item.video || !fit || opened.current === item.id) return
-    opened.current = item.id
-    openRef.current?.(zoom, fit)
-  }, [item, fit, zoom, openRef])
 
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null
@@ -128,7 +110,7 @@ export function ViewerFrame({
   }, [])
 
   // One listener for the viewer's life; it reads the current item, neighbours and zoom through a ref.
-  const keys = useLatest({ prevId, nextId, onGo, onClose, onToggleInfo, zoom, isTop, onKey, fit })
+  const keys = useLatest({ prevId, nextId, onGo, onClose, onToggleInfo, zoom, isTop, onKey })
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const k = keys.current
@@ -164,7 +146,7 @@ export function ViewerFrame({
       } else if (e.key === 'i') {
         handled()
         k.onToggleInfo()
-      } else if (k.onKey?.(e, k.zoom, k.fit)) {
+      } else if (k.onKey?.(e)) {
         handled()
       }
     }
@@ -257,7 +239,6 @@ export function ViewerFrame({
           <span className={cn('px-2 text-xs tabular-nums max-md:hidden', dim)} aria-live="polite">
             {position}
           </span>
-          {item && !item.video && tools?.(zoom, fit)}
           {actions}
           <button
             type="button"

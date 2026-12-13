@@ -1,4 +1,5 @@
 // The small label on thumbnails (time, city, camera, …; chosen per device) and the full tooltip of a tile.
+// labelPref makes such a choice; Screenshots has its own (screenshots/shotLabel.ts) with the same menu.
 import { fmtStamp, fmtTime } from '../../lib/dates'
 import { fmtBytes, placeText } from '../../lib/format'
 import { readPref, writePref } from '../../lib/storage'
@@ -15,19 +16,25 @@ export const TILE_LABELS: [TileLabel, string][] = [
   ['size', 'Size'],
   ['blur', 'Blur score'],
 ]
-const KEY = 'app.photos.label'
 
-function stored(): TileLabel {
-  const v = readPref<string>(KEY, 'time')
-  return TILE_LABELS.some(([k]) => k === v) ? (v as TileLabel) : 'time'
+export type LabelPref<L extends string> = { labels: readonly [L, string][]; use: () => L; set: (l: L) => void }
+
+/** A per-device choice of thumbnail label. A store, not state: every tile reads it, and changing it shouldn't
+ *  re-render the page. */
+export function labelPref<L extends string>(key: string, labels: readonly [L, string][], fallback: L): LabelPref<L> {
+  const v = readPref<string>(key, fallback)
+  const store = createStore<L>(labels.some(([k]) => k === v) ? (v as L) : fallback)
+  return {
+    labels,
+    use: store.use,
+    set: (l) => {
+      store.set(l)
+      writePref(key, l)
+    },
+  }
 }
 
-/** A store, not state: every tile reads it, and changing it shouldn't re-render the page. */
-export const tileLabel = createStore<TileLabel>(stored())
-export function setTileLabel(v: TileLabel) {
-  tileLabel.set(v)
-  writePref(KEY, v)
-}
+export const tileLabel = labelPref<TileLabel>('app.photos.label', TILE_LABELS, 'time')
 
 export function labelText(p: Photo, l: TileLabel): string {
   switch (l) {

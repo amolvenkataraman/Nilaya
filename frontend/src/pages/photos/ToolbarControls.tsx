@@ -1,10 +1,10 @@
 // Photos top-bar controls for photo grids: the select-mode toggle, the thumbnail-label menu and the thumbnail
-// size switch (desktop only; phones pick a size by pinching in the browser). The Screenshots pages use the
-// toggle (with their own selection) and the size switch too.
+// size switch (desktop only; phones pick a size by pinching in the browser). The Screenshots page uses all three
+// (with its own selection and labels).
 import { Icon } from '../../components/Icon'
 import { Button, Menu, MenuItem, MenuLabel, Segmented } from '../../components/ui'
 import { selection as photoSelection } from './selection'
-import { TILE_LABELS, setTileLabel, tileLabel } from './tileLabel'
+import type { LabelPref } from './tileLabel'
 
 import type { Zoom } from './PhotoStream'
 
@@ -27,8 +27,8 @@ export function SelectToggle({ selection = photoSelection, noun = 'photos' }: { 
   )
 }
 
-export function LabelMenu() {
-  const l = tileLabel.use()
+export function LabelMenu<L extends string>({ pref }: { pref: LabelPref<L> }) {
+  const l = pref.use()
   return (
     <Menu
       align="end"
@@ -42,14 +42,14 @@ export function LabelMenu() {
       {(close) => (
         <>
           <MenuLabel>Label on thumbnails</MenuLabel>
-          {TILE_LABELS.map(([k, name]) => (
+          {pref.labels.map(([k, name]) => (
             <MenuItem
               key={k}
               active={l === k}
               end={l === k ? '✓' : undefined}
               onClick={() => {
                 close()
-                setTileLabel(k)
+                pref.set(k)
               }}
             >
               {name}

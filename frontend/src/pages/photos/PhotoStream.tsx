@@ -32,7 +32,7 @@ const PAGE = 120
 
 export type Zoom = 's' | 'm' | 'l'
 /** Target row height in rem: [phone, desktop]. */
-const ROW_REM: Record<Zoom, [number, number]> = { s: [4.5, 8], m: [7, 12.5], l: [10.5, 18] }
+export const ROW_REM: Record<Zoom, [number, number]> = { s: [4.5, 8], m: [7, 12.5], l: [10.5, 18] }
 
 function remPx(): number {
   return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
@@ -56,6 +56,10 @@ function useWidth<T extends HTMLElement>(): [RefObject<T | null>, number] {
 /** Shared by the video length badge here and on Superlatives thumbnails. */
 export const videoBadge =
   'absolute top-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-[rgba(0,0,0,0.55)] px-1.5 py-px text-2xs font-semibold text-white tabular-nums [&_svg]:fill-current [&_svg]:stroke-none'
+
+/** The label in a tile's bottom-left corner (time, size, …), shared with Screenshots' tiles (each sets its width). */
+export const tileText =
+  'absolute bottom-1.5 left-1.5 z-1 truncate rounded-[3px] bg-[rgba(0,0,0,0.55)] px-1.25 text-3xs leading-normal text-white tabular-nums'
 
 /** One tile. `order` returns the stream (for Shift ranges). */
 export const Thumb = memo(function Thumb({
@@ -128,11 +132,7 @@ export const Thumb = memo(function Thumb({
           {photo.has_orig && <span>ORIG</span>}
         </span>
       )}
-      {text && width > 88 && (
-        <span className="absolute bottom-1.5 left-1.5 z-1 max-w-[calc(100%-4.5rem)] truncate rounded-[3px] bg-[rgba(0,0,0,0.55)] px-1.25 text-3xs leading-normal text-white tabular-nums">
-          {text}
-        </span>
-      )}
+      {text && width > 88 && <span className={cn(tileText, 'max-w-[calc(100%-4.5rem)]')}>{text}</span>}
       {photo.video && (
         <span className={videoBadge}>
           <Icon name="play" size={10} />

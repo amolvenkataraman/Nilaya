@@ -1,4 +1,5 @@
-// Zoom and pan for the photo viewer (Google Photos style): wheel/pinch around the cursor (1×–8×), drag or
+// Zoom and pan for the photo and screenshot viewers (Google Photos style): wheel/pinch around the cursor (1×–8×,
+// or further on a big image, until its pixels show at 2×: a long scrolling capture, a panorama), drag or
 // two-finger pan clamped to the image, double click/tap toggles 2.5×, keys step and pan.
 //
 // Gestures don't go through React: each pointer or wheel event updates a ref and one requestAnimationFrame
@@ -9,17 +10,11 @@
 // tx/ty/s are relative to the fit box; the image is laid out at its natural size and drawn with
 // translate(fit + t) scale(fit × s) from origin 0 0, so zooming rasterises the full-resolution pixels.
 //
-// Options for reading (the Screenshots viewer): `max` raises the 8× limit (a 1080×20000 scrolling capture needs
-// ~25× to show its pixels 1:1), and `wheelPans` makes a plain wheel scroll a zoomed image like a page (Ctrl+wheel
-// and pinch still zoom), and `tap` sets the scale a double click or tap goes to (a tall capture: its width).
-// `zoomTo` jumps to a scale with the image's top in view (fit width, 100%).
-//
 // Touch: the stage takes every gesture itself (touch-action: none, ViewerFrame), so a pinch whose second finger
 // lands late isn't taken over by the browser as a scroll. Phones also fire dblclick after a double tap; the tap
 // is handled on pointerdown, so dblclick only counts for a mouse (else the two would toggle the zoom straight
 // back). Safari's trackpad pinch comes as gesture events, not Ctrl+wheel.
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLatest } from '../../lib/useLatest'
 
 /** Fit box of a W×H image inside the stage (minus the chrome padding), in stage pixels. */
 export type Fit = { ox: number; oy: number; w: number; h: number; f: number; W: number; H: number }
@@ -28,9 +23,7 @@ export type ZoomState = ZoomView & { animate: boolean }
 
 const MIN = 1
 const MAX = 8
-export type ZoomOptions = { max?: number; wheelPans?: boolean; tap?: number }
-const maxOf = (o: ZoomOptions) => Math.max(MAX, o.max ?? MAX)
-const tapOf = (o: ZoomOptions) => o.tap ?? 2.5
+const TAP = 2.5
 const IDLE: ZoomView = { s: 1, tx: 0, ty: 0 }
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -42,13 +35,7 @@ export function layerTransform(layer: string | undefined, fit: Fit, v: ZoomView)
 
 const onChrome = (e: Event) => !!(e.target as HTMLElement).closest('[data-viewer-chrome]')
 
-export function useZoom(
-  stage: RefObject<HTMLDivElement | null>,
-  enabled: boolean,
-  photoId: string,
-  fit: Fit | null,
-  options: ZoomOptions = {},
-) {
+export function useZoom(stage: RefObject<HTMLDivElement | null>, enabled: boolean, photoId: string, fit: Fit | null) {
   const [state, setState] = useState<ZoomState>({ ...IDLE, animate: false })
   const [badge, setBadge] = useState(false)
   const badgeEl = useRef<HTMLSpanElement>(null)
@@ -56,7 +43,6 @@ export function useZoom(
   const live = useRef<ZoomView>(IDLE)
   const fitRef = useRef(fit)
   fitRef.current = fit
-  const opts = useLatest(options)
   const pinched = useRef(false)
 
   const api = useMemo(() => {
@@ -87,8 +73,12 @@ export function useZoom(
       st.toggleAttribute('data-zoomed', live.current.s > 1)
       paintBadge()
     }
-    /** A scale within the limits: 1 (fit) up to the viewer's max. */
-    const clampScale = (s: number) => Math.min(maxOf(opts.current), Math.max(MIN, s))
+    /** A scale within the limits: 1 (fit) up to MAX, or up to the image's pixels at 2× when that's further. */
+    const clampScale = (s: number) => {
+      const g = fitRef.current
+      const pixels2x = g ? 2 / (g.f * (window.devicePixelRatio || 1)) : MAX
+      return Math.min(Math.max(MAX, pixels2x), Math.max(MIN, s))
+    }
     /** The unzoomed (fit) box, relative to the stage. */
     const frameBox = () => {
       const st = stage.current
@@ -153,7 +143,7 @@ export function useZoom(
         if (badgeTimer) clearTimeout(badgeTimer)
       },
     }
-  }, [stage, opts])
+  }, [stage])
   useEffect(() => api.dispose, [api])
 
   // React rendered a new state: mirror it into the attribute and badge that gestures also paint.
@@ -183,14 +173,11 @@ export function useZoom(
       if (onChrome(e)) return
       e.preventDefault() // a plain wheel never switches photos
       api.stopAnimation()
-      const z = live.current
-      if (opts.current.wheelPans && !e.ctrlKey && z.s > 1)
-        api.move(api.constrain(z.s, z.tx - (e.shiftKey ? e.deltaY : e.deltaX), z.ty - (e.shiftKey ? 0 : e.deltaY)))
-      else api.zoomAt(z.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX, e.clientY, false, true)
+      api.zoomAt(live.current.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX, e.clientY, false, true)
       if (wheelEnd) clearTimeout(wheelEnd)
       wheelEnd = setTimeout(api.settle, 150)
     }
-    const toggleAt = (x: number, y: number) => api.zoomAt(live.current.s > 1 ? 1 : tapOf(opts.current), x, y, true, false)
+    const toggleAt = (x: number, y: number) => api.zoomAt(live.current.s > 1 ? 1 : TAP, x, y, true, false)
     let pointerType = 'mouse'
     const onDbl = (e: MouseEvent) => {
       if (onChrome(e) || pointerType !== 'mouse') return
@@ -304,7 +291,7 @@ export function useZoom(
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
     }
-  }, [enabled, api, stage, opts])
+  }, [enabled, api, stage])
 
   return useMemo(
     () => ({
@@ -321,12 +308,6 @@ export function useZoom(
       panBy: (dx: number, dy: number) => {
         const z = live.current
         api.commit(api.constrain(z.s, z.tx + dx, z.ty + dy), true)
-      },
-      /** Scale s (relative to fit), centred across, with the image's top at the top of the stage. */
-      zoomTo: (s: number) => {
-        const w = fitRef.current?.w ?? 0
-        // constrain clamps ty to the top edge; tx = w(1 - s)/2 keeps the centre where the fit box's centre is.
-        api.commit(api.constrain(s, (w * (1 - s)) / 2, Number.POSITIVE_INFINITY), true)
       },
     }),
     [state, badge, api, stage],

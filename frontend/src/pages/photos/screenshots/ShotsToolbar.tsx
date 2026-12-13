@@ -1,5 +1,5 @@
 // The Screenshots page's top bar, laid out like the photo grids': the search box (file names and the apps in them),
-// Filters (library, app, dates, recordings, order; the photo filters' drawer), Select and the thumbnail size.
+// Filters (library, app, dates, recordings, order; the photo filters' drawer), Select, the thumbnail label and size.
 // Search and filters live in the URL, so the page reads them from there.
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -8,9 +8,10 @@ import { Field, FieldGroup, FieldRow, Input, Select, Switch } from '../../../com
 import { choice, FilterButton, FilterDrawer } from '../Filters'
 import type { Zoom } from '../PhotoStream'
 import { SearchBox, type SearchScope } from '../Search'
-import { SelectToggle, ZoomSwitch } from '../ToolbarControls'
+import { LabelMenu, SelectToggle, ZoomSwitch } from '../ToolbarControls'
 import { readShotFilters, SHOT_FILTERS, type ShotFilters, shotSummaryQuery } from './api'
 import { shotSelection } from './ShotsBar'
+import { shotLabel } from './shotLabel'
 
 const PATH = '/photos/screenshots'
 
@@ -40,6 +41,7 @@ export function ShotsTopbar({ zoom, setZoom }: { zoom: Zoom; setZoom: (z: Zoom) 
       <SearchBox scope={shotSearch} />
       <FilterButton count={SHOT_FILTERS.filter((k) => params.get(k)).length} drawer={(close) => <ShotFiltersDrawer onClose={close} />} />
       <SelectToggle selection={shotSelection} noun="screenshots" />
+      <LabelMenu pref={shotLabel} />
       <ZoomSwitch zoom={zoom} setZoom={setZoom} />
     </>
   )

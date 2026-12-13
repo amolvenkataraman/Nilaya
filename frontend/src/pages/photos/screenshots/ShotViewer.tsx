@@ -1,7 +1,5 @@
-// The screenshot viewer: the photo viewer's frame (ViewerFrame) tuned for reading. "Width" fills the screen's width
-// and "1:1" shows one image pixel per screen pixel, both from the top; a tall scrolling capture opens at width,
-// and a plain wheel scrolls a zoomed screenshot like a page (Ctrl+wheel and pinch zoom). Copy puts the image on
-// the clipboard; download, hide, move to Photos and delete are in the bar. Keys: W width, 1 for 1:1, C copy.
+// The screenshot viewer: the photo viewer's frame (ViewerFrame), zoom included, with a screenshot's actions. Copy
+// puts the image on the clipboard; download, hide, move to Photos and delete are in the bar. Keys: C copy.
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
@@ -12,20 +10,11 @@ import { canCopyImages, copyImage } from '../../../lib/clipboard'
 import { cn } from '../../../lib/cn'
 import { fmtTime } from '../../../lib/dates'
 import { usePref } from '../../../lib/storage'
-import type { Fit } from '../useZoom'
 import { roundBtn } from '../ViewerActions'
 import { useViewerList, ViewerFrame, viewerDate } from '../ViewerFrame'
 import { dim } from '../ViewerMedia'
 import { deleteShots, hideShots, moveToPhotos, type Shot, shotQuery, useManyLibraries } from './api'
 import { ShotInfo } from './ShotInfo'
-
-/** Scale (relative to fit) that shows the image's pixels 1:1 on this screen. */
-const actual = (fit: Fit) => 1 / (fit.f * (window.devicePixelRatio || 1))
-/** Scale that fills the stage's width (the fit box is centred, so the stage is w + 2·ox wide), never past 1:1. */
-const widthScale = (fit: Fit) => Math.max(1, Math.min((fit.w + 2 * fit.ox) / fit.w, Math.max(1, actual(fit))))
-const TALL = 2.5
-
-const textBtn = cn(roundBtn, 'w-auto px-2.5 text-xs font-semibold')
 
 export function ShotViewer({
   id,
@@ -75,34 +64,9 @@ export function ShotViewer({
           </>
         }
         position={position}
-        // A double click or tap goes to the width (never past 1:1), and at least 2.5×: readable in one step.
-        zoomOptions={(fit) => ({
-          max: fit ? Math.max(8, actual(fit) * 2) : 8,
-          wheelPans: true,
-          tap: fit ? Math.max(2.5, widthScale(fit)) : undefined,
-        })}
-        // A tall scrolling capture opens at the screen's width, from its top.
-        onOpen={(zoom, fit) => shot && shot.aspect > 0 && 1 / shot.aspect > TALL && zoom.zoomTo(widthScale(fit))}
-        tools={(zoom, fit) =>
-          fit && (
-            <span className="flex max-md:hidden">
-              <button type="button" className={textBtn} onClick={() => zoom.reset()} title="Fit (0)">
-                Fit
-              </button>
-              <button type="button" className={textBtn} onClick={() => zoom.zoomTo(widthScale(fit))} title="Fit width (W)">
-                Width
-              </button>
-              <button type="button" className={textBtn} onClick={() => zoom.zoomTo(actual(fit))} title="Actual pixels (1)">
-                1:1
-              </button>
-            </span>
-          )
-        }
-        onKey={(e, zoom, fit) => {
-          if (e.key === 'c' && canCopyImages() && !shot?.video) copy()
-          else if (fit && e.key === 'w') zoom.zoomTo(widthScale(fit))
-          else if (fit && e.key === '1') zoom.zoomTo(actual(fit))
-          else return false
+        onKey={(e) => {
+          if (e.key !== 'c' || !canCopyImages() || shot?.video) return false
+          copy()
           return true
         }}
         actions={

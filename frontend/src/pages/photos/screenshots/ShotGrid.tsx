@@ -1,30 +1,29 @@
-// The screenshots grid, the photo stream's counterpart (same select mode, loading, paging and windowing):
-// month sections (days would mostly hold one or two screenshots) of justified rows, tuned for screenshots'
-// shapes. Rows are taller than the photo stream's, so a phone screenshot's thumbnail is wide enough to recognise;
-// a tall scrolling capture is shown as its top (cropped to 1:3, like a phone screen) and a very wide desktop
-// capture is cropped to 2.4:1, so neither takes over a row. Click opens the viewer; in select mode (or with
-// Ctrl/Shift, or a long press) clicks pick screenshots for the bar's bulk actions.
+// The screenshots grid, laid out like the photo timeline (PhotoStream): day sections with the same headers, the
+// same row heights per thumbnail size, the label in the bottom-left corner (time, resolution, size or app:
+// shotLabel) and the same select mode, paging and windowing. One difference: a tall scrolling capture is shown as
+// its top (cropped to 1:3) and a very wide one cropped to 2.4:1, so neither becomes a sliver or takes over a row.
+// Click opens the viewer; in select mode (or with Ctrl/Shift, or a long press) clicks pick screenshots for the
+// bar's bulk actions.
 import type { UseInfiniteQueryResult } from '@tanstack/react-query'
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { ErrorBox } from '../../../components/ui'
 import { safeHref } from '../../../lib/api'
 import { cn } from '../../../lib/cn'
-import { fmtDate } from '../../../lib/dates'
+import { fmtDate, groupByDay } from '../../../lib/dates'
 import { fmtBytes, plural } from '../../../lib/format'
 import type { Box } from '../../../lib/justify'
 import { useDayRule, userDay } from '../../../lib/preferences'
 import { useLatest } from '../../../lib/useLatest'
 import { useLongPress } from '../../../lib/useLongPress'
 import { JustifiedDays, useStableSections } from '../JustifiedDays'
-import { StreamSkeleton, useNextPage, useStreamLayout, videoBadge, type Zoom } from '../PhotoStream'
+import { ROW_REM, StreamSkeleton, tileText, useNextPage, useStreamLayout, videoBadge, type Zoom } from '../PhotoStream'
 import { PickAll, pickedImg, TileCheck, tileBg, tileShade } from '../TilePick'
-import { fmtDuration } from '../util'
+import { dayLabel, fmtDuration } from '../util'
 import { type Shot, useManyLibraries } from './api'
 import { ShotsBar, shotSelection } from './ShotsBar'
+import { shotLabel, shotLabelText, shotTitle } from './shotLabel'
 
-/** Target row height in rem: [phone, desktop]. */
-const ROW_REM: Record<Zoom, [number, number]> = { s: [8, 12], m: [11, 18], l: [16, 26] }
 /** Shown aspect range: a tall capture shows its top, a panorama-wide one its middle. */
 const MIN_ASPECT = 1 / 3
 const MAX_ASPECT = 2.4
@@ -50,10 +49,14 @@ const Tile = memo(function Tile({
   const mode = shotSelection.useSelect((s) => s.mode)
   const picked = shotSelection.useSelect((s) => s.picked.has(shot.id))
   const press = useLongPress(() => shotSelection.toggle(shot, order()))
+  const text = shotLabelText(shot, shotLabel.use())
+  const many = useManyLibraries()
   const src = safeHref(shot.thumb_url)
   const [loaded, setLoaded] = useState(false)
   const tall = shot.aspect < MIN_ASPECT
   const when = shot.date_taken ? new Date(shot.date_taken) : null
+  // The label's room: the tile less its margins, and less the "↓ 4×" badge on a tall capture.
+  const room = width - (tall ? 64 : 12)
   return (
     <button
       type="button"
@@ -66,7 +69,9 @@ const Tile = memo(function Tile({
       style={{ width, height }}
       aria-label={`${shot.video ? 'Screen recording' : 'Screenshot'}${when ? ` from ${fmtDate(when, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}${shot.app ? `, ${shot.app}` : ''}`}
       aria-pressed={mode ? picked : undefined}
-      title={shot.app || undefined}
+      onPointerEnter={(e) => {
+        e.currentTarget.title = shotTitle(shot, many)
+      }}
       onClick={(e) => {
         if (press.consumed()) return
         if (mode || e.shiftKey || e.metaKey || e.ctrlKey) {
@@ -93,6 +98,11 @@ const Tile = memo(function Tile({
         />
       )}
       <TileCheck picked={picked} mode={mode} onPick={(e) => shotSelection.toggle(shot, order(), e.shiftKey)} />
+      {text && room >= 40 && (
+        <span className={tileText} style={{ maxWidth: room }}>
+          {text}
+        </span>
+      )}
       {tall && (
         // A scrolling capture: the tile shows its top; the badge says there's more below.
         <span className="absolute right-1.5 bottom-1.5 z-1 inline-flex items-center rounded-full bg-[rgba(0,0,0,0.55)] px-1.5 text-3xs leading-normal text-white">
@@ -110,15 +120,13 @@ const Tile = memo(function Tile({
   )
 })
 
-type Month = { key: string; label: string; items: Shot[] }
+type Day = ReturnType<typeof groupByDay<Shot>>[number]
 
-const monthLabel = (d: Date, now = new Date()) =>
-  fmtDate(d, d.getFullYear() === now.getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' })
-
-/** "April 2025  Phone · Laptop    12 screenshots · 1 recording · 8.1 MB" (the libraries, when there are several),
- *  with pick-all, like a photo day. */
-function MonthHeader({ month }: { month: Month }) {
-  const { items, label } = month
+/** "Fri, Jul 31  Phone · Laptop    12 screenshots · 1 recording · 8.1 MB" (the libraries, when there are several),
+ *  with select-all-of-the-day, like a photo day's header. */
+function DayHeader({ day }: { day: Day }) {
+  const { items, date } = day
+  const label = date ? dayLabel(date) : 'Undated'
   const all = shotSelection.useSelect((s) => s.picked.size > 0 && items.every((x) => s.picked.has(x.id)))
   const many = useManyLibraries()
   const libraries = many ? [...new Set(items.map((x) => x.library))] : []
@@ -140,7 +148,7 @@ function MonthHeader({ month }: { month: Month }) {
     </h2>
   )
 }
-const renderHeader = (m: Month) => <MonthHeader month={m} />
+const renderHeader = (d: Day) => <DayHeader day={d} />
 
 export function ShotGrid({
   list,
@@ -158,19 +166,9 @@ export function ShotGrid({
   const { ref, width, target, gap, sectionGap, headerGuess } = useStreamLayout(ROW_REM, zoom)
   const rule = useDayRule()
 
-  // By the user's day (a 1:30 am screenshot belongs to the evening before), then its month.
-  const months = useStableSections(
-    useMemo(() => {
-      const out: Month[] = []
-      for (const s of items) {
-        const day = s.date_taken ? userDay(s.date_taken, rule) : null
-        const key = day ? `${day.getFullYear()}-${day.getMonth()}` : 'undated'
-        const last = out[out.length - 1]
-        if (last?.key === key) last.items.push(s)
-        else out.push({ key, label: day ? monthLabel(day) : 'Undated', items: [s] })
-      }
-      return out
-    }, [items, rule]),
+  // By the user's day, as the timeline groups photos (a 1:30 am screenshot belongs to the evening before).
+  const days = useStableSections(
+    useMemo(() => groupByDay(items, (s) => s.date_taken && userDay(s.date_taken, rule).toISOString()), [items, rule]),
   )
 
   const itemsRef = useLatest(items)
@@ -201,7 +199,7 @@ export function ShotGrid({
       ) : (
         width > 0 && (
           <JustifiedDays
-            sections={months}
+            sections={days}
             width={width}
             target={target}
             gap={gap}

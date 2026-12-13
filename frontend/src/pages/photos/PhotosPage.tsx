@@ -16,6 +16,7 @@ import type { Zoom } from './PhotoStream'
 import { SearchBox } from './Search'
 import { SuperlativesPage } from './Superlatives'
 import { PEOPLE } from './people'
+import { tileLabel } from './tileLabel'
 import { LabelMenu, SelectToggle, ZoomSwitch } from './ToolbarControls'
 import { Sidebar } from './PhotosSidebar'
 import { TimelinePage } from './Timeline'
@@ -72,7 +73,7 @@ export default function PhotosPage() {
               <>
                 <FiltersButton />
                 <SelectToggle />
-                <LabelMenu />
+                <LabelMenu pref={tileLabel} />
                 <ZoomSwitch zoom={zoom} setZoom={setZoom} />
               </>
             )}
