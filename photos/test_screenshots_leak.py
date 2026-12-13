@@ -21,8 +21,8 @@ from Comptech.api_v2 import api
 from map.models import Location, LocationGroup
 from users.models import ComptechUser
 
-from .models import (Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo, ShareAlbum_Subscriber,
-                     refresh_photo_matviews)
+from .models import (Album, Album_Subscriber, Face, FaceAssignment, Person, Photo, ShareAlbum, ShareAlbum_Photo,
+                     ShareAlbum_Subscriber, refresh_photo_matviews)
 from .screenshots.models import Screenshot
 
 PREFIXES = ("/api/v2/photos", "/api/v2/places", "/api/v2/calendar/insights")
@@ -59,6 +59,11 @@ class ScreenshotLeakTests(TestCase):
         ShareAlbum_Photo.objects.create(sharealbum=self.shared, photo=self.photo)
         group = LocationGroup.objects.create(name="Mine", owner=self.me)
         self.place = Location.objects.create(name="Home", group=group, latitude=LAT, longitude=LON)
+        self.face = Face.objects.create(photo=self.photo, x=0, y=0, w=10, h=10, score=900, model=1,
+                                        embedding=bytes(512), quality=100)
+        self.person = Person.objects.create(owner=self.me, name="Ann", centroid=bytes(512), cover=self.face)
+        FaceAssignment.objects.create(account=self.me, face=self.face, person=self.person,
+                                      source=FaceAssignment.CONFIRMED)
         self.client.force_login(self.me)
 
     def alike(self, album, name):
@@ -111,7 +116,8 @@ class ScreenshotLeakTests(TestCase):
         if name == "category":
             return schema.get("enum") or ["cities", "countries", "cameras", "objects"]
         return {"album_id": [self.shared.id], "photo_id": [self.photo.id, shot_id],
-                "place_id": [self.place.id], "group_id": [self.place.group_id]}[name]
+                "place_id": [self.place.id], "group_id": [self.place.group_id], "face_id": [self.face.id],
+                "person_id": [self.person.id]}[name]
 
     def snapshot(self, shot_id):
         cache.clear()  # cached aggregates would hide a leak
@@ -182,6 +188,7 @@ ALLOWED = {
     "photos/screenshots/moves.py": 2,
     "photos/screenshots/ingest.py": 1,  # held_in: an Ingest file already a photo or a screenshot isn't routed again
     "photos/screenshots/api.py": 2,  # the user's screenshot libraries (subscriptions of kind "screenshots")
+    "photos/people.py": 2,          # writes only: a library's or a moved screenshot's faces markers dropped
     "photos/api_libraries.py": 3,   # Photos › Libraries: either kind's libraries, their counts; a new one's owner
     "analytics/middleware.py": 1,   # its own table
 }

@@ -30,11 +30,7 @@ export function NameDialog({ person, onClose }: { person: PhotoPerson; onClose: 
       footer={
         <>
           <DialogCancel />
-          <Button
-            variant="primary"
-            disabled={save.isPending || !name.trim()}
-            onClick={saveName}
-          >
+          <Button variant="primary" disabled={save.isPending || !name.trim()} onClick={saveName}>
             Save name
           </Button>
         </>

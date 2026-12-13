@@ -4,7 +4,8 @@ the Screenshots page's "Move to photos"), and finding screenshots among photos.
 The file moves with it, to where ingest would have put it (`<year>/<month>/`), with a rename on the same disk,
 else a copy that is compared byte for byte before the source goes. The row keeps its id, so its thumbnail and
 everything pointing at it stay; its kind, library and path change, its signed URLs follow (regen_hashes) and its
-thumbnail is made again for the other kind's box. A screenshot leaves every shared album first, and stops being any album's cover. Copies of the file
+thumbnail is made again for the other kind's box. A screenshot leaves every shared album first, stops being any
+album's cover and loses its faces (photos.people.leave). Copies of the file
 still in the old library's Ingest go too, as when a photo is deleted (indeximg.delete_photos): the next ingest
 would bring it back there."""
 
@@ -16,6 +17,7 @@ import os
 from django.db import transaction
 
 from photos import cache as photo_cache
+from photos import people
 from photos.indeximg import copies_in, date_folder, ingest_by_size, ingest_lock, library_slot, place, same_content
 from photos.models import PHOTO, SCREENSHOTS, Photo, ShareAlbum, ShareAlbum_Photo
 from photos.photofile import make_naive
@@ -68,6 +70,7 @@ def move(photo, target, ingest_copies=ingest_by_size):
         if target.kind == SCREENSHOTS:
             ShareAlbum_Photo.objects.filter(photo_id=photo.pk).delete()
             ShareAlbum.objects.filter(cover_photo_id=photo.pk).update(cover_photo=None)
+            people.leave(photo)
         ScreenshotCandidate.objects.filter(photo_id=photo.pk).update(verdict=target.photo_kind)
     moved = Photo.all_kinds.select_related("album").get(pk=photo.pk)
     moved.gen_thumbnail()  # the other kind's box; also regenerates the signed hashes

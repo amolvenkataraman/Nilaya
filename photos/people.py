@@ -207,14 +207,29 @@ def switch(album, on):
         from .tasks import find_faces
         transaction.on_commit(lambda: find_faces.delay([album.id]))
         return
-    touched = set(FaceAssignment.objects.filter(face__photo__album=album).exclude(person=None)
-                  .values_list("person_id", flat=True))
-    Face.objects.filter(photo__album=album).delete()
+    touched = _delete(Face.objects.filter(photo__album=album))
     with connection.cursor() as c:  # one statement however big the library: drop the "faces" key
         c.execute(f"UPDATE {Photo._meta.db_table} SET ai_index_info = "
                   + ("ai_index_info - 'faces'" if connection.vendor == "postgresql"
                      else "json_remove(ai_index_info, '$.faces')") + " WHERE album_id = %s", [album.id])
     refresh(touched)
+
+
+def leave(photo):
+    """A photo moved into a screenshot library (photos.screenshots.moves): its faces go, as when its library's
+    scanning is switched off. Faces reach their photo through a relation, past the photos-only manager, so a kept
+    one would put the screenshot back in People. Moved back, it's looked at afresh."""
+    touched = _delete(Face.objects.filter(photo=photo))
+    info = {k: v for k, v in (photo.ai_index_info or {}).items() if k != "faces"}
+    Photo.all_kinds.filter(pk=photo.pk).update(ai_index_info=info)
+    refresh(touched)
+
+
+def _delete(faces):
+    """Delete these faces, and with them every account's names for them; the people that had them (to refresh)."""
+    touched = set(FaceAssignment.objects.filter(face__in=faces).exclude(person=None).values_list("person_id", flat=True))
+    faces.delete()
+    return touched
 
 
 def people(user):

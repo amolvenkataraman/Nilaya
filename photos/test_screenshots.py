@@ -11,7 +11,7 @@ from unittest import mock
 from django.test import override_settings
 from PIL import Image
 
-from .models import Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo
+from .models import Album, Album_Subscriber, Face, FaceAssignment, Person, Photo, ShareAlbum, ShareAlbum_Photo
 from .screenshots import detect, moves
 from .screenshots.models import Screenshot, ScreenshotCandidate
 from .test_ingest import IngestCase, jpeg
@@ -196,6 +196,20 @@ class MoveTests(ScreenshotCase):
         back = Photo.objects.get()
         self.assertEqual((back.id, back.filepath, back.thumbnail_height <= 200), (photo.id, photo.filepath, True))
         self.assertEqual(self.ingest_screens(), [])
+
+    def test_a_photo_moved_to_screenshots_loses_its_faces(self):
+        png(self.ingest + "selfie.png", size=(1080, 2400))
+        photo = self.run_ingest()[0]
+        Photo.objects.filter(id=photo.id).update(ai_index_info={"faces": 1, "blur_score": 9.0})
+        face = Face.objects.create(photo=photo, x=0, y=0, w=10, h=10, score=900, model=1, embedding=bytes(512),
+                                   quality=100)
+        ann = Person.objects.create(owner=self.user, name="Ann", centroid=bytes(512), cover=face)
+        FaceAssignment.objects.create(account=self.user, face=face, person=ann, source=FaceAssignment.CONFIRMED)
+        self.assertEqual(moves.move_many([Photo.objects.get(id=photo.id)], self.screens), ([photo.id], {}))
+        self.assertFalse(Face.objects.exists())
+        ann.refresh_from_db()  # named: kept, with no face to show
+        self.assertIsNone(ann.cover_id)
+        self.assertEqual(Photo.all_kinds.get(id=photo.id).ai_index_info, {"blur_score": 9.0})  # looked at again if back
 
     def test_moving_to_photos_deletes_the_copy_in_the_screenshot_librarys_ingest(self):
         png(self.shots_dir + "Ingest/Pixel/chart.png", size=(800, 600))
