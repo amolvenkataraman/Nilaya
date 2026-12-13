@@ -6,7 +6,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { Icon } from '../../components/Icon'
 import { Button, buttonClass, chipClass, Menu, MenuItem, pageClass, PageHead, Segmented } from '../../components/ui'
 import { plural } from '../../lib/format'
-import { FaceThumb } from './FaceThumb'
+import { PersonFace } from './FaceThumb'
 import { FacesReview } from './FacesReview'
 import { PEOPLE, type PhotoPerson, personName, usePeople, useUpdatePerson } from './people'
 import { MergeDialog, NameDialog, PersonPicker } from './PersonDialogs'
@@ -47,19 +47,7 @@ export function PersonPage({ zoom }: { zoom: Zoom }) {
         >
           <Icon name="chevronLeft" size={18} />
         </Link>
-        {person.cover ? (
-          <FaceThumb
-            src={person.cover.thumb_url}
-            box={person.cover.box}
-            aspect={person.cover.aspect}
-            lazy={false}
-            className="size-18 rounded-full border border-border max-md:size-14"
-          />
-        ) : (
-          <span className="grid size-18 flex-none place-items-center rounded-full bg-surface-2 text-muted max-md:size-14">
-            <Icon name="user" size={28} />
-          </span>
-        )}
+        <PersonFace person={person} lazy={false} className="size-18 rounded-full max-md:size-14" />
         <div className="grid min-w-0 flex-1 gap-0.75">
           <div className="flex min-w-0 items-center gap-2 max-md:flex-wrap max-md:gap-y-1">
             <h1 className="m-0 min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">

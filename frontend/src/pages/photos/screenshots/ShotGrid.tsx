@@ -7,7 +7,7 @@
 import type { UseInfiniteQueryResult } from '@tanstack/react-query'
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../../components/Icon'
-import { ErrorBox, useIsPhone } from '../../../components/ui'
+import { ErrorBox } from '../../../components/ui'
 import { safeHref } from '../../../lib/api'
 import { cn } from '../../../lib/cn'
 import { fmtDate } from '../../../lib/dates'
@@ -17,7 +17,7 @@ import { useDayRule, userDay } from '../../../lib/preferences'
 import { useLatest } from '../../../lib/useLatest'
 import { useLongPress } from '../../../lib/useLongPress'
 import { JustifiedDays, useStableSections } from '../JustifiedDays'
-import { remPx, StreamSkeleton, useNextPage, useWidth, videoBadge, type Zoom } from '../PhotoStream'
+import { StreamSkeleton, useNextPage, useStreamLayout, videoBadge, type Zoom } from '../PhotoStream'
 import { PickAll, pickedImg, TileCheck, tileBg, tileShade } from '../TilePick'
 import { fmtDuration } from '../util'
 import { type Shot, useManyLibraries } from './api'
@@ -28,6 +28,8 @@ const ROW_REM: Record<Zoom, [number, number]> = { s: [8, 12], m: [11, 18], l: [1
 /** Shown aspect range: a tall capture shows its top, a panorama-wide one its middle. */
 const MIN_ASPECT = 1 / 3
 const MAX_ASPECT = 2.4
+/** A phone screen's height / width: a tall capture's badge counts screens of it. */
+const SCREEN = 2.2
 
 const shown = (a: number) => (Number.isFinite(a) && a > 0 ? Math.min(Math.max(a, MIN_ASPECT), MAX_ASPECT) : 0.5)
 
@@ -95,7 +97,7 @@ const Tile = memo(function Tile({
         // A scrolling capture: the tile shows its top; the badge says there's more below.
         <span className="absolute right-1.5 bottom-1.5 z-1 inline-flex items-center rounded-full bg-[rgba(0,0,0,0.55)] px-1.5 text-3xs leading-normal text-white">
           <Icon name="arrowDown" size={10} />
-          {Math.round(1 / shot.aspect / 2.2)}×
+          {Math.round(1 / shot.aspect / SCREEN)}×
         </span>
       )}
       {shot.video && (
@@ -153,12 +155,8 @@ export function ShotGrid({
   onOpen: (id: string) => void
   empty: ReactNode
 }) {
-  const [ref, width] = useWidth<HTMLDivElement>()
+  const { ref, width, target, gap, sectionGap, headerGuess } = useStreamLayout(ROW_REM, zoom)
   const rule = useDayRule()
-  const phone = useIsPhone()
-  const rem = remPx()
-  const target = Math.round(rem * ROW_REM[zoom][phone ? 0 : 1])
-  const gap = Math.max(2, Math.round(rem * (phone ? 0.125 : 0.25)))
 
   // By the user's day (a 1:30 am screenshot belongs to the evening before), then its month.
   const months = useStableSections(
@@ -207,8 +205,8 @@ export function ShotGrid({
             width={width}
             target={target}
             gap={gap}
-            sectionGap={Math.round(rem * 1.25)}
-            headerGuess={Math.round(rem * (phone ? 3 : 1.93))}
+            sectionGap={sectionGap}
+            headerGuess={headerGuess}
             renderHeader={renderHeader}
             renderTile={renderTile}
             shownAspect={shown}

@@ -5,13 +5,13 @@ The file moves with it, to where ingest would have put it (`<year>/<month>/`), w
 else a copy that is compared byte for byte before the source goes. The row keeps its id, so its thumbnail and
 everything pointing at it stay; its kind, library and path change, its signed URLs follow (regen_hashes) and its
 thumbnail is made again for the other kind's box. A screenshot leaves every shared album first, stops being any
-album's cover and loses its faces (photos.people.leave). Copies of the file
-still in the old library's Ingest go too, as when a photo is deleted (indeximg.delete_photos): the next ingest
-would bring it back there."""
+album's cover and loses its faces (photos.people.leave). Copies of the file still in the old library's Ingest go
+too, as when a photo is deleted (indeximg.delete_photos): the next ingest would bring it back there."""
 
 import contextlib
 import datetime
 import errno
+import functools
 import os
 
 from django.db import transaction
@@ -51,7 +51,7 @@ def move(photo, target, ingest_copies=ingest_by_size):
     if photo.album.kind == target.kind:
         raise CantMove("It's in a library of that kind already")
     if photo.raw_filepath or photo.orig_filepath:
-        raise CantMove("It has a RAW or original file next to it")  # prototype: those stay photos
+        raise CantMove("It has a RAW or original file next to it")  # RAW/original pairs stay photos
     src = photo.get_filepath()
     if not os.path.isfile(src):
         raise CantMove("Its file is missing")
@@ -87,8 +87,8 @@ def move_many(photos, target):
         if not all(held):
             return [], {str(p.id): "An ingest of one of these libraries is running; try again when it's done"
                         for p in photos}
-        walked = {}  # each old library's Ingest, walked once (ingest_by_size) however many items leave it
-        ingest_copies = lambda location: walked.setdefault(location, ingest_by_size(location))  # noqa: E731
+        # Each old library's Ingest is walked once, however many items leave it.
+        ingest_copies = functools.cache(ingest_by_size)
         for p in photos:
             try:
                 moved.append(move(p, target, ingest_copies).id)

@@ -3,12 +3,12 @@
 import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { Icon } from '../../components/Icon'
-import { BarList, ChartCard, Columns, type Series, series as slot } from '../../components/charts'
+import { BarList, ChartCard, Columns, type Series } from '../../components/charts'
 import { InlineFail } from '../../components/resilience'
 import { pageClass, PageHead, QueryView, SkeletonRows } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { fmtDate, fmtHour, weekdayName } from '../../lib/dates'
-import { StatTile, Unit, cardGridClass, smallSelectClass, tilesClass } from './StatCards'
+import { fmtDate, fmtHour, fmtHourTick, weekdayName } from '../../lib/dates'
+import { PHOTO_COLOUR, StatTile, Unit, VIDEO_COLOUR, cardGridClass, smallSelectClass, tilesClass } from './StatCards'
 import { type MonthCount, type Series as MediaSeries, monthKey, n, pct, statsOf, statsQuery } from './statsData'
 import { fmtHms } from './util'
 import { placeText } from '../../lib/format'
@@ -43,11 +43,9 @@ type Counts = { photos: number; videos: number; length_s: number }
 const pick = (s: Counts, k: Kind) => (k === 'all' ? s.photos + s.videos : k === 'photo' ? s.photos : k === 'video' ? s.videos : s.length_s)
 const fmtKind = (k: Kind) => (v: number) =>
   k === 'duration' ? fmtHms(v) : `${n(v)} ${k === 'photo' ? 'photos' : k === 'video' ? 'videos' : 'items'}`
-const PHOTOS = slot(0)
-const VIDEOS = slot(1)
 const LEGEND = [
-  { label: 'Photos', color: PHOTOS },
-  { label: 'Videos', color: VIDEOS },
+  { label: 'Photos', color: PHOTO_COLOUR },
+  { label: 'Videos', color: VIDEO_COLOUR },
 ]
 
 /** The chart's series for a media switch: photos and videos stacked, or the one asked for in its own colour. */
@@ -55,11 +53,11 @@ function kindSeries(rows: Counts[], k: Kind): Series[] {
   const of = (key: keyof Counts) => rows.map((r) => r[key])
   if (k === 'all')
     return [
-      { name: 'Photos', values: of('photos'), color: PHOTOS },
-      { name: 'Videos', values: of('videos'), color: VIDEOS },
+      { name: 'Photos', values: of('photos'), color: PHOTO_COLOUR },
+      { name: 'Videos', values: of('videos'), color: VIDEO_COLOUR },
     ]
-  if (k === 'photo') return [{ name: 'Photos', values: of('photos'), color: PHOTOS }]
-  return [{ name: k === 'video' ? 'Videos' : 'Video duration', values: of(k === 'video' ? 'videos' : 'length_s'), color: VIDEOS }]
+  if (k === 'photo') return [{ name: 'Photos', values: of('photos'), color: PHOTO_COLOUR }]
+  return [{ name: k === 'video' ? 'Videos' : 'Video duration', values: of(k === 'video' ? 'videos' : 'length_s'), color: VIDEO_COLOUR }]
 }
 /** What the readout adds to the chosen series: the rest of the column's breakdown. */
 const tipExtra = (s: Counts, k: Kind) =>
@@ -227,9 +225,9 @@ function UploadHistory({ byMonth }: { byMonth: MonthCount[] }) {
   )
 }
 
-const DAYS = Array.from({ length: 31 }, (_, i) => String(i + 1))
-const DAY_TIPS = Array.from({ length: 31 }, (_, i) => `Day ${i + 1} of the month`)
-const range = (k: number, fn: (i: number) => string) => Array.from({ length: k }, (_, i) => fn(i))
+const times = (k: number, fn: (i: number) => string) => Array.from({ length: k }, (_, i) => fn(i))
+const DAYS = times(31, (i) => String(i + 1))
+const DAY_TIPS = times(31, (i) => `Day ${i + 1} of the month`)
 const hour = (h: number) => fmtHour(new Date(2000, 0, 1, h))
 const month = (i: number, style: 'short' | 'long') => fmtDate(new Date(2026, i, 15), { month: style })
 // Monday first, as the server sends them.
@@ -237,12 +235,12 @@ const weekday = (i: number, style: 'short' | 'long') => weekdayName(new Date(202
 /** The activity charts' axis labels and tips in the account's formats: per mount, not module constants, as a
  *  format change remounts the page. Hour ticks every 3 hours: "3p", or "15" on a 24-hour clock. */
 const activityLabels = () => ({
-  hours: range(24, (h) => hour(h).replace(/:00$/, '').replace(/\s/g, '').toLowerCase().replace(/m$/, '')),
-  hourTips: range(24, (h) => `${hour(h)}–${hour((h + 1) % 24)}`),
-  months: range(12, (i) => month(i, 'short')),
-  monthTips: range(12, (i) => month(i, 'long')),
-  weekdays: range(7, (i) => weekday(i, 'short')),
-  weekdayTips: range(7, (i) => weekday(i, 'long')),
+  hours: times(24, (h) => fmtHourTick(new Date(2000, 0, 1, h))),
+  hourTips: times(24, (h) => `${hour(h)}–${hour((h + 1) % 24)}`),
+  months: times(12, (i) => month(i, 'short')),
+  monthTips: times(12, (i) => month(i, 'long')),
+  weekdays: times(7, (i) => weekday(i, 'short')),
+  weekdayTips: times(7, (i) => weekday(i, 'long')),
 })
 const PERIODS = { week: 'Past 7 days', month: 'Past 30 days', ytd: 'Year to date', year: 'Past 365 days' } as const
 

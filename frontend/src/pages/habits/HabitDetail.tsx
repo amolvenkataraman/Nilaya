@@ -24,7 +24,7 @@ import { usePreferences } from '../../lib/preferences'
 import { useArchiveHabit, useDeleteHabit, useHabits, usePauseHabit, useStats, useToday, type Habit } from './api'
 import { DayDialog, type DayTarget } from './DayEditor'
 import { HabitBadge, HabitIcon, hc } from './HabitBadge'
-import { Heatmap, ScoreTrend, WeekdayRates } from './HabitCharts'
+import { HC, Heatmap, ScoreTrend, WeekdayRates } from './HabitCharts'
 import { HabitCheck, progressText } from './HabitRow'
 import { fmtNum, goalText, scheduleText, streakText } from './habitRules'
 import { habitPage } from './page'
@@ -167,7 +167,7 @@ export function HabitDetail({ id, onEdit }: { id: string; onEdit: (h: Habit) => 
               label="Habit strength"
               extra={
                 <span className="mt-1 block max-w-64">
-                  <Meter value={Math.round(s.score)} max={100} label="Habit strength" color="var(--hc)" />
+                  <Meter value={Math.round(s.score)} max={100} label="Habit strength" color={HC} />
                 </span>
               }
             >

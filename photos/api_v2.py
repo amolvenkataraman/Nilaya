@@ -250,7 +250,9 @@ def sidebar(request):
             "hidden_mode": get_hidden_mode(request)}
 
 
-@router.post("/ingest", response={202: dict}, summary="Import new files from your libraries' Ingest folders, screenshot libraries included (owners/editors)")
+@router.post("/ingest", response={202: dict},
+             summary="Import new files from your libraries' Ingest folders, screenshot libraries included "
+                     "(owners/editors)")
 def ingest(request):
     from .tasks import ingest_all_photos
     # Any kind of library: the task ingests screenshot libraries too.
@@ -362,7 +364,8 @@ class PhotoDetailOut(PhotoOut):
     @staticmethod
     def resolve_objects(o):
         ids = sorted(set((o.ai_index_info or {}).get("objects") or []))
-        return [{"id": i, "name": browse.object_label(i)} for i in ids if i in browse.ID_TO_NAMES]  # a retired label's id: not shown
+        # A retired label's id isn't shown.
+        return [{"id": i, "name": browse.object_label(i)} for i in ids if i in browse.ID_TO_NAMES]
     @staticmethod
     def resolve_faces(o, context): return api_people.photo_faces(o, context["request"].user)
     @staticmethod

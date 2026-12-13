@@ -108,7 +108,6 @@ const ALL: [...ShortcutGroup, app?: Switch][] = [
       ['e', 'Read / unread'],
       ['#', 'Delete'],
     ],
-    'notifications',
   ],
 ]
 

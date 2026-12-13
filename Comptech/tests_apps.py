@@ -75,6 +75,15 @@ class RegistryTests(SimpleTestCase):
             __import__(f"{package}.tasks")
         for spec in registry.INTEGRATIONS.values():
             self.assertTrue(set(spec["requires"]) <= set(registry.APPS), spec)
+        from feeds.models import Feed
+        self.assertEqual(everything.feeds, {kind for kind, _ in Feed.KINDS})
+
+    def test_every_django_app_belongs_to_the_core_or_an_app(self):
+        from django.apps import apps
+        owned = set(registry.CORE["django"]) | {name for spec in registry.APPS.values() for name in spec.get("django", ())}
+        ours = {c.label for c in apps.get_app_configs()
+                if Path(c.path).is_relative_to(settings.BASE_DIR) and "site-packages" not in Path(c.path).parts}
+        self.assertLessEqual(ours, owned)
 
     def test_every_beat_entry_belongs_to_a_part(self):
         self.assertEqual(set(settings.CELERY_BEAT_SCHEDULE), registry.beat_names())  # a test run has everything on
@@ -231,8 +240,7 @@ class AppOffTests(SignedIn):
             self.assertNotIn(name, switches.schedule(settings.CELERY_BEAT_SCHEDULE))
         for kind in spec.get("feeds", ()):
             self.assertEqual(self.post("/api/v2/feeds/", {"kind": kind, "name": "x"}).status_code, 404)
-        owned = [m for m in admin.site._registry if registry.OWNERS.get(f"{m._meta.app_label}.{m._meta.object_name}",
-                                                                     registry.OWNERS.get(m._meta.app_label)) == app]
+        owned = [m for m in admin.site._registry if registry.owner(m) == app]
         for model in owned:
             self.assertEqual(self.get(f"/admin/{model._meta.app_label}/{model._meta.model_name}/").status_code, 404, model)
         for route in spec.get("urls", ()):
@@ -319,6 +327,8 @@ class AppOffTests(SignedIn):
                 with override_settings(ROOT_URLCONF=module.__name__, MEDIA_ROOT=media):
                     clear_url_caches()
                     self.assertEqual(self.get(settings.MEDIA_URL + album).status_code, photo, off)
+                    for sneaky in ("/" + album, "users/../" + album):  # serve() normalises: so does the check
+                        self.assertEqual(self.get(settings.MEDIA_URL + sneaky).status_code, photo, (off, sneaky))
                     self.assertEqual(self.get(settings.MEDIA_URL + picture).status_code, 200, off)
             clear_url_caches()
 
@@ -390,6 +400,21 @@ class IntegrationTests(SignedIn):
         with switched("calendar.contacts"):
             self.assertEqual(self.post(url, {"contact_id": str(person.id)}).status_code, 400)
             self.assertEqual(self.post(url, {"name": "Bo", "email": "bo@example.com"}).status_code, 201)
+
+    def test_photos_contacts(self):
+        from contacts.models import Person as Contact
+        from photos.models import Person
+        contact = Contact.objects.create(owner=self.user, first_name="Ana")
+        person = Person.objects.create(owner=self.user, name="A", contact=contact, centroid=bytes(512))
+        url = f"/api/v2/photos/people/{person.id}"
+        self.assertEqual(person.label, contact.name)
+        with switched("photos.contacts"):
+            self.assertIsNone(person.linked)
+            self.assertEqual(person.label, "A")  # the link is kept, not shown
+            r = self.client.patch(url, {"contact_id": str(contact.id)}, content_type="application/json")
+            self.assertEqual(r.status_code, 404)
+        r = self.client.patch(url, {"contact_id": str(contact.id)}, content_type="application/json")
+        self.assertEqual(r.status_code, 200, r.content)
 
     def test_places_photos(self):
         near = "/api/v2/places/photos-near?latitude=43.4&longitude=-80.5"

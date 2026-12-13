@@ -13,7 +13,7 @@ The models and every threshold are data: faces.json next to this file.
   crop x crop picture, before the recognizer sees it (the ArcFace alignment AuraFace was trained with).
 - "decode": the picture is decoded with both sides >= this (shared with objects, photos/AI/pipeline.py).
 - "detect": YuNet runs at the first long side; when it finds anything >= "second_pass_score", again at the second
-  (small faces), on the same decoded picture.
+  (small faces), on the same decoded picture. "nms", "top_k": YuNet's overlap threshold and most faces per pass.
 - "min_score", "min_face" (px wide in the decoded picture), "min_sharpness" (Laplacian variance of the aligned
   face): faces below any of them are not kept.
 - "cluster", "assign_similarity", "same_person" (merges to suggest): photos/people.py.
@@ -52,7 +52,7 @@ def not_done():
 
 def model_dir():
     """The folder with the face models (PHOTOS_FACE_MODELS), or None when faces are switched off with a blank value."""
-    path = getattr(settings, "PHOTOS_FACE_MODELS", Path(settings.BASE_DIR) / "models")
+    path = settings.PHOTOS_FACE_MODELS
     return Path(path) if path else None
 
 
@@ -163,18 +163,13 @@ class Engine:
 
     def __init__(self, folder, threads=1):
         import cv2
-        import onnxruntime as ort
+
+        from photos.AI import onnx
 
         cv2.setNumThreads(max(1, int(threads)))
         self.detector = cv2.FaceDetectorYN.create(str(folder / MODELS["detector"]["file"]), "", (320, 320),
-                                                  DATA["second_pass_score"], 0.3, 5000)
-        opts = ort.SessionOptions()
-        opts.intra_op_num_threads = max(1, int(threads))
-        opts.inter_op_num_threads = 1
-        opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        opts.log_severity_level = 3
-        self.session = ort.InferenceSession(str(folder / MODELS["recognizer"]["file"]), opts,
-                                            providers=["CPUExecutionProvider"])
+                                                  DATA["second_pass_score"], DATA["nms"], DATA["top_k"])
+        self.session = onnx.session(folder / MODELS["recognizer"]["file"], threads)
         self.input_name = self.session.get_inputs()[0].name
 
     def detect(self, rgb):
@@ -247,7 +242,7 @@ def load_engine():
     if why:
         logger.warning("Faces skipped: %s", why)
         return None
-    return Engine(model_dir(), threads=getattr(settings, "PHOTOS_AI_THREADS", 1))
+    return Engine(model_dir(), threads=settings.PHOTOS_AI_THREADS)
 
 
 # ---------------------------------------------------------------- the pipeline step (photos/AI/pipeline.py)
@@ -260,7 +255,7 @@ def to_row(photo, face):
                 model=MODEL_ID, embedding=direction(face["vector"]), quality=min(32767, round(face["quality"])))
 
 
-FOUND = ("frame", "x", "y", "w", "h", "score", "model", "embedding", "quality")  # what looking again rewrites
+RESCAN_FIELDS = ("frame", "x", "y", "w", "h", "score", "model", "embedding", "quality")  # what looking again rewrites
 
 
 def _box(face):
@@ -301,22 +296,22 @@ class Step:
         from photos.models import Album, Face
         if not Album.objects.filter(id=photo.album_id, faces=True).exists():
             return  # the library's face scanning was switched off while this batch ran
-        found = [to_row(photo, f) for f in self.embedded(photo, found)]
+        rows = [to_row(photo, f) for f in self.embedded(photo, found)]
         with transaction.atomic():
             # Looked at again (--force, a new model): a face found where one was keeps its id, and so who it is
             old = list(Face.objects.select_for_update().filter(photo=photo).only("id", "frame", "x", "y", "w", "h"))
-            for frame in {f.frame for f in found}:
-                was, now = [f for f in old if f.frame == frame], [f for f in found if f.frame == frame]
+            for frame in {f.frame for f in rows}:
+                was, now = [f for f in old if f.frame == frame], [f for f in rows if f.frame == frame]
                 for i, j in same_faces([_box(f) for f in was], [_box(f) for f in now]):
                     now[j].id = was[i].id
-            again = [f for f in found if f.id]
+            again = [f for f in rows if f.id]
             Face.objects.filter(photo=photo).exclude(id__in=[f.id for f in again]).delete()  # gone
-            Face.objects.bulk_update(again, FOUND)
-            Face.objects.bulk_create([f for f in found if not f.id])
+            Face.objects.bulk_update(again, RESCAN_FIELDS)
+            Face.objects.bulk_create([f for f in rows if not f.id])
         self.moved = self.moved or bool(again)
         photo.merge_ai_index_info(faces=MODEL_ID)
         self.albums_done.add(photo.album_id)
-        print(f"Photo {photo.id}{' (video)' if photo.video else ''}: {len(found)} face{'s' if len(found) != 1 else ''}")
+        print(f"Photo {photo.id}{' (video)' if photo.video else ''}: {len(rows)} face{'s' if len(rows) != 1 else ''}")
 
     def finish(self):
         from photos import people
@@ -325,8 +320,8 @@ class Step:
 
 
 def start(force=False):
-    from photos import people
-    albums = people.scanned_albums()
+    from photos.models import Album
+    albums = set(Album.objects.filter(faces=True).values_list("id", flat=True))
     if not albums:
         return None  # no library has face scanning on: nothing to look at, and the models aren't loaded
     engine = load_engine()

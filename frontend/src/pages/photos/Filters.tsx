@@ -91,7 +91,7 @@ export function FilterDrawer({
   )
 }
 
-/** A chip that toggles one choice in a drawer (objects, sharpness; a screenshot's device). */
+/** A chip that toggles one choice in a drawer (objects, sharpness; a screenshot library). */
 export const choice = (on: boolean) => cn(chipClass({ tone: on ? 'accent' : 'neutral' }), 'cursor-pointer', !on && 'hover:text-fg')
 
 function FiltersDrawer({ onClose }: { onClose: () => void }) {

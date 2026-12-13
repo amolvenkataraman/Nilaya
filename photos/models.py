@@ -1,5 +1,4 @@
 import datetime
-import logging
 import os
 import uuid
 from django.db import models, connection
@@ -7,6 +6,7 @@ from django.contrib.postgres.indexes import GinIndex
 from users.models import *
 from django.conf import settings
 
+from Comptech import registry
 from Comptech.colours import validate_hex
 from photos import signed
 from photos.photofile import EXIF_FIELDS, PhotoFile
@@ -333,12 +333,12 @@ class Person(models.Model):
     @property
     def linked(self):
         """The linked contact, while the photos.contacts integration is on; else None (the link is kept)."""
-        from Comptech import registry
         return self.contact if self.contact_id and registry.on("photos.contacts") else None
 
     @property
     def label(self):
-        return (self.linked.name if self.linked else self.name) or ""
+        contact = self.linked
+        return (contact.name if contact else self.name) or ""
 
 
 class FaceAssignment(models.Model):

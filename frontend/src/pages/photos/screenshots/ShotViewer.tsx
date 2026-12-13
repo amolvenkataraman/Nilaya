@@ -2,8 +2,8 @@
 // and "1:1" shows one image pixel per screen pixel, both from the top; a tall scrolling capture opens at width,
 // and a plain wheel scrolls a zoomed screenshot like a page (Ctrl+wheel and pinch zoom). Copy puts the image on
 // the clipboard; download, hide, move to Photos and delete are in the bar. Keys: W width, 1 for 1:1, C copy.
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { toast } from '../../../components/toast'
 import { Confirm, Menu, MenuItem, MenuSeparator } from '../../../components/ui'
@@ -14,7 +14,7 @@ import { fmtTime } from '../../../lib/dates'
 import { usePref } from '../../../lib/storage'
 import type { Fit } from '../useZoom'
 import { roundBtn } from '../ViewerActions'
-import { ViewerFrame, viewerDate } from '../ViewerFrame'
+import { useViewerList, ViewerFrame, viewerDate } from '../ViewerFrame'
 import { dim } from '../ViewerMedia'
 import { deleteShots, hideShots, moveToPhotos, type Shot, shotQuery, useManyLibraries } from './api'
 import { ShotInfo } from './ShotInfo'
@@ -41,19 +41,10 @@ export function ShotViewer({
   onNeedMore?: () => void
 }) {
   const qc = useQueryClient()
-  const index = items.findIndex((s) => s.id === id)
-  const single = useQuery({ ...shotQuery(id), enabled: index < 0 })
-  const shot = index >= 0 ? items[index] : single.data
-  const prev = index > 0 ? items[index - 1] : null
-  const next = index >= 0 && index < items.length - 1 ? items[index + 1] : null
+  const { item: shot, prev, next, missing, position, leave } = useViewerList(id, items, shotQuery(id), { onGo, onClose, onNeedMore })
   const [info, setInfo] = usePref<boolean>('app.photos.info', false)
   const [del, setDel] = useState(false)
-  const leave = () => (next ? onGo(next.id) : prev ? onGo(prev.id) : onClose())
   const href = shot ? safeHref(shot.url) : null
-
-  useEffect(() => {
-    if (index >= 0 && index >= items.length - 3) onNeedMore?.()
-  }, [index, items.length, onNeedMore])
 
   const copy = () => {
     const src = shot && safeHref(shot.view_url)
@@ -73,7 +64,7 @@ export function ShotViewer({
         nextItem={next}
         onGo={onGo}
         onClose={onClose}
-        missing={single.isError}
+        missing={missing}
         label="Screenshot viewer"
         title={
           <>
@@ -83,7 +74,7 @@ export function ShotViewer({
             </span>
           </>
         }
-        position={index >= 0 ? `${index + 1} of ${items.length}${onNeedMore ? '+' : ''}` : ''}
+        position={position}
         // A double click or tap goes to the width (never past 1:1), and at least 2.5×: readable in one step.
         zoomOptions={(fit) => ({
           max: fit ? Math.max(8, actual(fit) * 2) : 8,
@@ -108,7 +99,7 @@ export function ShotViewer({
           )
         }
         onKey={(e, zoom, fit) => {
-          if (e.key === 'c') copy()
+          if (e.key === 'c' && canCopyImages() && !shot?.video) copy()
           else if (fit && e.key === 'w') zoom.zoomTo(widthScale(fit))
           else if (fit && e.key === '1') zoom.zoomTo(actual(fit))
           else return false

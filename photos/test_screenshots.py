@@ -310,6 +310,9 @@ class ApiTests(ScreenshotCase):
         self.assertEqual((call("get", reader), call("get", other)), (200, 403))
         hide = {"data": {"ids": [str(Screenshot.objects.first().id)]}, "content_type": "application/json"}
         self.assertEqual((call("post", reader, "/hide", **hide), call("post", writer, "/hide", **hide)), (403, 200))
+        # Deleting files needs a signed-in browser, as for photos: not even a write key may.
+        self.assertEqual(call("post", writer, "/delete", **hide), 403)
+        self.assertEqual(Screenshot.objects.count(), 3)
 
     def test_review_move_and_keep(self):
         png(self.ingest + "a.png", size=(1080, 2400))

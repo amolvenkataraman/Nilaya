@@ -8,7 +8,10 @@ import { usePreferences } from '../../lib/preferences'
 import type { Habit, Stats } from './api'
 import { fmtNum, WEEKDAY_LETTERS } from './habitRules'
 
-const HC = 'var(--hc)'
+/** The habit's own colour (set on a parent by HabitBadge's hc). */
+export const HC = 'var(--hc)'
+/** Days of habit strength the trend shows. */
+const TREND_DAYS = 120
 /** Row labels by Date#getDay (only Monday, Wednesday and Friday are shown). */
 const DAY_LETTER: Record<number, string> = { 1: 'M', 3: 'W', 5: 'F' }
 
@@ -50,7 +53,7 @@ export function Heatmap({ stats, habit }: { stats: Stats; habit: Habit }) {
 }
 
 export function ScoreTrend({ points }: { points: { date: string; score: number }[] }) {
-  const data = useMemo(() => points.slice(-120), [points])
+  const data = useMemo(() => points.slice(-TREND_DAYS), [points])
   if (data.length < 2) return <div className="p-4 text-sm text-muted">Check in for a few days to see a trend.</div>
   return (
     <LineChart
@@ -67,6 +70,7 @@ export function ScoreTrend({ points }: { points: { date: string; score: number }
 }
 
 export function WeekdayRates({ stats, firstDay }: { stats: Stats; firstDay: FirstDay }) {
+  const days = inWeekOrder(stats.weekdays, firstDay)
   return (
     <Columns
       title="Completion by weekday"
@@ -74,18 +78,12 @@ export function WeekdayRates({ stats, firstDay }: { stats: Stats; firstDay: Firs
       series={[
         {
           name: 'Completion',
-          values: inWeekOrder(
-            stats.weekdays.map((w) => (w.rate == null ? null : w.rate * 100)),
-            firstDay,
-          ),
+          values: days.map((w) => (w.rate == null ? null : w.rate * 100)),
           color: HC,
         },
       ]}
       format={(v) => `${Math.round(v)}%`}
-      tipRows={(i) => {
-        const w = inWeekOrder(stats.weekdays, firstDay)[i]
-        return [{ value: `${w.done} of ${w.judged} days` }]
-      }}
+      tipRows={(i) => [{ value: `${days[i].done} of ${days[i].judged} days` }]}
       max={100}
       axis={false}
       height={110}

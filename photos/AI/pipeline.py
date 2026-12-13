@@ -12,6 +12,7 @@ this many seconds, a frame every this many seconds] in order, null for any lengt
 at a time.
 """
 
+import importlib
 import json
 import logging
 import time
@@ -60,8 +61,10 @@ def video_frames(path, length, box):
     import cv2
     cap = cv2.VideoCapture(str(path))
     try:
+        if not cap.isOpened():
+            return
         fps, total = cap.get(cv2.CAP_PROP_FPS), int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        if not cap.isOpened() or fps <= 0 or total <= 0:
+        if fps <= 0 or total <= 0:
             return
         step = max(1, int(fps * _every(length or total / fps)))
         for number in range(min(step // 2, total - 1), total, step)[:VIDEO["max_frames"]]:
@@ -91,7 +94,6 @@ def _pictures(photo, box):
 
 def start(names, force=False):
     """The steps (by module name in photos.AI) that are on, each started once for the batch."""
-    import importlib
     steps = []
     for name in names:
         try:

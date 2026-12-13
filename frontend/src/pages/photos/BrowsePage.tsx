@@ -1,7 +1,7 @@
 // Photos › Browse (/photos/browse): everything found in or read from your photos, a tab each. People first (your
-// people, PeopleTab; while this server looks for faces, or you have people from before), then every city, country, camera
-// and detected object with its photo count, filterable; a row opens the timeline filtered to it. The lists are the
-// same cached queries the filters drawer uses (browseQuery).
+// people, PeopleTab; while this server looks for faces, or you have people from before), then every city, country,
+// camera and detected object with its photo count, filterable; a row opens the timeline filtered to it. The lists
+// are the same cached queries the filters drawer uses (browseQuery).
 import { useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -15,7 +15,7 @@ import { n } from './statsData'
 import { useParamSetter } from './useParamSetter'
 import { placeText } from '../../lib/format'
 
-const PEOPLE = { id: 'people', label: 'People', icon: 'users' } as const
+const PEOPLE_TAB = { id: 'people', label: 'People', icon: 'users' } as const
 const LISTS = [
   { id: 'cities', label: 'Cities', icon: 'pin', param: 'city' },
   { id: 'countries', label: 'Countries', icon: 'globe', param: 'country' },
@@ -29,8 +29,8 @@ export function BrowsePage() {
   // Faces are looked for on this server: People first, and opened by default. Taken as so until the list says, as
   // it usually does. Without, the tab stays only for people found before.
   const faces = !people?.unavailable
-  const tabs = faces || people?.people.length ? [PEOPLE, ...LISTS] : LISTS
-  const tab = [PEOPLE, ...LISTS].find((t) => t.id === params.get('tab')) ?? (faces ? PEOPLE : LISTS[0])
+  const tabs = faces || people?.people.length ? [PEOPLE_TAB, ...LISTS] : LISTS
+  const tab = [PEOPLE_TAB, ...LISTS].find((t) => t.id === params.get('tab')) ?? (faces ? PEOPLE_TAB : LISTS[0])
   const [filter, setFilter] = useState('')
   const list = tab.id === 'people' ? null : tab
   const q = useQuery({ ...browseQuery(list?.id ?? 'cities'), enabled: !!list })

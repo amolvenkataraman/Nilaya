@@ -9,13 +9,12 @@ import datetime
 import uuid
 from typing import Literal, Optional
 
-from django.db import transaction
 from django.db.models import Count, Max, Min, Q, Sum
 from django.db.models.functions import TruncMonth
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
-from photos import cache as photo_cache
+from apikeys.models import ApiKey
 from photos import hidden as hidden_mode
 from photos import indeximg, models, signed
 from photos.api_common import IdsIn, PhotoOut, _page
@@ -23,14 +22,15 @@ from photos.days import day_range, user_tz
 
 from . import detect
 from .models import Screenshot
+from .moves import keep_as_photos, move_many
 
 router = Router(tags=["screenshots"])
 
 
-def libraries(user, editable=False):
-    """The user's screenshot libraries (ids), through their subscriptions (Album_Subscriber.all_kinds: the
+def libraries(user, kind=models.SCREENSHOTS, editable=False):
+    """The user's libraries of this kind (ids), through their subscriptions (Album_Subscriber.all_kinds: the
     default manager lists photo libraries only)."""
-    subs = models.Album_Subscriber.all_kinds.filter(user=user, album__kind=models.SCREENSHOTS)
+    subs = models.Album_Subscriber.all_kinds.filter(user=user, album__kind=kind)
     if editable:
         subs = subs.filter(subscribe_type__in=(0, 1))
     return subs.values("album_id")
@@ -38,7 +38,7 @@ def libraries(user, editable=False):
 
 def shots(request, editable=False):
     """Every screenshot this request may see (hidden ones only in show-hidden mode)."""
-    qs = Screenshot.objects.filter(album_id__in=libraries(request.user, editable))
+    qs = Screenshot.objects.filter(album_id__in=libraries(request.user, editable=editable))
     return hidden_mode.visible(qs, request)
 
 
@@ -74,7 +74,7 @@ class ScreenshotOut(Schema):
 
     @staticmethod
     def resolve_app(obj):
-        return detect.app_from_name(obj.filepath.rsplit("/", 1)[-1])
+        return detect.app_from_name(obj.filepath)
 
     @staticmethod
     def resolve_size_kb(obj):
@@ -111,9 +111,8 @@ def list_screenshots(request, before: Optional[datetime.datetime] = None, before
     if start or end:
         lo, hi = day_range(request.user, start or datetime.date(1970, 1, 1), end or datetime.date(2999, 12, 31))
         qs = qs.filter(date_taken__gte=lo, date_taken__lt=hi)
-    if q.strip():
-        text = q.strip()[:128]
-        qs = qs.filter(filepath__icontains=text)
+    if q := q.strip()[:128]:
+        qs = qs.filter(filepath__icontains=q)
     if video is not None:
         qs = qs.filter(video=video)
     return _page(qs, before, limit, before_id, oldest=order == "oldest")
@@ -164,9 +163,10 @@ def summary(request):
               qs.exclude(date_taken=None).annotate(m=TruncMonth("date_taken", tzinfo=user_tz(request.user)))
               .values("m").annotate(c=Count("id")).order_by("-m") if r["m"]]
     # Apps are in the names: one pass over them (short strings, a few ms for thousands).
-    apps = ((detect.app_from_name(path.rsplit("/", 1)[-1]), when) for path, when in qs.values_list("filepath", "date_taken"))
+    apps = [(app, when) for path, when in qs.values_list("filepath", "date_taken")
+            if (app := detect.app_from_name(path))]
     return {"count": agg["n"], "videos": agg["videos"], "size_kb": agg["size"] or 0, "first": agg["first"],
-            "last": agg["last"], "libraries": libs, "apps": _counts(((app, when) for app, when in apps if app), 30),
+            "last": agg["last"], "libraries": libs, "apps": _counts(apps, 30),
             "months": months, "review": _review(request.user).count()}
 
 
@@ -180,6 +180,8 @@ def screenshot(request, shot_id: uuid.UUID):
 
 @router.post("/delete", summary="Delete screenshots (their files too; owners/editors of the library)")
 def delete(request, payload: IdsIn):
+    if isinstance(getattr(request, "auth", None), ApiKey):
+        raise HttpError(403, "Deleting screenshots needs a signed-in browser session")
     items = list(shots(request, editable=True).filter(id__in=payload.ids).select_related("album"))
     indeximg.delete_photos(items)
     return {"deleted": len(items)}
@@ -201,15 +203,10 @@ def hide(request, payload: ShotHideIn):
 # ---------------------------------------------------------------- the review list and moves
 
 
-def _photo_libraries(user, editable=True):
-    subs = models.Album_Subscriber.objects.filter(user=user)  # photo libraries only
-    return (subs.filter(subscribe_type__in=(0, 1)) if editable else subs).values("album_id")
-
-
 def _routed(user):
     """Photos the user may move to screenshots: in a photo library they own or edit that sends its screenshots to a
     screenshot library they own or edit (Album.screenshots_to). Libraries that send them nowhere have no review."""
-    return models.Photo.objects.filter(album_id__in=_photo_libraries(user),
+    return models.Photo.objects.filter(album_id__in=libraries(user, models.PHOTOS, editable=True),
                                        album__screenshots_to__in=libraries(user, editable=True))
 
 
@@ -227,7 +224,6 @@ def _grouped(items, key):
 
 def _move(groups):
     """move_many for each (target, items) group: one answer for them all."""
-    from .moves import move_many
     moved, failed = [], {}
     for target, items in groups:
         done, why = move_many(items, target)
@@ -264,8 +260,8 @@ def move_to_screenshots(request, payload: IdsIn):
 
 @router.post("/review/keep", summary="Keep these as photos: they leave the review list for good")
 def keep(request, payload: IdsIn):
-    from .moves import keep_as_photos
-    mine = models.Photo.objects.filter(album_id__in=_photo_libraries(request.user), id__in=payload.ids)
+    mine = models.Photo.objects.filter(album_id__in=libraries(request.user, models.PHOTOS, editable=True),
+                                       id__in=payload.ids)
     return {"kept": keep_as_photos(mine.values("id"))}
 
 
@@ -277,14 +273,11 @@ class MoveBackIn(IdsIn):
 
 @router.post("/move-to-photos", summary="Move screenshots to a photo library (they become photos)")
 def move_to_photos(request, payload: MoveBackIn):
-    libs = models.Album.objects.filter(id__in=_photo_libraries(request.user)).order_by("id")
+    libs = models.Album.objects.filter(id__in=libraries(request.user, models.PHOTOS, editable=True)).order_by("id")
     chosen = libs.filter(id=payload.library_id).first() if payload.library_id else None
     if (payload.library_id and chosen is None) or not libs.exists():
         raise HttpError(400, "No photo library of yours to move them to")
     items = list(shots(request, editable=True).filter(id__in=payload.ids).select_related("album"))
     groups = [(chosen or libs.filter(screenshots_to=source).first() or libs.first(), group)
               for source, group in _grouped(items, lambda s: s.album)]
-    out = _move(groups)
-    if out["moved"]:
-        transaction.on_commit(photo_cache.bump)
-    return out
+    return _move(groups)

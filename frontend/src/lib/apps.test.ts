@@ -47,7 +47,7 @@ describe('app switches', () => {
   })
 
   it('leave apps that are off out of the navigation, never Settings', () => {
-    const only = (app: AppId) => visibleApps(ALL_APPS, (id) => id === app).map((a) => a.id)
+    const only = (app: AppId) => visibleApps(ALL_APPS, new Set(APP_IDS.filter((id) => id !== app))).map((a) => a.id)
     expect(only('calendar')).toEqual(['calendar', 'settings'])
     expect(only('photos')).toEqual(['photos', 'settings'])
     expect(visibleApps(ALL_APPS).map((a) => a.id)).toEqual(ALL_APPS.map((a) => a.id))

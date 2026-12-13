@@ -193,8 +193,8 @@ class DfineTests(TestCase):
         # names the earlier models' tags had: searches for them keep finding those photos
         self.assertEqual({n: objects.NAME_TO_ID_MAPPING[n] for n in ("person", "car", "dog", "cat", "cell_phone", "tv")},
                          {"person": 0, "car": 5, "dog": 92, "cat": 139, "cell_phone": 61, "tv": 37})
-        self.assertRegex(objects.MODEL_URL, r"/resolve/[0-9a-f]{40}/")
-        self.assertRegex(objects.MODEL_SHA256, r"^[0-9a-f]{64}$")
+        self.assertRegex(objects.MODEL["url"], r"/resolve/[0-9a-f]{40}/")
+        self.assertRegex(objects.MODEL["sha256"], r"^[0-9a-f]{64}$")
 
     def test_load_image_turns_photos_upright_and_decodes_jpegs_small(self):
         with tempfile.TemporaryDirectory() as d:
@@ -223,7 +223,7 @@ class FetchObjectModelTests(TestCase):
                 f.write(b"not the model")
             with self.assertRaisesMessage(CommandError, "not the pinned file"):
                 call_command("fetch_object_model", "--check")
-            with mock.patch.object(objects, "MODEL_SHA256", hashlib.sha256(b"not the model").hexdigest()):
+            with mock.patch.dict(objects.MODEL, sha256=hashlib.sha256(b"not the model").hexdigest()):
                 out = StringIO()
                 call_command("fetch_object_model", "--check", stdout=out)
             self.assertIn("OK", out.getvalue())

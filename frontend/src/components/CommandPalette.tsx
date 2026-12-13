@@ -18,13 +18,15 @@ import { type AppId, enabled, whereOn } from '../lib/apps'
 
 // Task views, projects, task search and quick add: only while Tasks is on.
 const TASKS = enabled('tasks')
-const VIEWS = [
-  ['today', 'Today'],
-  ['upcoming', 'Upcoming'],
-  ['overdue', 'Overdue'],
-  ['inbox', 'Inbox'],
-  ['done', 'Completed tasks'],
-]
+const VIEWS = TASKS
+  ? [
+      ['today', 'Today'],
+      ['upcoming', 'Upcoming'],
+      ['overdue', 'Overdue'],
+      ['inbox', 'Inbox'],
+      ['done', 'Completed tasks'],
+    ]
+  : []
 
 interface Item {
   id: string
@@ -102,7 +104,7 @@ export function CommandPalette({ open, onClose, onQuickAdd }: { open: boolean; o
       { id: 'a-dev', group: 'Actions', label: 'Developers & API: guides, keys, feeds', icon: 'code', run: go('/settings#set-guides') },
       { id: 'a-keys', group: 'Actions', label: 'API keys', icon: 'code', run: go('/settings#set-api') },
     ])
-    const views: Item[] = (TASKS ? VIEWS : []).map(([v, label]) => ({
+    const views: Item[] = VIEWS.map(([v, label]) => ({
       id: 'v' + v,
       group: 'Task views',
       label,

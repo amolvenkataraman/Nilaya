@@ -109,15 +109,14 @@ def agenda(request, days: int = 14, include_overdue: bool = True):
                       "priority": 10 if masked else e.priority,
                       "has_todo": e.ident() in todo_events, "series_id": str(e.series()) if e.series() else None,
                       "status": e.status, "icon": icon, "start_date": e.start_date, "end_date": e.end_date})
-    todos = Todo.objects.filter(user=request.user, completed=False, complete_by__lt=end)
-    if not with_tasks:
-        todos = todos.none()
-    elif not include_overdue:
-        todos = todos.filter(complete_by__gte=now)
-    for t in todos.select_related("project").order_by("complete_by")[:200]:
-        items.append({"kind": "todo", "id": str(t.id), "title": t.name, "start": t.complete_by, "end": None,
-                      "colour": (t.project.colour if t.project_id and t.project.colour else "#64748b"),
-                      "calendar": t.project.name if t.project_id else "Tasks", "priority": t.priority})
+    if with_tasks:
+        todos = Todo.objects.filter(user=request.user, completed=False, complete_by__lt=end)
+        if not include_overdue:
+            todos = todos.filter(complete_by__gte=now)
+        for t in todos.select_related("project").order_by("complete_by")[:200]:
+            items.append({"kind": "todo", "id": str(t.id), "title": t.name, "start": t.complete_by, "end": None,
+                          "colour": (t.project.colour if t.project_id and t.project.colour else "#64748b"),
+                          "calendar": t.project.name if t.project_id else "Tasks", "priority": t.priority})
     items.sort(key=lambda i: (i["start"] or end, i["kind"] != "all_day"))
     return items
 

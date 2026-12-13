@@ -1,5 +1,5 @@
 // The apps: launcher grid, command palette and the G-then-letter hotkeys. Only the apps that are on (lib/apps.ts).
-import { APP_IDS, type AppId, enabled } from '../lib/apps'
+import { enabled, type Switch } from '../lib/apps'
 import type { IconName } from './Icon'
 export interface AppDef {
   id: string
@@ -26,9 +26,9 @@ export const ALL_APPS: AppDef[] = [
   { id: 'notifications', to: '/notifications', label: 'Notifications', icon: 'bell', key: 'n', hue: '#ca8a04', group: 'System' },
   { id: 'settings', to: '/settings', label: 'Settings', icon: 'settings', key: 's', hue: '#64748b', group: 'System' },
 ]
-/** The entries to show: apps that are off are left out (Settings is always there). */
-export function visibleApps(all: AppDef[], on: (id: AppId) => boolean = enabled): AppDef[] {
-  return all.filter((a) => !(APP_IDS as readonly string[]).includes(a.id) || on(a.id as AppId))
+/** The entries to show: apps that are off are left out (Settings is never off). */
+export function visibleApps(all: AppDef[], off?: ReadonlySet<string>): AppDef[] {
+  return all.filter((a) => enabled(a.id as Switch, off))
 }
 
 export const APPS = visibleApps(ALL_APPS)

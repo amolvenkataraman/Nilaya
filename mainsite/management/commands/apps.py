@@ -25,7 +25,7 @@ class Command(BaseCommand):
         parser.add_argument("names", nargs="*", help="apps (photos) or integrations (calendar.photos)")
 
     def handle(self, *, action, names, **_):
-        off, unknown = registry.read(PATH)
+        off, ignored = registry.read(PATH)
         if action in ("enable", "disable"):
             if not names:
                 raise CommandError(f"Name what to {action}: an app ({', '.join(registry.APPS)}) or an integration")
@@ -44,14 +44,14 @@ class Command(BaseCommand):
             after = registry.Switches(off)
             self.stdout.write(f"Wrote {PATH}. Restart Nilaya (Daphne, the Celery worker and beat) to apply it.")
             if after.nginx() != before.nginx():
-                self.stdout.write("nginx serves some of Photos' files itself: update its rules too (manage.py apps nginx).")
+                self.stdout.write("nginx serves some of these files itself: update its rules too (manage.py apps nginx).")
         elif action == "nginx":
             rules = registry.Switches(off).nginx()
             self.stdout.write(rules or "# Every app that nginx serves files for is on: no extra rules needed.")
             return
-        self._list(registry.Switches(off), unknown)
+        self._list(registry.Switches(off), ignored)
 
-    def _list(self, switches, unknown):
+    def _list(self, switches, ignored):
         self.stdout.write("Apps:")
         for name, spec in registry.APPS.items():
             core = "  (core: always on)" if spec.get("core") else ""
@@ -65,5 +65,5 @@ class Command(BaseCommand):
         for name, spec in registry.SHARED.items():
             self.stdout.write(f"  {'on ' if switches.on(name) else 'off'}  {name:<15} {spec['label']}"
                               f"  [used by {', '.join(spec['used_by'])}]")
-        if unknown:
-            self.stdout.write(f"Ignored (not in this version, or can't be switched off): {', '.join(unknown)}")
+        if ignored:
+            self.stdout.write(f"Ignored (not in this version, or can't be switched off): {', '.join(ignored)}")

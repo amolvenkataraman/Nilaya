@@ -2,8 +2,8 @@
 // detail), the tab head of Storage's table, the grids they sit in, and the small select their card heads use
 // (the cards themselves are the chart kit's ChartCard). Kept together because the three pages lay out the same way.
 import type { ReactNode } from 'react'
-import { Swatch } from '../../components/charts'
-import { fieldClass } from '../../components/ui'
+import { Swatch, series } from '../../components/charts'
+import { cardClass, fieldClass } from '../../components/ui'
 import { cn } from '../../lib/cn'
 
 /** Tiles in a row; they wrap to fit (one per row on narrow phones). */
@@ -15,7 +15,9 @@ export const helpClass = 'text-xs text-muted'
 /** The compact select in card heads (the field look at 1.75rem, sized to its text). */
 export const smallSelectClass = fieldClass.select({ size: 'sm', width: 'content', className: 'max-w-full' })
 
-const card = 'min-w-0 rounded-md border border-border bg-surface shadow-card'
+/** Photos and videos keep one colour each on every chart and key (the kit's slots 1 and 2). */
+export const PHOTO_COLOUR = series(0)
+export const VIDEO_COLOUR = series(1)
 
 export function StatTile({
   label,
@@ -30,7 +32,7 @@ export function StatTile({
   swatch?: string
 }) {
   return (
-    <div className={cn(card, 'grid content-start gap-1 px-4 py-3')}>
+    <div className={cn(cardClass, 'grid content-start gap-1 px-4 py-3')}>
       <span className="m-0 flex items-center gap-1.5 text-xs font-semibold text-muted">
         {swatch && <Swatch color={swatch} />}
         {label}
@@ -50,5 +52,3 @@ export const Unit = ({ children }: { children: ReactNode }) => (
 export function CardHead({ children }: { children: ReactNode }) {
   return <div className="flex min-h-11 flex-wrap items-center gap-2 gap-y-1.5 border-b border-border py-2 pr-3 pl-4">{children}</div>
 }
-
-export const statCardClass = card

@@ -24,6 +24,9 @@ export function niceTicks(lo: number, hi: number, count = 4): number[] {
 const compactFmt = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 })
 const fullFmt = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 })
 
+/** A value as charts print it by default: in full, at most one decimal (12,345.6). */
+export const plain = (v: number) => fullFmt.format(v)
+
 /** A tick label: in full under 10,000 and compact past it (12K, 1.2M), one style per axis, so pass the axis's top. */
 export function tickText(v: number, axisMax: number): string {
   return (Math.abs(axisMax) < 10_000 ? fullFmt : compactFmt).format(v)
@@ -67,6 +70,24 @@ export function fitLabels(order: readonly number[], span: (i: number) => readonl
     out.add(i)
   }
   return out
+}
+
+/** The x labels to draw: every k-th (counted from `from`, see labelShown), a marker first, none of them overlapping.
+ *  `at` is a label's centre in px. */
+export function shownLabels(
+  labels: readonly string[],
+  k: number,
+  from: 'start' | 'end',
+  at: (i: number) => number,
+  marker?: number,
+): Set<number> {
+  const n = labels.length
+  const thinned = labels.map((_, i) => i).filter((i) => labels[i] && labelShown(i, n, k, from))
+  const half = (i: number) => textWidth(labels[i]) / 2
+  return fitLabels([...(marker != null && labels[marker] ? [marker] : []), ...(from === 'end' ? thinned.reverse() : thinned)], (i) => [
+    at(i) - half(i),
+    at(i) + half(i),
+  ])
 }
 
 /** The magnitude level of v on a scale of `steps` (1…steps), 0 only for nothing at all, so a tiny value still shows. */

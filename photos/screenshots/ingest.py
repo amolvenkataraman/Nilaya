@@ -7,7 +7,7 @@ dated by its name first: desktop screenshots carry no EXIF and a plain copy lose
 A photo library routes screenshots only when it names a screenshot library to send them to (Album.screenshots_to);
 without one its Ingest is a plain photo ingest, nothing is checked. With one, a file with a strong screenshot
 signal (photos.screenshots.detect) never becomes a photo: it goes to that library. A medium signal imports it as a
-photo, as before, and lists it for review."""
+photo and lists it for review."""
 
 import os
 
@@ -24,13 +24,14 @@ from .models import Screenshot, ScreenshotCandidate
 def ingest_file(album, user, family, path, st):
     """One file from a screenshot library's Ingest (or routed here from a photo library's): a new screenshot, or
     None when it is in the library already."""
-    return import_file(album, user, family, path, st, detect.date_from_name(os.path.basename(path)))
+    return import_file(album, user, family, path, st, detect.date_from_name(path))
 
 
 def held_in(path, albums):
     """The item (photo or screenshot) of these libraries holding this Ingest file's bytes, wherever it is filed, or
-    None. Found by MD5 or by name, then compared byte for byte: a screenshot imported as a photo before routing
-    existed stays that photo, and one already routed isn't routed again if it was filed under another date."""
+    None. Found by MD5 or by name, then compared byte for byte: a screenshot imported as a photo before its library
+    sent screenshots anywhere stays that photo, and one already routed isn't routed again if it was filed under
+    another date."""
     name = os.path.basename(path)
     rows = Photo.all_kinds.filter(album__in=albums).filter(
         Q(md5_hash=md5_hash(path)) | Q(filepath=name) | Q(filepath__endswith=f"/{name}")).select_related("album")
@@ -45,7 +46,7 @@ def held_in(path, albums):
 
 class Router:
     """Photo ingest's per-file step for a photo library that sends its screenshots to `album.screenshots_to`:
-    photos as before, screenshots to that library."""
+    photos are imported as usual, screenshots go to that library."""
 
     def __init__(self, album):
         self.target = album.screenshots_to
@@ -58,7 +59,8 @@ class Router:
         signal = detect.classify(path, rel, self.sizes)
         if signal.strong:
             held = held_in(path, family + [self.target])
-            if held is not None:  # a photo imported before routing existed stays one (the Find job lists it)
+            # A photo imported before its library sent screenshots anywhere stays one (the Find job lists it).
+            if held is not None:
                 drop_if_old(path, st, f"File {rel} is already in the library (as {held.filepath})")
             else:
                 self._route(path, st, rel, signal)

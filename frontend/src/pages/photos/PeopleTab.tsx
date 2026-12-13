@@ -12,13 +12,12 @@ import { plural } from '../../lib/format'
 import type { Library } from '../../lib/types'
 import { useLibraries } from './actions'
 import { FacePicker, FacePickerSkeleton } from './FacePicker'
-import { hiddenFacesQuery, type PhotoPerson, usePeople, useLibraryFaces, usePlaceFaces } from './people'
+import { hiddenFacesQuery, NOBODY, type PhotoPerson, usePeople, useLibraryFaces, usePlaceFaces } from './people'
 import { MergeDialog } from './PersonDialogs'
-import { peopleGrid, PersonTile } from './PersonTile'
+import { peopleGrid, peopleHeading, PersonTile } from './PersonTile'
 import { SamePeople } from './SamePeople'
+import { selectBarClass } from './SelectionBar'
 import { pulse } from './skeleton'
-
-const section = 'mb-2 text-xs font-semibold text-muted'
 
 /** `filter` (lower case) narrows people by name; `search` is the box typing it, shown with the actions. */
 export function PeopleTab({ filter, search }: { filter: string; search: ReactNode }) {
@@ -47,11 +46,7 @@ export function PeopleTab({ filter, search }: { filter: string; search: ReactNod
   return (
     <>
       {select ? (
-        <div
-          className="sticky top-[calc(var(--topbar-h)+0.25rem)] z-20 mb-3 flex items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1.5 shadow-pop"
-          role="toolbar"
-          aria-label="Selected people"
-        >
+        <div className={selectBarClass} role="toolbar" aria-label="Selected people">
           <Button variant="ghost" size="sm" icon onClick={stop} aria-label="Cancel selection" title="Cancel">
             <Icon name="x" />
           </Button>
@@ -168,7 +163,7 @@ function Group({
   if (!people.length) return null
   return (
     <section className="mb-6">
-      {title && <h2 className={section}>{title}</h2>}
+      {title && <h2 className={peopleHeading}>{title}</h2>}
       <div className={peopleGrid}>
         {people.map((p) => (
           <PersonTile
@@ -191,7 +186,7 @@ function HiddenFaces() {
   const place = usePlaceFaces()
   return (
     <section>
-      <h2 className={section}>Hidden faces</h2>
+      <h2 className={peopleHeading}>Hidden faces</h2>
       <QueryView query={q} skeleton={<FacePickerSkeleton />}>
         {(faces) => (
           <FacePicker
@@ -203,7 +198,7 @@ function HiddenFaces() {
                 disabled={place.isPending}
                 onClick={() =>
                   place.mutate(
-                    { ids, action: 'show', person: null, name: '' },
+                    { ids, action: 'show', ...NOBODY },
                     {
                       onSuccess: (r) => {
                         clear()

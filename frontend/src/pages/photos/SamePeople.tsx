@@ -5,8 +5,8 @@ import { Link } from 'react-router'
 import { Button } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { plural } from '../../lib/format'
-import { FaceThumb } from './FaceThumb'
-import { Icon } from '../../components/Icon'
+import { PersonFace } from './FaceThumb'
+import { peopleHeading } from './PersonTile'
 import { keeper, type PhotoPerson, personName, type SamePerson, useMergePeople, useNotSame } from './people'
 
 export function SamePeople({
@@ -33,7 +33,7 @@ export function SamePeople({
   const busy = merge.isPending || no.isPending
   return (
     <section className="mb-5" aria-label="Same person?">
-      <h2 className="mb-2 text-xs font-semibold text-muted">
+      <h2 className={peopleHeading}>
         Same person? <span className="font-normal tabular-nums">{shown.length}</span>
       </h2>
       <div className="flex snap-x gap-2 overflow-x-auto pb-1">
@@ -52,18 +52,7 @@ export function SamePeople({
                     className="grid min-w-0 justify-items-center gap-0.5 text-center text-fg no-underline"
                     title={`Open ${personName(p)}`}
                   >
-                    {p.cover ? (
-                      <FaceThumb
-                        src={p.cover.thumb_url}
-                        box={p.cover.box}
-                        aspect={p.cover.aspect}
-                        className="size-20 rounded-full border border-border"
-                      />
-                    ) : (
-                      <span className="grid size-20 place-items-center rounded-full bg-surface-2 text-muted">
-                        <Icon name="user" size={24} />
-                      </span>
-                    )}
+                    <PersonFace person={p} className="size-20 rounded-full" iconSize={24} />
                     <span className={cn('w-full truncate text-sm font-semibold', !p.name && 'font-normal text-muted')}>
                       {p.name || 'Unnamed'}
                     </span>

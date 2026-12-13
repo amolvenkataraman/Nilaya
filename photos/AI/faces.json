@@ -22,6 +22,8 @@
   "decode": 1024,
   "detect": [640, 1280],
   "second_pass_score": 0.5,
+  "nms": 0.3,
+  "top_k": 5000,
   "min_score": 0.8,
   "min_face": 40,
   "min_sharpness": 30,

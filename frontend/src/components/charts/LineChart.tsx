@@ -6,10 +6,8 @@ import { type PointerEvent, useMemo } from 'react'
 import type { Series } from './Columns'
 import { ChartFrame, leave, useStepper } from './Frame'
 import { areaPath, linePath } from './paths'
-import { clamp, fitLabels, labelEvery, labelShown, nearest, niceTicks, textWidth, tickText } from './scale'
-import { ACCENT, AXIS, GRID, SIZE, SURFACE, series as slot } from './tokens'
-
-const plain = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 1 })
+import { clamp, labelEvery, nearest, niceTicks, plain, shownLabels, textWidth, tickText } from './scale'
+import { AXIS, GRID, SIZE, SURFACE, seriesColor } from './tokens'
 
 export function LineChart({
   title,
@@ -42,7 +40,7 @@ export function LineChart({
   empty?: string
 }) {
   const n = labels.length
-  const color = (s: number) => series[s].color ?? (series.length === 1 ? ACCENT : slot(s))
+  const color = (s: number) => seriesColor(series, s)
   const nums = useMemo(() => series.flatMap((s) => s.values.filter((v): v is number => v != null && Number.isFinite(v))), [series])
   const ticks = useMemo(() => {
     if (domain) return niceTicks(domain[0], domain[1], height < 130 ? 2 : 3)
@@ -112,11 +110,7 @@ export function LineChart({
         const x = xAt(w)
         const every = labelEvery(labels, n > 1 ? (w - pad.l - pad.r) / (n - 1) : w, labelSteps)
         const labelAt = (i: number) => clamp(x(i), textWidth(labels[i]) / 2, w - textWidth(labels[i]) / 2)
-        const thinned = labels.map((_, i) => i).filter((i) => labels[i] && labelShown(i, n, every, labelFrom))
-        const shown = fitLabels(labelFrom === 'end' ? thinned.reverse() : thinned, (i) => [
-          labelAt(i) - textWidth(labels[i]) / 2,
-          labelAt(i) + textWidth(labels[i]) / 2,
-        ])
+        const shown = shownLabels(labels, every, labelFrom, labelAt)
         const dot = (cx: number, cy: number, fill: string, key: string) => (
           <circle key={key} cx={cx} cy={cy} r={SIZE.dot} fill={fill} stroke={SURFACE} strokeWidth={SIZE.ring} />
         )

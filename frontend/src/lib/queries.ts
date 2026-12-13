@@ -163,11 +163,11 @@ const viaOverview =
   () =>
     qc.fetchQuery({ queryKey: keys.overview, queryFn: () => fetchOverview(qc), staleTime: 5_000 }).then(pick)
 
-export const useOverview = (on = true) => useQuery({ ...overviewQuery(useQueryClient()), enabled: on })
-export const useProjects = (includeArchived = false, on = true) => {
+export const useOverview = (enabled = true) => useQuery({ ...overviewQuery(useQueryClient()), enabled })
+export const useProjects = (includeArchived = false, enabled = true) => {
   const qc = useQueryClient()
   return useQuery({
-    enabled: on,
+    enabled,
     queryKey: includeArchived ? [...keys.projects, 'archived'] : keys.projects,
     queryFn: includeArchived
       ? ({ signal }) => get<OverviewFull>('tasks/overview', { include: 'projects,archived' }, signal).then((o) => o.projects)
@@ -421,8 +421,8 @@ export const agendaQuery = (days: number, includeOverdue = false) =>
     queryFn: ({ signal }) => get<AgendaItem[]>('calendar/agenda', { days, include_overdue: includeOverdue || undefined }, signal),
     staleTime: 60_000, // today's agenda: fresher than the 2 min default
   })
-export const useAgenda = (days: number, includeOverdue = false, on = true) =>
-  useQuery({ ...agendaQuery(days, includeOverdue), enabled: on })
+export const useAgenda = (days: number, includeOverdue = false, enabled = true) =>
+  useQuery({ ...agendaQuery(days, includeOverdue), enabled })
 export const insightsQuery = (period: 'week' | 'month', date: string) =>
   queryOptions({
     queryKey: keys.insights(period, date),

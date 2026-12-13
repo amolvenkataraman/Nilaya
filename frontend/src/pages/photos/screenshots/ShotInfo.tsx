@@ -60,7 +60,7 @@ export function ShotInfo({ shot, onClose }: { shot: Shot; onClose: () => void })
             </Link>
           )}
         </div>,
-        'dev',
+        'lib',
       )}
       {d.hidden && row('ban', <span className={chipClass({ tone: 'warning' })}>Hidden: shown only in show-hidden mode</span>, 'hid')}
     </DetailsAside>

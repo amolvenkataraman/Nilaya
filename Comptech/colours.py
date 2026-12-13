@@ -16,12 +16,12 @@ from django.core.validators import RegexValidator
 from pydantic import AfterValidator, Field
 
 NAMES = json.loads(Path(__file__).with_name("css_colours.json").read_text())
-HEX = r"^#[0-9a-fA-F]{6}$"
-_HEX = re.compile(r"#([0-9a-f]{3,4})|#?([0-9a-f]{6})(?:[0-9a-f]{2})?")
+_HEX6 = "#[0-9a-fA-F]{6}"
+_LOOSE_HEX = re.compile(r"#([0-9a-f]{3,4})|#?([0-9a-f]{6})(?:[0-9a-f]{2})?")  # to_hex's: #rgb(a), #rrggbb(aa)
 _RGB = re.compile(r"rgba?\(([^)]*)\)")
 
-HexColour = Annotated[str, Field(pattern=HEX), AfterValidator(str.lower)]
-HexColourOrEmpty = Annotated[str, Field(pattern=r"^(#[0-9a-fA-F]{6})?$"), AfterValidator(str.lower)]
+HexColour = Annotated[str, Field(pattern=f"^{_HEX6}$"), AfterValidator(str.lower)]
+HexColourOrEmpty = Annotated[str, Field(pattern=f"^({_HEX6})?$"), AfterValidator(str.lower)]
 validate_hex = RegexValidator(r"^#[0-9a-f]{6}\Z", "Colours look like #rrggbb (lowercase).")
 
 
@@ -35,15 +35,15 @@ def to_hex(value, default=None):
     v = str(value or "").strip().lower()
     if v in NAMES:
         return NAMES[v]
-    if m := _HEX.fullmatch(v):
+    if m := _LOOSE_HEX.fullmatch(v):
         return "#" + ("".join(c * 2 for c in m[1][:3]) if m[1] else m[2])
     if m := _RGB.fullmatch(v):
         parts = [p for p in re.split(r"[\s,/]+", m[1]) if p]
-        try:
-            if len(parts) in (3, 4):
+        if len(parts) in (3, 4):
+            try:
                 return "#" + "".join(f"{_channel(p):02x}" for p in parts[:3])
-        except ValueError:
-            pass
+            except ValueError:
+                pass
     return default
 
 
@@ -63,10 +63,11 @@ def hex_migration(app, fields):
                     old = getattr(row, name)
                     if old in (None, "") and (field.null or field.blank):
                         continue
-                    new = to_hex(old, field.get_default())
+                    parsed = to_hex(old)
+                    new = parsed or field.get_default()
                     if new == old:
                         continue
-                    if to_hex(old) is None:
+                    if parsed is None:
                         replaced += 1
                         print(f"  {app}.{model_name} {row.pk} {name}: {old!r} isn't a colour, now {new!r}")
                     else:

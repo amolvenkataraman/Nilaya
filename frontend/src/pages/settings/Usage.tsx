@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query'
 import { BarList, binSums, ChartCard, Columns } from '../../components/charts'
 import { Card, cardClass, CardCount, CardHead, EmptyState, QueryView, SectionHead, Segmented, SkeletonRows } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { addDays, dayKey, fmtDate, parseDayKey, startOfDay } from '../../lib/dates'
+import { addDays, dayKey, fmtDate, startOfDay } from '../../lib/dates'
 import { type UsageSummary, usageQuery } from './api'
 
 const PERIODS = [
@@ -22,22 +22,21 @@ const none = <EmptyState>No usage in this period yet.</EmptyState>
 function series(d: UsageSummary) {
   const byDay = new Map(d.per_day.map((r) => [r.day, n(r.views)]))
   const today = startOfDay(new Date())
-  const days = Array.from({ length: d.days }, (_, i) => parseDayKey(dayKey(addDays(today, i - d.days + 1))))
+  const days = Array.from({ length: d.days }, (_, i) => addDays(today, i - d.days + 1))
+  const short = (day: Date) => fmtDate(day, { month: 'short', day: 'numeric' })
   const views = days.map((day) => byDay.get(dayKey(day)) ?? 0)
   if (d.days <= 31)
     return {
       values: views,
-      labels: days.map((day) => fmtDate(day, d.days <= 7 ? { weekday: 'short' } : { month: 'short', day: 'numeric' })),
+      labels: days.map((day) => (d.days <= 7 ? fmtDate(day, { weekday: 'short' }) : short(day))),
       tips: days.map((day) => fmtDate(day, { weekday: 'short', month: 'short', day: 'numeric' })),
       unit: 'day',
     }
   const weeks = binSums(views, 7)
   return {
     values: weeks.map((w) => w.sum),
-    labels: weeks.map((w) => fmtDate(days[w.start], { month: 'short', day: 'numeric' })),
-    tips: weeks.map(
-      (w) => `${fmtDate(days[w.start], { month: 'short', day: 'numeric' })} – ${fmtDate(days[w.end], { month: 'short', day: 'numeric' })}`,
-    ),
+    labels: weeks.map((w) => short(days[w.start])),
+    tips: weeks.map((w) => `${short(days[w.start])} – ${short(days[w.end])}`),
     unit: 'week',
   }
 }

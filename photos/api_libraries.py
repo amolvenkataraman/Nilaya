@@ -2,7 +2,7 @@
 Album whose folder (Album.location) holds photos or screenshots, with an Ingest folder that new files arrive in.
 
 - The photo libraries you see, and showing or hiding them in the timeline and stats (the sidebar's Libraries).
-- Making one (staff, as the Django admin was; signed-in browsers only): a folder under PHOTOS_ROOT (signed URLs
+- Making one (staff, from a signed-in browser): a folder under PHOTOS_ROOT (signed URLs
   are paths under it) that no other library uses, nor sits inside or holds one. The folder picker browses only
   there. A path from the browser is relative to PHOTOS_ROOT and checked one part at a time: no "." or "..", no
   hidden folders and no symlinks (a link could lead out of PHOTOS_ROOT, or give a library's folder a second name).
@@ -55,7 +55,8 @@ class LibraryPatch(Schema):
 
 
 @router.patch("/libraries/{int:album_id}",
-              summary="Show or hide a library in the timeline and stats (Sources); switch its face scanning (owners and editors)")
+              summary="Show or hide a library in the timeline and stats (Sources); "
+                      "switch its face scanning (owners and editors)")
 def update_library(request, album_id: int, payload: LibraryPatch):
     from . import people
     sub = get_object_or_404(Album_Subscriber.objects.select_related("album"), user=request.user, album_id=album_id)
@@ -113,10 +114,15 @@ def folder(rel, new_ok=False):
     return os.path.join(path, "")
 
 
+def _relative(location):
+    """A library folder relative to PHOTOS_ROOT ("Phone/")."""
+    return location.removeprefix(settings.PHOTOS_ROOT)
+
+
 def _used():
     """{folder relative to PHOTOS_ROOT ("Phone/"): library name} of every library, either kind."""
-    root = settings.PHOTOS_ROOT
-    return {loc[len(root):]: name for loc, name in Album.objects.values_list("location", "name") if loc.startswith(root)}
+    return {_relative(loc): name for loc, name in Album.objects.values_list("location", "name")
+            if loc.startswith(settings.PHOTOS_ROOT)}
 
 
 def why_not(rel, used):
@@ -183,7 +189,7 @@ def library_folders(request, path: str = ""):
         here = folder(path)
     except BadFolder as e:
         raise HttpError(400, str(e)) from None
-    rel, used = here[len(settings.PHOTOS_ROOT):], _used()
+    rel, used = _relative(here), _used()
     try:
         with os.scandir(here) as it:
             names = sorted((e.name for e in it if not e.name.startswith(".") and e.is_dir(follow_symlinks=False)),
@@ -214,11 +220,10 @@ class LibrariesOut(Schema):
 
 
 def _managed(subs):
-    root = settings.PHOTOS_ROOT
     counts = dict(Photo.all_kinds.filter(album_id__in=[s.album_id for s in subs]).values_list("album_id")
                   .annotate(n=Count("id")).order_by())
     return [{"id": s.album_id, "name": s.album.name, "kind": s.album.kind, "role": ROLES[s.subscribe_type],
-             "folder": s.album.location.removeprefix(root), "count": counts.get(s.album_id, 0),
+             "folder": _relative(s.album.location), "count": counts.get(s.album_id, 0),
              "screenshots_to": s.album.screenshots_to_id} for s in subs]
 
 
@@ -254,7 +259,7 @@ def add_library(request, payload: LibraryIn):
         raise HttpError(400, "Give the library a name")
     try:
         location = folder(payload.path, new_ok=True)
-        problem = why_not(location[len(settings.PHOTOS_ROOT):], _used())
+        problem = why_not(_relative(location), _used())
         if problem:
             raise BadFolder(problem)
     except BadFolder as e:

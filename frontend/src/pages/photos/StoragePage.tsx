@@ -7,21 +7,21 @@ import { type ReactNode, useMemo } from 'react'
 import { Link } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
 import { Icon } from '../../components/Icon'
-import { BarList, ChartCard, SegmentedBar, Swatch, series as slot, tint } from '../../components/charts'
+import { BarList, ChartCard, Legend, SegmentedBar, Swatch, tint } from '../../components/charts'
 import { InlineFail } from '../../components/resilience'
-import { pageClass, PageHead, QueryView, SkeletonRows } from '../../components/ui'
+import { cardClass, pageClass, PageHead, QueryView, SkeletonRows } from '../../components/ui'
 import { safeHref } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { fmtDate } from '../../lib/dates'
 import { fmtBytes } from '../../lib/format'
-import { CardHead, StatTile, cardGridClass, statCardClass, tilesClass } from './StatCards'
+import { CardHead, PHOTO_COLOUR, StatTile, VIDEO_COLOUR, cardGridClass, tilesClass } from './StatCards'
 import { type Breakdown, type Group, type Storage, allMonths, n, storageOf, storageQuery, sumRows } from './statsData'
 import { useParamSetter } from './useParamSetter'
 import { fmtHms } from './util'
 
 const fb = (kb: number) => fmtBytes(kb, true) // the classic page's precision
 type SeriesKey = 'photo' | 'raw' | 'video' | 'orig'
-const COLOUR: Record<SeriesKey, string> = { photo: slot(0), raw: tint(slot(0)), video: slot(1), orig: tint(slot(1)) }
+const COLOUR: Record<SeriesKey, string> = { photo: PHOTO_COLOUR, raw: tint(PHOTO_COLOUR), video: VIDEO_COLOUR, orig: tint(VIDEO_COLOUR) }
 const SERIES: { key: SeriesKey; label: string }[] = [
   { key: 'photo', label: 'Photos' },
   { key: 'raw', label: 'Photos RAW' },
@@ -287,7 +287,7 @@ function StorageBody({ s, failed, retry }: { s: Storage; failed: boolean; retry:
           }
         />
       </div>
-      <section className={cn(statCardClass, 'mb-3')}>
+      <section className={cn(cardClass, 'mb-3')}>
         <CardHead>
           <div
             role="tablist"
@@ -312,14 +312,7 @@ function StorageBody({ s, failed, retry }: { s: Storage; failed: boolean; retry:
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap gap-x-3.5 gap-y-1 text-xs text-muted" aria-hidden="true">
-            {SERIES.map((x) => (
-              <span key={x.key} className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <Swatch color={COLOUR[x.key]} />
-                {x.label}
-              </span>
-            ))}
-          </div>
+          <Legend items={SERIES.map((x) => ({ label: x.label, color: COLOUR[x.key] }))} />
         </CardHead>
         <div id="st-panel" role="tabpanel" aria-labelledby={`st-tab-${tab}`}>
           <StorageTable

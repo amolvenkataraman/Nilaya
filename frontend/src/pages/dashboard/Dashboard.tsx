@@ -14,7 +14,7 @@ import { useMe, useOverview } from '../../lib/queries'
 import { HabitsCard } from './HabitsCard'
 
 import { AgendaCard } from './AgendaCard'
-import { DashSlot, dashFlow, dashGrid } from './DashCard'
+import { DashSlot, dashLayout, WITH } from './DashCard'
 import { InboxCard } from './InboxCard'
 import { LinksCard } from './LinksCard'
 import { TasksCard } from './TasksCard'
@@ -31,18 +31,11 @@ function Clock() {
   )
 }
 
-// Each card is a cross-app integration (lib/apps.ts): a card whose app is off isn't there, and fetches nothing.
-const CAL = enabled('home.calendar')
-const TASKS = enabled('home.tasks')
-const HABITS = enabled('home.habits')
-const INBOX = enabled('home.notifications')
-const FLOW = !(CAL && TASKS && HABITS && INBOX)
-
 export default function Dashboard() {
   const me = useMe().data
   const now = useNow(30_000)
-  const overview = useOverview(TASKS).data
-  const { agenda, split } = useTodayAgenda(now, CAL)
+  const overview = useOverview(WITH.tasks).data
+  const { agenda, split } = useTodayAgenda(now, WITH.calendar)
   const { openQuickAdd } = useGlobals()
 
   const summary: string[] = []
@@ -100,9 +93,9 @@ export default function Dashboard() {
           </div>
         </header>
 
-        <div className={FLOW ? dashFlow : dashGrid}>
-          {CAL && (
-            <DashSlot area="agenda" flow={FLOW} label="the agenda">
+        <div className={dashLayout}>
+          {WITH.calendar && (
+            <DashSlot area="agenda" label="the agenda">
               <AgendaCard
                 items={split?.today ?? []}
                 later={split?.later ?? []}
@@ -112,27 +105,27 @@ export default function Dashboard() {
               />
             </DashSlot>
           )}
-          {TASKS && (
-            <DashSlot area="tasks" flow={FLOW} label="tasks">
+          {WITH.tasks && (
+            <DashSlot area="tasks" label="tasks">
               <TasksCard />
             </DashSlot>
           )}
-          {CAL && (
-            <DashSlot area="week" flow={FLOW} label="this week">
+          {WITH.calendar && (
+            <DashSlot area="week" label="this week">
               <WeekCard now={now} />
             </DashSlot>
           )}
-          {HABITS && (
-            <DashSlot area="habits" flow={FLOW} label="habits" lazy={{ title: 'Habits', rows: 4 }}>
+          {WITH.habits && (
+            <DashSlot area="habits" label="habits" lazy={{ title: 'Habits', rows: 4 }}>
               <HabitsCard />
             </DashSlot>
           )}
-          {INBOX && (
-            <DashSlot area="inbox" flow={FLOW} label="notifications" lazy={{ title: 'Notifications', rows: 3 }}>
+          {WITH.notifications && (
+            <DashSlot area="inbox" label="notifications" lazy={{ title: 'Notifications', rows: 3 }}>
               <InboxCard />
             </DashSlot>
           )}
-          <DashSlot area="links" flow={FLOW} label="links">
+          <DashSlot area="links" label="links">
             <LinksCard onTask={openQuickAdd} />
           </DashSlot>
         </div>

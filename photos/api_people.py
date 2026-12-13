@@ -22,8 +22,8 @@ from .models import Face, FaceAssignment, Person
 
 router = Router()  # tags come from photos.api_v2.router
 
-SOURCE = {FaceAssignment.AUTO: "auto", FaceAssignment.CONFIRMED: "confirmed", FaceAssignment.REJECTED: "rejected"}
 HIDDEN = FaceAssignment.HIDDEN
+MAX_FACES = 1000  # most faces in one list
 
 
 class FaceOut(Schema):
@@ -90,10 +90,7 @@ def _hidden(user):
 
 
 def _counted(request, person_id):
-    p = people.people(request.user).filter(id=person_id).first()
-    if p is None:
-        raise HttpError(404, "Not found")
-    return p
+    return get_object_or_404(people.people(request.user), id=person_id)
 
 
 @router.get("/people", response=PhotoPeopleOut, summary="Your people (faces grouped in your photos), most photos first")
@@ -105,7 +102,8 @@ def list_people(request):
 
 @router.get("/people/hidden-faces", response=list[FaceOut], summary="Faces you hid (nobody: never grouped), newest photo first")
 def hidden_faces(request, limit: int = 300):
-    rows = _hidden(request.user).select_related("photo").order_by("-photo__date_taken", "id")[:max(1, min(limit, 1000))]
+    rows = (_hidden(request.user).select_related("photo").order_by("-photo__date_taken", "id")
+            [:max(1, min(limit, MAX_FACES))])
     return [face_out(f) for f in rows]
 
 
@@ -142,8 +140,10 @@ class PersonFaceOut(FaceOut):
 def person_faces(request, person_id: int, limit: int = 300):
     person = _mine(request, person_id)
     rows = (FaceAssignment.objects.filter(person=person, account=request.user, face__photo__hidden=False)
-            .select_related("face__photo").order_by("source", "-face__photo__date_taken")[:max(1, min(limit, 1000))])
-    return [{**face_out(a.face), "source": SOURCE[a.source], "date_taken": a.face.photo.date_taken} for a in rows]
+            .select_related("face__photo").order_by("source", "-face__photo__date_taken")
+            [:max(1, min(limit, MAX_FACES))])
+    return [{**face_out(a.face), "source": a.get_source_display(), "date_taken": a.face.photo.date_taken}
+            for a in rows]
 
 
 class PhotoPersonPatch(Schema):
@@ -182,7 +182,7 @@ def update_person(request, person_id: int, payload: PhotoPersonPatch):
 
 
 class PeopleMergeIn(Schema):
-    into: int  # the one kept: its name, contact and cover stay
+    into: int  # the one kept: its name, contact and cover stay (with no name it takes the first named one's)
     people: list[int] = Field(..., min_length=1, max_length=500)  # the others: their faces move to it
 
 
@@ -266,5 +266,5 @@ def photo_faces(photo, user):
             continue
         out.append({"id": f.id, "box": [f.x, f.y, f.w, f.h], "picture": picture_url(f),
                     "person_id": a.person_id if a else None, "name": a.person.label if a else "",
-                    "source": SOURCE[a.source] if a else None})
+                    "source": a.get_source_display() if a else None})
     return out

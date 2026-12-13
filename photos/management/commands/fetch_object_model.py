@@ -29,17 +29,18 @@ def sha256(path):
     return h.hexdigest()
 
 
-def registry(which):
-    """[(name, path, url, sha256, size)] of the model files `which` ("objects" or "faces") needs."""
+def model_files(which):
+    """[(path, its entry in the data file: name, url, sha256, size)] of the model files `which` ("objects" or
+    "faces") needs."""
     if which == "faces":
         folder = faces.model_dir()
         if folder is None:
             raise CommandError("PHOTOS_FACE_MODELS is blank: faces are switched off.")
-        return [(m["name"], folder / m["file"], m["url"], m["sha256"], m["size"]) for m in faces.MODELS.values()]
+        return [(folder / m["file"], m) for m in faces.MODELS.values()]
     path = objects.model_path()
     if path is None:
         raise CommandError("PHOTOS_OBJECTS_MODEL is blank: object detection is switched off.")
-    return [(objects.MODEL_NAME, path, objects.MODEL_URL, objects.MODEL_SHA256, objects.MODEL_SIZE)]
+    return [(path, objects.MODEL)]
 
 
 class Command(BaseCommand):
@@ -50,10 +51,11 @@ class Command(BaseCommand):
         parser.add_argument("--check", action="store_true", help="Only verify the files that are there.")
 
     def handle(self, *args, **options):
-        for entry in registry("faces" if options["faces"] else "objects"):
-            self.fetch(*entry, check=options["check"])
+        for path, model in model_files("faces" if options["faces"] else "objects"):
+            self.fetch(path, model, check=options["check"])
 
-    def fetch(self, name, path, url, expected, size, check=False):
+    def fetch(self, path, model, check=False):
+        name, url, expected = model["name"], model["url"], model["sha256"]
         manual = (f"Copy it there yourself:\n  curl -L -o {path} '{url}'\n"
                   f"  echo '{expected}  {path}' | sha256sum -c")
 
@@ -73,17 +75,16 @@ class Command(BaseCommand):
         import requests
 
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.stdout.write(f"Downloading {url} ({size / 1e6:.1f} MB)...")
+        self.stdout.write(f"Downloading {url} ({model['size'] / 1e6:.1f} MB)...")
         fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".download-")
         try:
-            h = hashlib.sha256()
             with os.fdopen(fd, "wb") as f, requests.get(url, stream=True, timeout=60) as r:
                 r.raise_for_status()
                 for chunk in r.iter_content(1 << 20):
                     f.write(chunk)
-                    h.update(chunk)
-            if h.hexdigest() != expected:
-                raise CommandError(f"Downloaded file's sha256 is {h.hexdigest()}, expected {expected}: not installed.")
+            digest = sha256(tmp)
+            if digest != expected:
+                raise CommandError(f"Downloaded file's sha256 is {digest}, expected {expected}: not installed.")
             os.replace(tmp, path)
         finally:
             if os.path.exists(tmp):

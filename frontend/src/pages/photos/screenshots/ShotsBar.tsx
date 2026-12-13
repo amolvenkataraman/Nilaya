@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
 import { Button, Confirm } from '../../../components/ui'
 import { safeHref } from '../../../lib/api'
+import { plural } from '../../../lib/format'
 import { downloadFiles, useHiddenMode } from '../actions'
 import { label, SelectBar } from '../SelectionBar'
 import { createSelection } from '../store'
@@ -21,7 +22,7 @@ export function ShotsBar() {
   if (!s.mode) return null
   const picked = [...s.picked.values()]
   const ids = picked.map((p) => p.id)
-  const n = ids.length
+  /** Leaves select mode once an action has gone through. */
   const then = (r: unknown) => r && shotSelection.setMode(false)
   return (
     <SelectBar noun="screenshots" picked={picked} onCancel={() => shotSelection.setMode(false)} onDelete={() => setDel(true)}>
@@ -41,7 +42,7 @@ export function ShotsBar() {
       )}
       <Button
         size="sm"
-        onClick={() => moveToPhotos(qc, ids).then(then)}
+        onClick={() => moveToPhotos(qc, ids).then((r) => then(r?.moved.length))}
         title="These aren't screenshots: move them to the photo library that sends screenshots here"
       >
         <Icon name="photo" size={14} />
@@ -57,7 +58,7 @@ export function ShotsBar() {
       <Confirm
         open={del}
         onClose={() => setDel(false)}
-        title={`Delete ${n} screenshot${n === 1 ? '' : 's'}?`}
+        title={`Delete ${plural(ids.length, 'screenshot')}?`}
         body="The files are deleted from the server. The devices they came from keep their own copies."
         onConfirm={() => deleteShots(qc, ids).then(then)}
       />

@@ -2,7 +2,7 @@
 // page), add to album, share, download, hide/unhide, delete. Delete key opens the delete confirmation. Its frame
 // (SelectBar) is shared with the Screenshots pages, which have their own actions.
 import { useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { layerOpen } from '../../components/layers'
 import { toast } from '../../components/toast'
@@ -12,10 +12,15 @@ import { fmtBytes } from '../../lib/format'
 import { copyLinks, downloadFiles, removeFromAlbum, setAlbumCover, setPhotosHidden, undoHide, useHiddenMode } from './actions'
 import { AlbumPicker } from './AlbumPicker'
 import { DeleteDialog } from './DeleteDialog'
+import { useLatest } from '../../lib/useLatest'
 import { albumContext, selection } from './selection'
 
 /** Button labels give way to icons on phones. */
 export const label = 'max-md:hidden'
+
+/** The select-mode bar's frame: sticky under the top bar (People's merge bar uses it too). */
+export const selectBarClass =
+  'sticky top-[calc(var(--topbar-h)+0.25rem)] z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1.5 shadow-pop'
 
 /** The bar itself, shared with the Screenshots pages: cancel, how many and how big, then (from the first pick)
  *  the page's actions. The Delete key asks to delete what's picked. */
@@ -34,8 +39,7 @@ export function SelectBar({
   children: ReactNode
 }) {
   const n = picked.length
-  const del = useRef(onDelete)
-  del.current = onDelete
+  const del = useLatest(onDelete)
   useEffect(() => {
     if (!n) return
     const onKey = (e: KeyboardEvent) => {
@@ -45,13 +49,9 @@ export function SelectBar({
     }
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
-  }, [n])
+  }, [n, del])
   return (
-    <div
-      className="sticky top-[calc(var(--topbar-h)+0.25rem)] z-20 mb-3 flex flex-wrap items-center gap-1.5 rounded-md border border-border bg-surface px-2 py-1.5 shadow-pop"
-      role="toolbar"
-      aria-label={`Selected ${noun}`}
-    >
+    <div className={selectBarClass} role="toolbar" aria-label={`Selected ${noun}`}>
       <Button variant="ghost" size="sm" icon onClick={onCancel} aria-label="Cancel selection" title="Cancel (Esc)">
         <Icon name="x" />
       </Button>

@@ -9,6 +9,8 @@ This follows transformers' RTDetrImageProcessor (resize with PIL bilinear, resca
 post_process_object_detection for focal-loss models (sigmoid scores, the best 300 of queries x classes).
 """
 
+from pathlib import Path
+
 import numpy as np
 from PIL import Image
 
@@ -46,22 +48,18 @@ def postprocess(logits, boxes, width, height, threshold):
 
 
 class Detector:
-    """One ONNX Runtime session. `threads` caps the cores it uses (Celery runs several workers side by side)."""
+    """The model in one ONNX Runtime session (photos/AI/onnx.py). `threads` caps the cores it uses."""
 
     def __init__(self, path, threads=1):
-        import onnxruntime as ort
+        from photos.AI import onnx
 
-        opts = ort.SessionOptions()
-        opts.intra_op_num_threads = max(1, int(threads))
-        opts.inter_op_num_threads = 1
-        opts.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        opts.log_severity_level = 3  # errors only
-        self.session = ort.InferenceSession(str(path), opts, providers=["CPUExecutionProvider"])
+        self.session = onnx.session(path, threads)
+        self.name = Path(path).stem  # recorded with the tags: ai_index_info["objects_model"]
         self.input_name = self.session.get_inputs()[0].name
         logits = next(o for o in self.session.get_outputs() if o.name == "logits")
         self.num_classes = logits.shape[-1] if isinstance(logits.shape[-1], int) else None  # None: not in the file
 
-    def detect(self, image: Image.Image, threshold=0.5):
+    def detect(self, image: Image.Image, threshold):
         logits, boxes = self.session.run(["logits", "pred_boxes"], {self.input_name: preprocess(image)})
         return postprocess(logits[0], boxes[0], image.width, image.height, threshold)
 

@@ -309,14 +309,14 @@ CELERY_BEAT_SCHEDULE = _switches.schedule({
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Photos settings
-# After each ingest, index the new photos: md5 (duplicates), blur score (quality) and object tags. False: none of
-# them run on ingest (`manage.py index_photos` still does). Each step runs on its own, so one failing skips only itself.
+# After each ingest, index the new photos: md5 (duplicates), blur score (quality), object tags and faces. False:
+# none of them run on ingest (`manage.py index_photos` still does). Each step runs on its own, so one failing skips only itself.
 PHOTOS_AI_INDEX_ON_INGEST = True
 # Object tags need the optional AI install (`pip install -r requirements-ai.txt`: onnxruntime) and this model file
 # (`python manage.py fetch_object_model`). Without either, object detection logs one line and is skipped; set it to
 # "" to switch object detection off. docs/photos/ETL_PIPELINES.md
 PHOTOS_OBJECTS_MODEL = BASE_DIR / "models" / "dfine_n_coco.onnx"
-PHOTOS_AI_THREADS = 1  # CPU threads per detection; each Celery worker process runs its own
+PHOTOS_AI_THREADS = 1  # CPU threads each model (objects, faces) uses; one AI worker process runs them (Comptech.sh)
 # Faces (Photos › People) need the AI install too and the two model files in this folder (`python manage.py
 # fetch_object_model --faces`); "" switches faces off. Then they're looked for in every library with face
 # scanning on (on by default; its owners and editors switch it in Photos › People).

@@ -1,3 +1,5 @@
+import importlib
+
 from celery import shared_task
 from celery.utils.log import get_task_logger
 from django.conf import settings
@@ -41,7 +43,7 @@ def ingest_all_photos(user_id=None):
         if new_photos is None:
             busy.append(album.name)
             continue
-        if album.kind != SCREENSHOTS:  # screenshots aren't indexed for objects
+        if album.kind != SCREENSHOTS:  # screenshots get no AI indexing
             all_new_photos.extend(new_photos)
         if new_photos:
             per_user.setdefault(task_user, []).append((album, len(new_photos)))
@@ -76,13 +78,11 @@ PICTURE_STEPS = ("objects", "faces")  # one decode per photo for both (photos/AI
 @shared_task
 def ai_index_photos(photo_ids):
     """md5 (duplicates), blur score (quality), object tags and faces for these photos. Each step runs on its own: one
-    that fails (a missing library or model, a bug) is logged and the others still run. Routed to the "ai" queue,
-    which one worker process serves (Comptech.sh): the face models alone take ~1 GB."""
-    import importlib
-
+    that fails (a missing library or model, a bug) is logged and the others still run. Routed to the "ai" queue
+    (settings CELERY_TASK_ROUTES)."""
     from photos.AI import pipeline
 
-    photos = list(Photo.objects.filter(id__in=photo_ids))
+    photos = list(Photo.objects.filter(id__in=photo_ids).select_related("album"))
     logger.info(f"Running AI indexing on {len(photos)} photos")
 
     failed = []

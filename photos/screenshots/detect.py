@@ -23,9 +23,10 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image
+from PIL import ExifTags, Image
 
 from photos import imaging
+from photos.photofile import _extension
 
 with open(Path(__file__).with_name("signals.json"), encoding="utf-8") as _f:
     _DATA = json.load(_f)
@@ -37,7 +38,7 @@ SCREEN_SIZES = frozenset(map(tuple, _DATA["screen_sizes"]))
 TALL = _DATA["tall"]
 # The formats whose header is worth reading: phones save screenshots as PNG, Samsung as JPEG.
 _READ = {"jpg", "jpeg", "png"}
-_MAKE, _MODEL, _SOFTWARE = 0x010F, 0x0110, 0x0131
+_MAKE, _MODEL, _SOFTWARE = ExifTags.Base.Make, ExifTags.Base.Model, ExifTags.Base.Software
 
 STRONG, MEDIUM = "strong", "medium"
 
@@ -100,7 +101,7 @@ def read_facts(path):
 def classify(path, relpath, known_sizes=frozenset()):
     """A file's signal, cheapest first: its path; then, for a JPEG or PNG, its header (by_facts)."""
     signal = by_path(relpath)
-    if signal.strength or relpath.rsplit(".", 1)[-1].lower() not in _READ:
+    if signal.strength or _extension(relpath) not in _READ:
         return signal
     facts = read_facts(path)
     return by_facts(*facts, known_sizes) if facts else NONE
@@ -129,16 +130,20 @@ def _match_date(name):
     return None, 0
 
 
-def date_from_name(name):
-    """When a screenshot was taken, by its name, as naive local wall time (what ingest stores); None when the
+def _stem(path):
+    return os.path.splitext(os.path.basename(path))[0]
+
+
+def date_from_name(path):
+    """When a screenshot was taken, by its file name, as naive local wall time (what ingest stores); None when the
     name has no date. Desktop screenshots carry no EXIF, and a plain copy loses the mtime: the name is all."""
-    return _match_date(os.path.splitext(name)[0])[0]
+    return _match_date(_stem(path))[0]
 
 
-def app_from_name(name):
-    """The app a phone put in a screenshot's name, after its date: Samsung "Screenshot_20260806_144414_One UI
+def app_from_name(path):
+    """The app a phone put in a screenshot's file name, after its date: Samsung "Screenshot_20260806_144414_One UI
     Home.jpg" gives "One UI Home"; "Screenshot_2024-01-02-10-11-12-345_com.android.chrome" gives the package."""
-    stem = os.path.splitext(name)[0]
+    stem = _stem(path)
     when, end = _match_date(stem)
     if when is None:
         return ""

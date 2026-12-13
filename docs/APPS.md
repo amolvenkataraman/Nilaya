@@ -3,8 +3,8 @@
 Nilaya is several apps on one server: Home, Calendar, Tasks, Habits, Contacts, Photos, Places and Notifications.
 Each can be switched off except Home and Notifications, which are part of the core and always on. An app that is off
 is gone from the outside: its pages, API, feeds, files, admin pages, API-key scopes, menu entries, reminders and
-background jobs aren't there, and it costs nothing to run. Its data stays in
-the database, untouched, so switching it back on brings everything back.
+background jobs aren't there, and it costs nothing to run. Its data stays in the database, untouched, so switching
+it back on brings everything back.
 
 Apps also work together: tasks on the calendar, photos near your places, birthdays from Contacts. Each of these
 **integrations** runs only while every app it needs is on, and each can be switched off by itself too.
@@ -27,9 +27,9 @@ local testing). It isn't in git. It lists only what's off:
 ```
 
 No file means everything is on. Names the registry doesn't know (say, from a newer branch), core apps and shared
-services are ignored, and `manage.py apps` says so. **A change takes effect when Nilaya restarts**: Daphne, the Celery worker and Celery beat
-(`Comptech.sh`). The switches are read once at start-up, so a request never checks them again: with everything on,
-Nilaya runs exactly as before.
+services are ignored, and `manage.py apps` says so. **A change takes effect when Nilaya restarts**: Daphne, the
+Celery worker and Celery beat (`Comptech.sh`). The switches are read once at start-up, so a request never checks them
+again: with everything on, Nilaya runs exactly as before.
 
 ## What "off" means
 

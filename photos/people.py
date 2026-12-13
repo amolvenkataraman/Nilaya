@@ -11,7 +11,7 @@ Grouping, per account, over the faces in photos it can see (its libraries; hidde
    faces.json "assign_similarity" ("auto");
 2. the faces still left are grouped (photos/AI/faces.clusters: mutual k-nearest neighbours at cosine >=
    "cluster.similarity", connected components); each group of "cluster.min_faces" or more becomes a new person.
-A face the account confirmed stays where it was put; one it rejected is never placed with that person again; one
+A face the account confirmed stays where it was put; one it rejected is never placed by grouping again; one
 it hid is nobody and never placed at all, until it's shown again.
 
 Grouping splits someone over two people more often than it mixes two (a phone in front of the face, profiles):
@@ -26,17 +26,12 @@ from django.db.models import Count, Q
 from users.models import ComptechUser
 
 from .AI import faces as ai
-from .models import Album, Album_Subscriber, Face, FaceAssignment, Person, Photo
+from .models import Album_Subscriber, Face, FaceAssignment, Person, Photo
 
 ASSIGN = ai.DATA["assign_similarity"]
 CLUSTER = ai.DATA["cluster"]
 SAME = ai.DATA["same_person"]
 PLACED = (FaceAssignment.AUTO, FaceAssignment.CONFIRMED)
-
-
-def scanned_albums():
-    """Libraries with face scanning on: the only photos faces are looked for in."""
-    return set(Album.objects.filter(faces=True).values_list("id", flat=True))
 
 
 def visible_faces(user):
@@ -81,7 +76,8 @@ def update(user, face_ids=None):
             person = Person.objects.create(owner=user, centroid=ai.direction(vecs[group].mean(0)))
             new += [FaceAssignment(account=user, face_id=ids[i], person=person, source=FaceAssignment.AUTO) for i in group]
             touched.add(person.id)
-        FaceAssignment.objects.bulk_create(new)
+        # the account may have placed one of these faces meanwhile (people/faces): its choice stands
+        FaceAssignment.objects.bulk_create(new, ignore_conflicts=True)
         refresh(touched)
     return touched
 
@@ -125,8 +121,7 @@ def place(user, face_ids, person, source, name=""):
         return None, 0
     with transaction.atomic():
         if person is None and source != FaceAssignment.HIDDEN:
-            person = Person.objects.create(owner=user, name=name, centroid=ai.direction(_rows(
-                Face.objects.filter(id__in=faces))[1].mean(0)))
+            person = Person.objects.create(owner=user, name=name, centroid=b"")  # refresh() below sets it
         mine = FaceAssignment.objects.filter(account=user, face_id__in=faces)
         before = set(mine.exclude(person=None).values_list("person_id", flat=True))
         mine.delete()

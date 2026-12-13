@@ -19,6 +19,7 @@
 // is handled on pointerdown, so dblclick only counts for a mouse (else the two would toggle the zoom straight
 // back). Safari's trackpad pinch comes as gesture events, not Ctrl+wheel.
 import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLatest } from '../../lib/useLatest'
 
 /** Fit box of a W×H image inside the stage (minus the chrome padding), in stage pixels. */
 export type Fit = { ox: number; oy: number; w: number; h: number; f: number; W: number; H: number }
@@ -55,8 +56,7 @@ export function useZoom(
   const live = useRef<ZoomView>(IDLE)
   const fitRef = useRef(fit)
   fitRef.current = fit
-  const opts = useRef(options)
-  opts.current = options
+  const opts = useLatest(options)
   const pinched = useRef(false)
 
   const api = useMemo(() => {
@@ -87,6 +87,8 @@ export function useZoom(
       st.toggleAttribute('data-zoomed', live.current.s > 1)
       paintBadge()
     }
+    /** A scale within the limits: 1 (fit) up to the viewer's max. */
+    const clampScale = (s: number) => Math.min(maxOf(opts.current), Math.max(MIN, s))
     /** The unzoomed (fit) box, relative to the stage. */
     const frameBox = () => {
       const st = stage.current
@@ -95,7 +97,7 @@ export function useZoom(
       return { sr: st.getBoundingClientRect(), ox: g.ox, oy: g.oy, w: g.w, h: g.h }
     }
     const constrain = (s: number, tx: number, ty: number): ZoomView => {
-      s = Math.min(maxOf(opts.current), Math.max(MIN, s))
+      s = clampScale(s)
       if (s === 1) return { s, tx: 0, ty: 0 }
       const b = frameBox()
       if (!b) return { s, tx, ty }
@@ -132,7 +134,7 @@ export function useZoom(
       const ly = py - b.sr.top - b.oy
       const u = (lx - z.tx) / z.s
       const v = (ly - z.ty) / z.s
-      const ns = Math.min(maxOf(opts.current), Math.max(MIN, s))
+      const ns = clampScale(s)
       const next = constrain(ns, lx - u * ns, ly - v * ns)
       if (during) move(next)
       else commit(next, animate)
@@ -140,6 +142,7 @@ export function useZoom(
     return {
       move,
       commit,
+      clampScale,
       constrain,
       zoomAt,
       paintBadge,
@@ -150,7 +153,7 @@ export function useZoom(
         if (badgeTimer) clearTimeout(badgeTimer)
       },
     }
-  }, [stage])
+  }, [stage, opts])
   useEffect(() => api.dispose, [api])
 
   // React rendered a new state: mirror it into the attribute and badge that gestures also paint.
@@ -180,15 +183,10 @@ export function useZoom(
       if (onChrome(e)) return
       e.preventDefault() // a plain wheel never switches photos
       api.stopAnimation()
-      if (opts.current.wheelPans && !e.ctrlKey && live.current.s > 1) {
-        const z = live.current
+      const z = live.current
+      if (opts.current.wheelPans && !e.ctrlKey && z.s > 1)
         api.move(api.constrain(z.s, z.tx - (e.shiftKey ? e.deltaY : e.deltaX), z.ty - (e.shiftKey ? 0 : e.deltaY)))
-        if (wheelEnd) clearTimeout(wheelEnd)
-        wheelEnd = setTimeout(api.settle, 150)
-        return
-      }
-      const factor = Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025))
-      api.zoomAt(live.current.s * factor, e.clientX, e.clientY, false, true)
+      else api.zoomAt(z.s * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX, e.clientY, false, true)
       if (wheelEnd) clearTimeout(wheelEnd)
       wheelEnd = setTimeout(api.settle, 150)
     }
@@ -255,7 +253,7 @@ export function useZoom(
         const d = Math.hypot(a.x - b.x, a.y - b.y)
         const cx = (a.x + b.x) / 2
         const cy = (a.y + b.y) / 2
-        const ns = Math.min(maxOf(opts.current), Math.max(MIN, z.s * (d / last.d)))
+        const ns = api.clampScale(z.s * (d / last.d))
         // Zoom around the pinch centre, then follow the centre's movement (two-finger pan).
         const st2 = stage.current
         const g = fitRef.current
@@ -306,7 +304,7 @@ export function useZoom(
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', up)
     }
-  }, [enabled, api, stage])
+  }, [enabled, api, stage, opts])
 
   return useMemo(
     () => ({

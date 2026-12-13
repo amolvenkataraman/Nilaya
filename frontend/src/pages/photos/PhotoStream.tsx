@@ -34,12 +34,12 @@ export type Zoom = 's' | 'm' | 'l'
 /** Target row height in rem: [phone, desktop]. */
 const ROW_REM: Record<Zoom, [number, number]> = { s: [4.5, 8], m: [7, 12.5], l: [10.5, 18] }
 
-export function remPx(): number {
+function remPx(): number {
   return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
 }
 
 /** Width of an element, tracked with ResizeObserver. */
-export function useWidth<T extends HTMLElement>(): [RefObject<T | null>, number] {
+function useWidth<T extends HTMLElement>(): [RefObject<T | null>, number] {
   const ref = useRef<T>(null)
   const [w, setW] = useState(0)
   useLayoutEffect(() => {
@@ -279,11 +279,7 @@ export function PhotoStream<P extends StreamPage = PhotoPage>({
   )
   const itemsRef = useLatest(items)
   const getOrder = useCallback(() => itemsRef.current, [itemsRef])
-  const [ref, width] = useWidth<HTMLDivElement>()
-  const phone = useIsPhone()
-  const rem = remPx()
-  const target = Math.round(rem * ROW_REM[zoom][phone ? 0 : 1])
-  const gap = Math.max(2, Math.round(rem * (phone ? 0.125 : 0.25)))
+  const { ref, width, target, gap, sectionGap, headerGuess } = useStreamLayout(ROW_REM, zoom)
   const viewer = usePhotoParam()
   const openRef = useLatest(viewer.open)
   const onOpen = useCallback((id: string) => openRef.current(id), [openRef])
@@ -311,8 +307,8 @@ export function PhotoStream<P extends StreamPage = PhotoPage>({
             width={width}
             target={target}
             gap={gap}
-            sectionGap={Math.round(rem * 1.25)}
-            headerGuess={Math.round(rem * (phone ? 3 : 1.93))}
+            sectionGap={sectionGap}
+            headerGuess={headerGuess}
             renderHeader={renderHeader}
             renderTile={renderTile}
             sectionClassName="group/day"
@@ -327,11 +323,28 @@ export function PhotoStream<P extends StreamPage = PhotoPage>({
           items={items}
           onGo={viewer.go}
           onClose={viewer.close}
-          onNeedMore={() => q.hasNextPage && !q.isFetchingNextPage && q.fetchNextPage()}
+          onNeedMore={q.hasNextPage ? () => !q.isFetchingNextPage && q.fetchNextPage() : undefined}
         />
       )}
     </div>
   )
+}
+
+/** A justified stream's measures, in px, for the zoom and the screen: the target row height (`rowRem`: rem per zoom,
+ *  [phone, desktop]), the gaps between tiles and between sections, and a section header's height until one is
+ *  measured; with the container's ref and width. Shared with the Screenshots grid. */
+export function useStreamLayout(rowRem: Record<Zoom, [number, number]>, zoom: Zoom) {
+  const [ref, width] = useWidth<HTMLDivElement>()
+  const phone = useIsPhone()
+  const rem = remPx()
+  return {
+    ref,
+    width,
+    target: Math.round(rem * rowRem[zoom][phone ? 0 : 1]),
+    gap: Math.max(2, Math.round(rem * (phone ? 0.125 : 0.25))),
+    sectionGap: Math.round(rem * 1.25),
+    headerGuess: Math.round(rem * (phone ? 3 : 1.93)),
+  }
 }
 
 const PATTERN = [1.5, 0.75, 1.33, 1, 1.5, 0.75, 1.33, 1.78, 1, 0.75, 1.5, 1.33]

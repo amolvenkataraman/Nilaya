@@ -1,10 +1,11 @@
 // The calendar's keyboard: T today, J/K (or arrows, . and ,) move, M W D A views, N/C new event, S subscribe,
-// Q quick task, I insights; Ctrl+←/→ move, Ctrl+Shift+←/→ a year (as in the classic calendar). Quiet while a
-// dialog, menu or the palette is open, or the event form is. Q is also the app-wide quick add, and the letter after
-// a "g" an app jump, so these take the key from Shell (usePageHotkey).
+// Q quick task (with calendar.tasks on), I insights; Ctrl+←/→ move, Ctrl+Shift+←/→ a year (as in the classic
+// calendar). Quiet while a dialog, menu or the palette is open, or the event form is. Q is also the app-wide quick
+// add, and the letter after a "g" an app jump, so these take the key from Shell (usePageHotkey).
 import { useHotkey, usePageHotkey } from '../../components/ui'
 import { layerOpen } from '../../components/layers'
 import { addMonths } from '../../lib/dates'
+import { WITH } from './layers'
 import type { CalState } from './range'
 import type { CalChange } from './useCalendarUrl'
 
@@ -52,7 +53,7 @@ function action(key: string, k: CalendarKeys): (() => void) | null | undefined {
     case 's':
       return k.subscribe
     case 'q':
-      return k.quickTask
+      return WITH.tasks ? k.quickTask : undefined
     case 'i':
       return k.toggleInsights
   }

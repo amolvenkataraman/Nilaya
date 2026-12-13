@@ -5,6 +5,7 @@
 import { type ReactNode, useState } from 'react'
 import { cn } from '../../lib/cn'
 import { useSize, Tooltip } from './Frame'
+import { clamp } from './scale'
 import { ACCENT, track } from './tokens'
 
 export interface Part {
@@ -14,6 +15,9 @@ export interface Part {
   /** The value as shown ("1.2 GB"); defaults to its share. */
   display?: string
 }
+
+/** value / max within 0…1 (0 when there's no max). */
+const ratio = (value: number, max: number) => (max > 0 ? clamp(value / max, 0, 1) : 0)
 
 const share = (v: number, total: number) => `${total > 0 ? Math.round((v / total) * 100) : 0}%`
 
@@ -63,7 +67,7 @@ export function SegmentedBar({ parts, label, className }: { parts: Part[]; label
 
 /** One ratio against its limit: a 4px fill on a track of its own hue. */
 export function Meter({ value, max = 1, label, color = ACCENT }: { value: number; max?: number; label: string; color?: string }) {
-  const p = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0
+  const p = ratio(value, max)
   return (
     // biome-ignore lint/a11y/useSemanticElements: a native <meter> can't take the track and fill colours in every browser
     <span
@@ -101,7 +105,7 @@ export function Ring({
   color?: string
   children?: ReactNode
 }) {
-  const p = max > 0 ? Math.min(1, Math.max(0, value / max)) : 0
+  const p = ratio(value, max)
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
   return (

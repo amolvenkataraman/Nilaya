@@ -53,6 +53,9 @@ class Switches:
     def _collect(self, key):
         return [item for part in self.parts for item in part.get(key, {}).items()]
 
+    def _listed(self, key):
+        return [item for part in self.parts for item in part.get(key, ())]
+
     @cached_property
     def routers(self):
         """(prefix, dotted router) for the V2 API, in mounting order."""
@@ -76,16 +79,16 @@ class Switches:
     @cached_property
     def task_packages(self):
         """Packages whose tasks module the Celery worker imports."""
-        return sorted({m.rpartition(".")[0] for part in self.parts for m in part.get("tasks", ())})
+        return sorted({m.rpartition(".")[0] for m in self._listed("tasks")})
 
     @cached_property
     def beat(self):
-        return frozenset(n for part in self.parts for n in part.get("beat", ()))
+        return frozenset(self._listed("beat"))
 
     @cached_property
     def feeds(self):
         """Kinds of private ICS feed (feeds.models.Feed.KINDS) that may be made and fetched."""
-        return frozenset(k for part in self.parts for k in part.get("feeds", ()))
+        return frozenset(self._listed("feeds"))
 
     @cached_property
     def off(self):
@@ -112,9 +115,8 @@ class Switches:
     def admin_hidden(self, model):
         """Whether a model's admin pages are hidden: its owner (app label, or label.Model for one model) is off.
         The most specific owner wins: scheduler.Todo is Tasks' while the rest of scheduler is Calendar's."""
-        meta = model._meta
-        owner = OWNERS.get(f"{meta.app_label}.{meta.object_name}") or OWNERS.get(meta.app_label)
-        return owner is not None and owner not in self.apps
+        app = owner(model)
+        return app is not None and app not in self.apps
 
     def schedule(self, entries):
         """The beat entries (name: entry) that run: core's, and those of apps and integrations that are on."""
@@ -135,8 +137,13 @@ class Switches:
 
 def beat_names():
     """Every beat entry the registry knows of (each must belong to the core, an app or an integration)."""
-    parts = (CORE, *APPS.values(), *SHARED.values(), *INTEGRATIONS.values())
-    return frozenset(n for part in parts for n in part.get("beat", ()))
+    return Switches().beat  # everything on: every part
+
+
+def owner(model):
+    """The app a model belongs to (its "django" entry: label.Model, else its app label); None for the core."""
+    meta = model._meta
+    return OWNERS.get(f"{meta.app_label}.{meta.object_name}") or OWNERS.get(meta.app_label)
 
 
 def read(path):
@@ -153,7 +160,8 @@ def read(path):
 
 
 def write(path, off):
-    Path(path).write_text(json.dumps({"off": [n for n in (*APPS, *INTEGRATIONS) if n in set(off)]}, indent=2) + "\n")
+    off = set(off)
+    Path(path).write_text(json.dumps({"off": [n for n in (*APPS, *INTEGRATIONS) if n in off]}, indent=2) + "\n")
 
 
 active = Switches()  # everything on until settings load the switches

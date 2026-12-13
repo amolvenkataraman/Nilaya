@@ -182,12 +182,12 @@ ALLOWED = {
     "photos/browse.py": 2,          # json_each over qs's own (photos-only) rows
     "photos/search.py": 2,          # RawSQL import + one Q(id__in=RawSQL) that only narrows Photo.objects
     "photos/models.py": 7,          # the managers themselves; merging ai_index_info; matview refresh
-    "photos/indeximg.py": 4,        # ingest's name check, RAW pairing, deleting an item's orig/RAW rows: every kind
+    "photos/indeximg.py": 3,        # ingest's name check, RAW pairing, deleting an item's orig/RAW rows: every kind
     "photos/tasks.py": 1,           # Ingest runs over every library the user owns or edits, screenshot ones too
     "photos/api_v2.py": 1,          # ...and so may start for a user whose only library holds screenshots
     "photos/screenshots/moves.py": 2,
     "photos/screenshots/ingest.py": 1,  # held_in: an Ingest file already a photo or a screenshot isn't routed again
-    "photos/screenshots/api.py": 2,  # the user's screenshot libraries (subscriptions of kind "screenshots")
+    "photos/screenshots/api.py": 2,  # the user's libraries of one kind (subscriptions filtered by album kind)
     "photos/people.py": 2,          # writes only: a library's or a moved screenshot's faces markers dropped
     "photos/api_libraries.py": 3,   # Photos › Libraries: either kind's libraries, their counts; a new one's owner
     "analytics/middleware.py": 1,   # its own table

@@ -4,6 +4,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { cardClass, CardHead, SkeletonRows } from '../../components/ui'
 import { Boundary } from '../../components/resilience'
+import { enabled } from '../../lib/apps'
 import { cn } from '../../lib/cn'
 import type { IconName } from '../../components/Icon'
 
@@ -20,7 +21,7 @@ const AREA: Record<DashArea, string> = {
   links: '[grid-area:links] flex flex-col',
 }
 
-export const dashGrid = cn(
+const dashGrid = cn(
   'grid items-start gap-3',
   'grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.95fr)] grid-rows-[auto_auto_1fr_auto]',
   "[grid-template-areas:'agenda_tasks_week'_'agenda_tasks_habits'_'agenda_tasks_inbox'_'links_links_links']",
@@ -32,21 +33,28 @@ export const dashGrid = cn(
   "max-md:grid-cols-1 max-md:[grid-template-areas:'agenda'_'tasks'_'habits'_'week'_'inbox'_'links']",
 )
 
-/** Home's grid while some cards are off (their app or integration is off, lib/apps.ts): the named areas would leave
- *  holes, so the cards flow in equal columns instead, quick links last across the width. */
-export const dashFlow = 'grid items-start gap-3 grid-cols-[repeat(auto-fill,minmax(min(24rem,100%),1fr))]'
+/** Home's cards, each a cross-app integration (lib/apps.ts): a card whose app is off isn't there, and fetches nothing. */
+export const WITH = {
+  calendar: enabled('home.calendar'),
+  tasks: enabled('home.tasks'),
+  habits: enabled('home.habits'),
+  notifications: enabled('home.notifications'),
+}
+/** With a card off the named areas would leave holes, so the cards flow in equal columns instead, quick links last
+ *  across the width. */
+const FLOW = !Object.values(WITH).every(Boolean)
+const dashFlow = 'grid items-start gap-3 grid-cols-[repeat(auto-fill,minmax(min(24rem,100%),1fr))]'
+/** Home's grid: the named areas with every card on, else equal columns. */
+export const dashLayout = FLOW ? dashFlow : dashGrid
 
 export function DashSlot({
   area,
-  flow,
   label,
   lazy,
   className,
   children,
 }: {
   area: DashArea
-  /** In dashFlow rather than dashGrid. */
-  flow?: boolean
   /** For the boundary's "Couldn't load …". */
   label: string
   /** Mount only near the viewport, showing this card skeleton until then. */
@@ -55,7 +63,7 @@ export function DashSlot({
   children: ReactNode
 }) {
   return (
-    <div className={cn(flow ? (area === 'links' ? 'col-span-full flex flex-col' : 'flex flex-col self-stretch') : AREA[area], className)}>
+    <div className={cn(FLOW ? (area === 'links' ? 'col-span-full flex flex-col' : 'flex flex-col self-stretch') : AREA[area], className)}>
       <Boundary label={label}>{lazy ? <WhenVisible {...lazy}>{children}</WhenVisible> : children}</Boundary>
     </div>
   )

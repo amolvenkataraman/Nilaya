@@ -8,7 +8,7 @@ import { toast } from '../../components/toast'
 import { Button, QueryView } from '../../components/ui'
 import { plural } from '../../lib/format'
 import { FacePicker, FacePickerSkeleton } from './FacePicker'
-import { type PersonFace, type PhotoPerson, personFacesQuery, personName, usePlaceFaces, useUpdatePerson } from './people'
+import { faceTarget, type PersonFace, type PhotoPerson, personFacesQuery, personName, usePlaceFaces, useUpdatePerson } from './people'
 import { PersonPicker } from './PersonDialogs'
 
 const GROUPS: [PersonFace['source'], string][] = [
@@ -16,7 +16,6 @@ const GROUPS: [PersonFace['source'], string][] = [
   ['confirmed', 'Confirmed'],
   ['rejected', 'Not this person'],
 ]
-const DONE = { confirm: 'confirmed', reject: 'taken off', hide: 'hidden' } as const
 
 export function FacesReview({ person }: { person: PhotoPerson }) {
   const q = useQuery(personFacesQuery(person.id))
@@ -25,18 +24,19 @@ export function FacesReview({ person }: { person: PhotoPerson }) {
   const [moving, setMoving] = useState<{ ids: number[]; clear: () => void } | null>(null)
   const name = personName(person)
   const act = (
-    action: keyof typeof DONE,
+    action: 'confirm' | 'reject' | 'hide',
     ids: number[],
     clear?: () => void,
-    target: { person?: number; name?: string } = { person: person.id },
+    target: { person: number | null; name: string } = { person: person.id, name: '' },
   ) =>
     place.mutate(
-      { ids, action, person: target.person ?? null, name: target.name ?? '' },
+      { ids, action, ...target },
       {
         onSuccess: (r) => {
           clear?.()
           setMoving(null)
-          toast.show(`${plural(r.count, 'face')} ${action === 'reject' ? `taken off ${name}` : DONE[action]}`)
+          const done = { confirm: 'confirmed', reject: `taken off ${name}`, hide: 'hidden' }[action]
+          toast.show(`${plural(r.count, 'face')} ${done}`)
         },
       },
     )
@@ -106,7 +106,7 @@ export function FacesReview({ person }: { person: PhotoPerson }) {
                 action="Move"
                 allowNew
                 pending={place.isPending}
-                onPick={(t) => act('confirm', moving.ids, moving.clear, 'id' in t ? { person: t.id } : { name: t.name })}
+                onPick={(t) => act('confirm', moving.ids, moving.clear, faceTarget(t))}
                 onClose={() => setMoving(null)}
               />
             )}

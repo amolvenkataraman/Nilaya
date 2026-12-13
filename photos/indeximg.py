@@ -3,7 +3,9 @@ photos in the library. A file counts as imported only when the library holds the
 file with that name (a second camera's IMG_1234.JPG) is imported under a numbered one, and Ingest only ever loses a
 file proven identical to one in the library."""
 
+import contextlib
 import datetime
+import functools
 import hashlib
 import itertools
 import logging
@@ -80,44 +82,25 @@ def delete_photos(photos):
     """Delete photos with their files (main, original, RAW) and thumbnails. Copies of those files still in the
     library's Ingest folder go too, or the next ingest would bring them back; but only copies with the same bytes,
     compared before the library file goes: another photo that happens to have the same name stays."""
-    ingest = {}  # album location: its Ingest folder's files by size, walked once however many photos go
+    ingest = functools.cache(ingest_by_size)  # each library's Ingest walked once, however many photos go
     for p in photos:
         location = p.album.location
-        if location not in ingest:
-            ingest[location] = ingest_by_size(location)
         files = [location + f for f in (p.filepath, p.orig_filepath, p.raw_filepath) if f]
-        copies = [c for f in files if os.path.isfile(f) for c in copies_in(f, ingest[location])]
+        copies = [c for f in files if os.path.isfile(f) for c in copies_in(f, ingest(location))]
 
-        try:
-            os.remove(p.get_thumb_filepath())
-        except FileNotFoundError: pass
-
-        try:
-            os.remove(p.get_filepath())
-        except FileNotFoundError: pass
-
-        try:
-            if p.orig_filepath != None:
-                if os.path.exists(p.album.location + p.orig_filepath):
-                    os.remove(p.album.location + p.orig_filepath)
-                Photo.all_kinds.filter(album=p.album, filepath=p.orig_filepath).delete()
-            if p.raw_filepath != None:
-                if os.path.exists(p.album.location + p.raw_filepath):
-                    os.remove(p.album.location + p.raw_filepath)
-                Photo.all_kinds.filter(album=p.album, filepath=p.raw_filepath).delete()
-        except FileNotFoundError: pass
-
+        for path in (p.get_thumb_filepath(), p.get_filepath()):
+            with contextlib.suppress(FileNotFoundError):
+                os.remove(path)
+        for rel in (p.orig_filepath, p.raw_filepath):
+            if rel is not None:
+                with contextlib.suppress(FileNotFoundError):
+                    os.remove(location + rel)
+                Photo.all_kinds.filter(album=p.album, filepath=rel).delete()
         for copy in copies:
-            try:
+            with contextlib.suppress(OSError):
                 os.remove(copy)
-            except OSError:
-                pass
 
         p.delete()
-
-
-def delete_photo(p):
-    delete_photos([p])
 
 
 def _open_regular(path):
@@ -382,7 +365,7 @@ def _ingest_raw(album, user, family, raw_filepath, st):
 
     folder = os.path.dirname(chosen_photo.filepath)
     state, where = library_slot(raw_filepath, chosen_photo.album, family, f"{folder}/" if folder else "",
-                                 os.path.basename(raw_filepath))
+                                os.path.basename(raw_filepath))
     if state == "in library":
         drop_if_old(raw_filepath, st, f"RAW file {raw_base_name} is already associated (as {where})",
                     getattr(settings, 'PHOTOS_INGEST_RAW_RETENTION_DAYS', 365))

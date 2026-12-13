@@ -7,6 +7,7 @@ server itself only answers the V2 API, Django admin, ICS feeds and (locally) fil
 Only the apps and integrations that are on are mounted (Comptech/registry.py): an app that's off has no URLs, so
 they 404 like any unknown path. The list is built once, at start-up.
 """
+import posixpath
 import re
 
 from django.conf import settings
@@ -39,9 +40,10 @@ def admin_site(switches):
 
 def media(off_files):
     """Uploads for the dev server (DEBUG; nginx serves them in production), leaving out the files of apps that are
-    off: the paths the rules of `manage.py apps nginx` refuse (Switches.off_files)."""
+    off: the paths the rules of `manage.py apps nginx` refuse (Switches.off_files). The path is checked as serve()
+    reads it (normalised), so a doubled slash or a ".." segment can't slip past."""
     def view(request, path, document_root):
-        if off_files and off_files.match(request.path):
+        if off_files and off_files.match(settings.MEDIA_URL + posixpath.normpath(path).lstrip("/")):
             raise Http404
         return serve(request, path, document_root=document_root)
     return view
@@ -50,6 +52,8 @@ def media(off_files):
 def build(switches):
     from Comptech.api_v2 import api as api_v2, build as build_api
 
+    # The API built at start-up (Comptech/api_v2.py) is this server's; any other choice of switches (tests) builds its
+    # own: ninja refuses a second API under the same namespace outside tests.
     api = api_v2 if switches is registry.active else build_api(switches)
     patterns = [
         path("api/v2/", api.urls),

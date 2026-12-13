@@ -22,7 +22,8 @@ Features
                ~0.1 s/photo, plus ~0.3 s per face. Shares one decode per photo (and the sampled
                frames of a video) with objects.
                Needs the AI install and `manage.py fetch_object_model --faces`.
-               --force looks again at photos already done (their faces, and who they were, are replaced).
+               --force looks again at photos already done (a face found where one was keeps
+               who it is; the rest are replaced).
 
 Usage examples
 --------------

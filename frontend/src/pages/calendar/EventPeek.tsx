@@ -395,22 +395,23 @@ function PeekBody({
                 {e.completed ? 'Mark not done' : 'Mark done'}
               </Button>
             )}
-            {!WITH.tasks ? null : e.task_id ? (
-              <Button size="sm" onClick={() => navigate(`/tasks?view=all&task=${e.task_id}`)}>
-                <Icon name="tasks" size={14} />
-                In Tasks · Open
-              </Button>
-            ) : (
-              <Button
-                size="sm"
-                variant={e.kind === 'deadline' ? 'primary' : 'default'}
-                onClick={() => toTask.mutate(event.id)}
-                disabled={toTask.isPending}
-              >
-                <Icon name="tasks" size={14} />
-                Add to tasks
-              </Button>
-            )}
+            {WITH.tasks &&
+              (e.task_id ? (
+                <Button size="sm" onClick={() => navigate(`/tasks?view=all&task=${e.task_id}`)}>
+                  <Icon name="tasks" size={14} />
+                  In Tasks · Open
+                </Button>
+              ) : (
+                <Button
+                  size="sm"
+                  variant={e.kind === 'deadline' ? 'primary' : 'default'}
+                  onClick={() => toTask.mutate(event.id)}
+                  disabled={toTask.isPending}
+                >
+                  <Icon name="tasks" size={14} />
+                  Add to tasks
+                </Button>
+              ))}
           </div>
         )}
       </div>

@@ -28,14 +28,13 @@ logger = logging.getLogger(__name__)
 
 DATA = json.loads(Path(__file__).with_name("objects.json").read_text())
 
-MODEL_FILE, MODEL_URL, MODEL_SHA256, MODEL_SIZE, MODEL_NAME = (
-    DATA["model"][k] for k in ("file", "url", "sha256", "size", "name"))
+MODEL = DATA["model"]
 LABEL_IDS = [entry["id"] for entry in DATA["labels"]]
 NAME_TO_ID_MAPPING = {name: entry["id"] for entry in DATA["labels"] for name in entry["names"]}
 OBJECT_SYNONYMS = DATA["synonyms"]
 OBJECT_GROUPS = DATA["groups"]
 
-# 0.5: docs/photos/OBJECT_DETECTION_COMPARISON.md (0.4 finds more, and more wrong ones)
+# docs/photos/OBJECT_DETECTION_COMPARISON.md: a lower threshold finds more, and more wrong ones
 CONFIDENCE_THRESHOLD = DATA["threshold"]
 
 
@@ -46,7 +45,7 @@ def label_to_id(label):
 
 def model_path():
     """The model file (PHOTOS_OBJECTS_MODEL), or None when object detection is switched off with a blank value."""
-    path = getattr(settings, "PHOTOS_OBJECTS_MODEL", Path(settings.BASE_DIR) / "models" / MODEL_FILE)
+    path = settings.PHOTOS_OBJECTS_MODEL
     return Path(path) if path else None
 
 
@@ -65,12 +64,11 @@ def load_detector():
         logger.warning("Object detection skipped: no model file at %s (python manage.py fetch_object_model)", path)
         return None
     from photos.AI.dfine import Detector
-    detector = Detector(path, threads=getattr(settings, "PHOTOS_AI_THREADS", 1))
+    detector = Detector(path, threads=settings.PHOTOS_AI_THREADS)
     if detector.num_classes not in (None, len(LABEL_IDS)):
         logger.warning("Object detection skipped: %s has %s classes, photos/AI/objects.json lists %s labels",
                        path, detector.num_classes, len(LABEL_IDS))
         return None
-    detector.name = path.stem  # recorded with the tags: ai_index_info["objects_model"]
     return detector
 
 
@@ -101,8 +99,9 @@ class Step:
 
     def save(self, photo, found):
         ids = sorted(set().union(*(ids for _, ids in found)))
-        print(f"Photo {photo.id}{' (video, %d frames)' % len(found) if photo.video else ''} indexed with objects: {ids}")
-        photo.merge_ai_index_info(objects=ids, objects_model=getattr(self.detector, "name", None))
+        frames = f" (video, {len(found)} frames)" if photo.video else ""
+        print(f"Photo {photo.id}{frames} indexed with objects: {ids}")
+        photo.merge_ai_index_info(objects=ids, objects_model=self.detector.name)
 
     def finish(self):
         pass

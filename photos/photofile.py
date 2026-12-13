@@ -1,6 +1,6 @@
 """What a photo's file holds, and the one thumbnail made from it: the kinds of file ingest takes, when a photo or
 video was taken, where (GPS), the camera details (EXIF), sizes. Photo gets the methods from PhotoFile; ingest
-(photos/indeximg.py) and the screenshots (photos/screenshots/) read dates with `_extract_date_taken`."""
+(photos/indeximg.py) reads dates with `_extract_date_taken`."""
 
 import datetime
 import logging
@@ -8,7 +8,6 @@ import os
 import re
 
 import exiftool
-from django.conf import settings
 from django.utils import timezone
 from GPSPhoto import gpsphoto
 
@@ -38,7 +37,7 @@ EXIF_MAX_TEXT = 256  # longer values are file data, not details
 
 
 def read_gps(path, img=None):
-    """(latitude, longitude, altitude or None) of a photo file, or None. GPSPhoto first (JPEGs, as before); Pillow's
+    """(latitude, longitude, altitude or None) of a photo file, or None. GPSPhoto first (JPEGs); Pillow's
     reading (photos/imaging.py) when GPSPhoto finds nothing or can't parse the file (HEIF)."""
     try:
         data = gpsphoto.getGPSData(path)
@@ -160,20 +159,17 @@ def make_naive(dt):
 
 # ---------------------------------------------------------------- thumbnails
 
-def generate_video_thumbnail(video_path, thumb_path, box=(500, 200)):
+def generate_video_thumbnail(video_path, thumb_path, box):
     import cv2
     from PIL import Image
 
-    # Open video file
     cap = cv2.VideoCapture(video_path)
-
     if not cap.isOpened(): raise FileNotFoundError
     # Newer OpenCV builds rotate frames automatically; turn that off so the explicit
     # rotation below is applied exactly once on every version (else: sideways thumbnails).
     cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 0)
 
-    # Read the first frame
-    ret, frame = cap.read()
+    ret, frame = cap.read()  # the first frame
     if not ret: raise FileNotFoundError
 
     # Get video duration
@@ -200,10 +196,7 @@ def generate_video_thumbnail(video_path, thumb_path, box=(500, 200)):
 
     img = Image.fromarray(frame)
 
-    # Resize for thumbnail
     img.thumbnail(box, Image.Resampling.LANCZOS)
-
-    # Save thumbnail
     img.save(thumb_path, "WEBP", quality=85)
 
     return width, height, duration, fps
@@ -249,30 +242,20 @@ class PhotoFile:
         if self.orig_filepath and not orig:
             self.update_info_exiftool(True, update_location)
 
-    def update_info_video(self, orig=False, update_location=True):
-        """Extract metadata for video files using ExifTool."""
-        self.update_info_exiftool(orig=orig, update_location=update_location)
-
     def update_file_sizes(self):
         """Calculate and store size (main file KB) and size_total (main + orig + raw KB)."""
-        f = self.get_filepath()
         try:
-            sz = os.path.getsize(f)
-            self.size = int(sz / 1024)
-            if self.orig_filepath:
+            sz = os.path.getsize(self.get_filepath())
+        except OSError:
+            return
+        self.size = int(sz / 1024)
+        for rel in (self.orig_filepath, self.raw_filepath):
+            if rel:
                 try:
-                    orig_p = os.path.join(self.album.location, self.orig_filepath)
-                    if os.path.exists(orig_p):
-                        sz += os.path.getsize(orig_p)
-                except Exception: pass
-            if self.raw_filepath:
-                try:
-                    raw_p = os.path.join(self.album.location, self.raw_filepath)
-                    if os.path.exists(raw_p):
-                        sz += os.path.getsize(raw_p)
-                except Exception: pass
-            self.size_total = int(sz / 1024)
-        except (FileNotFoundError, OSError): pass
+                    sz += os.path.getsize(os.path.join(self.album.location, rel))
+                except OSError:
+                    pass
+        self.size_total = int(sz / 1024)
 
     def update_info_photo(self):
         """Extract dimensions, megapixels, GPS data, and EXIF tags for photo files using PIL and GPSPhoto."""
@@ -300,12 +283,11 @@ class PhotoFile:
                 try:
                     exif = imaging.exif(img)
                     if exif is not None:
-                        exif1 = {TAGS.get(key, key): value for key, value in exif.items()}
-                        exif = exif1
+                        exif = {TAGS.get(key, key): value for key, value in exif.items()}
 
                         def _clean_str(val):
                             if isinstance(val, str):
-                                return val.replace('\x00', '').replace('\00', '').replace('\0', '')
+                                return val.replace('\0', '')
                             return str(val) if val is not None else None
 
                         if 'Make' in exif:
@@ -326,12 +308,11 @@ class PhotoFile:
         """Extract and save file size, EXIF/video metadata, GPS, city location info, and MD5 hash."""
         self.update_file_sizes()
         if self.video:
-            self.update_info_video(orig=orig, update_location=update_location)
+            self.update_info_exiftool(orig=orig, update_location=update_location)
         else:
             self.update_info_photo()
 
-        if self.latitude and self.longitude and self.latitude != 0 and self.longitude != 0:
-            self.refresh_city_data()
+        self.refresh_city_data()  # nothing to name without coordinates
 
         try:
             from photos.AI.duplicates import md5_hash
@@ -349,7 +330,7 @@ class PhotoFile:
             if not only_get_dims:
                 if os.path.exists(thumb_path):
                     self.thumb_version = (self.thumb_version or 0) + 1  # a new URL for the new thumbnail
-                if self.video == False:
+                if not self.video:
                     with imaging.open_image(self.get_filepath()) as original:
                         # JPEGs decode straight at 1/2-1/8 of their size: a 200 MP shot is 600 MB in full.
                         original.draft(None, (1000, 1000))
@@ -358,7 +339,8 @@ class PhotoFile:
                         img.save(thumb_path, "WEBP", quality=85)
 
                 else:
-                    self.width, self.height, self.length, self.framerate = generate_video_thumbnail(self.get_filepath(), thumb_path, self.thumbnail_box())
+                    self.width, self.height, self.length, self.framerate = generate_video_thumbnail(
+                        self.get_filepath(), thumb_path, self.thumbnail_box())
                     fields += ["width", "height", "length", "framerate"]
 
             # Open the saved thumbnail and get dimensions
@@ -375,4 +357,3 @@ class PhotoFile:
 
         except (FileNotFoundError, UnidentifiedImageError, OSError):
             print("Error generating thumbnail for: " + str(self.id))
-            pass

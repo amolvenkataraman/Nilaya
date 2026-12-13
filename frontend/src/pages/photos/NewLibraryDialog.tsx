@@ -6,7 +6,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
-import { Button, chipClass, Dialog, Field, FieldGroup, Input, Segmented, Select } from '../../components/ui'
+import { Button, chipClass, Dialog, DialogCancel, Field, FieldGroup, Input, Segmented, Select } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { plural } from '../../lib/format'
 import { addLibrary, foldersQuery, type LibraryKind, type ManagedLibrary } from './libraryApi'
@@ -92,7 +92,7 @@ export function NewLibraryDialog({
       footer={
         <>
           <span className="flex-1" />
-          <Button onClick={onClose}>Cancel</Button>
+          <DialogCancel />
           <Button variant="primary" disabled={!ready} onClick={() => submit()}>
             {busy ? 'Adding…' : 'Add library'}
           </Button>

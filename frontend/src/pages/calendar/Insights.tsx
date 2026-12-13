@@ -6,7 +6,7 @@ import { BarList, ChartScope, Columns, HeatGrid, ScaleLegend, TableSwitch } from
 import { Icon } from '../../components/Icon'
 import { Button, QueryView, Segmented } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { addDays, dayKey, type FirstDay, fmtDate, fmtHour, inWeekOrder, parseDayKey } from '../../lib/dates'
+import { addDays, dayKey, type FirstDay, fmtDate, fmtHour, fmtHourTick, inWeekOrder, parseDayKey } from '../../lib/dates'
 import { plural } from '../../lib/format'
 import { useInsights } from '../../lib/queries'
 import type { Insights as InsightsData } from '../../lib/types'
@@ -14,7 +14,7 @@ import { pill } from './chips'
 import type { InsightsPeriod } from './range'
 
 /** Hours as people say them: "0 h", "45 min", "9.8 h". */
-export function hours(h: number): string {
+function hours(h: number): string {
   if (h === 0) return '0 h'
   if (h < 1) return `${Math.round(h * 60)} min`
   return `${Math.round(h * 10) / 10} h`
@@ -30,10 +30,12 @@ function delta(cur: number, prev: number, unit = ''): { text: string; dir: 1 | -
   }
 }
 
-const WEEKDAYS = Array.from({ length: 7 }, (_, i) => fmtDate(new Date(2026, 10, 2 + i), { weekday: 'short' }))
-const HOURS = Array.from({ length: 24 }, (_, h) => fmtHour(new Date(2000, 0, 1, h)))
-/** Hour ticks as short as they read: "6a", "12p", or "18" on a 24-hour clock. */
-const HOUR_TICKS = HOURS.map((h) => h.replace(/:00/, '').replace(/\s/g, '').toLowerCase().replace(/m$/, ''))
+// Labels in the account's formats, built per mount (never module constants: a format change must show).
+/** Short weekday names, Monday first as the server sends them. */
+const weekdays = () => Array.from({ length: 7 }, (_, i) => fmtDate(new Date(2026, 10, 2 + i), { weekday: 'short' }))
+const atHour = (h: number) => new Date(2000, 0, 1, h)
+/** "Tue, Nov 3" for a day key. */
+const dayLabel = (key: string) => fmtDate(parseDayKey(key), { weekday: 'short', month: 'short', day: 'numeric' })
 
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
@@ -89,6 +91,7 @@ export function InsightsPanel({
   const prevLabel = period === 'week' ? 'last week' : 'last month'
   const step = (dir: number) => onDate(period === 'week' ? addDays(date, 7 * dir) : new Date(date.getFullYear(), date.getMonth() + dir, 1))
   const today = dayKey(new Date())
+  const weekdayNames = useMemo(weekdays, [])
   const sk = 'block animate-pulse rounded-xs bg-surface-2'
 
   return (
@@ -173,18 +176,7 @@ export function InsightsPanel({
 
                 <Section
                   title="Hours per day"
-                  aside={
-                    d.totals.busiest_day && (
-                      <span className="text-xs text-muted">
-                        Busiest:{' '}
-                        {fmtDate(parseDayKey(d.totals.busiest_day.date), {
-                          weekday: 'short',
-                          month: 'short',
-                          day: 'numeric',
-                        })}
-                      </span>
-                    )
-                  }
+                  aside={d.totals.busiest_day && <span className="text-xs text-muted">Busiest: {dayLabel(d.totals.busiest_day.date)}</span>}
                 >
                   <Columns
                     title="Hours per day"
@@ -193,13 +185,7 @@ export function InsightsPanel({
                       period === 'week' ? fmtDate(parseDayKey(p.date), { weekday: 'narrow' }) : String(parseDayKey(p.date).getDate()),
                     )}
                     format={hours}
-                    tipTitle={(i) =>
-                      fmtDate(parseDayKey(d.per_day[i].date), {
-                        weekday: 'short',
-                        month: 'short',
-                        day: 'numeric',
-                      })
-                    }
+                    tipTitle={(i) => dayLabel(d.per_day[i].date)}
                     tipRows={(i) => [{ value: plural(d.per_day[i].events, 'event') }]}
                     marker={markerIndex(d.per_day.findIndex((p) => p.date === today))}
                     labelSteps={[1, 7]}
@@ -218,7 +204,7 @@ export function InsightsPanel({
                           values: inWeekOrder(d.by_weekday, weekStart),
                         },
                       ]}
-                      labels={inWeekOrder(WEEKDAYS, weekStart)}
+                      labels={inWeekOrder(weekdayNames, weekStart)}
                       format={hours}
                       height={130}
                       empty="Nothing scheduled."
@@ -358,17 +344,19 @@ export function InsightsPanel({
 
 /** The weekday × hour heat map, weekdays in the account's order. */
 function BusyHours({ heat, weekStart }: { heat: number[][]; weekStart: FirstDay }) {
-  const days = useMemo(() => inWeekOrder(WEEKDAYS, weekStart), [weekStart])
+  const days = useMemo(() => inWeekOrder(weekdays(), weekStart), [weekStart])
+  const hours24 = useMemo(() => Array.from({ length: 24 }, (_, h) => fmtHour(atHour(h))), [])
+  const ticks = useMemo(() => Array.from({ length: 24 }, (_, h) => fmtHourTick(atHour(h))), [])
   const values = useMemo(() => inWeekOrder(heat, weekStart), [heat, weekStart])
   return (
     <>
       <HeatGrid
         title="Busy hours by weekday"
         rows={days}
-        cols={HOUR_TICKS}
+        cols={ticks}
         values={values}
         format={hours}
-        tipTitle={(r, c) => `${days[r]} ${HOURS[c]}`}
+        tipTitle={(r, c) => `${days[r]} ${hours24[c]}`}
         colSteps={[3, 6, 12]}
       />
       <ScaleLegend levels={5} />

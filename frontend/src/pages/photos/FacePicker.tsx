@@ -8,6 +8,7 @@ import { fmtDate } from '../../lib/dates'
 import { plural } from '../../lib/format'
 import { FaceThumb } from './FaceThumb'
 import type { Face } from './people'
+import { peopleHeading } from './PersonTile'
 import { pulse } from './skeleton'
 
 const grid = 'grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 max-md:grid-cols-4 max-md:gap-1.5'
@@ -56,7 +57,7 @@ export function FacePicker<F extends Face & { date_taken?: string | null }>({
           g.faces.length > 0 && (
             <section key={g.key}>
               {g.title && (
-                <h2 className="mb-2 text-xs font-semibold text-muted">
+                <h2 className={peopleHeading}>
                   {g.title} <span className="font-normal tabular-nums">{g.faces.length}</span>
                 </h2>
               )}

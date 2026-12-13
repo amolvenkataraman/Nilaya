@@ -4,7 +4,7 @@
 // (the info panel shows names).
 import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { get, patch, post } from '../../lib/api'
-import type { Library, Schemas } from '../../lib/types'
+import type { Library, PhotoPage, Schemas } from '../../lib/types'
 import { toast } from '../../components/toast'
 
 export type People = Schemas['PhotoPeopleOut']
@@ -43,6 +43,20 @@ export function keeper(people: PhotoPerson[]) {
   const weight = (p: PhotoPerson) => (p.name ? 2 : 0) + (p.hidden ? 0 : 1)
   return people.reduce((k, p) => (weight(p) > weight(k) || (weight(p) === weight(k) && p.faces > k.faces) ? p : k))
 }
+
+/** Faces placed with nobody (hidden, or shown again). */
+export const NOBODY = { person: null, name: '' } as const
+/** Faces placed with someone picked in a PersonPicker: one of your people, or someone new by this name. */
+export const faceTarget = (t: { id: number } | { name: string }) =>
+  'id' in t ? { person: t.id, name: '' } : { person: null, name: t.name }
+
+/** A person's latest photos (a contact's card shows them). */
+export const latestPhotosQuery = (id: number, limit: number) =>
+  queryOptions({
+    queryKey: ['photos', 'person', id, 'latest'],
+    queryFn: ({ signal }) => get<PhotoPage>(`photos/people/${id}/photos`, { limit }, signal),
+    staleTime: 5 * 60_000,
+  })
 
 function refresh(qc: QueryClient) {
   return qc.invalidateQueries({

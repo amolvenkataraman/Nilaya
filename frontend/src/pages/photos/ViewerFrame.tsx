@@ -3,6 +3,8 @@
 // What differs (the title, actions, details panel, extra zoom tools and keys) comes in as props.
 // Always dark, whatever the app theme, so its colours are fixed values, not tokens.
 // The root keeps the class `viewer`: dialogs opened from it check `body:has(.viewer)` to stack above it.
+// useViewerList is the other half both viewers share: where the open item sits in the loaded list.
+import { type QueryKey, type UseQueryOptions, useQuery } from '@tanstack/react-query'
 import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Icon } from '../../components/Icon'
@@ -11,6 +13,7 @@ import { isTyping } from '../../components/ui'
 import { safeHref } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { fmtDate } from '../../lib/dates'
+import { useLatest } from '../../lib/useLatest'
 import { type Fit, useZoom, type ZoomOptions } from './useZoom'
 import { roundBtn } from './ViewerActions'
 import { dim, Media, type MediaItem, naturalSize, spin, useFit } from './ViewerMedia'
@@ -26,6 +29,32 @@ export const viewerDate = (d: Date) =>
     day: 'numeric',
     year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
   })
+
+/** Where `id` sits in the loaded `items`: the item (fetched on its own when it isn't there, as from a deep link),
+ *  its neighbours, its position ("3 of 120+", the + while more can load) and `leave` for when it goes from the list
+ *  (hidden, moved, deleted): on to a neighbour, or close. Near the end of the list it asks for the next page. */
+export function useViewerList<T extends MediaItem, D extends T, K extends QueryKey>(
+  id: string,
+  items: T[],
+  single: UseQueryOptions<D, Error, D, K>,
+  { onGo, onClose, onNeedMore }: { onGo: (id: string) => void; onClose: () => void; onNeedMore?: () => void },
+) {
+  const index = items.findIndex((x) => x.id === id)
+  const one = useQuery({ ...single, enabled: index < 0 })
+  const prev = index > 0 ? items[index - 1] : null
+  const next = index >= 0 && index < items.length - 1 ? items[index + 1] : null
+  useEffect(() => {
+    if (index >= 0 && index >= items.length - 3) onNeedMore?.()
+  }, [index, items.length, onNeedMore])
+  return {
+    item: index >= 0 ? items[index] : one.data,
+    prev,
+    next,
+    missing: one.isError,
+    position: index >= 0 ? `${index + 1} of ${items.length}${onNeedMore ? '+' : ''}` : '',
+    leave: () => (next ? onGo(next.id) : prev ? onGo(prev.id) : onClose()),
+  }
+}
 
 export function ViewerFrame({
   item,
@@ -80,13 +109,12 @@ export function ViewerFrame({
   const nextId = nextItem?.id ?? null
 
   const opened = useRef<string | null>(null)
-  const openRef = useRef(onOpen)
-  openRef.current = onOpen
+  const openRef = useLatest(onOpen)
   useEffect(() => {
     if (!item || item.video || !fit || opened.current === item.id) return
     opened.current = item.id
     openRef.current?.(zoom, fit)
-  }, [item, fit, zoom])
+  }, [item, fit, zoom, openRef])
 
   useEffect(() => {
     const prevFocus = document.activeElement as HTMLElement | null
@@ -100,8 +128,7 @@ export function ViewerFrame({
   }, [])
 
   // One listener for the viewer's life; it reads the current item, neighbours and zoom through a ref.
-  const keys = useRef({ prevId, nextId, onGo, onClose, onToggleInfo, zoom, isTop, onKey, fit })
-  keys.current = { prevId, nextId, onGo, onClose, onToggleInfo, zoom, isTop, onKey, fit }
+  const keys = useLatest({ prevId, nextId, onGo, onClose, onToggleInfo, zoom, isTop, onKey, fit })
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       const k = keys.current
@@ -143,7 +170,7 @@ export function ViewerFrame({
     }
     window.addEventListener('keydown', handler, true)
     return () => window.removeEventListener('keydown', handler, true)
-  }, [])
+  }, [keys])
 
   // Prefetch only the next original, when idle and on a fast connection; never more than one.
   const prefetch = useRef<HTMLImageElement | null>(null)

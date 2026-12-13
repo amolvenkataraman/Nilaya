@@ -6,7 +6,8 @@ import { Icon } from '../../components/Icon'
 import { cn } from '../../lib/cn'
 import { plural } from '../../lib/format'
 import { useLongPress } from '../../lib/useLongPress'
-import { FaceThumb } from './FaceThumb'
+import { checkTone } from './TilePick'
+import { PersonFace } from './FaceThumb'
 import { type PhotoPerson, personName } from './people'
 
 const tile = 'group/person grid min-w-0 justify-items-center gap-1 rounded-md p-1 text-center text-fg no-underline'
@@ -32,13 +33,7 @@ export function PersonTile({
   const press = useLongPress(() => onSelect?.())
   const body = (
     <>
-      {person.cover ? (
-        <FaceThumb src={person.cover.thumb_url} box={person.cover.box} aspect={person.cover.aspect} className={cn(face, picked && ring)} />
-      ) : (
-        <span className={cn(face, picked && ring, 'grid place-items-center bg-surface-2 text-muted')}>
-          <Icon name="user" size={28} />
-        </span>
-      )}
+      <PersonFace person={person} className={cn(face, picked && ring)} />
       <span className={cn('mt-0.5 w-full truncate text-sm font-semibold', !person.name && 'font-normal text-muted')}>
         {person.name || 'Add a name'}
       </span>
@@ -66,7 +61,7 @@ export function PersonTile({
           <span
             className={cn(
               'absolute top-1.5 left-1.5 z-1 grid size-6 cursor-pointer place-items-center rounded-full border-2 shadow-[0_1px_3px_rgba(0,0,0,0.35)] transition-opacity duration-120',
-              picked ? 'border-accent bg-accent text-white' : 'border-[rgba(255,255,255,0.9)] bg-[rgba(0,0,0,0.25)] text-transparent',
+              checkTone(picked),
               selecting ? 'opacity-100' : 'opacity-0 group-hover/person:opacity-100 group-focus-visible/person:opacity-100',
             )}
             aria-hidden="true"
@@ -93,6 +88,9 @@ export function PersonTile({
     </button>
   )
 }
+
+/** A heading over a group of people or faces. */
+export const peopleHeading = 'mb-2 text-xs font-semibold text-muted'
 
 /** The grid PersonTiles sit in. */
 export const peopleGrid = 'grid grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] gap-x-3 gap-y-4 max-md:grid-cols-3 max-md:gap-x-2'

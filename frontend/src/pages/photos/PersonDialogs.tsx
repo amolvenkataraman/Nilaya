@@ -1,6 +1,6 @@
 // The dialogs of people in Photos › Browse › People: naming (typed, or one of your contacts, whose name it then
-// follows, while the photos.contacts integration is on), picking another person (merge with them, or move faces to them or to someone new) and merging some
-// (which one is kept, and so which name).
+// follows, while the photos.contacts integration is on), picking another person (merge with them, or move faces to
+// them or to someone new) and merging some (which one is kept, and so which name).
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Avatar, Button, Dialog, DialogCancel, Input, useDebounced } from '../../components/ui'
@@ -29,6 +29,7 @@ export function NameDialog({ person, onClose }: { person: PhotoPerson; onClose: 
       width="28rem"
       footer={
         <>
+          <span className="flex-1" />
           <DialogCancel />
           <Button variant="primary" disabled={save.isPending || !name.trim()} onClick={saveName}>
             Save name
@@ -129,6 +130,7 @@ export function PersonPicker({
       width="40rem"
       footer={
         <>
+          <span className="flex-1" />
           <DialogCancel />
           <Button variant="primary" disabled={!target || pending} onClick={() => target && onPick(target)}>
             {picked === null && target ? `${action} “${text.trim()}” (new)` : action}
@@ -191,6 +193,7 @@ export function MergeDialog({
       width="34rem"
       footer={
         <>
+          <span className="flex-1" />
           <DialogCancel />
           <Button
             variant="primary"

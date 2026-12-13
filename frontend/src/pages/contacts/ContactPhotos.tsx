@@ -2,22 +2,16 @@
 // and a link to all of them. Nothing (and no extra request) for contacts that aren't linked.
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router'
-import { safeHref, get } from '../../lib/api'
+import { safeHref } from '../../lib/api'
 import { plural } from '../../lib/format'
-import type { PhotoPage } from '../../lib/types'
-import { peopleQuery } from '../photos/people'
+import { latestPhotosQuery, usePeople } from '../photos/people'
 import { SectionLabel } from './SectionLabel'
 
 const SHOWN = 8
 
 export function ContactPhotos({ contactId }: { contactId: string }) {
-  const person = useQuery(peopleQuery).data?.people.find((p) => p.contact_id === contactId)
-  const photos = useQuery({
-    queryKey: ['photos', 'person', person?.id, 'latest'],
-    queryFn: ({ signal }) => get<PhotoPage>(`photos/people/${person?.id}/photos`, { limit: SHOWN }, signal),
-    enabled: !!person,
-    staleTime: 5 * 60_000,
-  }).data
+  const person = usePeople().data?.people.find((p) => p.contact_id === contactId)
+  const photos = useQuery({ ...latestPhotosQuery(person?.id ?? 0, SHOWN), enabled: !!person }).data
   if (!person) return null
   const to = `/photos/people/${person.id}`
   return (

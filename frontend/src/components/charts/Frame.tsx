@@ -41,6 +41,9 @@ export function useSize<T extends HTMLElement>() {
   return [ref, size] as const
 }
 
+/** Height of a chart that sizes to its content while it loads or has nothing to show. */
+const PLACEHOLDER_H = 96
+
 export interface TableData {
   head: string[]
   rows: string[][]
@@ -236,10 +239,13 @@ export function ChartFrame({
   const [ref, { w }] = useSize<HTMLElement>()
   const shown = tip && w > 0 ? tip(w) : null
   if (scope?.table) return <DataTable data={table} caption={title} />
-  if (loading) return <span className="sk" style={{ height: height ?? 96 }} role="status" aria-label={`${title}: loading`} />
+  if (loading) return <span className="sk" style={{ height: height ?? PLACEHOLDER_H }} role="status" aria-label={`${title}: loading`} />
   if (empty)
     return (
-      <div className="grid place-items-center rounded-sm bg-surface-2 px-4 text-center text-xs text-muted" style={{ height: height ?? 96 }}>
+      <div
+        className="grid place-items-center rounded-sm bg-surface-2 px-4 text-center text-xs text-muted"
+        style={{ height: height ?? PLACEHOLDER_H }}
+      >
         {empty}
       </div>
     )

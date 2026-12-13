@@ -30,7 +30,7 @@ class Job:
     group: str
     run: callable
     options: tuple = field(default_factory=tuple)
-    app: str = "photos"  # the app it maintains (every job so far is Photos')
+    app: str = "photos"  # the app it maintains: offered only while that app is on (available())
 
 
 def _geotagged():

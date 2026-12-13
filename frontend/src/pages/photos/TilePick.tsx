@@ -15,12 +15,16 @@ export const tileBg = (picked: boolean) => (picked ? 'bg-[color-mix(in_srgb,var(
 /** The picked thumbnail shrinks into the tint. */
 export const pickedImg = 'scale-[0.88] rounded-[6px]'
 
+/** The corner circle's colours: the accent while picked, a light ring on a dark wash otherwise. */
+export const checkTone = (picked: boolean) =>
+  picked ? 'border-accent bg-accent text-white' : 'border-[rgba(255,255,255,0.9)] bg-[rgba(0,0,0,0.25)] text-transparent'
+
 export function TileCheck({ picked, mode, onPick }: { picked: boolean; mode: boolean; onPick: (e: MouseEvent) => void }) {
   return (
     <span
       className={cn(
         'absolute top-1.5 left-1.5 z-2 grid size-5 place-items-center rounded-full border-2 shadow-[0_1px_3px_rgba(0,0,0,0.35)] transition-opacity duration-120',
-        picked ? 'border-accent bg-accent text-white' : 'border-[rgba(255,255,255,0.9)] bg-[rgba(0,0,0,0.25)] text-transparent',
+        checkTone(picked),
         mode ? 'opacity-100' : 'opacity-0 group-hover/tile:opacity-100 group-focus-visible/tile:opacity-100',
       )}
       aria-hidden="true"

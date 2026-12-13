@@ -8,7 +8,7 @@ import { Link, useLocation, useNavigate } from 'react-router'
 import { Icon, type IconName } from './Icon'
 import { Avatar, Dot, Menu, MenuItem, MenuLabel, MenuSeparator, useIsPhone } from './ui'
 import { NotificationBell } from './NotificationBell'
-import { ALL_APPS, APPS, STAFF_APPS, type AppDef } from './nav'
+import { APPS, STAFF_APPS, type AppDef } from './nav'
 import { logout, useGlobals, usePageTitle } from './Shell'
 import { useMe } from '../lib/queries'
 import { Boundary, NetworkBanner } from './resilience'
@@ -53,7 +53,7 @@ export function AppLogo({ app, size = 1.5 }: { app: AppDef; size?: number }) {
 }
 
 export function AppShell({ app: appId, title, pageTitle, topbar, sidebar, sidebarWidth, fullHeight, children }: AppShellProps) {
-  const app = ALL_APPS.find((a) => a.id === appId) ?? ALL_APPS[0]
+  const app = APPS.find((a) => a.id === appId) ?? APPS[0]
   usePageTitle(pageTitle ?? app.label)
   useAppFavicon(app)
   const phone = useIsPhone()

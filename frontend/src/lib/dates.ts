@@ -139,6 +139,8 @@ export function fmtTime(d: Date | number, timeZone?: string): string {
 export function fmtHour(d: Date | number, timeZone?: string): string {
   return dateFormatter(twelveHour() ? { hour: 'numeric', timeZone } : { hour: '2-digit', minute: '2-digit', timeZone }).format(d)
 }
+/** An hour as short as an axis tick reads: "6a", "12p", or "18" on a 24-hour clock. */
+export const fmtHourTick = (d: Date | number) => fmtHour(d).replace(/:00$/, '').replace(/\s/g, '').toLowerCase().replace(/m$/, '')
 /** Date#toLocaleString() / toLocaleDateString()-style text in the account's formats, from cached formatters. */
 const FULL: Intl.DateTimeFormatOptions = {
   year: 'numeric',

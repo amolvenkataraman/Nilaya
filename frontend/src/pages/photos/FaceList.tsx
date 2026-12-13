@@ -7,7 +7,7 @@ import { Icon } from '../../components/Icon'
 import { buttonClass } from '../../components/ui'
 import type { Photo } from '../../lib/types'
 import { FaceThumb } from './FaceThumb'
-import { type PhotoFace, usePlaceFaces } from './people'
+import { faceTarget, NOBODY, type PhotoFace, personName, usePlaceFaces } from './people'
 import { PersonPicker } from './PersonDialogs'
 
 const item = 'flex min-w-0 items-center gap-2 rounded-full py-0.5 pr-2.5 pl-0.5 text-sm hover:bg-hover hover:no-underline'
@@ -31,7 +31,7 @@ export function FaceList({ photo, faces, onOpen }: { photo: Photo; faces: PhotoF
           {f.person_id ? (
             <Link to={`/photos/people/${f.person_id}`} className={`${item} text-fg`} onClick={onOpen}>
               {thumb(f)}
-              <span className="truncate">{f.name || 'Unnamed person'}</span>
+              <span className="truncate">{personName(f)}</span>
             </Link>
           ) : (
             <button type="button" className={`${item} cursor-pointer border-0 bg-transparent text-muted`} onClick={() => setNaming(f.id)}>
@@ -48,7 +48,7 @@ export function FaceList({ photo, faces, onOpen }: { photo: Photo; faces: PhotoF
               className: 'opacity-0 group-focus-within/face:opacity-100 group-hover/face:opacity-100 touch:opacity-100',
             })}
             disabled={place.isPending}
-            onClick={() => place.mutate({ ids: [f.id], action: 'hide', person: null, name: '' })}
+            onClick={() => place.mutate({ ids: [f.id], action: 'hide', ...NOBODY })}
             aria-label="Hide this face"
             title="Hide this face: nobody, never suggested again (Browse › People › Hidden shows it)"
           >
@@ -62,12 +62,7 @@ export function FaceList({ photo, faces, onOpen }: { photo: Photo; faces: PhotoF
           action="This is them"
           allowNew
           pending={place.isPending}
-          onPick={(t) =>
-            place.mutate(
-              { ids: [naming], action: 'confirm', person: 'id' in t ? t.id : null, name: 'name' in t ? t.name : '' },
-              { onSuccess: () => setNaming(null) },
-            )
-          }
+          onPick={(t) => place.mutate({ ids: [naming], action: 'confirm', ...faceTarget(t) }, { onSuccess: () => setNaming(null) })}
           onClose={() => setNaming(null)}
         />
       )}

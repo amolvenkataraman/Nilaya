@@ -10,6 +10,9 @@ export const series = (i: number) => SERIES[i] ?? MUTED
 
 /** The colour of a one-series chart. */
 export const ACCENT = SERIES[0]
+
+/** Series i's colour: its own, else the accent when it's the only one, else its categorical slot. */
+export const seriesColor = (all: readonly { color?: string }[], i: number) => all[i].color ?? (all.length === 1 ? ACCENT : series(i))
 /** Context marks: "Other", the rest beside the one that matters. */
 export const MUTED = 'var(--chart-muted)'
 export const GRID = 'var(--chart-grid)'

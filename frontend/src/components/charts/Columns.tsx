@@ -6,8 +6,8 @@
 import { type PointerEvent, useMemo } from 'react'
 import { ChartFrame, leave, type TipRow, useStepper } from './Frame'
 import { columnPath } from './paths'
-import { clamp, columnLayout, labelEvery, fitLabels, labelShown, niceTicks, sum, textWidth, tickText } from './scale'
-import { ACCENT, AXIS, GRID, HOVER, SIZE, series as slot } from './tokens'
+import { clamp, columnLayout, labelEvery, niceTicks, plain, shownLabels, sum, textWidth, tickText } from './scale'
+import { AXIS, GRID, HOVER, SIZE, seriesColor } from './tokens'
 
 export interface Series {
   name: string
@@ -15,8 +15,6 @@ export interface Series {
   /** Defaults to the categorical slot in order. */
   color?: string
 }
-
-const plain = (v: number) => v.toLocaleString(undefined, { maximumFractionDigits: 1 })
 
 export function Columns({
   title,
@@ -63,18 +61,18 @@ export function Columns({
   empty?: string
 }) {
   const n = labels.length
-  const color = (s: number) => series[s].color ?? (series.length === 1 ? ACCENT : slot(s))
+  const color = (s: number) => seriesColor(series, s)
   const totals = useMemo(() => labels.map((_, i) => sum(series.map((s) => Math.max(0, s.values[i] ?? 0)))), [labels, series])
-  const top = useMemo(() => {
+  const ticks = useMemo(() => {
     const hi = Math.max(max ?? 0, ...totals)
     return axis ? niceTicks(0, hi, height < 130 ? 2 : 3) : [0, hi || 1]
   }, [max, totals, axis, height])
   const { at, kbd, point, onKeyDown } = useStepper(n)
   const peak = capLabel === 'max' ? totals.indexOf(Math.max(...totals)) : capLabel === false ? -1 : capLabel
-  const hi = top[top.length - 1]
-  const ticks = top.map((t) => tickText(t, hi))
+  const hi = ticks[ticks.length - 1]
+  const tickLabels = ticks.map((t) => tickText(t, hi))
   const pad = {
-    l: axis ? Math.max(...ticks.map(textWidth)) + SIZE.pad : 0,
+    l: axis ? Math.max(...tickLabels.map(textWidth)) + SIZE.pad : 0,
     r: 2,
     t: peak >= 0 ? SIZE.text + 6 : 6,
     b: SIZE.xAxis,
@@ -109,24 +107,27 @@ export function Columns({
       tip={
         at == null
           ? null
-          : (w) => ({
-              side: true,
-              half: columnLayout(n, w - pad.l - pad.r).slot / 2,
-              x: pad.l + columnLayout(n, w - pad.l - pad.r).mid(at),
-              y: y(totals[at]),
-              title: tipTitle?.(at) ?? labels[at],
-              rows: [
-                ...(series.length > 1
-                  ? [
-                      ...series
-                        .map((s, si) => ({ value: format(s.values[at] ?? 0), label: s.name, color: color(si), key: 'box' as const }))
-                        .reverse(),
-                      { value: format(totals[at]), label: 'total' },
-                    ]
-                  : [{ value: format(totals[at]), color: color(0), key: 'box' as const }]),
-                ...(tipRows?.(at) ?? []),
-              ],
-            })
+          : (w) => {
+              const col = columnLayout(n, w - pad.l - pad.r)
+              return {
+                side: true,
+                half: col.slot / 2,
+                x: pad.l + col.mid(at),
+                y: y(totals[at]),
+                title: tipTitle?.(at) ?? labels[at],
+                rows: [
+                  ...(series.length > 1
+                    ? [
+                        ...series
+                          .map((s, si) => ({ value: format(s.values[at] ?? 0), label: s.name, color: color(si), key: 'box' as const }))
+                          .reverse(),
+                        { value: format(totals[at]), label: 'total' },
+                      ]
+                    : [{ value: format(totals[at]), color: color(0), key: 'box' as const }]),
+                  ...(tipRows?.(at) ?? []),
+                ],
+              }
+            }
       }
     >
       {(w) => {
@@ -138,19 +139,15 @@ export function Columns({
           const tw = textWidth(labels[i])
           return clamp(x0 + col.mid(i), x0 + tw / 2, w - tw / 2)
         }
-        const thinned = labels.map((_, i) => i).filter((i) => labels[i] && labelShown(i, n, every, labelFrom))
-        const shown = fitLabels(
-          [...(marker != null && labels[marker] ? [marker] : []), ...(labelFrom === 'end' ? thinned.reverse() : thinned)],
-          (i) => [labelAt(i) - textWidth(labels[i]) / 2, labelAt(i) + textWidth(labels[i]) / 2],
-        )
+        const shown = shownLabels(labels, every, labelFrom, labelAt, marker)
         return (
           <svg width={w} height={height} className="block overflow-visible" aria-hidden="true">
-            {(axis ? top : [0]).map((t, i) => (
+            {(axis ? ticks : [0]).map((t, i) => (
               <g key={t}>
                 <line x1={x0} x2={w - pad.r} y1={Math.round(y(t)) + 0.5} y2={Math.round(y(t)) + 0.5} stroke={i === 0 ? AXIS : GRID} />
                 {axis && (
                   <text x={x0 - SIZE.pad} y={y(t) + 3.5} textAnchor="end" className="fill-muted text-2xs tabular-nums">
-                    {ticks[i]}
+                    {tickLabels[i]}
                   </text>
                 )}
               </g>

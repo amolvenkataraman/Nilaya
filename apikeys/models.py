@@ -1,4 +1,5 @@
-"""Personal API keys for the V2 API, scoped per app (read or write).
+"""Personal API keys for the V2 API, scoped per app (read or write): the apps on this server (Comptech/app_registry.json
+"scopes", registry.active.scopes). A key's scopes for an app that's off are kept but grant nothing.
 
 The token is shown once; only its SHA-256 is stored (tokens are 256-bit random, so a
 fast hash is fine and lets every request be checked in one indexed lookup)."""
@@ -15,8 +16,6 @@ from django.utils import timezone
 
 from Comptech import registry
 
-# The apps a key can be scoped to (app: label) are those on this server: Comptech/app_registry.json "scopes", without
-# the apps that are off (registry.active.scopes). A key's scopes for an app that's off are kept but grant nothing.
 TOKEN_PREFIX = "nly_"
 # Tokens look like <3 letters>_<8 hex>_<secret>. Keys made before the rename to Nilaya used another
 # 3-letter prefix; they keep working because the stored hash covers the whole token.
