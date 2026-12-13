@@ -199,7 +199,8 @@ class BypassGuardTests(TestCase):
         found = {}
         for path in ROOT.rglob("*.py"):
             rel = path.relative_to(ROOT).as_posix()
-            if "/migrations/" in rel or "/test" in rel or rel.startswith(("localdev/", "frontend/", ".")):
+            # plans/ is git-ignored notes and drafts, not the app
+            if "/migrations/" in rel or "/test" in rel or rel.startswith(("localdev/", "frontend/", "plans/", ".")):
                 continue
             n = len(BYPASSES.findall(path.read_text(errors="ignore")))
             if n:

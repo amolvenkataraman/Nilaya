@@ -21104,6 +21104,42 @@
         ]
       }
     },
+    "/api/v2/photos/faces/{face_id}/cover": {
+      "get": {
+        "operationId": "photos_api_people_face_cover",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "face_id",
+            "required": true,
+            "schema": {
+              "title": "Face Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "A face as a person's cover: the square around it, cut from the photo itself or a video's frame (JPEG)",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
     "/api/v2/photos/faces/{face_id}/picture": {
       "get": {
         "operationId": "photos_api_people_face_picture",

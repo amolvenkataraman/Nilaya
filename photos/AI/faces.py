@@ -16,7 +16,8 @@ The models and every threshold are data: faces.json next to this file.
   (small faces), on the same decoded picture. "nms", "top_k": YuNet's overlap threshold and most faces per pass.
 - "min_score", "min_face" (px wide in the decoded picture), "min_sharpness" (Laplacian variance of the aligned
   face): faces below any of them are not kept.
-- "cluster", "assign_similarity", "same_person" (merges to suggest): photos/people.py.
+- "cluster", "assign_similarity", "same_person" (merges to suggest), "cover" (a person's cover picture: its side in
+  px, and how much room around the face): photos/people.py.
 - "same_face": when a photo is looked at again (--force, a new model), a face whose box overlaps an old one by at
   least this much (intersection over union) is the same face: it keeps its id, so who it is (FaceAssignment) stays.
 - Videos (frames sampled by photos/AI/pipeline.py): a face overlapping one in the frame before by "same_face" is

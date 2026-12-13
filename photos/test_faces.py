@@ -117,6 +117,56 @@ class GroupingTests(PeopleTestCase):
         self.assertEqual(self.person_of(self.amol, self.faces0[1]), (p1.id, FaceAssignment.CONFIRMED))
         self.assertEqual(set(people.people(self.amol).values_list("faces", flat=True)), {3, 6})
 
+    def test_someone_is_in_a_photo_once(self):
+        # photo 10: person 0 next to someone who looks a lot like them (their brother, say)
+        people.update(self.amol)
+        p0 = self.person_of(self.amol, self.faces0[0])[0]
+        me = add_face(self.photos[10], look(0, noise=0.1))
+        brother = add_face(self.photos[10], look(0, noise=0.5), x=5000)
+        people.update(self.amol)
+        self.assertEqual(self.person_of(self.amol, me), (p0, FaceAssignment.AUTO))  # the surer one gets the place
+        self.assertIsNone(self.person_of(self.amol, brother))  # not person 0 a second time: nobody yet
+
+    def test_a_new_group_takes_one_face_per_photo(self):
+        twins = [(add_face(self.photos[i], look(2)), add_face(self.photos[i], look(2), x=5000)) for i in (0, 1, 2, 3)]
+        people.update(self.amol)
+        placed = [f for pair in twins for f in pair if self.person_of(self.amol, f)]
+        self.assertEqual(len(placed), 4)
+        self.assertEqual(len({f.photo_id for f in placed}), 4)
+        self.assertEqual(len({self.person_of(self.amol, f)[0] for f in placed}), 1)
+
+    def test_faces_grouped_twice_in_one_photo_are_untangled(self):
+        people.update(self.amol)
+        p0 = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
+        # as grouping did before it knew better: photo 4's person-1 face given to person 0 too
+        FaceAssignment.objects.filter(account=self.amol, face=self.faces1[0]).update(person=p0)
+        people.update(self.amol)
+        self.assertEqual(self.person_of(self.amol, self.faces0[4]), (p0.id, FaceAssignment.AUTO))  # the likelier
+        self.assertNotEqual(self.person_of(self.amol, self.faces1[0])[0], p0.id)  # back with person 1
+
+        # confirming one face as someone frees an automatic one of theirs in the same photo: placed again, with
+        # nobody here (it looks like no one else)
+        people.place(self.amol, [self.faces1[0].id], p0, FaceAssignment.CONFIRMED)
+        self.assertEqual(self.person_of(self.amol, self.faces1[0]), (p0.id, FaceAssignment.CONFIRMED))
+        self.assertIsNone(self.person_of(self.amol, self.faces0[4]))
+
+    def test_the_cover_is_the_biggest_face_until_the_account_picks_one(self):
+        people.update(self.amol)
+        p0 = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
+        Face.objects.filter(id__in=[f.id for f in self.faces0]).update(w=300, h=400)  # small: ~45 px
+        Face.objects.filter(id=self.faces0[2].id).update(w=900, h=1200)  # the closest-up of them
+        people.refresh([p0.id])
+        p0.refresh_from_db()
+        self.assertEqual((p0.cover_id, p0.cover_chosen), (self.faces0[2].id, False))
+
+        self.client.force_login(self.amol)
+        r = self.client.patch(f"/api/v2/photos/people/{p0.id}", {"cover_id": self.faces0[3].id},
+                              content_type="application/json")
+        self.assertEqual(r.json()["cover"]["thumb_url"].split("?")[0], f"/api/v2/photos/faces/{self.faces0[3].id}/cover")
+        people.update(self.amol, [add_face(self.photos[10], look(0)).id])  # more faces come: the pick stays
+        p0.refresh_from_db()
+        self.assertEqual((p0.cover_id, p0.cover_chosen), (self.faces0[3].id, True))
+
     def test_merging_moves_faces_and_keeps_a_name(self):
         people.update(self.amol)
         p0 = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
@@ -453,6 +503,27 @@ class StepTests(TestCase):
         self.assertEqual(self.client.get(f"/api/v2/photos/faces/{photo_face.id}/picture").status_code, 404)
         self.client.force_login(ComptechUser.objects.create_user("eve", password="pw"))
         self.assertEqual(self.client.get(f"/api/v2/photos/faces/{face.id}/picture").status_code, 404)
+
+    def test_a_cover_is_cut_from_the_photo_itself(self):
+        from PIL import ImageDraw
+        img = Image.new("RGB", (3000, 2000), (90, 120, 150))
+        ImageDraw.Draw(img).rectangle((1500, 600, 1800, 1000), fill=(220, 30, 30))  # the face: x .5, y .3, w .1, h .2
+        img.save(f"{self.dir}/c.jpg")
+        photo = Photo.objects.create(owner=self.user, album=self.photo.album, filepath="c.jpg", orientation="",
+                                     thumbnail_width=300, thumbnail_height=200)
+        face = Face.objects.create(photo=photo, x=5000, y=3000, w=1000, h=2000, score=950, model=ai.MODEL_ID,
+                                   embedding=ai.direction(look(0)), quality=200)
+        self.client.force_login(self.user)
+        r = self.client.get(f"/api/v2/photos/faces/{face.id}/cover?v=1")
+        self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/jpeg"))
+        cover = Image.open(io.BytesIO(r.content)).convert("RGB")
+        self.assertEqual(cover.size, (320, 320))  # sharp: from the 3000 px photo, not its 300 px thumbnail
+        x, y, w, h = people.cover_box([5000, 3000, 1000, 2000], 1.5)
+        red = cover.getpixel((round((x + w / 2) / 10000 * 320), round((y + h / 2) / 10000 * 320)))
+        self.assertGreater(red[0], 180)
+        self.assertLess(red[2], 80)
+        self.client.force_login(ComptechUser.objects.create_user("eve2", password="pw"))
+        self.assertEqual(self.client.get(f"/api/v2/photos/faces/{face.id}/cover").status_code, 404)
 
     def test_looking_again_keeps_the_faces_found_again_and_who_they_are(self):
 

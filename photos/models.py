@@ -325,6 +325,7 @@ class Person(models.Model):
     contact = models.ForeignKey("contacts.Person", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     name = models.CharField(max_length=128, blank=True)  # the linked contact's name wins (Person.linked)
     cover = models.ForeignKey(Face, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    cover_chosen = models.BooleanField(default=False)  # picked by the account: kept; else the best face (people.refresh)
     hidden = models.BooleanField(default=False)  # left off the People page (strangers), still gets their faces
     centroid = models.BinaryField()  # the direction of the mean of its faces' embeddings, int8
     # Others of the account's people this one isn't ("No" to "Same person?"), kept on both: never suggested again.

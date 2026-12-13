@@ -1,7 +1,8 @@
 """/api/v2/photos/people: an account's own people (photos/people.py). Everything here reads and writes only the
 signed-in account's Person and FaceAssignment rows; faces come only from photos it sees through its libraries.
 A face's picture is cut by the client from a picture plus the box (FaceOut): a photo's existing thumbnail, or for
-a video the frame the face was found in (/photos/faces/{id}/picture, read from the video when asked for)."""
+a video the frame the face was found in (/photos/faces/{id}/picture, read from the video when asked for). A person's
+cover is sharper: a square around the face cut from the photo itself (/photos/faces/{id}/cover), made when asked."""
 
 import datetime
 import io
@@ -39,11 +40,16 @@ def picture_url(face):
     return None if face.frame is None else f"/api/v2/photos/faces/{face.id}/picture?v={face.frame}"
 
 
-def face_out(face):
+def face_out(face, cover=False):
+    """FaceOut of a face; as a person's cover (`cover`), its picture is the square around it (face_cover)."""
     p = face.photo
-    return {"id": face.id, "photo_id": p.id, "thumb_url": picture_url(face) or signed.thumb_url(p),
-            "box": [face.x, face.y, face.w, face.h],
-            "aspect": round((p.thumbnail_width or 200) / (p.thumbnail_height or 200), 4)}
+    box = [face.x, face.y, face.w, face.h]
+    aspect = round((p.thumbnail_width or 200) / (p.thumbnail_height or 200), 4)
+    if cover:
+        return {"id": face.id, "photo_id": p.id, "aspect": 1, "box": people.cover_box(box, aspect),
+                "thumb_url": f"/api/v2/photos/faces/{face.id}/cover?v={'.'.join(map(str, box))}"}
+    return {"id": face.id, "photo_id": p.id, "thumb_url": picture_url(face) or signed.thumb_url(p), "box": box,
+            "aspect": aspect}
 
 
 class PhotoPersonOut(Schema):
@@ -65,7 +71,7 @@ class PhotoPersonOut(Schema):
 
     @staticmethod
     def resolve_cover(o):
-        return face_out(o.cover) if o.cover_id else None
+        return face_out(o.cover, cover=True) if o.cover_id else None
 
 
 class SamePersonOut(Schema):
@@ -122,6 +128,20 @@ def face_picture(request, face_id: int):
     return response
 
 
+@router.get("/faces/{int:face_id}/cover", summary="A face as a person's cover: the square around it, cut from the "
+                                                 "photo itself or a video's frame (JPEG)")
+def face_cover(request, face_id: int):
+    face = get_object_or_404(people.visible_faces(request.user).select_related("photo__album"), id=face_id)
+    picture = people.cover_picture(face)
+    if picture is None:
+        raise HttpError(404, "That picture can't be read")
+    out = io.BytesIO()
+    picture.save(out, "JPEG", quality=88)
+    response = HttpResponse(out.getvalue(), content_type="image/jpeg")
+    response["Cache-Control"] = "private, max-age=31536000, immutable"  # the URL carries the box (?v=)
+    return response
+
+
 @router.get("/people/{int:person_id}/photos", response=PageOut, summary="Photos of one of your people, newest first")
 def person_photos(request, person_id: int, before: Optional[datetime.datetime] = None,
                   before_id: Optional[uuid.UUID] = None, limit: int = 120):
@@ -174,8 +194,8 @@ def update_person(request, person_id: int, payload: PhotoPersonPatch):
     if sent.get("cover_id") is not None:
         if not FaceAssignment.objects.filter(person=person, face_id=sent["cover_id"], source__in=people.PLACED).exists():
             raise HttpError(422, "That face isn't this person's")
-        person.cover_id = sent["cover_id"]
-        fields.append("cover")
+        person.cover_id, person.cover_chosen = sent["cover_id"], True
+        fields += ["cover", "cover_chosen"]
     if fields:
         person.save(update_fields=fields)
     return _counted(request, person.id)

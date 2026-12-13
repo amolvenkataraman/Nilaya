@@ -11,6 +11,9 @@ Grouping, per account, over the faces in photos it can see (its libraries; hidde
    faces.json "assign_similarity" ("auto");
 2. the faces still left are grouped (photos/AI/faces.clusters: mutual k-nearest neighbours at cosine >=
    "cluster.similarity", connected components); each group of "cluster.min_faces" or more becomes a new person.
+Someone is in a photo (or video) once: two faces in one never go to the same person. The surer face gets the
+place, and the other goes to the next person it's like enough, or stays unplaced. Where an account already has
+two faces of one photo with one person (grouped before this rule), untangle() keeps the confirmed or likelier one.
 A face the account confirmed stays where it was put; one it rejected is never placed by grouping again; one
 it hid is nobody and never placed at all, until it's shown again.
 
@@ -22,6 +25,7 @@ person?"); yes merges them (merge), no is remembered on both (Person.not_same, t
 import numpy as np
 from django.db import connection, transaction
 from django.db.models import Count, Q
+from PIL import Image
 
 from users.models import ComptechUser
 
@@ -29,6 +33,7 @@ from .AI import faces as ai
 from .models import Album_Subscriber, Face, FaceAssignment, Person, Photo
 
 ASSIGN = ai.DATA["assign_similarity"]
+COVER = ai.DATA["cover"]
 CLUSTER = ai.DATA["cluster"]
 SAME = ai.DATA["same_person"]
 PLACED = (FaceAssignment.AUTO, FaceAssignment.CONFIRMED)
@@ -46,33 +51,52 @@ def _rows(qs):
     return [i for i, _ in rows], ai.vectors([e for _, e in rows])
 
 
+def _taken(user, photo_ids):
+    """{(person id, photo id)}: who this account already has in these photos."""
+    return set(FaceAssignment.objects.filter(account=user, source__in=PLACED, face__photo_id__in=photo_ids)
+               .values_list("person_id", "face__photo_id"))
+
+
 # ---------------------------------------------------------------- grouping
 
 def update(user, face_ids=None):
-    """Place this account's new faces (or only these): with the nearest person, else into new people. Returns
-    the people changed."""
+    """Place this account's new faces (or only these): with the nearest person, else into new people; never two
+    faces of one photo with one person. Returns the people changed."""
+    freed = untangle(user)
     qs = visible_faces(user).exclude(assignments__account=user)
-    ids, vecs = _rows(qs if face_ids is None else qs.filter(id__in=face_ids))
+    if face_ids is not None:
+        qs = qs.filter(id__in=[*face_ids, *freed])
+    ids, vecs = _rows(qs)
+    touched = set()
     if not ids:
-        return set()
+        return touched
+    photo_of = dict(qs.values_list("id", "photo_id"))
+    taken = _taken(user, set(photo_of.values()))
     people = list(Person.objects.filter(owner=user).values_list("id", "centroid"))
     new = []
-    touched = set()
     if people:
-        centroids = np.stack([ai.from_direction(c) for _, c in people])
-        sims = vecs @ centroids.T
-        best = sims.argmax(1)
-        near = sims[np.arange(len(ids)), best] >= ASSIGN
-        for i in np.flatnonzero(near):
-            person_id = people[best[i]][0]
-            new.append(FaceAssignment(account=user, face_id=ids[i], person_id=person_id, source=FaceAssignment.AUTO))
-            touched.add(person_id)
-        keep = ~near
-        ids, vecs = [i for i, k in zip(ids, keep) if k], vecs[keep]
+        sims = vecs @ np.stack([ai.from_direction(c) for _, c in people]).T
+        placed = np.zeros(len(ids), bool)
+        for i in np.argsort(-sims.max(1), kind="stable"):  # the surest first: they get a photo's place
+            for j in np.argsort(-sims[i], kind="stable"):
+                if sims[i, j] < ASSIGN:
+                    break
+                slot = (people[j][0], photo_of[ids[i]])
+                if slot not in taken:
+                    taken.add(slot)
+                    new.append(FaceAssignment(account=user, face_id=ids[i], person_id=slot[0],
+                                              source=FaceAssignment.AUTO))
+                    touched.add(slot[0])
+                    placed[i] = True
+                    break
+        ids, vecs = [i for i, p in zip(ids, placed) if not p], vecs[~placed]
     with transaction.atomic():
         for group in ai.clusters(vecs, CLUSTER["similarity"], CLUSTER["neighbours"]):
             if len(group) < CLUSTER["min_faces"]:
                 break  # biggest first: the rest are smaller
+            group = _once_per_photo(group, vecs, [photo_of[ids[i]] for i in group])
+            if len(group) < CLUSTER["min_faces"]:
+                continue
             person = Person.objects.create(owner=user, centroid=ai.direction(vecs[group].mean(0)))
             new += [FaceAssignment(account=user, face_id=ids[i], person=person, source=FaceAssignment.AUTO) for i in group]
             touched.add(person.id)
@@ -80,6 +104,42 @@ def update(user, face_ids=None):
         FaceAssignment.objects.bulk_create(new, ignore_conflicts=True)
         refresh(touched)
     return touched
+
+
+def _once_per_photo(group, vecs, photos):
+    """A group's faces less any second face of one photo: of those, the one most like the group stays."""
+    mean = vecs[group].mean(0)
+    best = {}
+    for i, photo in zip(group, photos):
+        if photo not in best or vecs[i] @ mean > vecs[best[photo]] @ mean:
+            best[photo] = i
+    kept = set(best.values())
+    return [i for i in group if i in kept]
+
+
+def untangle(user):
+    """Where this account has two faces of one photo with one person: the one it confirmed, else the one most like
+    the person, stays; the others' automatic places go, to be placed again (update), elsewhere or nowhere.
+    -> the faces freed."""
+    twice = (FaceAssignment.objects.filter(account=user, source__in=PLACED)
+             .values_list("person_id", "face__photo_id").annotate(n=Count("id")).filter(n__gt=1))
+    touched, freed = set(), []
+    for person_id, photo_id, _ in twice:
+        rows = list(FaceAssignment.objects.filter(account=user, person_id=person_id, face__photo_id=photo_id,
+                                                  source__in=PLACED)
+                    .values_list("id", "source", "face__embedding", "person__centroid"))
+        centre = ai.from_direction(rows[0][3])
+        likeness = ai.vectors([r[2] for r in rows]) @ centre
+        keep = max(range(len(rows)), key=lambda k: (rows[k][1] == FaceAssignment.CONFIRMED, likeness[k]))
+        gone = FaceAssignment.objects.filter(id__in=[r[0] for k, r in enumerate(rows)
+                                                     if k != keep and r[1] == FaceAssignment.AUTO])
+        if ids := list(gone.values_list("face_id", flat=True)):  # two the account confirmed: its choice stands
+            freed += ids
+            gone.delete()
+            touched.add(person_id)
+    if touched:
+        refresh(touched)
+    return freed
 
 
 def update_for_albums(album_ids, recentre=False):
@@ -91,23 +151,82 @@ def update_for_albums(album_ids, recentre=False):
         update(user)
 
 
+# ---------------------------------------------------------------- covers
+
+def best_cover(faces):
+    """The id of the face that shows best as a cover (cover_picture): a photo's before a video frame's, then the
+    most pixels in the picture it's cut from, up to what the cover shows (bigger looks no better), then the
+    sharpest."""
+    enough = COVER["side"] / COVER["room"]
+
+    def rank(row):
+        face_id, frame, w, h, quality, width, height, tw, th = row
+        aspect = (tw or 1) / (th or 1)
+        short = min(width or 0, height or 0, ai.DATA["decode"]) or ai.DATA["decode"]  # decoded, never enlarged
+        up_w, up_h = (short * aspect, short) if aspect >= 1 else (short, short / aspect)
+        px = max(w * up_w, h * up_h) / 10000
+        return frame is None, min(px, enough), quality, -face_id
+
+    rows = faces.values_list("id", "frame", "w", "h", "quality", "photo__width", "photo__height",
+                             "photo__thumbnail_width", "photo__thumbnail_height")
+    return max(rows, key=rank, default=(None,))[0]
+
+
+def cover_square(box, aspect):
+    """The square around a face (box: x, y, w, h in 1/10000ths of a picture `aspect` wide per 1 high) that its
+    cover shows, kept inside the picture: (left, top, side) in picture heights."""
+    x, y, w, h = (v / 10000 for v in box)
+    fx, fw = x * aspect, w * aspect
+    side = min(max(fw, h) * COVER["room"], aspect, 1)
+    left = min(max(fx + fw / 2 - side / 2, 0), aspect - side)
+    top = min(max(y + h / 2 - side / 2, 0), 1 - side)
+    return left, top, side
+
+
+def cover_box(box, aspect):
+    """Where the face is in its cover picture: x, y, w, h in 1/10000ths of it."""
+    left, top, side = cover_square(box, aspect)
+    x, y, w, h = (v / 10000 for v in box)
+    return [round(v / side * 10000) for v in (x * aspect - left, y - top, w * aspect, h)]
+
+
+def cover_picture(face):
+    """A face as a cover: the square around it, cut from the photo itself (decoded as for finding faces) or the
+    video frame it was found in, at most "cover" "side" px. Made when asked, never stored. None when unreadable."""
+    from .AI import pipeline
+    path = face.photo.get_filepath()
+    try:
+        image = (pipeline.decode(path, ai.DATA["decode"]) if face.frame is None
+                 else pipeline.video_frame(path, face.frame, ai.VIDEO_PICTURE))
+    except OSError:
+        return None
+    if image is None:
+        return None
+    left, top, side = (round(v * image.height) for v in cover_square((face.x, face.y, face.w, face.h),
+                                                                      image.width / image.height))
+    left, top = min(left, image.width - side), min(top, image.height - side)  # rounding: still a square inside
+    image = image.crop((left, top, left + side, top + side))
+    image.thumbnail((COVER["side"], COVER["side"]), Image.LANCZOS)
+    return image
+
+
 def refresh(person_ids):
-    """Centroids and covers of these people from their faces now; an empty person with no name or contact goes."""
+    """Centroids and covers of these people from their faces now (a cover the account chose stays while it's
+    theirs); an empty person with no name or contact goes."""
     for person in Person.objects.filter(id__in=person_ids):
         placed = Face.objects.filter(assignments__person=person, assignments__source__in=PLACED)
         ids, vecs = _rows(placed)
         if not ids:
             if person.name or person.contact_id:
-                person.cover = None
-                person.save(update_fields=["cover"])
+                person.cover, person.cover_chosen = None, False
+                person.save(update_fields=["cover", "cover_chosen"])
             else:
                 person.delete()
             continue
         person.centroid = ai.direction(vecs.mean(0))
-        if person.cover_id not in ids:
-            # the biggest sharp face shows best in a tile cut from the thumbnail
-            person.cover = placed.order_by("-w", "-quality").first()
-        person.save(update_fields=["centroid", "cover"])
+        if not (person.cover_chosen and person.cover_id in ids):
+            person.cover_id, person.cover_chosen = best_cover(placed), False
+        person.save(update_fields=["centroid", "cover", "cover_chosen"])
 
 
 # ---------------------------------------------------------------- what the account does
@@ -127,7 +246,16 @@ def place(user, face_ids, person, source, name=""):
         mine.delete()
         FaceAssignment.objects.bulk_create(
             [FaceAssignment(account=user, face_id=f, person=person, source=source) for f in faces])
+        freed = []
+        if source == FaceAssignment.CONFIRMED:
+            # Someone is in a photo once: a face grouped with them in the same photos isn't them after all.
+            others = FaceAssignment.objects.filter(account=user, person=person, source=FaceAssignment.AUTO,
+                                                   face__photo__faces__id__in=faces).exclude(face_id__in=faces)
+            freed = list(others.values_list("face_id", flat=True))
+            others.delete()
         refresh(before | ({person.id} if person else set()))
+        if freed:
+            update(user, freed)  # placed again: with the next person they're like, or nobody
     return person, len(faces)
 
 
@@ -160,6 +288,7 @@ def merge(user, target, sources):
             p.not_same = sorted(set(p.not_same) - gone | {target.id})
             p.save(update_fields=["not_same"])
         refresh({target.id})
+        update(user, [])  # two of the merged people in one photo were one person there twice: untangled
 
 
 def tell_apart(a, b):
