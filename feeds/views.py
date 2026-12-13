@@ -51,7 +51,8 @@ def feed(request, token):
 
 def _calendar_feed(f, now):
     """Your visible calendars' events from 60 days ago to 400 days ahead. Repeating events are
-    sent once with RRULE/EXDATE (the subscribing app expands them); cancelled events are left out."""
+    sent once with RRULE/EXDATE (the subscribing app expands them); cancelled events are left out.
+    An event gets a COLOR only when it was given its own, different from its calendar's (never when masked)."""
     subs = {s.calendar_id: s for s in Subscriber.objects.filter(user=f.user, visible=True, calendar__active=True)
             .select_related("calendar")}
     lo, hi = now - datetime.timedelta(days=60), now + datetime.timedelta(days=400)
@@ -79,7 +80,8 @@ def _calendar_feed(f, now):
             y = zones.setdefault(name, [tz, e.startdate.year, e.startdate.year])
             y[1] = min(y[1], e.startdate.year)
         masked = masked_for(e, f.user, s.role)
-        bodies.extend(ical.vevent(e, calendar_name=s.calendar.name, colour=e.display_colour(s.colour, masked), tz=tz,
+        own = None if masked or e.colour == s.calendar.colour else e.colour  # only a colour of its own
+        bodies.extend(ical.vevent(e, calendar_name=s.calendar.name, colour=own, tz=tz,
                                   tzid=name, stamp=e.updated_on or now, masked=masked, **kw))
 
     for e in singles.iterator():

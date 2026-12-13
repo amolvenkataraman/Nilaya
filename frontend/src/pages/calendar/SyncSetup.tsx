@@ -48,15 +48,15 @@ export function SourceFields({
   url,
   onType,
   onUrl,
-  onName,
+  onFound,
   autoFocus,
 }: {
   type: SourceType
   url: string
   onType: (t: SourceType) => void
   onUrl: (u: string) => void
-  /** The feed's own name, when a preview finds one. */
-  onName?: (name: string) => void
+  /** What a preview finds: the feed's own name and colour, when it has them. */
+  onFound?: (p: Preview) => void
   autoFocus?: boolean
 }) {
   const src = SOURCES.find((s) => s.type === type)!
@@ -101,7 +101,7 @@ export function SourceFields({
           />
           {type !== 50 && (
             <Button
-              onClick={() => preview.mutate({ calendar_type: type, url: url.trim() }, { onSuccess: (p) => p.name && onName?.(p.name) })}
+              onClick={() => preview.mutate({ calendar_type: type, url: url.trim() }, { onSuccess: onFound })}
               disabled={!!sourceProblem(type, url) || preview.isPending}
             >
               {preview.isPending ? 'Reading…' : 'Preview'}

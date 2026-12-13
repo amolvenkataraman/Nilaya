@@ -12,13 +12,13 @@ from django.shortcuts import get_object_or_404
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
+from Comptech.colours import HexColourOrEmpty
 from notifications.service import notify
 
 from . import recurrence as rec
 from . import service as svc
 from .api_common import (
     EDITOR_FIELDS,
-    HEX_OR_EMPTY,
     ICON,
     CalendarDetailOut,
     CalendarIn,
@@ -68,13 +68,13 @@ def create_calendar(request, payload: CalendarIn):
         raise HttpError(400, "Unknown time zone")
     url = _check_source(payload.calendar_type, payload.calendar_url)
     with transaction.atomic():
-        c = Calendar.objects.create(name=bleach.clean(payload.name), colour=payload.colour.lower(), owner=request.user,
+        c = Calendar.objects.create(name=bleach.clean(payload.name), colour=payload.colour, owner=request.user,
                                     icon=payload.icon, description=bleach.clean(payload.description),
                                     time_zone=payload.time_zone, tags=svc.clean_tags(payload.tags),
                                     calendar_type=payload.calendar_type, calendar_url=url,
                                     auto_sync=payload.auto_sync and payload.calendar_type != 0,
                                     sync_past_months=payload.sync_past_months, sync_future_months=payload.sync_future_months)
-        sub = Subscriber.objects.create(user=request.user, calendar=c, subscribe_type=0, colour=payload.colour.lower())
+        sub = Subscriber.objects.create(user=request.user, calendar=c, subscribe_type=0, colour=payload.colour)
     return 201, _calendar_out(sub)
 
 
@@ -101,7 +101,7 @@ def update_calendar(request, calendar_id: int, payload: CalendarPatch):
     sub = _sub(request.user, calendar_id, editor=bool(EDITOR_FIELDS & set(data)))
     for k in ("colour", "visible", "notify", "display_busy"):
         if k in data and data[k] is not None:
-            setattr(sub, k, data[k].lower() if k == "colour" else data[k])
+            setattr(sub, k, data[k])
     sub.save()
     c = sub.calendar
     changed = []
@@ -122,7 +122,7 @@ def update_calendar(request, calendar_id: int, payload: CalendarPatch):
         if k == "tags":
             v = svc.clean_tags(v)
         field = "colour" if k == "calendar_colour" else k
-        setattr(c, field, v.lower() if k == "calendar_colour" else v)
+        setattr(c, field, v)
         changed.append(field)
     if changed:
         old_tz = rec.zone(Calendar.objects.filter(pk=c.pk).values_list("time_zone", flat=True).first())
@@ -381,14 +381,14 @@ class CategoryOut(Schema):
 
 class CategoryIn(Schema):
     name: str = Field(..., min_length=1, max_length=64)
-    colour: str = Field("", pattern=HEX_OR_EMPTY)  # "" = use the calendar colour
+    colour: HexColourOrEmpty = ""  # "" = use the calendar colour
     icon: str = Field("", pattern=ICON)
     position: Optional[int] = None
 
 
 class CategoryPatch(Schema):
     name: Optional[str] = Field(None, min_length=1, max_length=64)
-    colour: Optional[str] = Field(None, pattern=HEX_OR_EMPTY)
+    colour: Optional[HexColourOrEmpty] = None
     icon: Optional[str] = Field(None, pattern=ICON)
     position: Optional[int] = None
 
@@ -414,7 +414,7 @@ def create_category(request, payload: CategoryIn):
     if pos is None:
         pos = (EventCategory.objects.filter(owner=request.user).order_by("-position").values_list("position", flat=True)
                .first() or 0) + 1
-    c = EventCategory.objects.create(owner=request.user, name=bleach.clean(payload.name), colour=payload.colour.lower(),
+    c = EventCategory.objects.create(owner=request.user, name=bleach.clean(payload.name), colour=payload.colour,
                                      icon=payload.icon, position=pos)
     return 201, _category_out(c)
 
@@ -427,7 +427,7 @@ def update_category(request, category_id: int, payload: CategoryPatch):
             continue
         if k == "icon" and v and v not in ICONS:
             raise HttpError(400, "Unknown icon")
-        setattr(c, k, bleach.clean(v) if k == "name" else (v.lower() if k == "colour" else v))
+        setattr(c, k, bleach.clean(v) if k == "name" else v)
     c.save()
     return _category_out(c)
 

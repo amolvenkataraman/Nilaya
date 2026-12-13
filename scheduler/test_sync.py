@@ -108,6 +108,16 @@ class SyncTests(TestCase):
         self.assertEqual(self.client.post(f"/api/v2/calendar/calendars/{cal['id']}/sync", {"start": "2026-12-01", "end": "2026-11-01"},
                                           content_type="application/json").status_code, 400)
 
+    @override_settings(ONLINE_MODE=True)
+    def test_preview_brings_the_feeds_colour_in_as_hex(self):
+        for line, colour in (("X-APPLE-CALENDAR-COLOR:#FF8800FF", "#ff8800"), ("COLOR:DarkOrange", "#ff8c00"),
+                             ("COLOR:not-a-colour", None), ("", None)):
+            feed = "\r\n".join(x for x in ("BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//T//EN", line, "END:VCALENDAR") if x)
+            with mock.patch("scheduler.sync.requests.get", return_value=response(feed)):
+                pv = self.client.post("/api/v2/calendar/preview-source", {"url": "https://x/f.ics"},
+                                      content_type="application/json")
+            self.assertEqual(pv.json()["colour"], colour, line)
+
     def test_feed_links_cannot_point_at_this_server(self):
         self.guard.stop()
         from .sync import BlockedSource, _check_host

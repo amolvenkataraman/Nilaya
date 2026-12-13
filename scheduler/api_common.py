@@ -8,10 +8,10 @@ from django.conf import settings
 from ninja import Field, Schema
 from ninja.errors import HttpError
 
+from Comptech.colours import HexColour, HexColourOrEmpty
+
 from .models import LEGACY_CATEGORIES, Subscriber, user_brief
 
-HEX = r"^#[0-9a-fA-F]{6}$"
-HEX_OR_EMPTY = r"^(#[0-9a-fA-F]{6})?$"
 ICON = r"^[a-z0-9-]{0,24}$"
 CATEGORIES = {k: v[0] for k, v in LEGACY_CATEGORIES.items()}  # old numbers (still accepted as `category`)
 Scope = Literal["this", "following", "all"]
@@ -77,7 +77,7 @@ class CalendarDetailOut(CalendarOut):
 
 class CalendarIn(Schema):
     name: str = Field(..., min_length=1, max_length=64)
-    colour: str = Field("#1a73e8", pattern=HEX)
+    colour: HexColour = "#1a73e8"
     icon: str = Field("", pattern=ICON)
     description: str = Field("", max_length=2000)
     time_zone: str = ""
@@ -116,14 +116,14 @@ class SyncIn(Schema):
 
 class CalendarPatch(Schema):
     # yours (anyone subscribed)
-    my_colour: Optional[str] = Field(None, pattern=HEX_OR_EMPTY)  # "" = back to the calendar colour
-    colour: Optional[str] = Field(None, pattern=HEX)  # = my_colour (older name)
+    my_colour: Optional[HexColourOrEmpty] = None  # "" = back to the calendar colour
+    colour: Optional[HexColour] = None  # = my_colour (older name)
     visible: Optional[bool] = None
     notify: Optional[bool] = None
     display_busy: Optional[int] = Field(None, ge=0, le=2)
     # the calendar's (owners/admins)
     name: Optional[str] = Field(None, min_length=1, max_length=64)
-    calendar_colour: Optional[str] = Field(None, pattern=HEX)
+    calendar_colour: Optional[HexColour] = None
     icon: Optional[str] = Field(None, pattern=ICON)
     description: Optional[str] = Field(None, max_length=2000)
     active: Optional[bool] = None

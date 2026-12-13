@@ -7,9 +7,10 @@ from typing import Literal, Optional
 import bleach
 from ninja import Field, Schema
 
+from Comptech.colours import HexColourOrEmpty
+
 from . import service as svc
 
-HEX = r"^(#[0-9a-fA-F]{6})?$"
 SMALLINT = 32767        # PositiveSmallIntegerField columns (Postgres smallint)
 INT = 2147483647        # IntegerField / PositiveIntegerField columns (Postgres integer)
 
@@ -52,7 +53,7 @@ class ProjectIn(Schema):
     name: str = Field(..., min_length=1, max_length=128)
     parent_id: Optional[uuid.UUID] = None
     description: str = ""
-    colour: str = Field("", pattern=HEX)
+    colour: HexColourOrEmpty = ""
     default_view: Literal["list", "board", "table", "calendar"] = "list"
 
 
@@ -60,7 +61,7 @@ class ProjectPatch(Schema):
     name: Optional[str] = Field(None, min_length=1, max_length=128)
     parent_id: Optional[uuid.UUID] = None
     description: Optional[str] = None
-    colour: Optional[str] = Field(None, pattern=HEX)
+    colour: Optional[HexColourOrEmpty] = None
     archived: Optional[bool] = None
     favorite: Optional[bool] = None
     position: Optional[float] = None
@@ -125,12 +126,12 @@ class LabelOut(Schema):
 
 class LabelIn(Schema):
     name: str = Field(..., min_length=1, max_length=48)
-    colour: str = Field("", pattern=HEX)
+    colour: HexColourOrEmpty = ""
 
 
 class LabelPatch(Schema):
     name: Optional[str] = Field(None, min_length=1, max_length=48)
-    colour: Optional[str] = Field(None, pattern=HEX)
+    colour: Optional[HexColourOrEmpty] = None
 
 
 class ReminderOut(Schema):
@@ -273,7 +274,7 @@ class TaskIn(Schema):
     repeat_mode: int = Field(0, ge=0, le=3)
     repeat_every: Optional[int] = Field(None, ge=60, le=INT)
     favorite: bool = False
-    colour: str = Field("", pattern=HEX)
+    colour: HexColourOrEmpty = ""
     reminders: list[ReminderIn] = []
     position: Optional[float] = None
     percent: int = Field(0, ge=0, le=100)
@@ -300,7 +301,7 @@ class TaskPatch(Schema):
     repeat_mode: Optional[int] = Field(None, ge=0, le=3)
     repeat_every: Optional[int] = Field(None, ge=60, le=INT)
     favorite: Optional[bool] = None
-    colour: Optional[str] = Field(None, pattern=HEX)
+    colour: Optional[HexColourOrEmpty] = None
     reminders: Optional[list[ReminderIn]] = None  # replaces the list
     done_at: Optional[datetime.datetime] = None     # correct when a completed task was done (backfill)
     created_at: Optional[datetime.datetime] = None  # correct when it was created (backfill)

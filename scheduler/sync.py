@@ -25,6 +25,7 @@ import pytz
 import time
 
 from django.db import transaction
+from Comptech.colours import to_hex
 from Comptech.utils import cache_lock as _cache_lock
 from django.utils import timezone
 from scheduler import recurrence as rec
@@ -664,7 +665,7 @@ def sync_uwaterloo(calendar, start, end):
 
 
 def preview_source(calendar_type, url, tz):
-    """Fetch a source without saving anything: its name, how many events it has and the next few,
+    """Fetch a source without saving anything: its name and colour, how many events it has and the next few,
     so people can check a link before creating a calendar from it. Raises ValueError with a
     readable message when the source can't be read."""
     now = timezone.now()
@@ -679,7 +680,9 @@ def preview_source(calendar_type, url, tz):
         except requests.RequestException:
             raise ValueError(generic)
         try:
-            name = str(icalendar.Calendar.from_ical(body).get("X-WR-CALNAME") or "")
+            cal = icalendar.Calendar.from_ical(body)
+            name = str(cal.get("X-WR-CALNAME") or "")
+            colour = to_hex(cal.get("X-APPLE-CALENDAR-COLOR") or cal.get("COLOR"))  # the feed's own, if it has one
             items = parse_ics(body, tz)
         except Exception:
             raise ValueError(generic)
@@ -688,7 +691,8 @@ def preview_source(calendar_type, url, tz):
         masters = [it for it in items if it.get("recurrence_id") is None and it.get("status") != "cancelled"]
         upcoming = sorted((it for it in masters if it.get("rrule") or (when(it) and when(it) >= now)),
                           key=lambda it: (not it.get("rrule") and when(it)) or now)[:5]
-        return {"name": name[:64], "events": len(masters), "series": sum(1 for it in masters if it.get("rrule")),
+        return {"name": name[:64], "colour": colour, "events": len(masters),
+                "series": sum(1 for it in masters if it.get("rrule")),
                 "upcoming": [{"name": it.get("name") or "(no title)", "start": when(it), "all_day": it.get("all_day", False),
                               "repeats": bool(it.get("rrule"))} for it in upcoming]}
     if calendar_type == 2:
@@ -707,7 +711,8 @@ def preview_source(calendar_type, url, tz):
             start, day, _ = _google_time(e.get("start"), tz)
             upcoming.append({"name": e.get("summary") or "(no title)", "start": start or (rec.local_midnight(day, tz) if day else None),
                              "all_day": day is not None, "repeats": bool(e.get("recurringEventId"))})
-        return {"name": (res.get("summary") or "")[:64], "events": None, "series": None, "upcoming": upcoming}
+        return {"name": (res.get("summary") or "")[:64], "colour": None, "events": None, "series": None,
+                "upcoming": upcoming}
     raise ValueError("Previews are available for iCalendar links and Google calendars.")
 
 

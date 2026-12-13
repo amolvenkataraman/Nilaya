@@ -1,14 +1,13 @@
 import datetime as _dt
-import re
 
 from django.db import IntegrityError, models, transaction
 from django.db.models import Q
 from django.utils import timezone
+from Comptech.colours import validate_hex
 from users.models import *
 
 from . import recurrence as rec
 
-HEX_COLOUR = re.compile(r"^#[0-9a-fA-F]{6}$")
 # Icon keys for calendars, events and categories (a superset of the Habits icon set;
 # the UI draws them). Served by GET /api/v2/calendar/icons.
 ICONS = (
@@ -26,10 +25,6 @@ LEGACY_CATEGORIES = {
 }
 DEFAULT_CATEGORIES = (0, 1, 2, 3, 4, 5, 6, 8, 9, 100)  # for new users (no "Tech Break")
 ROLES = ("owner", "admin", "subscriber")
-
-
-def valid_colour(value):
-    return bool(value) and bool(HEX_COLOUR.match(value))
 
 
 class Invite(models.Model):
@@ -70,7 +65,7 @@ def user_brief(user):
 class Calendar(models.Model):
     name = models.CharField(max_length=64)
     owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='calendar_owner')
-    colour = models.CharField(max_length=16, default='#000000')
+    colour = models.CharField(max_length=7, default='#000000', validators=[validate_hex])
     icon = models.CharField(max_length=24, blank=True, default='')
     description = models.TextField(blank=True, default='')
     public = models.BooleanField(default=False)
@@ -128,7 +123,7 @@ class Subscriber(models.Model):
         (1, 'Event Type Only'),
         (2, 'All'),
     ), default=0)
-    colour = models.CharField(max_length=16, null=True, blank=True, default=None)
+    colour = models.CharField(max_length=7, null=True, blank=True, default=None, validators=[validate_hex])
     visible = models.BooleanField(default=True)
     notify = models.BooleanField(default=True)  # False = no automatic reminders from this calendar
 
@@ -147,7 +142,8 @@ class EventCategory(models.Model):
     legacy_id links the categories made from the old fixed list (0–9, 100)."""
     owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='event_categories')
     name = models.CharField(max_length=64)
-    colour = models.CharField(max_length=7, blank=True, default='')  # "" = use the calendar colour
+    # "" = use the calendar colour
+    colour = models.CharField(max_length=7, blank=True, default='', validators=[validate_hex])
     icon = models.CharField(max_length=24, blank=True, default='')
     position = models.IntegerField(default=0)
     legacy_id = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -237,7 +233,8 @@ class Event(models.Model):
     status = models.CharField(max_length=10, choices=STATUSES, default='confirmed')
     transparency = models.CharField(max_length=4, choices=TRANSPARENCIES, default='busy')
     visibility = models.CharField(max_length=8, choices=VISIBILITIES, default='default')
-    colour = models.CharField(max_length=7, null=True, blank=True)   # overrides category/calendar colour
+    # overrides category/calendar colour
+    colour = models.CharField(max_length=7, null=True, blank=True, validators=[validate_hex])
     icon = models.CharField(max_length=24, null=True, blank=True)
     tags = models.JSONField(default=list, blank=True)
     time_zone = models.CharField(max_length=64, blank=True, default='')  # repeats in this zone; "" = the calendar's
@@ -524,7 +521,7 @@ class Todo(models.Model):
     ), default=0)
     repeat_every = models.PositiveIntegerField(null=True, blank=True)  # seconds, for modes 1 and 3
     favorite = models.BooleanField(default=False)
-    colour = models.CharField(max_length=7, blank=True, default='')
+    colour = models.CharField(max_length=7, blank=True, default='', validators=[validate_hex])
     created_on = models.DateTimeField(default=timezone.now)
     updated_on = models.DateTimeField(auto_now=True)
 

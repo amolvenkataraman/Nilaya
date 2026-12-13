@@ -19,7 +19,8 @@ class Command(BaseCommand):
         parser.add_argument("--json", action="store_true", help="Print one JSON object instead of text")
 
     def handle(self, *args, **opts):
-        from scheduler.models import Calendar, CalendarMigrationLog, Event, EventCategory, Invite, Subscriber, valid_colour
+        from scheduler.models import Calendar, CalendarMigrationLog, Event, EventCategory, Invite, Subscriber
+        from Comptech.colours import to_hex
 
         ev = Event.objects
         r = {
@@ -50,7 +51,8 @@ class Command(BaseCommand):
                 id__in=Subscriber.objects.filter(user_id=F("calendar__owner_id")).values("calendar_id")).count(),
             "duplicate_subscriber_rows": sum(r["n"] - 1 for r in Subscriber.objects.values("calendar_id", "user_id")
                                              .annotate(n=Count("id")).filter(n__gt=1)),
-            "non_hex_calendar_colours": sum(1 for c in Calendar.objects.values_list("colour", flat=True) if not valid_colour(c)),
+            "non_hex_calendar_colours": sum(1 for c in Calendar.objects.values_list("colour", flat=True)
+                                            if to_hex(c) != c),
             "non_owners_with_owner_type": Subscriber.objects.filter(subscribe_type=0).exclude(
                 user_id=F("calendar__owner_id")).count(),
             "sync_calendars": [{"id": c.id, "name": c.name, "type": c.calendar_type, "auto_sync": c.auto_sync,

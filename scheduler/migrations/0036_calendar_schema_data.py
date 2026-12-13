@@ -29,7 +29,6 @@ The conversion helpers are plain functions so tests can call them directly.
 """
 
 import datetime as dt
-import re
 from zoneinfo import ZoneInfo
 
 from dateutil.rrule import rrulestr
@@ -37,6 +36,8 @@ from django.conf import settings
 from django.db import migrations
 from django.db.models import Count
 from django.utils import timezone
+
+from Comptech.colours import to_hex
 
 BATCH = 500
 UTC = dt.timezone.utc
@@ -93,24 +94,6 @@ def legacy_sync_window(past, future, today):
 
 
 DEFAULT_COLOUR = "#1a73e8"
-CSS_COLOURS = {"black": "#000000", "white": "#ffffff", "red": "#ff0000", "green": "#008000", "blue": "#0000ff",
-               "yellow": "#ffff00", "orange": "#ffa500", "purple": "#800080", "pink": "#ffc0cb", "gray": "#808080",
-               "grey": "#808080", "brown": "#a52a2a", "cyan": "#00ffff", "magenta": "#ff00ff", "navy": "#000080",
-               "teal": "#008080", "maroon": "#800000", "olive": "#808000", "lime": "#00ff00", "aqua": "#00ffff",
-               "fuchsia": "#ff00ff", "silver": "#c0c0c0", "indigo": "#4b0082", "violet": "#ee82ee", "gold": "#ffd700"}
-
-
-def normalize_colour(value, default):
-    """A legacy colour → "#rrggbb" (valid values are returned unchanged), else ``default``."""
-    v = (value or "").strip()
-    low = v.lower()
-    if re.fullmatch(r"#[0-9a-f]{6}", low):
-        return v
-    if re.fullmatch(r"#[0-9a-f]{3}", low):
-        return "#" + "".join(c * 2 for c in low[1:])
-    if re.fullmatch(r"[0-9a-f]{6}", low):
-        return "#" + low
-    return CSS_COLOURS.get(low, default)
 
 
 def _utc_midnight(d):
@@ -325,7 +308,7 @@ def forwards(apps, schema_editor):
     # j. colours
     cals = []
     for c in Calendar.objects.only("id", "colour").iterator(chunk_size=BATCH):
-        new = normalize_colour(c.colour, DEFAULT_COLOUR)
+        new = to_hex(c.colour, DEFAULT_COLOUR)
         if new != c.colour:
             details.append({"step": "calendar_colour", "calendar": c.id, "old": c.colour, "new": new})
             c.colour = new
@@ -334,7 +317,7 @@ def forwards(apps, schema_editor):
     counts["calendar_colours_fixed"] = len(cals)
     subs_fix = []
     for s in Subscriber.objects.exclude(colour__isnull=True).only("id", "colour").iterator(chunk_size=BATCH):
-        new = normalize_colour(s.colour, None)
+        new = to_hex(s.colour)
         if new != s.colour:
             details.append({"step": "subscriber_colour", "subscriber": s.id, "old": s.colour, "new": new})
             s.colour = new

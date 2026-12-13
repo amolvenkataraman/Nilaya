@@ -7,6 +7,7 @@ from django.contrib.postgres.indexes import GinIndex
 from users.models import *
 from django.conf import settings
 
+from Comptech.colours import validate_hex
 from photos import signed
 from photos.photofile import EXIF_FIELDS, PhotoFile
 
@@ -101,7 +102,7 @@ class Photo(PhotoFile, models.Model):
     # Bumped each time an existing thumbnail is made again (e.g. fix_orientation), so its URL changes and the
     # thumbnail can be cached forever (photos/signed.py adds it as ?v=). 0: made once.
     thumb_version = models.PositiveIntegerField(default=0)
-    main_color = models.CharField(null=True, blank=True, max_length=7)
+    main_color = models.CharField(null=True, blank=True, max_length=7, validators=[validate_hex])
 
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)

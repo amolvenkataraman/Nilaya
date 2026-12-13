@@ -63,4 +63,13 @@ class FeedTests(TestCase):
         self.assertIn("SUMMARY:Busy", body)
         for secret in ("Therapy", "Clinic", "notes", "#ab0001"):  # its own colour could tell what it is too
             self.assertNotIn(secret, body)
-        self.assertIn("COLOR:#00cc00", body)
+        self.assertNotIn("COLOR:", body)  # not even the calendar's: only an event's own colour is sent
+
+    def test_only_an_events_own_colour_is_sent(self):
+        cal = Calendar.objects.get(name="Mine")
+        soon = timezone.now() + datetime.timedelta(days=4)
+        for name, colour in (("Own", "#ab0001"), ("Same", cal.colour)):
+            Event.objects.create(calendar=cal, name=name, startdate=soon, enddate=soon, colour=colour)
+        body = self.client.get("/" + self.make("calendar")).content.decode()
+        self.assertEqual(body.count("COLOR:"), 1)
+        self.assertIn("COLOR:#ab0001", body)

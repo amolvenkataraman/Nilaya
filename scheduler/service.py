@@ -380,15 +380,6 @@ def clean_tags(values):
     return out[:20]
 
 
-def clean_colour(value, allow_empty=True):
-    from .models import valid_colour
-    if value in (None, "") and allow_empty:
-        return None
-    if not valid_colour(value):
-        raise ValueError("Colours look like #rrggbb")
-    return value.lower()
-
-
 def clean_icon(value):
     from .models import ICONS
     if value in (None, ""):
