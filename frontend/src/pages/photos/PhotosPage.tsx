@@ -2,7 +2,7 @@
 // (PhotosSidebar), the timeline (Timeline) and the other screens are their own files; the rarely opened ones
 // load on demand.
 import { lazy, Suspense } from 'react'
-import { Route, Routes, useLocation } from 'react-router'
+import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { AppShell } from '../../components/AppShell'
 import { Icon } from '../../components/Icon'
 import { useHotkey } from '../../components/ui'
@@ -15,6 +15,7 @@ import { FiltersButton } from './Filters'
 import type { Zoom } from './PhotoStream'
 import { SearchBox } from './Search'
 import { SuperlativesPage } from './Superlatives'
+import { PEOPLE } from './people'
 import { LabelMenu, SelectToggle, ZoomSwitch } from './ToolbarControls'
 import { Sidebar } from './PhotosSidebar'
 import { TimelinePage } from './Timeline'
@@ -30,6 +31,7 @@ const LibrariesPage = lazy(() => import('./LibrariesPage').then((m) => ({ defaul
 const ScreenshotsPage = lazy(() => import('./screenshots/ScreenshotsPage').then((m) => ({ default: m.ScreenshotsPage })))
 const ReviewPage = lazy(() => import('./screenshots/ReviewPage').then((m) => ({ default: m.ReviewPage })))
 const ShotsTopbar = lazy(() => import('./screenshots/ShotsToolbar').then((m) => ({ default: m.ShotsTopbar })))
+const PersonPage = lazy(() => import('./PersonPage').then((m) => ({ default: m.PersonPage })))
 
 /** Screens without a photo grid (no zoom, filters, select or label controls). */
 const NO_GRID = /\/(map|stats|storage|browse|superlatives|geoguessr|locate|libraries)\/?$/
@@ -112,6 +114,8 @@ export default function PhotosPage() {
           <Route path="locate" element={<LocatePage />} />
           <Route path="screenshots" element={<ScreenshotsPage zoom={zoom} />} />
           <Route path="screenshots/review" element={<ReviewPage />} />
+          <Route path="people" element={<Navigate to={PEOPLE} replace />} />
+          <Route path="people/:id" element={<PersonPage zoom={zoom} />} />
           <Route path="*" element={<TimelinePage zoom={zoom} />} />
         </Routes>
       </Suspense>

@@ -65,13 +65,3 @@ class Detector:
         logits, boxes = self.session.run(["logits", "pred_boxes"], {self.input_name: preprocess(image)})
         return postprocess(logits[0], boxes[0], image.width, image.height, threshold)
 
-
-def load_image(path, open_image=Image.open) -> Image.Image:
-    """Decode for detection: upright (EXIF orientation applied), RGB, and for JPEGs decoded straight at a
-    reduced scale (libjpeg's DCT scaling, at least 640x640), since the model sees 640x640 anyway."""
-    from PIL import ImageOps
-
-    with open_image(path) as im:
-        if im.format == "JPEG":
-            im.draft("RGB", (INPUT_SIZE, INPUT_SIZE))
-        return ImageOps.exif_transpose(im).convert("RGB")

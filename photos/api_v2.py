@@ -17,7 +17,7 @@ from ninja.errors import HttpError
 from apikeys.models import ApiKey
 from users import preferences as prefs
 
-from . import api_albums, api_insights, api_libraries, browse
+from . import api_albums, api_insights, api_libraries, api_people, browse
 from . import cache as photo_cache
 from . import hidden as hidden_mode
 from .api_albums import albums
@@ -322,6 +322,7 @@ class PhotoDetailOut(PhotoOut):
     has_orig: bool
     blur: Optional[float]
     objects: list[ObjectOut]
+    faces: list[api_people.PhotoFaceOut]  # who's in it, for you (not the faces you hid)
     hidden: bool
     mine: bool
 
@@ -362,6 +363,8 @@ class PhotoDetailOut(PhotoOut):
     def resolve_objects(o):
         ids = sorted(set((o.ai_index_info or {}).get("objects") or []))
         return [{"id": i, "name": browse.object_label(i)} for i in ids if i in browse.ID_TO_NAMES]  # a retired label's id: not shown
+    @staticmethod
+    def resolve_faces(o, context): return api_people.photo_faces(o, context["request"].user)
     @staticmethod
     def resolve_mine(o, context): return hidden_mode.can_control(o, context["request"].user)  # may hide/unhide
 
@@ -488,3 +491,4 @@ def set_hidden_mode(request, payload: HiddenModeIn):
 router.add_router("", api_albums.router)
 router.add_router("", api_libraries.router)
 router.add_router("", api_insights.router)
+router.add_router("", api_people.router)

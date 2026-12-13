@@ -54,6 +54,8 @@ class Album(models.Model):
     # instead, and its photos that may be screenshots are listed for review (photos.screenshots). None: neither.
     screenshots_to = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name='screenshots_from', limit_choices_to={"kind": SCREENSHOTS})
+    # Faces are looked for in its photos and videos (Photos › People). Off: none are, and its faces are deleted.
+    faces = models.BooleanField(default=True)
 
     def __str__(self):
         return f"{self.name} [{self.owner.username}]"
@@ -295,6 +297,56 @@ class ShareAlbum_Subscriber(models.Model):
 
     def __str__(self):
         return f"{self.user.username} subscribed to {self.album.name}"
+
+
+class Face(models.Model):
+    """A face found in a photo (photos/AI/faces.py): where it is and what the recognizer made of it, never who it
+    is. One row per face, shared by every account that can see the photo; names are per account (FaceAssignment).
+    Only kept while the photo's library has face scanning on (Album.faces; photos/people.py)."""
+    photo = models.ForeignKey(Photo, on_delete=models.CASCADE, related_name="faces")
+    frame = models.PositiveIntegerField(null=True, blank=True)  # a video's: the frame it was found in; a photo's: null
+    # The box in the upright photo (or frame), in 1/10000ths of its width and height: the thumbnail's too, so a
+    # photo's face picture is cut from the thumbnail on the fly (nothing else is stored).
+    x = models.PositiveSmallIntegerField()
+    y = models.PositiveSmallIntegerField()
+    w = models.PositiveSmallIntegerField()
+    h = models.PositiveSmallIntegerField()
+    score = models.PositiveSmallIntegerField()    # the detector's confidence, in thousandths
+    model = models.PositiveSmallIntegerField()    # photos/AI/faces.json "id": which detector + recognizer
+    embedding = models.BinaryField()              # the direction of the recognizer's 512 numbers, int8 (faces.py)
+    quality = models.PositiveSmallIntegerField()  # sharpness of the aligned face (Laplacian variance, capped)
+
+
+class Person(models.Model):
+    """Someone in one account's photos: a group of faces (FaceAssignment), named by the account or by linking one
+    of its own contacts. Never shared with other accounts, nor through shared albums or links."""
+    owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="+")
+    contact = models.ForeignKey("contacts.Person", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    name = models.CharField(max_length=128, blank=True)  # the contact's name wins while one is linked
+    cover = models.ForeignKey(Face, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    hidden = models.BooleanField(default=False)  # left off the People page (strangers), still gets their faces
+    centroid = models.BinaryField()  # the direction of the mean of its faces' embeddings, int8
+    # Others of the account's people this one isn't ("No" to "Same person?"), kept on both: never suggested again.
+    not_same = models.JSONField(default=list, blank=True)
+
+    @property
+    def label(self):
+        return (self.contact.name if self.contact_id else self.name) or ""
+
+
+class FaceAssignment(models.Model):
+    """Who a face is, for one account: put there by clustering (auto), confirmed by the account, or rejected
+    ("not this person": the face is never given to anyone again by clustering); or hidden (no person: nobody,
+    left out of People and the info panel, never grouped) until the account shows it again."""
+    AUTO, CONFIRMED, REJECTED, HIDDEN = 0, 1, 2, 3
+    account = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="+")
+    face = models.ForeignKey(Face, on_delete=models.CASCADE, related_name="assignments")
+    person = models.ForeignKey(Person, on_delete=models.CASCADE, null=True, related_name="assignments")
+    source = models.PositiveSmallIntegerField(choices=((AUTO, "auto"), (CONFIRMED, "confirmed"), (REJECTED, "rejected"),
+                                                       (HIDDEN, "hidden")))
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["account", "face"], name="face_assignment_once")]
 
 
 class PhotoLocationCache(models.Model):

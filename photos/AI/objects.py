@@ -1,8 +1,8 @@
 """Object detection for Photos: D-FINE-N trained on COCO (80 classes), run with ONNX Runtime (photos/AI/dfine.py).
 
 Optional: it needs `pip install -r requirements-ai.txt` (onnxruntime) and the model file (PHOTOS_OBJECTS_MODEL,
-fetched once with `manage.py fetch_object_model`; docs/photos/ETL_PIPELINES.md). Without either, run() logs one
-line and returns: photos get no object tags and everything else works. Nothing here downloads anything.
+fetched once with `manage.py fetch_object_model`; docs/photos/ETL_PIPELINES.md). Without either, start() logs one
+line and returns None: photos get no object tags and everything else works. Nothing here downloads anything.
 
 Which model, and what its labels mean, is data: objects.json next to this file.
 - "model": the file, where `manage.py fetch_object_model` gets it (pinned revision) and its sha256.
@@ -11,18 +11,18 @@ Which model, and what its labels mean, is data: objects.json next to this file.
   Objects365 models stored, so tags from before keep their meaning; names are the ones those tags had.
 - "synonyms" and "groups": more search words for those names (photos/search.py).
 
+Runs as a step of photos/AI/pipeline.py (one decode per photo, and one read of each sampled video frame, shared
+with faces).
 Stored: ai_index_info["objects"] = the ids found, ai_index_info["objects_model"] = the model file's name.
 """
 
 import json
 import logging
-import time
 from pathlib import Path
 
 from django.conf import settings
 
-from photos.models import Photo
-from photos import imaging
+from photos.AI.dfine import INPUT_SIZE as DFINE_INPUT
 
 logger = logging.getLogger(__name__)
 
@@ -37,8 +37,6 @@ OBJECT_GROUPS = DATA["groups"]
 
 # 0.5: docs/photos/OBJECT_DETECTION_COMPARISON.md (0.4 finds more, and more wrong ones)
 CONFIDENCE_THRESHOLD = DATA["threshold"]
-
-MAX_FRAMES = 60
 
 
 def label_to_id(label):
@@ -86,100 +84,30 @@ def detect_ids(detector, image):
     return found
 
 
-def _frame_interval_seconds(duration_seconds):
-    """Returns the sampling interval in seconds based on video duration."""
-    if duration_seconds < 15:
-        return 0.5
-    elif duration_seconds < 300:   # up to 5 minutes
-        return 2
-    elif duration_seconds < 1800:  # up to 30 minutes
-        return 10
-    else:
-        return 30
+class Step:
+    """The objects step of photos/AI/pipeline.py: photos (decoded at least 640 x 640) and videos (their sampled
+    frames: the objects of all of them)."""
+    name = "objects"
+    decode = DFINE_INPUT
+
+    def __init__(self, detector, force):
+        self.detector, self.force = detector, force
+
+    def wants(self, photo):
+        return self.force or not (photo.ai_index_info or {}).get("objects")  # an empty list is tried again
+
+    def look(self, image):
+        return detect_ids(self.detector, image)
+
+    def save(self, photo, found):
+        ids = sorted(set().union(*(ids for _, ids in found)))
+        print(f"Photo {photo.id}{' (video, %d frames)' % len(found) if photo.video else ''} indexed with objects: {ids}")
+        photo.merge_ai_index_info(objects=ids, objects_model=getattr(self.detector, "name", None))
+
+    def finish(self):
+        pass
 
 
-def _extract_video_frames(filepath, duration_seconds=None):
-    """Extract evenly-spaced frames from a video. Returns list of PIL Images (RGB)."""
-    import cv2
-    from PIL import Image
-
-    cap = cv2.VideoCapture(filepath)
-    if not cap.isOpened():
-        return []
-
-    fps = cap.get(cv2.CAP_PROP_FPS)
-    total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-
-    if fps <= 0 or total_frames <= 0:
-        cap.release()
-        return []
-
-    if duration_seconds is None or duration_seconds <= 0:
-        duration_seconds = total_frames / fps
-
-    interval_sec = _frame_interval_seconds(duration_seconds)
-    frame_step = max(1, int(fps * interval_sec))
-
-    # Skip the very first frame (often black/loading) by starting at frame_step // 2
-    start = min(frame_step // 2, total_frames - 1)
-
-    frames = []
-    pos = start
-    while pos < total_frames and len(frames) < MAX_FRAMES:
-        cap.set(cv2.CAP_PROP_POS_FRAMES, pos)
-        ret, frame = cap.read()
-        if not ret:
-            break
-        frames.append(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)))
-        pos += frame_step
-
-    cap.release()
-    return frames
-
-
-def run(images, force_reindex=False, delay=0):
-    if type(images) is Photo:
-        images = [images]
-
+def start(force=False):
     detector = load_detector()
-    if detector is None:
-        return
-
-    for img in images:
-
-        already_indexed = (
-            hasattr(img, "ai_index_info") and
-            img.ai_index_info is not None and
-            img.ai_index_info.get("objects")  # non-empty list only
-        )
-        if already_indexed and not force_reindex:
-            print(f"Photo {img.id} already indexed, skipping.")
-            continue
-
-        try:
-            if img.video:
-                duration = img.length or None
-                frames = _extract_video_frames(img.get_filepath(), duration)
-                if not frames:
-                    print(f"Photo {img.id} could not extract frames, skipping.")
-                    continue
-
-                object_numbers = set()
-                for frame in frames:
-                    object_numbers |= detect_ids(detector, frame)
-
-                print(f"Photo {img.id} (video, {duration}s, {len(frames)} frames) indexed with objects: {sorted(object_numbers)}")
-
-            else:
-                from photos.AI.dfine import load_image
-                object_numbers = detect_ids(detector, load_image(img.get_filepath(), imaging.open_image))
-                print(f"Photo {img.id} indexed with objects: {sorted(object_numbers)}")
-
-            img.merge_ai_index_info(objects=sorted(object_numbers), objects_model=getattr(detector, "name", None))
-
-            if delay > 0:
-                time.sleep(delay)
-
-        except Exception as e:
-            print(f"Photo {img.id} failed to index: {e}")
-            continue
+    return Step(detector, force) if detector is not None else None

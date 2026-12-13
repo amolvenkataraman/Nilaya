@@ -3,6 +3,11 @@ import time
 import cv2
 
 
+def sharpness(gray):
+    """Laplacian variance of a grayscale array: higher = sharper (also the faces step's blur filter)."""
+    return float(cv2.Laplacian(gray, cv2.CV_64F).var())
+
+
 def blur_score(path: str):
     """Compute Laplacian variance of a grayscale image.
 
@@ -21,7 +26,7 @@ def blur_score(path: str):
                 img = np.asarray(ImageOps.exif_transpose(im).convert("L"))
         except Exception:
             return None
-    return float(cv2.Laplacian(img, cv2.CV_64F).var())
+    return sharpness(img)
 
 
 def run(photos, force_reindex=False, delay=0):

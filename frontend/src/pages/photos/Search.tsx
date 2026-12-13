@@ -1,5 +1,5 @@
 // Smart search: the top-bar box and the results page (/photos?q=…). The server reads the query
-// (places, things, cameras, dates, types, albums); we show how it was read as removable terms.
+// (people, places, things, cameras, dates, types, albums); we show how it was read as removable terms.
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { useQuery } from '@tanstack/react-query'
@@ -123,6 +123,7 @@ export function SearchBox({ inline = false, scope = PHOTOS }: { inline?: boolean
 }
 
 const ICON: Record<SearchTerm['type'], IconName> = {
+  person: 'user',
   place: 'pin',
   object: 'tag',
   camera: 'camera',
@@ -134,6 +135,7 @@ const ICON: Record<SearchTerm['type'], IconName> = {
 }
 /** Each kind of term has its own tint (--tc), lighter in dark mode. */
 const TERM_COLOUR: Record<SearchTerm['type'], string> = {
+  person: '[--tc:#c2185b] dark:[--tc:#f472b6]',
   place: '[--tc:#0f9d58] dark:[--tc:#34c47c]',
   object: '[--tc:#e8710a] dark:[--tc:#ff9a3d]',
   camera: '[--tc:#7c4dff] dark:[--tc:#a78bfa]',
@@ -202,7 +204,8 @@ function Interpretation({ q, page }: { q: string; page: SearchPage | null }) {
       </div>
     )
   const terms = page.interpreted
-  // Same-type terms side by side with "or" between them (OR within a type, AND across types).
+  // Same-type terms side by side with "or" between them (OR within a type, AND across types); people are all in
+  // the photo, so "and".
   const order: SearchTerm['type'][] = []
   for (const t of terms) if (!order.includes(t.type)) order.push(t.type)
   const typos = terms.filter((t) => t.typo)
@@ -220,7 +223,7 @@ function Interpretation({ q, page }: { q: string; page: SearchPage | null }) {
                 .filter((t) => t.type === type)
                 .map((t, i) => (
                   <span key={t.value + t.span.join()} className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-                    {i > 0 && <span className="text-xs text-muted">or</span>}
+                    {i > 0 && <span className="text-xs text-muted">{type === 'person' ? 'and' : 'or'}</span>}
                     {/* biome-ignore lint/a11y/useSemanticElements: see the list above */}
                     <span
                       role="listitem"
@@ -294,7 +297,7 @@ function NoResults({ q, page }: { q: string; page: SearchPage | null }) {
             ? page!.interpreted.length > 1
               ? 'Terms of different kinds must all match; remove one above to widen the search.'
               : 'Nothing in your libraries matches it yet. Objects need the AI index to have run.'
-            : 'Search by place (city or country), thing (dog, car, food), camera (pixel 7, canon), date (2019, june 2023, last summer), type (videos, raw) or album name.'}
+            : 'Search by person (the names you gave in Browse › People), place (city or country), thing (dog, car, food), camera (pixel 7, canon), date (2019, june 2023, last summer), type (videos, raw) or album name.'}
         </p>
         {examples.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted">

@@ -4510,6 +4510,89 @@
         "title": "EventPatch",
         "type": "object"
       },
+      "FaceOut": {
+        "properties": {
+          "aspect": {
+            "title": "Aspect",
+            "type": "number"
+          },
+          "box": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Box",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "photo_id": {
+            "format": "uuid",
+            "title": "Photo Id",
+            "type": "string"
+          },
+          "thumb_url": {
+            "title": "Thumb Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "photo_id",
+          "thumb_url",
+          "aspect",
+          "box"
+        ],
+        "title": "FaceOut",
+        "type": "object"
+      },
+      "FacesIn": {
+        "properties": {
+          "action": {
+            "enum": [
+              "confirm",
+              "reject",
+              "hide",
+              "show"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "name": {
+            "default": "",
+            "maxLength": 128,
+            "title": "Name",
+            "type": "string"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          }
+        },
+        "required": [
+          "ids",
+          "action"
+        ],
+        "title": "FacesIn",
+        "type": "object"
+      },
       "FeedIn": {
         "properties": {
           "kind": {
@@ -6479,6 +6562,10 @@
             "title": "Count",
             "type": "integer"
           },
+          "faces": {
+            "title": "Faces",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -6501,21 +6588,37 @@
           "name",
           "role",
           "visible",
-          "count"
+          "count",
+          "faces"
         ],
         "title": "LibraryOut",
         "type": "object"
       },
       "LibraryPatch": {
         "properties": {
+          "faces": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Faces"
+          },
           "visible": {
-            "title": "Visible",
-            "type": "boolean"
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visible"
           }
         },
-        "required": [
-          "visible"
-        ],
         "title": "LibraryPatch",
         "type": "object"
       },
@@ -7344,6 +7447,19 @@
         "title": "MoveIn",
         "type": "object"
       },
+      "NotSameIn": {
+        "properties": {
+          "other": {
+            "title": "Other",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "other"
+        ],
+        "title": "NotSameIn",
+        "type": "object"
+      },
       "NoteOut": {
         "properties": {
           "date": {
@@ -7531,6 +7647,29 @@
           "new"
         ],
         "title": "PasswordIn",
+        "type": "object"
+      },
+      "PeopleMergeIn": {
+        "properties": {
+          "into": {
+            "title": "Into",
+            "type": "integer"
+          },
+          "people": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 500,
+            "minItems": 1,
+            "title": "People",
+            "type": "array"
+          }
+        },
+        "required": [
+          "into",
+          "people"
+        ],
+        "title": "PeopleMergeIn",
         "type": "object"
       },
       "PersonBrief": {
@@ -7949,6 +8088,66 @@
         "title": "PersonDetail",
         "type": "object"
       },
+      "PersonFaceOut": {
+        "properties": {
+          "aspect": {
+            "title": "Aspect",
+            "type": "number"
+          },
+          "box": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Box",
+            "type": "array"
+          },
+          "date_taken": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Taken"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "photo_id": {
+            "format": "uuid",
+            "title": "Photo Id",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "auto",
+              "confirmed",
+              "rejected"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "thumb_url": {
+            "title": "Thumb Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "photo_id",
+          "thumb_url",
+          "aspect",
+          "box",
+          "source",
+          "date_taken"
+        ],
+        "title": "PersonFaceOut",
+        "type": "object"
+      },
       "PersonIn": {
         "properties": {
           "addresses": {
@@ -8288,6 +8487,13 @@
             ],
             "title": "Exposure"
           },
+          "faces": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoFaceOut"
+            },
+            "title": "Faces",
+            "type": "array"
+          },
           "filename": {
             "title": "Filename",
             "type": "string"
@@ -8569,10 +8775,77 @@
           "bitrate",
           "main_color",
           "objects",
+          "faces",
           "hidden",
           "mine"
         ],
         "title": "PhotoDetailOut",
+        "type": "object"
+      },
+      "PhotoFaceOut": {
+        "properties": {
+          "box": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Box",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "person_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person Id"
+          },
+          "picture": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Picture"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "enum": [
+                  "auto",
+                  "confirmed"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "required": [
+          "id",
+          "box",
+          "picture",
+          "person_id",
+          "name",
+          "source"
+        ],
+        "title": "PhotoFaceOut",
         "type": "object"
       },
       "PhotoOut": {
@@ -8798,6 +9071,156 @@
           "blur"
         ],
         "title": "PhotoOut",
+        "type": "object"
+      },
+      "PhotoPeopleOut": {
+        "properties": {
+          "hidden_faces": {
+            "title": "Hidden Faces",
+            "type": "integer"
+          },
+          "people": {
+            "items": {
+              "$ref": "#/components/schemas/PhotoPersonOut"
+            },
+            "title": "People",
+            "type": "array"
+          },
+          "same": {
+            "items": {
+              "$ref": "#/components/schemas/SamePersonOut"
+            },
+            "title": "Same",
+            "type": "array"
+          },
+          "unavailable": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable"
+          }
+        },
+        "required": [
+          "unavailable",
+          "people",
+          "hidden_faces",
+          "same"
+        ],
+        "title": "PhotoPeopleOut",
+        "type": "object"
+      },
+      "PhotoPersonOut": {
+        "properties": {
+          "contact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Id"
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FaceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "faces": {
+            "title": "Faces",
+            "type": "integer"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "photos": {
+            "title": "Photos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "contact_id",
+          "hidden",
+          "faces",
+          "photos",
+          "cover"
+        ],
+        "title": "PhotoPersonOut",
+        "type": "object"
+      },
+      "PhotoPersonPatch": {
+        "properties": {
+          "contact_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Id"
+          },
+          "cover_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Id"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "PhotoPersonPatch",
         "type": "object"
       },
       "PhotosIdsIn": {
@@ -9146,6 +9569,31 @@
           "photos"
         ],
         "title": "PlacePhotosOut",
+        "type": "object"
+      },
+      "PlacedOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "person": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Person"
+          }
+        },
+        "required": [
+          "count",
+          "person"
+        ],
+        "title": "PlacedOut",
         "type": "object"
       },
       "Preferences": {
@@ -10938,6 +11386,29 @@
           "log"
         ],
         "title": "RunOut",
+        "type": "object"
+      },
+      "SamePersonOut": {
+        "properties": {
+          "a": {
+            "title": "A",
+            "type": "integer"
+          },
+          "b": {
+            "title": "B",
+            "type": "integer"
+          },
+          "similarity": {
+            "title": "Similarity",
+            "type": "number"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "similarity"
+        ],
+        "title": "SamePersonOut",
         "type": "object"
       },
       "SchedulerPlaceOut": {
@@ -20619,6 +21090,42 @@
         ]
       }
     },
+    "/api/v2/photos/faces/{face_id}/picture": {
+      "get": {
+        "operationId": "photos_api_people_face_picture",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "face_id",
+            "required": true,
+            "schema": {
+              "title": "Face Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "A video face's picture: the frame it was found in (JPEG)",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
     "/api/v2/photos/game/round": {
       "get": {
         "operationId": "photos_api_v2_game_round",
@@ -21007,7 +21514,7 @@
     },
     "/api/v2/photos/libraries/{album_id}": {
       "patch": {
-        "operationId": "photos_api_v2_set_library_visible",
+        "operationId": "photos_api_v2_update_library",
         "parameters": [
           {
             "in": "path",
@@ -21045,7 +21552,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Show or hide a library in the timeline and stats (Sources)",
+        "summary": "Show or hide a library in the timeline and stats (Sources); switch its face scanning (owners and editors)",
         "tags": [
           "photos",
           "photos"
@@ -21312,6 +21819,416 @@
           }
         ],
         "summary": "Photos from today's date in earlier years",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/people": {
+      "get": {
+        "operationId": "photos_api_people_list_people",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPeopleOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Your people (faces grouped in your photos), most photos first",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/people/faces": {
+      "post": {
+        "operationId": "photos_api_people_place_faces",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FacesIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacedOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Confirm faces as a person (moving them there), reject them from one, hide them or show them again",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/people/hidden-faces": {
+      "get": {
+        "operationId": "photos_api_people_hidden_faces",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 300,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FaceOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Faces you hid (nobody: never grouped), newest photo first",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/people/merge": {
+      "post": {
+        "operationId": "photos_api_people_merge",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PeopleMergeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPersonOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Merge some of your people into one of them",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/people/{person_id}": {
+      "patch": {
+        "operationId": "photos_api_people_update_person",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoPersonPatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoPersonOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Name, link to a contact, hide or pick the cover",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/people/{person_id}/faces": {
+      "get": {
+        "operationId": "photos_api_people_person_faces",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 300,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PersonFaceOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "One person's faces (to confirm or reject), newest photo first",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/people/{person_id}/not-same": {
+      "post": {
+        "operationId": "photos_api_people_not_same",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotSameIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Not the same person: never suggest merging these two of yours",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/people/{person_id}/photos": {
+      "get": {
+        "operationId": "photos_api_people_person_photos",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "person_id",
+            "required": true,
+            "schema": {
+              "title": "Person Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 120,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Photos of one of your people, newest first",
         "tags": [
           "photos"
         ]
@@ -22125,7 +23042,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Search photos by place, object, camera, date, type, album; newest first",
+        "summary": "Search photos by person, place, object, camera, date, type, album; newest first",
         "tags": [
           "photos"
         ]

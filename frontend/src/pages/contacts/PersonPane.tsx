@@ -32,6 +32,7 @@ import {
   type PersonDetail,
 } from './api'
 import { detailPane } from './detailPane'
+import { ContactPhotos } from './ContactPhotos'
 import { Interactions } from './Interactions'
 import { fmtBirthday, KIT, kitStatus } from './personFields'
 import { Relationships } from './Relationships'
@@ -338,6 +339,7 @@ function Person({
           )}
         </div>
         <div className="grid gap-4">
+          <ContactPhotos contactId={p.id} />
           <Relationships person={p} onOpen={onOpen} />
           <Interactions person={p} />
         </div>

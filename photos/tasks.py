@@ -69,24 +69,54 @@ def ingest_all_photos(user_id=None):
     logger.info("Photo ingestion and location cache refresh complete.")
 
 
-AI_STEPS = ("duplicates", "quality", "objects")  # cheap first: a crash in the detector can't cost the others
+FILE_STEPS = ("duplicates", "quality")  # cheap first: a crash in a model can't cost them
+PICTURE_STEPS = ("objects", "faces")  # one decode per photo for both (photos/AI/pipeline.py)
 
 
 @shared_task
 def ai_index_photos(photo_ids):
-    """md5 (duplicates), blur score (quality) and object tags for these photos. Each step runs on its own: one
-    that fails (a missing library or model, a bug) is logged and the others still run."""
+    """md5 (duplicates), blur score (quality), object tags and faces for these photos. Each step runs on its own: one
+    that fails (a missing library or model, a bug) is logged and the others still run. Routed to the "ai" queue,
+    which one worker process serves (Comptech.sh): the face models alone take ~1 GB."""
     import importlib
+
+    from photos.AI import pipeline
 
     photos = list(Photo.objects.filter(id__in=photo_ids))
     logger.info(f"Running AI indexing on {len(photos)} photos")
 
     failed = []
-    for step in AI_STEPS:
+    for step in FILE_STEPS:
         try:
             importlib.import_module(f"photos.AI.{step}").run(photos)
         except Exception:
             logger.exception(f"AI indexing: the {step} step failed; the other steps still run")
             failed.append(step)
+    failed += sorted(pipeline.run(photos, PICTURE_STEPS))
 
     logger.info("AI indexing complete." + (f" Failed: {', '.join(failed)}." if failed else ""))
+
+
+@shared_task
+def find_faces(album_ids=None):
+    """Look for faces in the photos and videos not looked at yet, in these libraries (default: every library with
+    face scanning on), then group them into each account's people (the step's finish). Nightly (catching up on
+    libraries the AI install hadn't seen yet) and when a library's face scanning is switched on. On the "ai" queue."""
+    from photos.AI import faces, pipeline
+    if faces.missing():
+        return
+    albums = Album.objects.filter(faces=True)
+    if album_ids is not None:
+        albums = albums.filter(id__in=album_ids)
+    photos = list(Photo.objects.filter(album__in=albums).filter(faces.not_done()).select_related("album"))
+    if photos:
+        pipeline.run(photos, ["faces"])
+
+
+@shared_task
+def group_faces(user_id):
+    """Group the faces an account sees into its people: after it was given a library. On the "ai" queue."""
+    from photos import people
+    user = ComptechUser.objects.filter(id=user_id, is_active=True).first()
+    if user is not None:
+        people.update(user)

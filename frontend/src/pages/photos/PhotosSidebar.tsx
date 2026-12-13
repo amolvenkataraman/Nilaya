@@ -90,7 +90,12 @@ export function Sidebar() {
         )}
       </SideSection>
       <SideSection title="Explore">
-        <SideItem icon="search" label="Browse" to="/photos/browse" active={at('browse')} />
+        <SideItem
+          icon="search"
+          label="Browse"
+          to="/photos/browse"
+          active={at('browse') || location.pathname.startsWith('/photos/people')}
+        />
         <SideItem icon="map" label="Map" to="/photos/map" active={at('map')} />
         <SideItem icon="trophy" label="Superlatives" to="/photos/superlatives" active={at('superlatives')} />
         <SideItem icon="chart" label="Stats" to="/photos/stats" active={at('stats')} />

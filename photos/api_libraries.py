@@ -46,19 +46,29 @@ def libraries(request):
         hidden_mode.visible(Photo.objects.filter(album_id__in=ids), request)
         .values_list("album_id").annotate(n=Count("id")).order_by()), ids)
     return [{"id": s.album_id, "name": s.album.name, "role": ROLES[s.subscribe_type],
-             "visible": s.visible, "count": counts.get(s.album_id, 0)} for s in subs]
+             "visible": s.visible, "count": counts.get(s.album_id, 0), "faces": s.album.faces} for s in subs]
 
 
 class LibraryPatch(Schema):
-    visible: bool
+    visible: Optional[bool] = None  # yours: shown in the timeline and stats (Sources)
+    faces: Optional[bool] = None  # the library's: faces looked for in it (owners and editors); off deletes them
 
 
-@router.patch("/libraries/{int:album_id}", summary="Show or hide a library in the timeline and stats (Sources)")
-def set_library_visible(request, album_id: int, payload: LibraryPatch):
-    sub = get_object_or_404(Album_Subscriber, user=request.user, album_id=album_id)
-    sub.visible = payload.visible
-    sub.save(update_fields=["visible"])
-    return {"id": album_id, "visible": sub.visible}
+@router.patch("/libraries/{int:album_id}",
+              summary="Show or hide a library in the timeline and stats (Sources); switch its face scanning (owners and editors)")
+def update_library(request, album_id: int, payload: LibraryPatch):
+    from . import people
+    sub = get_object_or_404(Album_Subscriber.objects.select_related("album"), user=request.user, album_id=album_id)
+    faces = payload.faces is not None and payload.faces != sub.album.faces
+    if faces and sub.subscribe_type not in (0, 1):
+        raise HttpError(403, "Only the library's owners and editors can switch its face scanning")
+    if payload.visible is not None:
+        sub.visible = payload.visible
+        sub.save(update_fields=["visible"])
+    if faces:
+        with transaction.atomic():
+            people.switch(sub.album, payload.faces)
+    return {"id": album_id, "visible": sub.visible, "faces": sub.album.faces}
 
 
 @router.post("/libraries/{int:album_id}/only", summary="Show only this library")

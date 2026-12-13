@@ -39,6 +39,7 @@ Represents a named collection of photos stored at a filesystem path.
 | `picture` | ImageField | Cover photo stored at `photos/album/{id}/` |
 | `location` | CharField(128) | Absolute filesystem path to the album root (e.g. `/mnt/data/Photos/MyAlbum/`) |
 | `split` | BooleanField | If true, photos are organized in `{year}/{month}/` subdirectories |
+| `faces` | BooleanField | Default true: faces are looked for in it (Photos › Browse › People); off deletes its faces |
 
 ---
 
@@ -189,6 +190,32 @@ Connects a user to a share album with an access role.
 | `user` | FK → ComptechUser | CASCADE; `related_name='sharealbum_subscribed'` |
 | `subscribe_type` | PositiveSmallIntegerField | 0=Owner, 1=Editor, 2=Viewer |
 | `visible` | BooleanField | |
+
+---
+
+### `Face`, `Person`, `FaceAssignment` (Photos › Browse › People)
+
+Faces found in photos and videos (`photos/AI/faces.py`) and who they are, per account (`photos/people.py`). Only
+made in libraries with face scanning on (`Album.faces`), and deleted when it's switched off.
+
+| Model | Field | Type | Notes |
+|-------|-------|------|-------|
+| `Face` | `photo` | FK → Photo | CASCADE; one row per face, shared by every account (never copied per account) |
+| | `frame` | PositiveIntegerField | a video's: the frame it was found in (its picture is read from there); null for a photo |
+| | `x`, `y`, `w`, `h` | PositiveSmallIntegerField | the box in the upright photo or frame, 1/10000ths of its width/height (a photo's thumbnail's too) |
+| | `score` | PositiveSmallIntegerField | detector confidence × 1000 |
+| | `model` | PositiveSmallIntegerField | `photos/AI/faces.json` "id" |
+| | `embedding` | BinaryField | 512 int8 (AuraFace) |
+| | `quality` | PositiveSmallIntegerField | sharpness of the aligned face (picks covers) |
+| `Person` | `owner` | FK → ComptechUser | CASCADE; per account, never shared |
+| | `contact` | FK → contacts.Person | SET_NULL; one of the owner's contacts: its name wins |
+| | `name` | CharField(128) | blank = unnamed |
+| | `cover` | FK → Face | SET_NULL |
+| | `hidden` | BooleanField | left off People (strangers) |
+| | `centroid` | BinaryField | 512 int8, the direction of its faces' mean |
+| | `not_same` | JSONField | ids of the owner's people it isn't ("No" to *Same person?*), kept on both; merging carries them over |
+| `FaceAssignment` | `account`, `face`, `person` | FKs | CASCADE; unique (account, face); `person` null for a hidden face |
+| | `source` | PositiveSmallIntegerField | 0 auto (grouping), 1 confirmed, 2 rejected ("not this person": never placed there again), 3 hidden (nobody, never placed) |
 
 ---
 
