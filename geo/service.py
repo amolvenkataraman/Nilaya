@@ -1,13 +1,17 @@
 """The placewise service client (settings.PLACEWISE_URL), shared by every request and job in this process.
 
 Calls fail with Unavailable when the service isn't running or doesn't answer in time, so callers can carry
-on without place names (a photo keeps its old ones; search skips place words) instead of erroring."""
+on without place names (a photo keeps its old ones; search skips place words) instead of erroring. With no app
+that uses placewise on (Comptech/app_registry.json "shared"), every call is Unavailable: the service is never
+contacted."""
 
 import functools
 import logging
 
 from django.conf import settings
 from django.core.cache import cache
+
+from Comptech import registry
 
 log = logging.getLogger(__name__)
 
@@ -27,6 +31,8 @@ def _client(timeout):
 
 
 def _call(fn, *args, timeout=INTERACTIVE_TIMEOUT_S, **kwargs):
+    if not registry.on("placewise"):
+        raise Unavailable("No app that uses placewise is on")
     from placewise.service.client import ServiceError
 
     try:

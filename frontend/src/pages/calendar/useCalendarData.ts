@@ -6,7 +6,7 @@ import { useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tans
 import { dayKey, parseDayKey } from '../../lib/dates'
 import type { CalEvent, Task } from '../../lib/types'
 import { calendarEventsQuery, eventsQuery } from './api'
-import { useBirthdays, usePhotoCounts, useRangeTasks, useShowBirthdays, useShowTasks } from './layers'
+import { useBirthdays, usePhotoCounts, useRangeTasks, useShowBirthdays, useShowTasks, WITH } from './layers'
 import { eventsByDay, fetchRange, stepDate, viewRange, type CalState } from './range'
 import type { Layers } from './types'
 import type { WeekStart } from './zone'
@@ -49,8 +49,8 @@ export function useCalendarData({
   const [showTasks, setShowTasks] = useShowTasks()
   const [showBirthdays, setShowBirthdays] = useShowBirthdays()
   const photos = usePhotoCounts(range.days).data
-  const tasks = useRangeTasks(span.start, span.end, showTasks && !agenda, tz)
-  const birthdays = useBirthdays(range.days, showBirthdays && !agenda)
+  const tasks = useRangeTasks(span.start, span.end, WITH.tasks && showTasks && !agenda, tz)
+  const birthdays = useBirthdays(range.days, WITH.contacts && showBirthdays && !agenda)
   const layers: Layers = useMemo(() => ({ tasks: tasks.byDay, birthdays, photos, onTask }), [tasks.byDay, birthdays, photos, onTask])
 
   // When the browser is idle, warm the next range's events (one request, cached 2 min).

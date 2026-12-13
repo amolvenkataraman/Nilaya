@@ -23,7 +23,9 @@ from ninja.security import django_auth
 from notifications.service import Priority, notify
 from users.auth_api import check_credentials, retry_after
 
-from .models import APPS, Device
+from Comptech import registry
+
+from .models import Device
 
 router = Router(tags=["devices"])
 MAX_DEVICES = 25
@@ -68,7 +70,7 @@ class SignedIn(AppKeyOut):
 
 
 def _check_app(app):
-    if app not in Device.PHONE_APPS:
+    if app not in Device.phone_apps():
         raise HttpError(400, f"Unknown app: {app}")
 
 
@@ -83,7 +85,7 @@ def sign_in(request, payload: SignInIn):
     device, device_token = Device.issue(user, payload.device_name.strip())
     _, token = device.app_key(payload.app)
     notify(user, f"New device \"{device.name}\" signed in",
-           f"It signed in to {APPS[payload.app]}. If this wasn't you, remove it in Settings and change your password.",
+           f"It signed in to {registry.active.scopes[payload.app]}. If this wasn't you, remove it in Settings and change your password.",
            source="Security", url="/settings#set-api", priority=Priority.HIGH)
     return 201, {"device": device, "device_token": device_token, "app": payload.app, "token": token}
 

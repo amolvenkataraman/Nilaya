@@ -1,13 +1,15 @@
 // The dialogs of people in Photos › Browse › People: naming (typed, or one of your contacts, whose name it then
-// follows), picking another person (merge with them, or move faces to them or to someone new) and merging some
+// follows, while the photos.contacts integration is on), picking another person (merge with them, or move faces to them or to someone new) and merging some
 // (which one is kept, and so which name).
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Avatar, Button, Dialog, DialogCancel, Input, useDebounced } from '../../components/ui'
+import { enabled } from '../../lib/apps'
 import { avatarSrc, usePeopleSearch } from '../contacts/api'
 import { keeper, type PhotoPerson, personName, useMergePeople, usePeople, useUpdatePerson } from './people'
 import { peopleGrid, PersonTile } from './PersonTile'
 
+const LINKS = enabled('photos.contacts')
 const row =
   'flex w-full items-center gap-2 rounded-sm border-0 bg-transparent px-2 py-1.25 text-left text-sm text-fg hover:bg-hover disabled:opacity-60'
 
@@ -15,8 +17,10 @@ export function NameDialog({ person, onClose }: { person: PhotoPerson; onClose: 
   const save = useUpdatePerson(person.id)
   const [name, setName] = useState(person.contact_id ? '' : person.name)
   const q = useDebounced(name.trim(), 250)
-  const contacts = usePeopleSearch(q)
+  const contacts = usePeopleSearch(LINKS ? q : '')
   const done = { onSuccess: onClose }
+  // A typed name replaces a contact link; with the integration off there's none to see, so a link is left alone.
+  const saveName = () => save.mutate({ name: name.trim(), ...(LINKS && { contact_id: null }) }, done)
   return (
     <Dialog
       open
@@ -29,7 +33,7 @@ export function NameDialog({ person, onClose }: { person: PhotoPerson; onClose: 
           <Button
             variant="primary"
             disabled={save.isPending || !name.trim()}
-            onClick={() => save.mutate({ name: name.trim(), contact_id: null }, done)}
+            onClick={saveName}
           >
             Save name
           </Button>
@@ -40,7 +44,7 @@ export function NameDialog({ person, onClose }: { person: PhotoPerson; onClose: 
         className="grid gap-2"
         onSubmit={(e) => {
           e.preventDefault()
-          if (name.trim()) save.mutate({ name: name.trim(), contact_id: null }, done)
+          if (name.trim()) saveName()
         }}
       >
         {person.contact_id && (
@@ -62,16 +66,18 @@ export function NameDialog({ person, onClose }: { person: PhotoPerson; onClose: 
         <Input
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="A name, or search your contacts"
+          placeholder={LINKS ? 'A name, or search your contacts' : 'A name'}
           aria-label="Name"
           autoFocus
           autoComplete="off"
           maxLength={128}
         />
-        <p className="text-xs text-muted">
-          Linked to a contact, the person goes by the contact's name, and the contact shows their photos.
-        </p>
-        {q.length >= 2 && (
+        {LINKS && (
+          <p className="text-xs text-muted">
+            Linked to a contact, the person goes by the contact's name, and the contact shows their photos.
+          </p>
+        )}
+        {LINKS && q.length >= 2 && (
           <ul className="grid max-h-60 gap-px overflow-y-auto">
             {contacts.isFetching && !contacts.data ? (
               <li className="px-2 py-1.5 text-sm text-muted">Searching contacts…</li>

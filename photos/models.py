@@ -323,7 +323,7 @@ class Person(models.Model):
     of its own contacts. Never shared with other accounts, nor through shared albums or links."""
     owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="+")
     contact = models.ForeignKey("contacts.Person", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
-    name = models.CharField(max_length=128, blank=True)  # the contact's name wins while one is linked
+    name = models.CharField(max_length=128, blank=True)  # the linked contact's name wins (Person.linked)
     cover = models.ForeignKey(Face, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     hidden = models.BooleanField(default=False)  # left off the People page (strangers), still gets their faces
     centroid = models.BinaryField()  # the direction of the mean of its faces' embeddings, int8
@@ -331,8 +331,14 @@ class Person(models.Model):
     not_same = models.JSONField(default=list, blank=True)
 
     @property
+    def linked(self):
+        """The linked contact, while the photos.contacts integration is on; else None (the link is kept)."""
+        from Comptech import registry
+        return self.contact if self.contact_id and registry.on("photos.contacts") else None
+
+    @property
     def label(self):
-        return (self.contact.name if self.contact_id else self.name) or ""
+        return (self.linked.name if self.linked else self.name) or ""
 
 
 class FaceAssignment(models.Model):

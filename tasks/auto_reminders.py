@@ -9,6 +9,10 @@
 - an optional morning agenda                                  (daily_agenda, agenda_time)
 - optionally copy upcoming calendar deadlines into the Inbox  (deadlines_to_todos)
 
+Each part runs only while its integration is on (Comptech/app_registry.json): events, deadlines and the agenda with
+calendar.reminders, todos with tasks.reminders, deadline copies with calendar.tasks; the agenda counts todos only
+with calendar.tasks. Beat schedules the job while any of them is on.
+
 Each reminder is sent once (SentReminder key per item and occurrence). Private events are
 "Busy" (no title, location or description) for everyone but the calendar's owner and admins,
 and are never copied into anyone else's Inbox.
@@ -22,6 +26,7 @@ from django.db import IntegrityError
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
+from Comptech import registry
 from notifications.models import ReminderSettings, SentReminder
 from notifications.service import Priority, notify
 from scheduler.models import Calendar, EventReminder, Subscriber, Todo
@@ -144,13 +149,15 @@ def daily_agendas(now):
             user=user, visible=True, calendar__active=True).select_related("calendar")}
         events = [e for e in events_in_range(list(roles), day_start, day_end, related=("calendar",))
                   if e.startdate >= day_start][:20]
-        due = Todo.objects.filter(user=user, completed=False, complete_by__lt=day_end)
-        overdue = due.filter(complete_by__lt=now).count()
         lines = [f"{timezone.localtime(e.startdate, tz).strftime('%-I:%M %p') if not e.allday else 'All day'} · "
                  f"{'Busy' if masked_for(e, user, roles.get(e.calendar_id)) else e.name}" for e in events[:6]]
-        summary = f"{len(events)} event{'s' * (len(events) != 1)}, {due.count()} todo{'s' * (due.count() != 1)} due"
-        if overdue:
-            summary += f" ({overdue} overdue)"
+        summary = f"{len(events)} event{'s' * (len(events) != 1)}"
+        if registry.on("calendar.tasks"):
+            due = Todo.objects.filter(user=user, completed=False, complete_by__lt=day_end)
+            overdue = due.filter(complete_by__lt=now).count()
+            summary += f", {due.count()} todo{'s' * (due.count() != 1)} due"
+            if overdue:
+                summary += f" ({overdue} overdue)"
         notify(user, f"Today: {summary}", "\n".join(lines) or "Nothing scheduled.", source="Agenda", url="/",
                priority=Priority.NORMAL, expires_in=datetime.timedelta(days=1))
         sent += 1
@@ -194,9 +201,12 @@ def _guarded(fn, *args):
 def run(now=None):
     now = now or timezone.now()
     cache = {}
-    out = {"events": _guarded(event_reminders, now, cache), "todos": _guarded(todo_reminders, now, cache),
-           "agendas": _guarded(daily_agendas, now)}
-    if now.minute % 10 == 0:
+    out = {}
+    if registry.on("calendar.reminders"):
+        out.update(events=_guarded(event_reminders, now, cache), agendas=_guarded(daily_agendas, now))
+    if registry.on("tasks.reminders"):
+        out["todos"] = _guarded(todo_reminders, now, cache)
+    if now.minute % 10 == 0 and registry.on("calendar.tasks"):
         out["deadline_todos"] = _guarded(deadlines_to_todos, now)
     if now.minute == 0 and now.hour == 4:
         SentReminder.objects.filter(sent_on__lt=now - datetime.timedelta(days=30)).delete()

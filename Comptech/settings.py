@@ -52,6 +52,11 @@ try:
 except ValueError as e:
     raise ValueError(f"{SECRETS_DIR / 'site.json'} is not valid JSON: {e}") from None
 
+# Which apps and cross-app integrations run here: apps.json next to the secrets, written by `manage.py apps`
+# (Comptech/registry.py, docs/APPS.md). No file: everything on. Read once; a restart applies a change.
+from Comptech import registry as _registry
+_switches = _registry.load(SECRETS_DIR / 'apps.json')
+
 # ---- Filesystem layout (server defaults; settings_local.py overrides all of these)
 PHOTOS_ROOT = '/mnt/data/Photos/'          # albums live under here; nginx /photo_cdn/ aliases it
 PRIVATE_ROOT = '/www/private/'             # nginx /private/ aliases it (thumbnail cache, ...)
@@ -282,10 +287,12 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = 'json'
 CELERY_RESULT_SERIALIZER = 'json'
 
-CELERY_BEAT_SCHEDULER = 'django_celery_beat.schedulers:DatabaseScheduler'
+# django-celery-beat's DatabaseScheduler that also switches off the entries of apps that are off (Comptech/beat.py).
+CELERY_BEAT_SCHEDULER = 'Comptech.beat:Scheduler'
 # Written into the beat database on every beat start: change intervals here, not in the admin
-# (admin edits to these entries are reset to these values on the next start).
-CELERY_BEAT_SCHEDULE = {
+# (admin edits to these entries are reset to these values on the next start). Only the entries of the apps and
+# integrations that are on run; each name belongs to one in Comptech/app_registry.json ("beat").
+CELERY_BEAT_SCHEDULE = _switches.schedule({
     'task-reminders': {'task': 'tasks.tasks.send_due_reminders', 'schedule': 60.0},
     'auto-reminders': {'task': 'tasks.tasks.send_auto_reminders', 'schedule': 60.0},
     'habit-reminders': {'task': 'habits.tasks.send_habit_reminders', 'schedule': 60.0},
@@ -296,7 +303,7 @@ CELERY_BEAT_SCHEDULE = {
     'calendar-autosync': {'task': 'scheduler.tasks.autosync_calendars', 'schedule': 30 * 60.0},
     # Faces in photos and videos not looked at yet (a library switched on, models newly installed): the "ai" queue.
     'photos-faces': {'task': 'photos.tasks.find_faces', 'schedule': crontab(minute=30, hour=3)},
-}
+})
 
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

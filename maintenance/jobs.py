@@ -1,13 +1,16 @@
 """The maintenance jobs staff can run from Settings › Maintenance. Each is a function run(run, options)
 that reports progress with run.progress(done, total) and returns (summary line, result dict).
 
-Long jobs run in Celery (maintenance.tasks.run_job); one run of a job at a time."""
+Long jobs run in Celery (maintenance.tasks.run_job); one run of a job at a time. A job belongs to an app and is
+offered only while that app is on (available(), Comptech/registry.py)."""
 
 import io
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import dataclass, field
 
 from django.core.management import call_command
+
+from Comptech import registry
 
 LOG_LIMIT = 20_000  # characters of command output kept on a run
 
@@ -27,6 +30,7 @@ class Job:
     group: str
     run: callable
     options: tuple = field(default_factory=tuple)
+    app: str = "photos"  # the app it maintains (every job so far is Photos')
 
 
 def _geotagged():
@@ -109,3 +113,8 @@ JOBS = {j.key: j for j in (
         "Score sharpness for photos that have no score yet (Superlatives and the blur filter use it).",
         "Photos", _command("index_photos", feature="quality", sleep=0)),
 )}
+
+
+def available():
+    """The jobs of the apps that are on."""
+    return {k: j for k, j in JOBS.items() if registry.on(j.app)}

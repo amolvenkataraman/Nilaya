@@ -10,6 +10,7 @@ import { QuickAddDialog } from './QuickAdd'
 import { post } from '../lib/api'
 import { useDisplayVersion } from '../lib/display'
 import { NAV } from './nav'
+import { enabled } from '../lib/apps'
 import { signedOut } from '../lib/owner'
 import { toast } from './toast'
 
@@ -64,7 +65,7 @@ export function Shell() {
     },
   )
   useHotkey(
-    (e) => e.key === 'q' && !e.metaKey && !e.ctrlKey && !e.altKey && !layerOpen(OVERLAYS),
+    (e) => e.key === 'q' && !e.metaKey && !e.ctrlKey && !e.altKey && !layerOpen(OVERLAYS) && enabled('tasks'),
     (e) => {
       e.preventDefault()
       setQuickAdd(true)

@@ -1,5 +1,6 @@
 // The last Settings sections: staff links (Usage, Maintenance, the Django admin) and "More" (your public profile,
 // where place data comes from).
+import { enabled } from '../../lib/apps'
 import { userPath } from '../users/UserLink'
 import { cardClass, SettingLink, SettingsSection } from '../../components/ui'
 
@@ -25,7 +26,9 @@ export function MoreSection({ username }: { username?: string }) {
     <SettingsSection id="set-links" title="More">
       <div className={cardClass}>
         {username && <SettingLink icon="user" label="Your profile" note="As others see it" to={userPath(username)} />}
-        <SettingLink icon="pin" label="Place data sources" note="Where place names and outlines come from" to="/settings/place-sources" />
+        {enabled('placewise') && (
+          <SettingLink icon="pin" label="Place data sources" note="Where place names and outlines come from" to="/settings/place-sources" />
+        )}
       </div>
     </SettingsSection>
   )

@@ -14,6 +14,17 @@ import { dueLabel } from '../lib/dates'
 import type { TaskPage } from '../lib/types'
 import { useLayer } from './layers'
 import { cn } from '../lib/cn'
+import { type AppId, enabled, whereOn } from '../lib/apps'
+
+// Task views, projects, task search and quick add: only while Tasks is on.
+const TASKS = enabled('tasks')
+const VIEWS = [
+  ['today', 'Today'],
+  ['upcoming', 'Upcoming'],
+  ['overdue', 'Overdue'],
+  ['inbox', 'Inbox'],
+  ['done', 'Completed tasks'],
+]
 
 interface Item {
   id: string
@@ -41,13 +52,13 @@ export function CommandPalette({ open, onClose, onQuickAdd }: { open: boolean; o
   const navigate = useNavigate()
   const input = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const projects = useProjects().data
+  const projects = useProjects(false, TASKS).data
   const create = useCreateTask()
   const dq = useDebounced(q.trim(), 250)
   const tasks = useQuery({
     queryKey: ['tasks', 'search', dq],
     queryFn: ({ signal }) => get<TaskPage>('tasks/', { q: dq, limit: 8, sort: 'updated' }, signal),
-    enabled: open && dq.length >= 2,
+    enabled: TASKS && open && dq.length >= 2,
     staleTime: 10_000,
   })
 
@@ -72,24 +83,32 @@ export function CommandPalette({ open, onClose, onQuickAdd }: { open: boolean; o
       hint: `G ${n.key.toUpperCase()}`,
       run: go(n.to),
     }))
-    const actions: Item[] = [
-      { id: 'a-task', group: 'Actions', label: 'New task', icon: 'plus', hint: 'Q', run: onQuickAdd },
-      { id: 'a-event', group: 'Actions', label: 'New event', icon: 'calendar', run: go('/calendar?new=1') },
-      { id: 'a-insights', group: 'Actions', label: 'Calendar insights', icon: 'chart', run: go('/calendar?insights=week') },
-      { id: 'a-albums', group: 'Actions', label: 'Photo albums', icon: 'album', run: go('/photos/albums') },
-      { id: 'a-gg', group: 'Photos', label: 'Geoguessr', icon: 'globe', run: go('/photos/geoguessr') },
-      { id: 'a-locate', group: 'Photos', label: 'Add missing photo locations', icon: 'pin', run: go('/photos/locate') },
+    // Each app's own entries only while it's on (lib/apps.ts).
+    const actions: Item[] = whereOn<Item & { app?: AppId }>([
+      { app: 'tasks', id: 'a-task', group: 'Actions', label: 'New task', icon: 'plus', hint: 'Q', run: onQuickAdd },
+      { app: 'calendar', id: 'a-event', group: 'Actions', label: 'New event', icon: 'calendar', run: go('/calendar?new=1') },
+      {
+        app: 'calendar',
+        id: 'a-insights',
+        group: 'Actions',
+        label: 'Calendar insights',
+        icon: 'chart',
+        run: go('/calendar?insights=week'),
+      },
+      { app: 'photos', id: 'a-albums', group: 'Actions', label: 'Photo albums', icon: 'album', run: go('/photos/albums') },
+      { app: 'photos', id: 'a-gg', group: 'Photos', label: 'Geoguessr', icon: 'globe', run: go('/photos/geoguessr') },
+      { app: 'photos', id: 'a-locate', group: 'Photos', label: 'Add missing photo locations', icon: 'pin', run: go('/photos/locate') },
       { id: 'a-theme', group: 'Actions', label: 'Change theme', icon: 'moon', run: () => cycleTheme() },
       { id: 'a-dev', group: 'Actions', label: 'Developers & API: guides, keys, feeds', icon: 'code', run: go('/settings#set-guides') },
       { id: 'a-keys', group: 'Actions', label: 'API keys', icon: 'code', run: go('/settings#set-api') },
-    ]
-    const views: Item[] = [
-      ['today', 'Today'],
-      ['upcoming', 'Upcoming'],
-      ['overdue', 'Overdue'],
-      ['inbox', 'Inbox'],
-      ['done', 'Completed tasks'],
-    ].map(([v, label]) => ({ id: 'v' + v, group: 'Task views', label, icon: 'tasks', run: go(`/tasks?view=${v}`) }))
+    ])
+    const views: Item[] = (TASKS ? VIEWS : []).map(([v, label]) => ({
+      id: 'v' + v,
+      group: 'Task views',
+      label,
+      icon: 'tasks',
+      run: go(`/tasks?view=${v}`),
+    }))
     const projs: Item[] = (projects ?? [])
       .filter((p) => !p.is_inbox)
       .map((p) => ({
@@ -113,9 +132,8 @@ export function CommandPalette({ open, onClose, onQuickAdd }: { open: boolean; o
       hint: t.due ? dueLabel(t.due) : undefined,
       run: go(`/tasks?view=all&task=${t.id}`),
     }))
-    const create: Item[] = ql
-      ? [{ id: 'create', group: 'Create', label: `Add task "${q.trim()}"`, icon: 'plus', run: () => createTask(q.trim()) }]
-      : []
+    const create: Item[] =
+      ql && TASKS ? [{ id: 'create', group: 'Create', label: `Add task "${q.trim()}"`, icon: 'plus', run: () => createTask(q.trim()) }] : []
     // Group order: best matches first when searching
     const groups = ql ? [...out, ...found, ...create] : [...actions, ...pages, ...views, ...projs]
     return groups

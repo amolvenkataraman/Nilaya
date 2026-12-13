@@ -13,6 +13,7 @@ import {
   SettingsSection,
   Switch,
 } from '../../components/ui'
+import { enabled } from '../../lib/apps'
 import { fmtHour, fmtTime } from '../../lib/dates'
 import { clockMinutes, type Preferences, usePreferences, useSavePreferences } from '../../lib/preferences'
 
@@ -166,11 +167,13 @@ export function PreferencesSection() {
           />
           <Switch checked={p.quiet_hours.enabled} onChange={(v) => quiet({ enabled: v })} ariaLabel="Quiet hours" />
         </SettingRow>
-        <SettingRow label="Default reminders" hint="How long before events, deadlines and tasks you're reminded">
-          <Link to="/notifications?tab=reminders" className="text-sm font-medium text-accent hover:underline">
-            Notifications › Reminders
-          </Link>
-        </SettingRow>
+        {enabled('notifications') && (
+          <SettingRow label="Default reminders" hint="How long before events, deadlines and tasks you're reminded">
+            <Link to="/notifications?tab=reminders" className="text-sm font-medium text-accent hover:underline">
+              Notifications › Reminders
+            </Link>
+          </SettingRow>
+        )}
       </div>
     </SettingsSection>
   )

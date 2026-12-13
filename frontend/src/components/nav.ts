@@ -1,4 +1,5 @@
-// The apps: launcher grid, command palette and the G-then-letter hotkeys.
+// The apps: launcher grid, command palette and the G-then-letter hotkeys. Only the apps that are on (lib/apps.ts).
+import { APP_IDS, type AppId, enabled } from '../lib/apps'
 import type { IconName } from './Icon'
 export interface AppDef {
   id: string
@@ -14,7 +15,7 @@ export interface AppDef {
 }
 
 /** Order used everywhere apps are listed (launcher, palette, shortcuts, Home): planning apps together. */
-export const APPS: AppDef[] = [
+export const ALL_APPS: AppDef[] = [
   { id: 'home', to: '/', label: 'Home', icon: 'home', key: 'h', hue: '#0f6d77', group: '' },
   { id: 'calendar', to: '/calendar', label: 'Calendar', icon: 'calendar', key: 'c', hue: '#0891b2', group: 'Planning' },
   { id: 'tasks', to: '/tasks', label: 'Tasks', icon: 'tasks', key: 't', hue: '#2563eb', group: 'Planning' },
@@ -25,6 +26,13 @@ export const APPS: AppDef[] = [
   { id: 'notifications', to: '/notifications', label: 'Notifications', icon: 'bell', key: 'n', hue: '#ca8a04', group: 'System' },
   { id: 'settings', to: '/settings', label: 'Settings', icon: 'settings', key: 's', hue: '#64748b', group: 'System' },
 ]
+/** The entries to show: apps that are off are left out (Settings is always there). */
+export function visibleApps(all: AppDef[], on: (id: AppId) => boolean = enabled): AppDef[] {
+  return all.filter((a) => !(APP_IDS as readonly string[]).includes(a.id) || on(a.id as AppId))
+}
+
+export const APPS = visibleApps(ALL_APPS)
+
 /** Staff-only entries at the end of System. */
 export const STAFF_APPS: AppDef[] = [
   { id: 'usage', to: '/settings/usage', label: 'Usage', icon: 'chart', hue: '#0f766e', group: 'System', staff: true },

@@ -5,6 +5,7 @@ import { Button, buttonClass, CardBody, cardClass, ErrorBox, SettingsSection, Sk
 import { Icon } from '../../components/Icon'
 import { toast } from '../../components/toast'
 import { apiUrl } from '../../lib/api'
+import { enabled } from '../../lib/apps'
 import { copyText } from '../../lib/clipboard'
 import { fetchGuide, useKeyApps } from './api'
 
@@ -37,7 +38,7 @@ export function GuidesSection() {
       toast.fail(e)
     }
   }
-  const curl = `curl -H "Authorization: Bearer YOUR_API_KEY" ${location.origin}${apiUrl('tasks/', { view: 'today' })}`
+  const curl = `curl -H "Authorization: Bearer YOUR_API_KEY" ${location.origin}${enabled('tasks') ? apiUrl('tasks/', { view: 'today' }) : apiUrl('me')}`
   const ghost = buttonClass({ variant: 'ghost', size: 'sm', className: 'hover:no-underline' })
   return (
     <SettingsSection

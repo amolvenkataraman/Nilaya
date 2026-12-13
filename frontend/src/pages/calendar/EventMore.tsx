@@ -7,6 +7,7 @@ import { useCalendarIcons, usePlaces } from './api'
 import { ColourChoice } from './ColourChoice'
 import type { EventForm } from './eventForm'
 import { IconPicker } from './IconPicker'
+import { WITH } from './layers'
 
 export function EventMore({
   f,
@@ -26,7 +27,7 @@ export function EventMore({
   onPending: (a: AttendeeDraft[]) => void
 }) {
   const icons = useCalendarIcons().data ?? []
-  const places = usePlaces(true).data ?? []
+  const places = usePlaces(WITH.places).data ?? []
   const label = 'text-xs font-medium text-muted'
   return (
     <div className="grid gap-3 border-l-2 border-border py-1 pl-2">
@@ -50,18 +51,20 @@ export function EventMore({
       <Field label="Meeting link">
         <Input type="url" value={f.meeting} onChange={(e) => set('meeting', e.target.value)} placeholder="https://meet…" maxLength={500} />
       </Field>
-      <Field label="Place">
-        <Select value={f.place} onChange={(e) => set('place', e.target.value)}>
-          <option value="">None</option>
-          {places.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-              {p.address ? ` · ${p.address}` : ''}
-            </option>
-          ))}
-          {f.place && !places.some((p) => p.id === f.place) && <option value={f.place}>{editing?.place?.name ?? 'Current place'}</option>}
-        </Select>
-      </Field>
+      {WITH.places && (
+        <Field label="Place">
+          <Select value={f.place} onChange={(e) => set('place', e.target.value)}>
+            <option value="">None</option>
+            {places.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+                {p.address ? ` · ${p.address}` : ''}
+              </option>
+            ))}
+            {f.place && !places.some((p) => p.id === f.place) && <option value={f.place}>{editing?.place?.name ?? 'Current place'}</option>}
+          </Select>
+        </Field>
+      )}
       <FieldRow cols={3}>
         <Field label="Status">
           <Select value={f.status} onChange={(e) => set('status', e.target.value as EventForm['status'])}>

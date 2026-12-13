@@ -1,5 +1,6 @@
 // Notifications › Reminders: the automatic reminders for events, deadlines and tasks, the morning agenda, and
-// the nudges the Habits and Contacts apps send. Every change saves at once and says "Saved".
+// the nudges the Habits and Contacts apps send. Every change saves at once and says "Saved". Each row shows
+// only while its integration is on (lib/apps.ts), and the page hides a section with nothing in it.
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
@@ -15,6 +16,7 @@ import {
   SkeletonRows,
   Switch,
 } from '../../components/ui'
+import { enabled } from '../../lib/apps'
 import type { ReminderSettings } from '../../lib/types'
 import { remindersQuery, useAppSettings, useSaveReminders } from './api'
 
@@ -22,6 +24,15 @@ import { remindersQuery, useAppSettings, useSaveReminders } from './api'
 const EVENT = [0, 5, 10, 15, 30, 60, 120, 1440]
 const DEADLINE = [0, 60, 180, 720, 1440, 2880, 10080]
 const TODO = [0, 15, 30, 60, 180, 1440]
+
+const CAL = enabled('calendar.reminders')
+const TASKS = enabled('tasks.reminders')
+const DEADLINE_TASKS = enabled('calendar.tasks')
+const HABITS = enabled('habits.reminders')
+const CONTACTS = enabled('contacts.reminders')
+/** Whether each section has anything to show. */
+export const HAS_AUTO = CAL || TASKS || DEADLINE_TASKS
+export const HAS_APP = HABITS || CONTACTS
 
 function minutesLabel(m: number): string {
   if (m === 0) return 'Off'
@@ -60,7 +71,7 @@ export function RemindersTab() {
     <SettingsSection
       page
       title="Automatic reminders"
-      description="Notifications sent for your calendar and tasks, through the bell and your delivery channels."
+      description={`Notifications sent for your ${CAL && TASKS ? 'calendar and tasks' : CAL ? 'calendar' : 'tasks'}, through the bell and your delivery channels.`}
       actions={
         <SaveStatus tone={status === 'saved' ? 'ok' : status === 'error' ? 'err' : undefined}>
           {status === 'saving' && 'Saving…'}
@@ -72,48 +83,58 @@ export function RemindersTab() {
       <div className={cardClass}>
         {s ? (
           <>
-            <MinutesRow
-              id="rm-event"
-              label="Events"
-              hint="Before a timed event starts"
-              value={s.event_minutes}
-              presets={EVENT}
-              onChange={(v) => set({ event_minutes: v })}
-            />
-            <MinutesRow
-              id="rm-deadline"
-              label="Deadlines"
-              hint="Before a calendar deadline"
-              value={s.deadline_minutes}
-              presets={DEADLINE}
-              onChange={(v) => set({ deadline_minutes: v })}
-            />
-            <MinutesRow
-              id="rm-todo"
-              label="Tasks"
-              hint="Before a task is due"
-              value={s.todo_minutes}
-              presets={TODO}
-              onChange={(v) => set({ todo_minutes: v })}
-            />
-            <SettingRow label="Morning agenda" hint="A summary of the day's events and tasks">
-              <Input
-                type="time"
-                {...settingControl}
-                aria-label="Agenda time"
-                value={s.agenda_time.slice(0, 5)}
-                disabled={!s.daily_agenda}
-                onChange={(e) => e.target.value && set({ agenda_time: `${e.target.value}:00` })}
+            {CAL && (
+              <>
+                <MinutesRow
+                  id="rm-event"
+                  label="Events"
+                  hint="Before a timed event starts"
+                  value={s.event_minutes}
+                  presets={EVENT}
+                  onChange={(v) => set({ event_minutes: v })}
+                />
+                <MinutesRow
+                  id="rm-deadline"
+                  label="Deadlines"
+                  hint="Before a calendar deadline"
+                  value={s.deadline_minutes}
+                  presets={DEADLINE}
+                  onChange={(v) => set({ deadline_minutes: v })}
+                />
+              </>
+            )}
+            {TASKS && (
+              <MinutesRow
+                id="rm-todo"
+                label="Tasks"
+                hint="Before a task is due"
+                value={s.todo_minutes}
+                presets={TODO}
+                onChange={(v) => set({ todo_minutes: v })}
               />
-              <Switch checked={s.daily_agenda} onChange={(v) => set({ daily_agenda: v })} ariaLabel="Send a morning agenda" />
-            </SettingRow>
-            <SettingRow label="Deadlines become tasks" hint="Each new calendar deadline also gets a task in your Inbox" inline>
-              <Switch
-                checked={s.deadlines_to_todos}
-                onChange={(v) => set({ deadlines_to_todos: v })}
-                ariaLabel="Turn deadlines into tasks"
-              />
-            </SettingRow>
+            )}
+            {CAL && (
+              <SettingRow label="Morning agenda" hint="A summary of the day's events and tasks">
+                <Input
+                  type="time"
+                  {...settingControl}
+                  aria-label="Agenda time"
+                  value={s.agenda_time.slice(0, 5)}
+                  disabled={!s.daily_agenda}
+                  onChange={(e) => e.target.value && set({ agenda_time: `${e.target.value}:00` })}
+                />
+                <Switch checked={s.daily_agenda} onChange={(v) => set({ daily_agenda: v })} ariaLabel="Send a morning agenda" />
+              </SettingRow>
+            )}
+            {DEADLINE_TASKS && (
+              <SettingRow label="Deadlines become tasks" hint="Each new calendar deadline also gets a task in your Inbox" inline>
+                <Switch
+                  checked={s.deadlines_to_todos}
+                  onChange={(v) => set({ deadlines_to_todos: v })}
+                  ariaLabel="Turn deadlines into tasks"
+                />
+              </SettingRow>
+            )}
           </>
         ) : q.error ? (
           <ErrorBox error={q.error} retry={() => q.refetch()} />
@@ -127,18 +148,19 @@ export function RemindersTab() {
 
 export function AppReminders() {
   const [saved, flash] = useFlash()
-  const habits = useAppSettings<{ evening_nudge: boolean; nudge_time: string }>('habits/settings', flash)
+  const habits = useAppSettings<{ evening_nudge: boolean; nudge_time: string }>('habits/settings', flash, HABITS)
   const contacts = useAppSettings<{ birthday_reminders: 'off' | 'day_before' | 'on_day'; keep_in_touch_reminders: boolean }>(
     'contacts/settings',
     flash,
+    CONTACTS,
   )
-  if (habits.q.isError && contacts.q.isError) return null
+  if (!HAS_APP || (habits.q.isError && contacts.q.isError)) return null
   const error = habits.error ?? contacts.error
   return (
     <SettingsSection
       page
-      title="Habits and contacts"
-      description="Nudges from the Habits and Contacts apps."
+      title={HABITS && CONTACTS ? 'Habits and contacts' : HABITS ? 'Habits' : 'Contacts'}
+      description={`Nudges from the ${HABITS && CONTACTS ? 'Habits and Contacts apps' : HABITS ? 'Habits app' : 'Contacts app'}.`}
       actions={<SaveStatus tone={saved ? 'ok' : undefined}>{saved && <SavedMark />}</SaveStatus>}
     >
       <div className={cardClass}>
@@ -178,7 +200,7 @@ export function AppReminders() {
             </SettingRow>
           </>
         )}
-        {(habits.q.isPending || contacts.q.isPending) && <SkeletonRows rows={2} />}
+        {((HABITS && habits.q.isPending) || (CONTACTS && contacts.q.isPending)) && <SkeletonRows rows={2} />}
         {error && <p className="px-4 py-2 text-xs text-danger">{error.message}</p>}
       </div>
     </SettingsSection>

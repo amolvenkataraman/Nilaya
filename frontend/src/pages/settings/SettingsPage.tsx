@@ -10,7 +10,8 @@ import { useMe } from '../../lib/queries'
 import { ApiKeysSection } from './ApiKeys'
 import { AppearanceSection } from './Appearance'
 import { DevicesSection } from './Devices'
-import { FeedsSection } from './Feeds'
+import { FEED_KINDS, FeedsSection } from './Feeds'
+import { enabled } from '../../lib/apps'
 import { GuidesSection } from './Guides'
 import { MaintenancePage } from './Maintenance'
 import { AdminSection, MoreSection } from './MoreLinks'
@@ -34,16 +35,17 @@ const ACCOUNT: SectionDef[] = [
   { id: 'set-devices', label: 'Devices', icon: 'smartphone' },
   { id: 'set-keys', label: 'Keyboard shortcuts', icon: 'command' },
 ]
+const FEEDS = FEED_KINDS.length > 0
 const DEVELOPER: SectionDef[] = [
   { id: 'set-api', label: 'API keys', icon: 'code' },
-  { id: 'set-feeds', label: 'Calendar feeds', icon: 'calendar' },
+  ...(FEEDS ? [{ id: 'set-feeds', label: 'Calendar feeds', icon: 'calendar' } as const] : []),
   { id: 'set-guides', label: 'Guides', icon: 'book' },
 ]
 const ADMIN: SectionDef = { id: 'set-admin', label: 'Admin', icon: 'wrench' }
 const SUBPAGES: Record<string, { title: string; staff: boolean; render: () => ReactNode }> = {
   usage: { title: 'Usage', staff: true, render: () => <UsagePage /> },
   maintenance: { title: 'Maintenance', staff: true, render: () => <MaintenancePage /> },
-  'place-sources': { title: 'Place data sources', staff: false, render: () => <PlaceSourcesPage /> },
+  ...(enabled('placewise') && { 'place-sources': { title: 'Place data sources', staff: false, render: () => <PlaceSourcesPage /> } }),
 }
 const MORE: SectionDef = { id: 'set-links', label: 'More', icon: 'external' }
 
@@ -157,7 +159,7 @@ export default function SettingsPage() {
             <DevicesSection />
             <ShortcutsSection />
             <ApiKeysSection />
-            <FeedsSection />
+            {FEEDS && <FeedsSection />}
             <GuidesSection />
             {staff && <AdminSection />}
             <MoreSection username={me.data?.username} />

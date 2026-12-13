@@ -4,6 +4,12 @@ Technical documentation for Nilaya (V1, code name Comptech), a self-hosted life 
 
 ## Contents
 
+### Running Nilaya
+
+| Document | Description |
+|----------|-------------|
+| [APPS.md](APPS.md) | Picking your apps: switch apps and cross-app integrations on and off (`manage.py apps`), what "off" means, adding an app |
+
 ### Calendar App (`scheduler`)
 
 | Document | Description |

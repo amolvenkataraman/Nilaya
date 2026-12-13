@@ -43,6 +43,7 @@ import { ReminderPicker } from '../../components/ReminderPicker'
 import { EventWhen } from './EventWhen'
 import { isUncategorized } from './format'
 import { useCalPrefs } from './zone'
+import { WITH } from './layers'
 
 export type { EventDraft } from './eventForm'
 
@@ -148,11 +149,11 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
                 </Button>
                 <MoreActions
                   onDuplicate={(days) => dup.mutate({ id: editing.id, days }, { onSuccess: onClose })}
-                  onTask={() => toTask.mutate(editing.id)}
+                  onTask={WITH.tasks ? () => toTask.mutate(editing.id) : undefined}
                 />
               </>
             )}
-            {readOnly && editing && (
+            {readOnly && editing && WITH.tasks && (
               <Button onClick={() => toTask.mutate(editing.id)}>
                 <Icon name="tasks" /> Make a task
               </Button>
@@ -272,7 +273,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
             </Field>
             <Button variant="ghost" size="sm" className="justify-self-start" aria-expanded={more} onClick={() => setMore((m) => !m)}>
               <Icon name={more ? 'chevronDown' : 'chevronRight'} size={14} />
-              More: colour, icon, tags, place, meeting link, people, status
+              More: colour, icon, tags, {WITH.places && 'place, '}meeting link, people, status
             </Button>
             {more && (
               <EventMore
@@ -327,8 +328,8 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
   )
 }
 
-/** Duplicate / make-a-task actions. */
-function MoreActions({ onDuplicate, onTask }: { onDuplicate: (days: number) => void; onTask: () => void }) {
+/** Duplicate / make-a-task actions (no task without Tasks). */
+function MoreActions({ onDuplicate, onTask }: { onDuplicate: (days: number) => void; onTask?: () => void }) {
   return (
     <Menu
       side="top"
@@ -351,10 +352,14 @@ function MoreActions({ onDuplicate, onTask }: { onDuplicate: (days: number) => v
           <MenuItem icon="copy" onClick={() => onDuplicate(7)}>
             Next week
           </MenuItem>
-          <MenuSeparator />
-          <MenuItem icon="tasks" onClick={onTask}>
-            Make a task
-          </MenuItem>
+          {onTask && (
+            <>
+              <MenuSeparator />
+              <MenuItem icon="tasks" onClick={onTask}>
+                Make a task
+              </MenuItem>
+            </>
+          )}
         </>
       )}
     </Menu>

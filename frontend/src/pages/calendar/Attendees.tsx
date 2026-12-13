@@ -7,6 +7,7 @@ import { cn } from '../../lib/cn'
 import type { Attendee } from '../../lib/types'
 import { useAttendeeMutations, useContactSearch } from './api'
 import { pillSm } from './chips'
+import { WITH } from './layers'
 
 export type AttendeeDraft = { contact_id?: string; name: string; email: string; rsvp?: Attendee['rsvp'] }
 const RSVP: [Attendee['rsvp'], string][] = [
@@ -32,7 +33,7 @@ export function Attendees({
 }) {
   const [text, setText] = useState('')
   const q = useDebounced(text.trim(), 250)
-  const people = useContactSearch(q)
+  const people = useContactSearch(WITH.contacts ? q : '')
   const { add, rsvp, remove } = useAttendeeMutations()
   const pick = (a: AttendeeDraft) => {
     setText('')
@@ -99,7 +100,7 @@ export function Attendees({
           className={fieldClass.input()}
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Add people: search contacts or type an email"
+          placeholder={WITH.contacts ? 'Add people: search contacts or type an email' : 'Add people: type a name or email'}
           aria-label="Add attendee"
           onKeyDown={(e) => {
             if (e.key === 'Enter' && typed) {

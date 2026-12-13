@@ -14,7 +14,9 @@ from ninja import Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
 
-from .jobs import JOBS
+from Comptech import registry
+
+from .jobs import available
 from .models import Run
 
 router = Router(tags=["maintenance"], auth=django_auth)
@@ -73,23 +75,23 @@ def _placewise():
 def jobs(request):
     _staff(request)
     Run.fail_stale(timezone.now())  # so the page shows a dead run as failed, not running forever
-    runs = {}
-    for run in (Run.objects.select_related("started_by").filter(job__in=JOBS).defer("log")
+    runs, offered = {}, available()
+    for run in (Run.objects.select_related("started_by").filter(job__in=offered).defer("log")
                 .annotate(has_log=Length("log"))[:200]):
         runs.setdefault(run.job, []).append(run)
     return {
-        "services": {"placewise": _placewise()},
+        "services": {"placewise": _placewise()} if registry.on("placewise") else {},
         "jobs": [{"key": j.key, "title": j.title, "description": j.description, "group": j.group,
                   "options": [{"key": o.key, "label": o.label, "default": o.default} for o in j.options],
                   "runs": [RunListOut.from_orm(r).dict() for r in runs.get(j.key, [])[:5]]}
-                 for j in JOBS.values()],
+                 for j in offered.values()],
     }
 
 
 @router.post("/jobs/{key}/run", response={202: RunOut}, summary="Start a maintenance job (staff)")
 def start(request, key: str, payload: RunIn):
     _staff(request)
-    job = JOBS.get(key)
+    job = available().get(key)
     if job is None:
         raise HttpError(404, "No such job")
     from .tasks import run_job

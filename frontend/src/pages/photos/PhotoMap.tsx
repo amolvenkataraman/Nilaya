@@ -22,6 +22,9 @@ import { useViewportBox } from '../../lib/map/useViewportBox'
 import { usePref } from '../../lib/storage'
 import type { Schemas } from '../../lib/types'
 import { photosInArea } from './util'
+import { enabled } from '../../lib/apps'
+
+const NEAR = enabled('places.photos')
 
 const CLUSTER_PX = 72
 const NO_POINTS: HeatPoint[] = []
@@ -92,6 +95,7 @@ export function PhotoMapPage() {
     center: [30, 0],
     zoom: 2,
     onClick: (p) => {
+      if (!NEAR) return // photos near a spot come from Places (places.photos)
       setAt(p)
       pin.current?.remove()
       if (map.current)
@@ -218,7 +222,9 @@ export function PhotoMapPage() {
             }}
           />
         </div>
-        <span className="text-xs text-muted tabular-nums">{plural(total, 'photo')} in view · click the map for photos near a spot</span>
+        <span className="text-xs text-muted tabular-nums">
+          {plural(total, 'photo')} in view{NEAR && ' · click the map for photos near a spot'}
+        </span>
         <span className="flex items-center gap-1.5 text-xs text-muted">
           Fewer <HeatRamp /> more
         </span>

@@ -23,6 +23,7 @@ import { categoryName, eventIcon, homeWhen, whenLine } from './format'
 import { eventDayKey } from './range'
 import { useCalPrefs } from './zone'
 import { DuplicateMenu } from './DuplicateMenu'
+import { WITH } from './layers'
 
 const MEETING_RE = /https:\/\/[^\s<>"]*(meet\.google\.com|zoom\.us|teams\.microsoft\.com|whereby\.com|jit\.si)[^\s<>"]*/i
 const RSVP: Record<string, string> = { accepted: 'going', declined: 'not going', tentative: 'maybe', needs_action: '' }
@@ -260,7 +261,7 @@ function PeekBody({
             }}
           />
         )}
-        {e.task_id && (
+        {WITH.tasks && e.task_id && (
           <Button
             variant="ghost"
             size="sm"
@@ -352,13 +353,17 @@ function PeekBody({
           </span>,
         )}
         <div className="-ml-2 flex flex-wrap gap-1">
-          <a className={link} href={photosHref} onClick={go(photosHref)}>
-            <Icon name="photo" size={13} />
-            Photos from this event
-          </a>
-          <a className={link} href={dayHref} onClick={go(dayHref)}>
-            This day
-          </a>
+          {WITH.photos && (
+            <>
+              <a className={link} href={photosHref} onClick={go(photosHref)}>
+                <Icon name="photo" size={13} />
+                Photos from this event
+              </a>
+              <a className={link} href={dayHref} onClick={go(dayHref)}>
+                This day
+              </a>
+            </>
+          )}
           {countdown && (
             <>
               <a className={link} href={`${countdown}start`} target="_blank" rel="noopener noreferrer">
@@ -373,39 +378,41 @@ function PeekBody({
             </>
           )}
         </div>
-        <div className="flex flex-wrap gap-1.5 pt-1">
-          {e.kind === 'deadline' && canEdit && (
-            <Button
-              size="sm"
-              onClick={() =>
-                update.mutate(
-                  { id: event.id, scope: recurring ? 'this' : undefined, body: { completed: !e.completed } },
-                  { onSuccess: () => toast.show(e.completed ? 'Marked not done' : `Done: "${e.name}"`) },
-                )
-              }
-              disabled={update.isPending}
-            >
-              <Icon name="check" size={14} />
-              {e.completed ? 'Mark not done' : 'Mark done'}
-            </Button>
-          )}
-          {e.task_id ? (
-            <Button size="sm" onClick={() => navigate(`/tasks?view=all&task=${e.task_id}`)}>
-              <Icon name="tasks" size={14} />
-              In Tasks · Open
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant={e.kind === 'deadline' ? 'primary' : 'default'}
-              onClick={() => toTask.mutate(event.id)}
-              disabled={toTask.isPending}
-            >
-              <Icon name="tasks" size={14} />
-              Add to tasks
-            </Button>
-          )}
-        </div>
+        {((e.kind === 'deadline' && canEdit) || WITH.tasks) && (
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {e.kind === 'deadline' && canEdit && (
+              <Button
+                size="sm"
+                onClick={() =>
+                  update.mutate(
+                    { id: event.id, scope: recurring ? 'this' : undefined, body: { completed: !e.completed } },
+                    { onSuccess: () => toast.show(e.completed ? 'Marked not done' : `Done: "${e.name}"`) },
+                  )
+                }
+                disabled={update.isPending}
+              >
+                <Icon name="check" size={14} />
+                {e.completed ? 'Mark not done' : 'Mark done'}
+              </Button>
+            )}
+            {!WITH.tasks ? null : e.task_id ? (
+              <Button size="sm" onClick={() => navigate(`/tasks?view=all&task=${e.task_id}`)}>
+                <Icon name="tasks" size={14} />
+                In Tasks · Open
+              </Button>
+            ) : (
+              <Button
+                size="sm"
+                variant={e.kind === 'deadline' ? 'primary' : 'default'}
+                onClick={() => toTask.mutate(event.id)}
+                disabled={toTask.isPending}
+              >
+                <Icon name="tasks" size={14} />
+                Add to tasks
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </>
   )

@@ -4,7 +4,7 @@ import { HBars } from '../../components/charts'
 import { QueryView, SkeletonRows } from '../../components/ui'
 import { STATUSES, usePlaceStats } from './api'
 import { fmtDistance } from '../../lib/map/geo'
-import { fmtDay, PHOTO_RADIUS_M } from './placeText'
+import { fmtDay, PHOTO_RADIUS_M, WITH_PHOTOS } from './placeText'
 import { STATUS_BG, StatusDot } from './StatusDot'
 
 const h3 = 'mb-2 flex gap-1.5 text-sm'
@@ -60,33 +60,35 @@ export function StatsTab({ onSelect, catLabel }: { onSelect: (id: string) => voi
               <h3 className={h3}>By category</h3>
               <HBars items={s.by_category.map((c) => ({ key: c.key, label: c.label, value: c.count }))} format={(v) => String(v)} />
             </section>
-            <section>
-              <h3 className={h3}>
-                Most visited <span className="text-xs text-muted">days with your photos within {fmtDistance(PHOTO_RADIUS_M)}</span>
-              </h3>
-              {s.most_visited.length === 0 ? (
-                <p className="text-sm text-muted">No visits yet: they come from photos taken at your places.</p>
-              ) : (
-                <ol className="m-0 grid list-none gap-px p-0">
-                  {s.most_visited.map((m) => (
-                    <li key={m.id}>
-                      <button
-                        type="button"
-                        className="flex w-full items-baseline gap-2 rounded-sm border-0 bg-transparent px-1 py-1.5 text-left text-sm text-fg hover:bg-hover"
-                        onClick={() => onSelect(m.id)}
-                      >
-                        <span className="min-w-0 flex-1 truncate">
-                          {m.name}
-                          <span className="text-xs text-muted"> · {catLabel(m.category)}</span>
-                        </span>
-                        <span className="text-sm whitespace-nowrap tabular-nums">{m.visits} visits</span>
-                        {m.last_visit && <span className="text-xs text-muted">last {fmtDay(m.last_visit)}</span>}
-                      </button>
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
+            {WITH_PHOTOS && (
+              <section>
+                <h3 className={h3}>
+                  Most visited <span className="text-xs text-muted">days with your photos within {fmtDistance(PHOTO_RADIUS_M)}</span>
+                </h3>
+                {s.most_visited.length === 0 ? (
+                  <p className="text-sm text-muted">No visits yet: they come from photos taken at your places.</p>
+                ) : (
+                  <ol className="m-0 grid list-none gap-px p-0">
+                    {s.most_visited.map((m) => (
+                      <li key={m.id}>
+                        <button
+                          type="button"
+                          className="flex w-full items-baseline gap-2 rounded-sm border-0 bg-transparent px-1 py-1.5 text-left text-sm text-fg hover:bg-hover"
+                          onClick={() => onSelect(m.id)}
+                        >
+                          <span className="min-w-0 flex-1 truncate">
+                            {m.name}
+                            <span className="text-xs text-muted"> · {catLabel(m.category)}</span>
+                          </span>
+                          <span className="text-sm whitespace-nowrap tabular-nums">{m.visits} visits</span>
+                          {m.last_visit && <span className="text-xs text-muted">last {fmtDay(m.last_visit)}</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </section>
+            )}
           </div>
         )
       }}

@@ -5426,7 +5426,7 @@ export interface components {
             /** Period */
             period: string;
             /** Photos */
-            photos: number;
+            photos: number | null;
             /** Previous */
             previous: {
                 [key: string]: unknown;
@@ -5439,7 +5439,7 @@ export interface components {
             /** Todos */
             todos: {
                 [key: string]: unknown;
-            };
+            } | null;
             /** Top Locations */
             top_locations: {
                 [key: string]: unknown;

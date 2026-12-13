@@ -6,6 +6,7 @@ import { Icon } from '../../components/Icon'
 import { useGlobals } from '../../components/Shell'
 import { Button, buttonClass, Kbd, SearchBox, useNow } from '../../components/ui'
 import { dayKey, fmtLongDate, fmtTime, greeting, relTime } from '../../lib/dates'
+import { enabled } from '../../lib/apps'
 import { plural } from '../../lib/format'
 import { useMe, useOverview } from '../../lib/queries'
 // Imported statically: a lazy card under Suspense made React 19 hold the fallback ~300 ms. Its data
@@ -13,7 +14,7 @@ import { useMe, useOverview } from '../../lib/queries'
 import { HabitsCard } from './HabitsCard'
 
 import { AgendaCard } from './AgendaCard'
-import { DashSlot, dashGrid } from './DashCard'
+import { DashSlot, dashFlow, dashGrid } from './DashCard'
 import { InboxCard } from './InboxCard'
 import { LinksCard } from './LinksCard'
 import { TasksCard } from './TasksCard'
@@ -30,11 +31,18 @@ function Clock() {
   )
 }
 
+// Each card is a cross-app integration (lib/apps.ts): a card whose app is off isn't there, and fetches nothing.
+const CAL = enabled('home.calendar')
+const TASKS = enabled('home.tasks')
+const HABITS = enabled('home.habits')
+const INBOX = enabled('home.notifications')
+const FLOW = !(CAL && TASKS && HABITS && INBOX)
+
 export default function Dashboard() {
   const me = useMe().data
   const now = useNow(30_000)
-  const overview = useOverview().data
-  const { agenda, split } = useTodayAgenda(now)
+  const overview = useOverview(TASKS).data
+  const { agenda, split } = useTodayAgenda(now, CAL)
   const { openQuickAdd } = useGlobals()
 
   const summary: string[] = []
@@ -77,40 +85,54 @@ export default function Dashboard() {
             </form>
           </search>
           <div className="flex gap-2 max-md:hidden">
-            <Button onClick={openQuickAdd}>
-              <Icon name="plus" />
-              Task<Kbd className="ml-1">Q</Kbd>
-            </Button>
-            <Link className={buttonClass({ className: 'hover:no-underline' })} to="/calendar?new=1">
-              <Icon name="calendar" />
-              Event
-            </Link>
+            {enabled('tasks') && (
+              <Button onClick={openQuickAdd}>
+                <Icon name="plus" />
+                Task<Kbd className="ml-1">Q</Kbd>
+              </Button>
+            )}
+            {enabled('calendar') && (
+              <Link className={buttonClass({ className: 'hover:no-underline' })} to="/calendar?new=1">
+                <Icon name="calendar" />
+                Event
+              </Link>
+            )}
           </div>
         </header>
 
-        <div className={dashGrid}>
-          <DashSlot area="agenda" label="the agenda">
-            <AgendaCard
-              items={split?.today ?? []}
-              later={split?.later ?? []}
-              loading={agenda.isPending}
-              error={agenda.data ? null : agenda.error}
-              now={now}
-            />
-          </DashSlot>
-          <DashSlot area="tasks" label="tasks">
-            <TasksCard />
-          </DashSlot>
-          <DashSlot area="week" label="this week">
-            <WeekCard now={now} />
-          </DashSlot>
-          <DashSlot area="habits" label="habits" lazy={{ title: 'Habits', rows: 4 }}>
-            <HabitsCard />
-          </DashSlot>
-          <DashSlot area="inbox" label="notifications" lazy={{ title: 'Notifications', rows: 3 }}>
-            <InboxCard />
-          </DashSlot>
-          <DashSlot area="links" label="links">
+        <div className={FLOW ? dashFlow : dashGrid}>
+          {CAL && (
+            <DashSlot area="agenda" flow={FLOW} label="the agenda">
+              <AgendaCard
+                items={split?.today ?? []}
+                later={split?.later ?? []}
+                loading={agenda.isPending}
+                error={agenda.data ? null : agenda.error}
+                now={now}
+              />
+            </DashSlot>
+          )}
+          {TASKS && (
+            <DashSlot area="tasks" flow={FLOW} label="tasks">
+              <TasksCard />
+            </DashSlot>
+          )}
+          {CAL && (
+            <DashSlot area="week" flow={FLOW} label="this week">
+              <WeekCard now={now} />
+            </DashSlot>
+          )}
+          {HABITS && (
+            <DashSlot area="habits" flow={FLOW} label="habits" lazy={{ title: 'Habits', rows: 4 }}>
+              <HabitsCard />
+            </DashSlot>
+          )}
+          {INBOX && (
+            <DashSlot area="inbox" flow={FLOW} label="notifications" lazy={{ title: 'Notifications', rows: 3 }}>
+              <InboxCard />
+            </DashSlot>
+          )}
+          <DashSlot area="links" flow={FLOW} label="links">
             <LinksCard onTask={openQuickAdd} />
           </DashSlot>
         </div>

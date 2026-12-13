@@ -18,6 +18,7 @@ import {
   SkeletonRows,
 } from '../../components/ui'
 import { safeHref } from '../../lib/api'
+import { enabled } from '../../lib/apps'
 import { cn } from '../../lib/cn'
 import { fmtDate, parseDayKey, shortStamp } from '../../lib/dates'
 import {
@@ -339,7 +340,7 @@ function Person({
           )}
         </div>
         <div className="grid gap-4">
-          <ContactPhotos contactId={p.id} />
+          {enabled('photos.contacts') && <ContactPhotos contactId={p.id} />}
           <Relationships person={p} onOpen={onOpen} />
           <Interactions person={p} />
         </div>

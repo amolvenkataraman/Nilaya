@@ -13,6 +13,8 @@ from django.shortcuts import get_object_or_404
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
+from Comptech import registry
+
 from . import people, signed
 from .AI import faces as ai
 from .api_common import PageOut, _page, library
@@ -56,6 +58,10 @@ class PhotoPersonOut(Schema):
     @staticmethod
     def resolve_name(o):
         return o.label
+
+    @staticmethod
+    def resolve_contact_id(o):
+        return o.linked.id if o.linked else None
 
     @staticmethod
     def resolve_cover(o):
@@ -158,7 +164,7 @@ def update_person(request, person_id: int, payload: PhotoPersonPatch):
         fields.append("name")
     if "contact_id" in sent:
         cid = sent["contact_id"]
-        if cid and not Contact.objects.filter(id=cid, owner=request.user).exists():
+        if cid and not (registry.on("photos.contacts") and Contact.objects.filter(id=cid, owner=request.user).exists()):
             raise HttpError(404, "No such contact")
         person.contact_id = cid
         fields.append("contact")

@@ -77,9 +77,11 @@ export function WeekCard({ now }: { now: Date }) {
               <span>
                 <strong>{hours(d.totals.focus_hours)}</strong> focus
               </span>
-              <span>
-                <strong>{d.todos.completed}</strong> todos done
-              </span>
+              {d.todos && (
+                <span>
+                  <strong>{d.todos.completed}</strong> todos done
+                </span>
+              )}
             </div>
           </>
         ) : ins.error ? (

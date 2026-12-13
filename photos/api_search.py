@@ -77,8 +77,8 @@ def names(request):
     albums = (ShareAlbum.objects.filter(Q(owner=request.user) | Q(sharealbum_users_subscribed__user=request.user))
               .distinct().values_list("id", "name"))
     libs = Album_Subscriber.objects.filter(user=request.user).values_list("album_id", "album__name")
-    found = [(p.id, p.label, [p.contact.first_name, p.contact.nickname] if p.contact_id else [])
-             for p in Person.objects.filter(owner=request.user).exclude(name="", contact=None).select_related("contact")]
+    people = Person.objects.filter(owner=request.user).exclude(name="", contact=None).select_related("contact")
+    found = [(p.id, p.label, [p.linked.first_name, p.linked.nickname] if p.linked else []) for p in people if p.label]
     return search.names_vocab(list(albums), list(libs), found)
 
 

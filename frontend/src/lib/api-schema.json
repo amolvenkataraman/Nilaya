@@ -5752,8 +5752,15 @@
             "type": "string"
           },
           "photos": {
-            "title": "Photos",
-            "type": "integer"
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photos"
           },
           "previous": {
             "additionalProperties": true,
@@ -5766,9 +5773,16 @@
             "type": "string"
           },
           "todos": {
-            "additionalProperties": true,
-            "title": "Todos",
-            "type": "object"
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Todos"
           },
           "top_locations": {
             "items": {

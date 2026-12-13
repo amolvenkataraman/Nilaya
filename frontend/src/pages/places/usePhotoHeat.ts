@@ -6,11 +6,13 @@ import type { Box } from '../../lib/map/geo'
 import { heatParams, useHeatFilter } from '../../lib/map/HeatFilters'
 import { type HeatPoint, photoPointsQuery } from '../../lib/map/points'
 import { usePref } from '../../lib/storage'
+import { WITH_PHOTOS } from './placeText'
 
 const NONE: HeatPoint[] = []
 
 export function usePhotoHeat() {
-  const [on, setOn] = usePref<boolean>('app.places.heat', false)
+  const [pref, setOn] = usePref<boolean>('app.places.heat', false)
+  const on = WITH_PHOTOS && pref
   const [filter, setFilter] = useHeatFilter()
   const [box, setBox] = useState<Box | null>(null)
   const query = useQuery({ ...photoPointsQuery(box, heatParams(filter)), enabled: on && !!box })
