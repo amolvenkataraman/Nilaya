@@ -20,7 +20,7 @@ flowchart LR
 
 - **One React app at `/`** (`frontend/`), built only on the V2 API. nginx serves its hashed bundles and checks signed `secure_link` URLs for photos and private files, so image bytes never pass through Python.
 - **Django** under Daphne serves the API, sign-in, ICS feeds and admin.
-- **placewise**, a local service started with the platform (`Comptech.sh`, `127.0.0.1:8770`), names photos' places and answers place search offline from data packs on the server. Other programs on the server can use it too.
+- **placewise**, a local service started with the platform (`Comptech.sh`, `127.0.0.1:8770`), names photos' places and answers place search offline from data packs on the server. The packs are chosen per server, so a small machine installs only the level of detail it can afford. Other programs on the server can use it too.
 - **Celery** runs everything slow or scheduled: photo ingest and object detection, calendar auto-sync every 30 minutes, reminders, clean-ups and materialized-view refreshes. Beat registers its own schedules.
 
 ## Django apps
