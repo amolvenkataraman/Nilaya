@@ -75,6 +75,14 @@ def ingest(run, options):
     return "Ingest finished for every library (owners are notified of new photos)", {}
 
 
+def find_screenshots(run, options):
+    from photos.screenshots.moves import find_in_photo_libraries
+
+    found = find_in_photo_libraries(list_them=bool(options.get("list")), progress=run.progress)
+    listed = " and listed for review" if options.get("list") else ""
+    return f"{found['checked']:,} photos checked, {found['found']:,} look like screenshots{listed}", found
+
+
 JOBS = {j.key: j for j in (
     Job("photo-places", "Name photo places",
         "Name every geotagged photo's city, state and country with placewise. Preview first to see what changes.",
@@ -92,6 +100,11 @@ JOBS = {j.key: j for j in (
     Job("photo-duplicates", "Find duplicate files",
         "Hash photos that have no file hash yet, so Duplicates can find exact copies.",
         "Photos", _command("index_photos", feature="duplicates", sleep=0)),
+    Job("photo-screenshots", "Find screenshots in photo libraries",
+        "In photo libraries that send their screenshots to a screenshot library, count the photos that look like "
+        "screenshots (by name, Android EXIF without a camera, or a screen-sized PNG). Nothing is moved; listing them "
+        "puts them on the Screenshots review list.",
+        "Photos", find_screenshots, (Option("list", "List them for review"),)),
     Job("photo-quality", "Score blur",
         "Score sharpness for photos that have no score yet (Superlatives and the blur filter use it).",
         "Photos", _command("index_photos", feature="quality", sleep=0)),

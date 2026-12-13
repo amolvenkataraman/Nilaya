@@ -1,15 +1,30 @@
-// Justified photo rows in sections (days on the timeline, one block on a shared album), windowed: every row's
-// height is known from the justify layout, so only the rows within ~1.5 screens of the viewport are in the DOM
-// and the rest is empty space of the right height. A 10,000-photo scroll keeps a few hundred tiles mounted.
-// Sections and rows are absolutely placed inside a box of the total height (no spacers to keep in sync);
-// a section's header is measured once, since every header has the same height at a given width.
+// Justified rows in sections (days on the timeline, one block on a shared album, months of screenshots),
+// windowed: every row's height is known from the justify layout, so only the rows within ~1.5 screens of the
+// viewport are in the DOM and the rest is empty space of the right height. A 10,000-photo scroll keeps a few
+// hundred tiles mounted. Sections and rows are absolutely placed inside a box of the total height (no spacers to
+// keep in sync); a section's header is measured once, since every header has the same height at a given width.
 import { memo, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { type Box, justify, type Row } from '../../lib/justify'
-import type { Photo } from '../../lib/types'
 
+/** Anything laid out by its aspect (width / height): photos, screenshots. */
 export interface PhotoSection {
   key: string
-  items: Photo[]
+  items: { aspect: number }[]
+}
+type Item<S extends PhotoSection> = S['items'][number]
+
+/** Freshly grouped sections, with last time's object kept for each one whose items are unchanged, so
+ *  JustifiedDays's layout cache keeps it and a new page re-lays out only the sections it touched. */
+export function useStableSections<S extends PhotoSection>(fresh: S[]): S[] {
+  const prev = useRef(new Map<string, S>())
+  return useMemo(() => {
+    const out = fresh.map((s) => {
+      const old = prev.current.get(s.key)
+      return old && old.items.length === s.items.length && old.items.every((p, i) => p === s.items[i]) ? old : s
+    })
+    prev.current = new Map(out.map((s) => [s.key, s]))
+    return out
+  }, [fresh])
 }
 
 interface Placed {
@@ -33,8 +48,9 @@ export function JustifiedDays<S extends PhotoSection>({
   renderHeader,
   renderTile,
   sectionClassName,
+  shownAspect,
 }: {
-  /** Keep each section object stable while its photos don't change: its layout is cached on it. */
+  /** Keep each section object stable while its photos don't change (useStableSections): its layout is cached on it. */
   sections: readonly S[]
   width: number
   target: number
@@ -44,8 +60,11 @@ export function JustifiedDays<S extends PhotoSection>({
   /** Header height before one has been measured, px. */
   headerGuess?: number
   renderHeader?: (s: S) => ReactNode
-  renderTile: (p: Photo, box: Box) => ReactNode
+  renderTile: (p: Item<S>, box: Box) => ReactNode
   sectionClassName?: string
+  /** The aspect a tile is shown at, when not the item's own (screenshots clamp tall and wide captures).
+   *  Read once per section and width: pass a stable function. */
+  shownAspect?: (a: number) => number
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [headH, setHeadH] = useState(renderHeader ? headerGuess : 0)
@@ -60,7 +79,7 @@ export function JustifiedDays<S extends PhotoSection>({
         c = {
           sig,
           rows: justify(
-            s.items.map((p) => p.aspect),
+            s.items.map((p) => (shownAspect ? shownAspect(p.aspect) : p.aspect)),
             width,
             target,
             gap,
@@ -79,7 +98,7 @@ export function JustifiedDays<S extends PhotoSection>({
       top += p.height + sectionGap
       return p
     })
-  }, [sections, width, target, gap, headH, sectionGap])
+  }, [sections, width, target, gap, headH, sectionGap, shownAspect])
   const total = placed.length ? placed[placed.length - 1].top + placed[placed.length - 1].height : 0
 
   // The window, in px from the top of the box.
@@ -169,7 +188,7 @@ function SectionInner<S extends PhotoSection>({
   to: number
   gap: number
   header?: (s: S) => ReactNode
-  tile: (p: Photo, box: Box) => ReactNode
+  tile: (p: Item<S>, box: Box) => ReactNode
   className?: string
 }) {
   const rows = []

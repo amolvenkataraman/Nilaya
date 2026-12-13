@@ -1,7 +1,8 @@
 // Photos filters drawer (like the classic Filters panel) and the timeline's month scrubber. The drawer edits a
-// draft of the FILTER_KEYS params and writes them all on "Show photos".
+// draft of the FILTER_KEYS params and writes them all on "Show photos". Its button and frame (FilterButton,
+// FilterDrawer) are shared with the Screenshots pages, so both filter the same way.
 import { useQuery } from '@tanstack/react-query'
-import { useMemo, useState } from 'react'
+import { type ReactNode, useMemo, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { Icon } from '../../components/Icon'
 import {
@@ -34,20 +35,64 @@ const EMPTY = Object.fromEntries(FILTER_KEYS.map((k) => [k, ''])) as Record<Filt
 
 export function FiltersButton() {
   const [params] = useSearchParams()
+  return <FilterButton count={filterCount(params)} drawer={(close) => <FiltersDrawer onClose={close} />} />
+}
+
+/** The top bar's Filters button (how many are on) and the drawer it opens; shared with the Screenshots pages. */
+export function FilterButton({ count, drawer }: { count: number; drawer: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false)
-  const n = filterCount(params)
   return (
     <>
-      <button type="button" className={buttonClass({ size: 'sm', pressed: n > 0 })} onClick={() => setOpen(true)} title="Filters">
+      <button type="button" className={buttonClass({ size: 'sm', pressed: count > 0 })} onClick={() => setOpen(true)} title="Filters">
         <Icon name="filter" size={14} />
-        <span>Filters{n ? ` · ${n}` : ''}</span>
+        <span>Filters{count ? ` · ${count}` : ''}</span>
       </button>
-      {open && <FiltersDrawer onClose={() => setOpen(false)} />}
+      {open && drawer(() => setOpen(false))}
     </>
   )
 }
 
-const choice = (on: boolean) => cn(chipClass({ tone: on ? 'accent' : 'neutral' }), 'cursor-pointer', !on && 'hover:text-fg')
+/** The drawer's frame: title, the fields, and Clear all / Cancel / apply (the fields edit a draft until then). */
+export function FilterDrawer({
+  label,
+  apply,
+  onApply,
+  onClear,
+  onClose,
+  children,
+}: {
+  label: string
+  apply: string
+  onApply: () => void
+  onClear: () => void
+  onClose: () => void
+  children: ReactNode
+}) {
+  return (
+    <Drawer open onClose={onClose} label={label}>
+      <DrawerHead>
+        <strong className="flex-1">Filters</strong>
+        <Button variant="ghost" size="sm" icon onClick={onClose} aria-label="Close">
+          <Icon name="x" />
+        </Button>
+      </DrawerHead>
+      <DrawerBody className="gap-4">{children}</DrawerBody>
+      <div className="flex items-center gap-2 border-t border-border px-4 py-3">
+        <Button variant="ghost" onClick={onClear}>
+          Clear all
+        </Button>
+        <span className="flex-1" />
+        <Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" onClick={onApply}>
+          {apply}
+        </Button>
+      </div>
+    </Drawer>
+  )
+}
+
+/** A chip that toggles one choice in a drawer (objects, sharpness; a screenshot's device). */
+export const choice = (on: boolean) => cn(chipClass({ tone: on ? 'accent' : 'neutral' }), 'cursor-pointer', !on && 'hover:text-fg')
 
 function FiltersDrawer({ onClose }: { onClose: () => void }) {
   const [params] = useSearchParams()
@@ -69,136 +114,118 @@ function FiltersDrawer({ onClose }: { onClose: () => void }) {
     onClose()
   }
   return (
-    <Drawer open onClose={onClose} label="Photo filters">
-      <DrawerHead>
-        <strong className="flex-1">Filters</strong>
-        <Button variant="ghost" size="sm" icon onClick={onClose} aria-label="Close">
-          <Icon name="x" />
-        </Button>
-      </DrawerHead>
-      <DrawerBody className="gap-4">
-        <Switch checked={f.kind === 'videos'} onChange={(v) => set('kind', v ? 'videos' : '')} label="Videos only" />
-        <FieldRow>
-          <Field label="Taken on or after">
-            <Input type="date" value={f.from} max={f.date || undefined} onChange={(e) => set('from', e.target.value)} />
-          </Field>
-          <Field label="Taken on or before">
-            <Input type="date" value={f.date} min={f.from || undefined} onChange={(e) => set('date', e.target.value)} />
-          </Field>
-        </FieldRow>
-        <Switch checked={f.order === 'oldest'} onChange={(v) => set('order', v ? 'oldest' : '')} label="Oldest first" />
-        <FieldRow>
-          <Field label="Camera">
-            <Select value={f.camera} onChange={(e) => set('camera', e.target.value)}>
-              <option value="">Any camera</option>
-              {cameras.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {placeText(c.display)} · {c.count}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Make contains">
-            <Input value={f.camera_make} maxLength={64} placeholder="e.g. Canon" onChange={(e) => set('camera_make', e.target.value)} />
-          </Field>
-        </FieldRow>
-        <FieldRow>
-          <Field label="Country">
-            <Select value={f.country} onChange={(e) => setF((x) => ({ ...x, country: e.target.value, city: '' }))}>
-              <option value="">Any country</option>
-              {countries.map((c) => (
-                <option key={c.value} value={c.value}>
-                  {placeText(c.display)} · {c.count}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="City">
-            <Select value={f.city} onChange={(e) => set('city', e.target.value)}>
-              <option value="">Any city</option>
-              {cityList.map((c) => (
-                <option key={c.value + c.country} value={c.value}>
-                  {c.value} · {c.count}
-                </option>
-              ))}
-            </Select>
-          </Field>
-        </FieldRow>
-        <FieldGroup label="Objects">
-          {objects.length === 0 ? (
-            <span className="text-xs text-muted">No objects detected in your library yet.</span>
-          ) : (
-            <div className="flex flex-wrap gap-1">
-              {objects.map((o) => {
-                const on = picked.includes(o.value)
-                return (
-                  <button
-                    key={o.value}
-                    type="button"
-                    className={choice(on)}
-                    aria-pressed={on}
-                    onClick={() => set('objects', (on ? picked.filter((x) => x !== o.value) : [...picked, o.value]).join(','))}
-                  >
-                    {placeText(o.display)} <span className="text-muted">{o.count}</span>
-                  </button>
-                )
-              })}
-            </div>
-          )}
-        </FieldGroup>
-        <FieldGroup label="Sharpness (blur score: higher is sharper; photos only)">
+    <FilterDrawer label="Photo filters" apply="Show photos" onApply={apply} onClear={() => setF(EMPTY)} onClose={onClose}>
+      <Switch checked={f.kind === 'videos'} onChange={(v) => set('kind', v ? 'videos' : '')} label="Videos only" />
+      <FieldRow>
+        <Field label="Taken on or after">
+          <Input type="date" value={f.from} max={f.date || undefined} onChange={(e) => set('from', e.target.value)} />
+        </Field>
+        <Field label="Taken on or before">
+          <Input type="date" value={f.date} min={f.from || undefined} onChange={(e) => set('date', e.target.value)} />
+        </Field>
+      </FieldRow>
+      <Switch checked={f.order === 'oldest'} onChange={(v) => set('order', v ? 'oldest' : '')} label="Oldest first" />
+      <FieldRow>
+        <Field label="Camera">
+          <Select value={f.camera} onChange={(e) => set('camera', e.target.value)}>
+            <option value="">Any camera</option>
+            {cameras.map((c) => (
+              <option key={c.value} value={c.value}>
+                {placeText(c.display)} · {c.count}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Make contains">
+          <Input value={f.camera_make} maxLength={64} placeholder="e.g. Canon" onChange={(e) => set('camera_make', e.target.value)} />
+        </Field>
+      </FieldRow>
+      <FieldRow>
+        <Field label="Country">
+          <Select value={f.country} onChange={(e) => setF((x) => ({ ...x, country: e.target.value, city: '' }))}>
+            <option value="">Any country</option>
+            {countries.map((c) => (
+              <option key={c.value} value={c.value}>
+                {placeText(c.display)} · {c.count}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="City">
+          <Select value={f.city} onChange={(e) => set('city', e.target.value)}>
+            <option value="">Any city</option>
+            {cityList.map((c) => (
+              <option key={c.value + c.country} value={c.value}>
+                {c.value} · {c.count}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </FieldRow>
+      <FieldGroup label="Objects">
+        {objects.length === 0 ? (
+          <span className="text-xs text-muted">No objects detected in your library yet.</span>
+        ) : (
           <div className="flex flex-wrap gap-1">
-            {SHARPNESS.map(([label, lo, hi]) => {
-              const on = f.min_blur === lo && f.max_blur === hi
+            {objects.map((o) => {
+              const on = picked.includes(o.value)
               return (
                 <button
-                  key={label}
+                  key={o.value}
                   type="button"
                   className={choice(on)}
                   aria-pressed={on}
-                  onClick={() => setF((x) => ({ ...x, min_blur: on ? '' : lo, max_blur: on ? '' : hi }))}
+                  onClick={() => set('objects', (on ? picked.filter((x) => x !== o.value) : [...picked, o.value]).join(','))}
                 >
-                  {label} <span className="text-muted">{lo && hi ? `${lo}–${hi}` : lo ? `over ${lo}` : `under ${hi}`}</span>
+                  {placeText(o.display)} <span className="text-muted">{o.count}</span>
                 </button>
               )
             })}
           </div>
-          <FieldRow>
-            <Field label="From">
-              <Input inputMode="decimal" value={f.min_blur} placeholder="0" onChange={(e) => set('min_blur', num(e.target.value))} />
-            </Field>
-            <Field label="To">
-              <Input inputMode="decimal" value={f.max_blur} placeholder="Any" onChange={(e) => set('max_blur', num(e.target.value))} />
-            </Field>
-          </FieldRow>
-        </FieldGroup>
-        {area && (
-          <FieldGroup label="Map area">
-            <span className="flex items-center gap-2">
-              <span className={chipClass({ tone: 'accent' })}>
-                <Icon name="map" size={12} />
-                In the area picked on the map
-              </span>
-              <Button size="sm" variant="ghost" onClick={() => setF((x) => ({ ...x, north: '', south: '', east: '', west: '' }))}>
-                Remove
-              </Button>
-            </span>
-          </FieldGroup>
         )}
-        <p className="text-xs text-muted">Free text (places, things, cameras, dates) goes in the search box at the top.</p>
-        <p className="text-xs text-muted">Libraries: switch them on or off, or pick "Only", in the sidebar.</p>
-      </DrawerBody>
-      <div className="flex items-center gap-2 border-t border-border px-4 py-3">
-        <Button variant="ghost" onClick={() => setF(EMPTY)}>
-          Clear all
-        </Button>
-        <span className="flex-1" />
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="primary" onClick={apply}>
-          Show photos
-        </Button>
-      </div>
-    </Drawer>
+      </FieldGroup>
+      <FieldGroup label="Sharpness (blur score: higher is sharper; photos only)">
+        <div className="flex flex-wrap gap-1">
+          {SHARPNESS.map(([label, lo, hi]) => {
+            const on = f.min_blur === lo && f.max_blur === hi
+            return (
+              <button
+                key={label}
+                type="button"
+                className={choice(on)}
+                aria-pressed={on}
+                onClick={() => setF((x) => ({ ...x, min_blur: on ? '' : lo, max_blur: on ? '' : hi }))}
+              >
+                {label} <span className="text-muted">{lo && hi ? `${lo}–${hi}` : lo ? `over ${lo}` : `under ${hi}`}</span>
+              </button>
+            )
+          })}
+        </div>
+        <FieldRow>
+          <Field label="From">
+            <Input inputMode="decimal" value={f.min_blur} placeholder="0" onChange={(e) => set('min_blur', num(e.target.value))} />
+          </Field>
+          <Field label="To">
+            <Input inputMode="decimal" value={f.max_blur} placeholder="Any" onChange={(e) => set('max_blur', num(e.target.value))} />
+          </Field>
+        </FieldRow>
+      </FieldGroup>
+      {area && (
+        <FieldGroup label="Map area">
+          <span className="flex items-center gap-2">
+            <span className={chipClass({ tone: 'accent' })}>
+              <Icon name="map" size={12} />
+              In the area picked on the map
+            </span>
+            <Button size="sm" variant="ghost" onClick={() => setF((x) => ({ ...x, north: '', south: '', east: '', west: '' }))}>
+              Remove
+            </Button>
+          </span>
+        </FieldGroup>
+      )}
+      <p className="text-xs text-muted">Free text (places, things, cameras, dates) goes in the search box at the top.</p>
+      <p className="text-xs text-muted">Libraries: switch them on or off, or pick "Only", in the sidebar.</p>
+    </FilterDrawer>
   )
 }
 

@@ -17,10 +17,11 @@ from ninja.errors import HttpError
 from apikeys.models import ApiKey
 from users import preferences as prefs
 
-from . import api_albums, api_insights, browse
+from . import api_albums, api_insights, api_libraries, browse
 from . import cache as photo_cache
 from . import hidden as hidden_mode
 from .api_albums import albums
+from .api_libraries import libraries
 from .api_common import (
     IdsIn,
     LibraryOut,
@@ -236,19 +237,6 @@ def have(request, payload: Md5In):
     return dict(Photo.objects.filter(album_id__in=mine, md5_hash__in=wanted).values_list("md5_hash", "id"))
 
 
-@router.get("/libraries", response=list[LibraryOut], summary="Library albums (camera folders) you can see")
-def libraries(request):
-    subs = list(Album_Subscriber.objects.filter(user=request.user).select_related("album").order_by("album__name"))
-    ids = sorted(s.album_id for s in subs)
-    # Photo counts scan each library: cached (invalidated on photo changes); roles and switches are live.
-    # Hidden photos only count in show-hidden mode (which is never cached).
-    counts = photo_cache.cached(request, "library-counts", lambda: dict(
-        hidden_mode.visible(Photo.objects.filter(album_id__in=ids), request)
-        .values_list("album_id").annotate(n=Count("id")).order_by()), ids)
-    return [{"id": s.album_id, "name": s.album.name, "role": ("owner", "editor", "viewer")[s.subscribe_type],
-             "visible": s.visible, "count": counts.get(s.album_id, 0)} for s in subs]
-
-
 class SidebarOut(Schema):
     summary: SummaryOut
     albums: list[ShareAlbumOut]
@@ -262,31 +250,11 @@ def sidebar(request):
             "hidden_mode": get_hidden_mode(request)}
 
 
-class LibraryPatch(Schema):
-    visible: bool
-
-
-@router.patch("/libraries/{int:album_id}", summary="Show or hide a library in the timeline and stats (Sources)")
-def set_library_visible(request, album_id: int, payload: LibraryPatch):
-    sub = get_object_or_404(Album_Subscriber, user=request.user, album_id=album_id)
-    sub.visible = payload.visible
-    sub.save(update_fields=["visible"])
-    return {"id": album_id, "visible": sub.visible}
-
-
-@router.post("/libraries/{int:album_id}/only", summary="Show only this library")
-def only_library(request, album_id: int):
-    sub = get_object_or_404(Album_Subscriber, user=request.user, album_id=album_id)
-    Album_Subscriber.objects.filter(user=request.user).exclude(id=sub.id).update(visible=False)
-    sub.visible = True
-    sub.save(update_fields=["visible"])
-    return {"id": album_id, "visible": True}
-
-
-@router.post("/ingest", response={202: dict}, summary="Import new files from your libraries' Ingest folders (owners/editors)")
+@router.post("/ingest", response={202: dict}, summary="Import new files from your libraries' Ingest folders, screenshot libraries included (owners/editors)")
 def ingest(request):
     from .tasks import ingest_all_photos
-    if not Album_Subscriber.objects.filter(user=request.user, subscribe_type__in=[0, 1]).exists():
+    # Any kind of library: the task ingests screenshot libraries too.
+    if not Album_Subscriber.all_kinds.filter(user=request.user, subscribe_type__in=[0, 1]).exists():
         raise HttpError(403, "You don't own or edit any library")
     ingest_all_photos.delay(user_id=request.user.id)
     return 202, {"status": "started"}
@@ -357,7 +325,7 @@ class PhotoDetailOut(PhotoOut):
     hidden: bool
     mine: bool
 
-    # Camera details come from photo_exif_tags (Photo.EXIF_FIELDS); the names here stay as they were.
+    # Camera details come from photo_exif_tags (photofile.EXIF_FIELDS); the names here stay as they were.
     @staticmethod
     def resolve_exposure(o): return o.exif("exposure")
     @staticmethod
@@ -483,11 +451,11 @@ class HiddenModeIn(Schema):
 
 @router.post("/delete", summary="Delete photos (removes the files; library owners/editors only)")
 def delete_photos(request, payload: IdsIn):
-    from . import models
+    from . import indeximg
     if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Deleting photos needs a signed-in browser session")
     photos = list(_editable_library(request.user).filter(id__in=payload.ids).select_related("album").distinct())
-    models.delete_photos(photos)  # one walk of each library's Ingest folder for them all
+    indeximg.delete_photos(photos)  # one walk of each library's Ingest folder for them all
     if photos:
         from django.db import transaction
         transaction.on_commit(photo_cache.schedule_matview_refresh)  # per-day counts and the heat map
@@ -518,4 +486,5 @@ def set_hidden_mode(request, payload: HiddenModeIn):
 
 # Shared albums and browse/stats/storage/superlatives live in their own modules.
 router.add_router("", api_albums.router)
+router.add_router("", api_libraries.router)
 router.add_router("", api_insights.router)

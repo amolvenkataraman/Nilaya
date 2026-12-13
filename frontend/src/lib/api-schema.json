@@ -1737,6 +1737,236 @@
         "title": "CalendarPatch",
         "type": "object"
       },
+      "CandidateOut": {
+        "properties": {
+          "album_id": {
+            "title": "Album Id",
+            "type": "integer"
+          },
+          "aspect": {
+            "title": "Aspect",
+            "type": "number"
+          },
+          "blur": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blur"
+          },
+          "camera": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "date_taken": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Taken"
+          },
+          "has_orig": {
+            "default": false,
+            "title": "Has Orig",
+            "type": "boolean"
+          },
+          "has_raw": {
+            "default": false,
+            "title": "Has Raw",
+            "type": "boolean"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "megapixels": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Megapixels"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "size_kb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Kb"
+          },
+          "size_total_kb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Total Kb"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "thumb_url": {
+            "title": "Thumb Url",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "video": {
+            "title": "Video",
+            "type": "boolean"
+          },
+          "view_url": {
+            "title": "View Url",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "thumb_url",
+          "url",
+          "view_url",
+          "width",
+          "height",
+          "aspect",
+          "date_taken",
+          "video",
+          "length",
+          "city",
+          "state",
+          "country",
+          "lat",
+          "lon",
+          "camera",
+          "album_id",
+          "size_kb",
+          "size_total_kb",
+          "megapixels",
+          "has_raw",
+          "has_orig",
+          "blur",
+          "reason"
+        ],
+        "title": "CandidateOut",
+        "type": "object"
+      },
       "CategoryCount": {
         "properties": {
           "count": {
@@ -4356,6 +4586,96 @@
         "title": "FeedOut",
         "type": "object"
       },
+      "FolderOut": {
+        "properties": {
+          "library": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "why_not": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why Not"
+          }
+        },
+        "required": [
+          "name",
+          "library",
+          "why_not"
+        ],
+        "title": "FolderOut",
+        "type": "object"
+      },
+      "FoldersOut": {
+        "properties": {
+          "base": {
+            "title": "Base",
+            "type": "string"
+          },
+          "files": {
+            "title": "Files",
+            "type": "integer"
+          },
+          "files_more": {
+            "title": "Files More",
+            "type": "boolean"
+          },
+          "folders": {
+            "items": {
+              "$ref": "#/components/schemas/FolderOut"
+            },
+            "title": "Folders",
+            "type": "array"
+          },
+          "more": {
+            "title": "More",
+            "type": "boolean"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "why_not": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Why Not"
+          }
+        },
+        "required": [
+          "base",
+          "path",
+          "why_not",
+          "files",
+          "files_more",
+          "folders",
+          "more"
+        ],
+        "title": "FoldersOut",
+        "type": "object"
+      },
       "GroupIn": {
         "properties": {
           "description": {
@@ -6084,6 +6404,75 @@
         "title": "LabeledValue",
         "type": "object"
       },
+      "LibrariesOut": {
+        "properties": {
+          "base": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Base"
+          },
+          "libraries": {
+            "items": {
+              "$ref": "#/components/schemas/ManagedLibraryOut"
+            },
+            "title": "Libraries",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base",
+          "libraries"
+        ],
+        "title": "LibrariesOut",
+        "type": "object"
+      },
+      "LibraryIn": {
+        "properties": {
+          "kind": {
+            "default": "photos",
+            "enum": [
+              "photos",
+              "screenshots"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "path": {
+            "maxLength": 1024,
+            "title": "Path",
+            "type": "string"
+          },
+          "screenshots_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screenshots To"
+          }
+        },
+        "required": [
+          "name",
+          "path"
+        ],
+        "title": "LibraryIn",
+        "type": "object"
+      },
       "LibraryOut": {
         "properties": {
           "count": {
@@ -6245,6 +6634,65 @@
           "next"
         ],
         "title": "LoginOut",
+        "type": "object"
+      },
+      "ManagedLibraryOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "folder": {
+            "title": "Folder",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "photos",
+              "screenshots"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "owner",
+              "editor",
+              "viewer"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "screenshots_to": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Screenshots To"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "role",
+          "folder",
+          "count",
+          "screenshots_to"
+        ],
+        "title": "ManagedLibraryOut",
         "type": "object"
       },
       "MapGroupOut": {
@@ -6800,6 +7248,36 @@
           "other_id"
         ],
         "title": "MergeIn",
+        "type": "object"
+      },
+      "MoveBackIn": {
+        "properties": {
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          },
+          "library_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Id"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "MoveBackIn",
         "type": "object"
       },
       "MoveIn": {
@@ -10519,6 +10997,280 @@
         "title": "ScorePoint",
         "type": "object"
       },
+      "ScreenshotDetailOut": {
+        "properties": {
+          "app": {
+            "title": "App",
+            "type": "string"
+          },
+          "aspect": {
+            "title": "Aspect",
+            "type": "number"
+          },
+          "date_taken": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Taken"
+          },
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length"
+          },
+          "library": {
+            "title": "Library",
+            "type": "string"
+          },
+          "library_id": {
+            "title": "Library Id",
+            "type": "integer"
+          },
+          "mimetype": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mimetype"
+          },
+          "size_kb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Kb"
+          },
+          "thumb_url": {
+            "title": "Thumb Url",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "video": {
+            "title": "Video",
+            "type": "boolean"
+          },
+          "view_url": {
+            "title": "View Url",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "thumb_url",
+          "url",
+          "view_url",
+          "width",
+          "height",
+          "aspect",
+          "date_taken",
+          "video",
+          "length",
+          "library_id",
+          "library",
+          "app",
+          "size_kb",
+          "hidden",
+          "filename",
+          "mimetype"
+        ],
+        "title": "ScreenshotDetailOut",
+        "type": "object"
+      },
+      "ScreenshotOut": {
+        "properties": {
+          "app": {
+            "title": "App",
+            "type": "string"
+          },
+          "aspect": {
+            "title": "Aspect",
+            "type": "number"
+          },
+          "date_taken": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Taken"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "length": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Length"
+          },
+          "library": {
+            "title": "Library",
+            "type": "string"
+          },
+          "library_id": {
+            "title": "Library Id",
+            "type": "integer"
+          },
+          "size_kb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Kb"
+          },
+          "thumb_url": {
+            "title": "Thumb Url",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "video": {
+            "title": "Video",
+            "type": "boolean"
+          },
+          "view_url": {
+            "title": "View Url",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "thumb_url",
+          "url",
+          "view_url",
+          "width",
+          "height",
+          "aspect",
+          "date_taken",
+          "video",
+          "length",
+          "library_id",
+          "library",
+          "app",
+          "size_kb",
+          "hidden"
+        ],
+        "title": "ScreenshotOut",
+        "type": "object"
+      },
+      "ScreenshotsToIn": {
+        "properties": {
+          "library_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Library Id"
+          }
+        },
+        "title": "ScreenshotsToIn",
+        "type": "object"
+      },
       "SearchOut": {
         "properties": {
           "count": {
@@ -10786,6 +11538,216 @@
           "cover"
         ],
         "title": "ShareAlbumOut",
+        "type": "object"
+      },
+      "ShotCountOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count",
+          "last"
+        ],
+        "title": "ShotCountOut",
+        "type": "object"
+      },
+      "ShotHideIn": {
+        "properties": {
+          "hidden": {
+            "default": true,
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "ShotHideIn",
+        "type": "object"
+      },
+      "ShotLibraryOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "count",
+          "last",
+          "id"
+        ],
+        "title": "ShotLibraryOut",
+        "type": "object"
+      },
+      "ShotPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ScreenshotOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_before": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before"
+          },
+          "next_before_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Before Id"
+          }
+        },
+        "required": [
+          "items",
+          "next_before",
+          "next_before_id"
+        ],
+        "title": "ShotPageOut",
+        "type": "object"
+      },
+      "ShotSummaryOut": {
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/ShotCountOut"
+            },
+            "title": "Apps",
+            "type": "array"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "first": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          },
+          "libraries": {
+            "items": {
+              "$ref": "#/components/schemas/ShotLibraryOut"
+            },
+            "title": "Libraries",
+            "type": "array"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/ShotCountOut"
+            },
+            "title": "Months",
+            "type": "array"
+          },
+          "review": {
+            "title": "Review",
+            "type": "integer"
+          },
+          "size_kb": {
+            "title": "Size Kb",
+            "type": "integer"
+          },
+          "videos": {
+            "title": "Videos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "videos",
+          "size_kb",
+          "first",
+          "last",
+          "libraries",
+          "apps",
+          "months",
+          "review"
+        ],
+        "title": "ShotSummaryOut",
         "type": "object"
       },
       "SidebarOut": {
@@ -19890,7 +20852,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Import new files from your libraries' Ingest folders (owners/editors)",
+        "summary": "Import new files from your libraries' Ingest folders, screenshot libraries included (owners/editors)",
         "tags": [
           "photos"
         ]
@@ -19929,6 +20891,116 @@
         ],
         "summary": "Library albums (camera folders) you can see",
         "tags": [
+          "photos",
+          "photos"
+        ]
+      },
+      "post": {
+        "operationId": "photos_api_v2_add_library",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LibraryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedLibraryOut"
+                }
+              }
+            },
+            "description": "Created"
+          }
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Add a library in a folder no other library uses; you own it (staff, browser only)",
+        "tags": [
+          "photos",
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/libraries/folders": {
+      "get": {
+        "operationId": "photos_api_v2_library_folders",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Path",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FoldersOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Folders a new library could use, under the libraries' folder (staff, browser only)",
+        "tags": [
+          "photos",
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/libraries/manage": {
+      "get": {
+        "operationId": "photos_api_v2_manage_libraries",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LibrariesOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Your libraries of either kind, with their folders and where their screenshots go",
+        "tags": [
+          "photos",
           "photos"
         ]
       }
@@ -19975,6 +21047,7 @@
         ],
         "summary": "Show or hide a library in the timeline and stats (Sources)",
         "tags": [
+          "photos",
           "photos"
         ]
       }
@@ -20011,6 +21084,61 @@
         ],
         "summary": "Show only this library",
         "tags": [
+          "photos",
+          "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/libraries/{album_id}/screenshots-to": {
+      "put": {
+        "operationId": "photos_api_v2_set_screenshots_to",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "album_id",
+            "required": true,
+            "schema": {
+              "title": "Album Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenshotsToIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedLibraryOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Where a photo library's screenshots go: one of your screenshot libraries, or nowhere (owner)",
+        "tags": [
+          "photos",
           "photos"
         ]
       }
@@ -20428,6 +21556,490 @@
         "summary": "A shared album's photos, newest first (paged like /timeline)",
         "tags": [
           "photos"
+        ]
+      }
+    },
+    "/api/v2/photos/screenshots": {
+      "get": {
+        "description": "library: a screenshot library's id and app: an app's exact name (both from /summary); start/end: the user's\ndays; q: in the path (the file name, with the app in it).",
+        "operationId": "photos_screenshots_api_list_screenshots",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "before",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Before Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 120,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "library",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Library"
+            }
+          },
+          {
+            "in": "query",
+            "name": "app",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "App",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Start"
+            }
+          },
+          {
+            "in": "query",
+            "name": "end",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "End"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "video",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Video"
+            }
+          },
+          {
+            "in": "query",
+            "name": "order",
+            "required": false,
+            "schema": {
+              "default": "newest",
+              "enum": [
+                "newest",
+                "oldest"
+              ],
+              "title": "Order",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShotPageOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Screenshots, newest first (order=oldest: oldest first), keyset-paged like /photos/timeline",
+        "tags": [
+          "screenshots"
+        ]
+      }
+    },
+    "/api/v2/photos/screenshots/delete": {
+      "post": {
+        "operationId": "photos_screenshots_api_delete",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotosIdsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Delete screenshots (their files too; owners/editors of the library)",
+        "tags": [
+          "screenshots"
+        ]
+      }
+    },
+    "/api/v2/photos/screenshots/hide": {
+      "post": {
+        "operationId": "photos_screenshots_api_hide",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShotHideIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Hide or unhide screenshots (shown only in show-hidden mode, like hidden photos)",
+        "tags": [
+          "screenshots"
+        ]
+      }
+    },
+    "/api/v2/photos/screenshots/move-to-photos": {
+      "post": {
+        "operationId": "photos_screenshots_api_move_to_photos",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MoveBackIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Move screenshots to a photo library (they become photos)",
+        "tags": [
+          "screenshots"
+        ]
+      }
+    },
+    "/api/v2/photos/screenshots/review": {
+      "get": {
+        "operationId": "photos_screenshots_api_review",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 200,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CandidateOut"
+                  },
+                  "title": "Response",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Photos that may be screenshots (medium signals), waiting for you to move them or keep them",
+        "tags": [
+          "screenshots"
+        ]
+      }
+    },
+    "/api/v2/photos/screenshots/review/keep": {
+      "post": {
+        "operationId": "photos_screenshots_api_keep",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotosIdsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Keep these as photos: they leave the review list for good",
+        "tags": [
+          "screenshots"
+        ]
+      }
+    },
+    "/api/v2/photos/screenshots/review/move": {
+      "post": {
+        "operationId": "photos_screenshots_api_move_to_screenshots",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotosIdsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Move photos (from the review list, or any in a library that sends its screenshots somewhere) to the screenshot library their library sends them to",
+        "tags": [
+          "screenshots"
+        ]
+      }
+    },
+    "/api/v2/photos/screenshots/summary": {
+      "get": {
+        "operationId": "photos_screenshots_api_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShotSummaryOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Counts: in all, per library, per app and per month; the review list",
+        "tags": [
+          "screenshots"
+        ]
+      }
+    },
+    "/api/v2/photos/screenshots/{shot_id}": {
+      "get": {
+        "operationId": "photos_screenshots_api_screenshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Shot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenshotDetailOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "One screenshot, with what's known about it",
+        "tags": [
+          "screenshots"
         ]
       }
     },

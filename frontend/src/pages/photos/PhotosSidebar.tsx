@@ -1,5 +1,6 @@
 // The Photos sidebar: views, explore, albums, places, libraries (with their visibility), hidden mode and the
 // tools section.
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useLocation, useSearchParams } from 'react-router'
 import { SIDE_SECTION, SIDE_TITLE, SideItem, SideSection } from '../../components/AppShell'
@@ -9,6 +10,7 @@ import { placeText } from '../../lib/format'
 import { usePref } from '../../lib/storage'
 import { startIngest, useAlbums, useHiddenMode, useLibraries, useLibraryVisibility, useToggleHidden } from './actions'
 import { usePhotoSummary } from './queries'
+import { shotSummaryQuery } from './screenshots/api'
 import { isPlainTimeline } from './timelineState'
 
 // ---------------------------------------------------------------- sidebar
@@ -20,6 +22,8 @@ export function Sidebar() {
   const location = useLocation()
   const [params] = useSearchParams()
   const s = usePhotoSummary().data
+  const shots = useQuery(shotSummaryQuery).data
+  const qc = useQueryClient()
   const albums = useAlbums().data
   const libs = useLibraries().data
   const hidden = useHiddenMode().data
@@ -37,7 +41,8 @@ export function Sidebar() {
   const city = params.get('city')
   const country = params.get('country')
   const plain = onTimeline && isPlainTimeline(params)
-  const canIngest = !!libs?.some((l) => l.role === 'owner' || l.role === 'editor')
+  // One Ingest for every library the user owns or edits, screenshot libraries included (they aren't in libs).
+  const canIngest = !!libs?.some((l) => l.role === 'owner' || l.role === 'editor') || (shots?.libraries.length ?? 0) > 0
   const at = (p: string) => location.pathname === `/photos/${p}`
   return (
     <>
@@ -63,6 +68,26 @@ export function Sidebar() {
           active={location.pathname.startsWith('/photos/albums')}
           count={albums?.length}
         />
+        {/* Screenshots: their own pages and counts (never in the timeline's), shown once there's a library or a review. */}
+        {shots && (shots.libraries.length > 0 || shots.review > 0) && (
+          <SideItem
+            icon="smartphone"
+            label="Screenshots"
+            to="/photos/screenshots"
+            active={location.pathname === '/photos/screenshots' || location.pathname === '/photos/screenshots/'}
+            count={shots.count.toLocaleString()}
+          />
+        )}
+        {/* Photos that may be screenshots: a to-do, listed only while there are some (or while it's open). */}
+        {shots && (shots.review > 0 || at('screenshots/review')) && (
+          <SideItem
+            icon="eye"
+            label="Might be screenshots"
+            to="/photos/screenshots/review"
+            active={at('screenshots/review')}
+            count={shots.review}
+          />
+        )}
       </SideSection>
       <SideSection title="Explore">
         <SideItem icon="search" label="Browse" to="/photos/browse" active={at('browse')} />
@@ -157,7 +182,8 @@ export function Sidebar() {
         </SideSection>
       )}
       <SideSection title="More">
-        {canIngest && <SideItem icon="refresh" label="Ingest new photos" onClick={startIngest} />}
+        {canIngest && <SideItem icon="refresh" label="Ingest new photos" onClick={() => startIngest(qc)} />}
+        <SideItem icon="folder" label="Manage libraries" to="/photos/libraries" active={at('libraries')} />
         <label
           className={cn(sideRow, 'cursor-pointer gap-2.5 hover:bg-hover [&>svg]:flex-none [&>svg]:text-muted')}
           title="Shift+H. Only your own hidden photos; turns itself off after 30 minutes."

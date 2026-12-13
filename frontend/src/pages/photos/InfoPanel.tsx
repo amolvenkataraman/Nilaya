@@ -1,4 +1,4 @@
-// The viewer's details panel ("i"): date, file, video, camera and exposure, place with a small map, hidden
+// The photo viewer's details panel ("i"): date, file, video, camera and exposure, place with a small map, hidden
 // state, sharpness and detected objects. It reads the same photoDetailsQuery entry as the viewer's actions.
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
@@ -52,7 +52,38 @@ function MiniMap({ lat, lon }: { lat: number; lon: number }) {
   )
 }
 
-const badges = 'mt-1.5 flex flex-wrap gap-1'
+export const badges = 'mt-1.5 flex flex-wrap gap-1'
+
+/** One row of a details panel: an icon, then lines of text. */
+export const row = (icon: IconName, children: ReactNode, key: string = icon) => (
+  <div key={key} className="flex gap-4">
+    <dt className="pt-px text-muted">
+      <Icon name={icon} />
+    </dt>
+    <dd className="m-0 grid min-w-0 gap-0.5 text-sm [overflow-wrap:anywhere]">{children}</dd>
+  </div>
+)
+
+/** The viewer's details side panel (a bottom sheet on phones), shared by photos and screenshots. */
+export function DetailsAside({ onClose, children }: { onClose: () => void; children: ReactNode }) {
+  return (
+    <aside
+      className={
+        'relative isolate w-88 flex-none animate-[drawer-in_0.18s_var(--ease)] overflow-auto border-l border-border bg-surface text-fg ' +
+        'max-md:max-h-[45vh] max-md:w-auto max-md:rounded-t-[12px] max-md:border-t max-md:border-l-0 max-md:pb-[env(safe-area-inset-bottom,0px)]'
+      }
+      aria-label="Details"
+    >
+      <div className="flex items-center pt-3.5 pr-3 pb-2 pl-5">
+        <h2 className="flex-1 text-md">Details</h2>
+        <Button variant="ghost" size="sm" icon onClick={onClose} aria-label="Close details">
+          <Icon name="x" />
+        </Button>
+      </div>
+      <dl className="m-0 grid gap-4.5 px-5 pt-1 pb-5">{children}</dl>
+    </aside>
+  )
+}
 
 export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => void }) {
   const q = useQuery(photoDetailsQuery(photo.id))
@@ -72,143 +103,121 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
   ].filter(Boolean)
   const flash =
     d.flash !== undefined && d.flash !== null && d.flash !== '' ? (Number(d.flash) % 2 === 1 ? 'Flash fired' : 'No flash') : null
-  const row = (icon: IconName, children: ReactNode, key: string = icon) => (
-    <div key={key} className="flex gap-4">
-      <dt className="pt-px text-muted">
-        <Icon name={icon} />
-      </dt>
-      <dd className="m-0 grid min-w-0 gap-0.5 text-sm [overflow-wrap:anywhere]">{children}</dd>
-    </div>
-  )
   return (
-    <aside
-      className={
-        'relative isolate w-88 flex-none animate-[drawer-in_0.18s_var(--ease)] overflow-auto border-l border-border bg-surface text-fg ' +
-        'max-md:max-h-[45vh] max-md:w-auto max-md:rounded-t-[12px] max-md:border-t max-md:border-l-0 max-md:pb-[env(safe-area-inset-bottom,0px)]'
-      }
-      aria-label="Details"
-    >
-      <div className="flex items-center pt-3.5 pr-3 pb-2 pl-5">
-        <h2 className="flex-1 text-md">Details</h2>
-        <Button variant="ghost" size="sm" icon onClick={onClose} aria-label="Close details">
-          <Icon name="x" />
-        </Button>
-      </div>
-      <dl className="m-0 grid gap-4.5 px-5 pt-1 pb-5">
-        {when &&
-          row(
-            'calendar',
-            <>
-              <div>{fmtDate(when, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
-              <div className="text-muted">{fmtTime(when)}</div>
-            </>,
-          )}
-        {row(
-          d.video ? 'video' : 'photo',
+    <DetailsAside onClose={onClose}>
+      {when &&
+        row(
+          'calendar',
           <>
-            <div className="truncate" title={d.filename}>
-              {d.filename || (d.video ? 'Video' : 'Photo')}
-            </div>
-            <div className="text-muted tabular-nums">
+            <div>{fmtDate(when, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</div>
+            <div className="text-muted">{fmtTime(when)}</div>
+          </>,
+        )}
+      {row(
+        d.video ? 'video' : 'photo',
+        <>
+          <div className="truncate" title={d.filename}>
+            {d.filename || (d.video ? 'Video' : 'Photo')}
+          </div>
+          <div className="text-muted tabular-nums">
+            {[
+              d.width && d.height ? `${d.width} × ${d.height}` : '',
+              mp && !d.video ? `${mp.toFixed(1)} MP` : '',
+              d.size_kb ? fmtBytes(d.size_kb) : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </div>
+          {d.size_total_kb && d.size_kb && d.size_total_kb > d.size_kb && (
+            <div className="text-xs text-muted">{fmtBytes(d.size_total_kb)} with originals</div>
+          )}
+          <div className={badges}>
+            {d.library && <span className={chipClass()}>{d.library}</span>}
+            {d.mimetype && <span className={chipClass()}>{d.mimetype.replace(/^\w+\//, '').toUpperCase()}</span>}
+            {d.has_raw && <span className={chipClass({ tone: 'accent' })}>RAW</span>}
+            {d.has_orig && <span className={chipClass({ tone: 'accent' })}>Original</span>}
+          </div>
+        </>,
+        'file',
+      )}
+      {d.video && (d.length || d.framerate || d.bitrate)
+        ? row(
+            'play',
+            <div className="tabular-nums">
               {[
-                d.width && d.height ? `${d.width} × ${d.height}` : '',
-                mp && !d.video ? `${mp.toFixed(1)} MP` : '',
-                d.size_kb ? fmtBytes(d.size_kb) : '',
+                d.length ? fmtDuration(d.length) : '',
+                d.framerate ? `${Math.round(d.framerate)} fps` : '',
+                d.bitrate ? `${(d.bitrate / 1e6).toFixed(1)} Mbps` : '',
               ]
                 .filter(Boolean)
                 .join(' · ')}
-            </div>
-            {d.size_total_kb && d.size_kb && d.size_total_kb > d.size_kb && (
-              <div className="text-xs text-muted">{fmtBytes(d.size_total_kb)} with originals</div>
-            )}
-            <div className={badges}>
-              {d.library && <span className={chipClass()}>{d.library}</span>}
-              {d.mimetype && <span className={chipClass()}>{d.mimetype.replace(/^\w+\//, '').toUpperCase()}</span>}
-              {d.has_raw && <span className={chipClass({ tone: 'accent' })}>RAW</span>}
-              {d.has_orig && <span className={chipClass({ tone: 'accent' })}>Original</span>}
-            </div>
-          </>,
-          'file',
-        )}
-        {d.video && (d.length || d.framerate || d.bitrate)
-          ? row(
-              'play',
-              <div className="tabular-nums">
-                {[
-                  d.length ? fmtDuration(d.length) : '',
-                  d.framerate ? `${Math.round(d.framerate)} fps` : '',
-                  d.bitrate ? `${(d.bitrate / 1e6).toFixed(1)} Mbps` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </div>,
-              'vid',
-            )
-          : null}
-        {(d.camera_make || d.camera_model || d.camera) &&
-          row(
-            'camera',
-            <>
-              <div>{[d.camera_make, d.camera_model].filter(Boolean).join(' ') || d.camera}</div>
-              {exposure.length > 0 && <div className="text-muted tabular-nums">{exposure.join(' · ')}</div>}
-              {flash && (
-                <div className="text-xs text-muted">
-                  {flash}
-                  {num(d.aperture) ? ` · aperture ${num(d.aperture)}` : ''}
-                </div>
-              )}
-            </>,
-            'cam',
-          )}
-        {(d.city || d.country || lat !== null) &&
-          row(
-            'pin',
-            <>
-              {(d.city || d.country) && <div>{placeText([d.city, d.state, d.country].filter(Boolean).join(', '))}</div>}
-              {lat !== null && lon !== null && (
-                <>
-                  <div className="text-muted tabular-nums">
-                    {lat.toFixed(5)}, {lon.toFixed(5)}
-                    {d.altitude !== null && d.altitude !== undefined ? ` · ${fmtAltitude(d.altitude)}` : ''}
-                  </div>
-                  <MiniMap lat={lat} lon={lon} />
-                </>
-              )}
-            </>,
-            'loc',
-          )}
-        {(lat === null || lon === null) &&
-          row(
-            'pin',
-            <Link className="inline-flex items-center gap-1" to={`/photos/locate?photo=${d.id}`}>
-              <Icon name="plus" size={14} />
-              Add location
-            </Link>,
-            'addloc',
-          )}
-        {d.hidden && row('ban', <span className={chipClass({ tone: 'warning' })}>Hidden: only you can see it</span>, 'hid')}
-        {d.blur !== null &&
-          d.blur !== undefined &&
-          row('sparkle', <span className="text-muted">Sharpness score {Math.round(d.blur)}</span>, 'blur')}
-        {d.objects &&
-          d.objects.length > 0 &&
-          row(
-            'tag',
-            <div className={badges}>
-              {d.objects.map(({ name }) => (
-                <Link
-                  key={name}
-                  className={chipClass({ interactive: true })}
-                  to={`/photos?objects=${encodeURIComponent(name)}`}
-                  onClick={onClose}
-                >
-                  {name}
-                </Link>
-              ))}
             </div>,
-            'obj',
-          )}
-      </dl>
-    </aside>
+            'vid',
+          )
+        : null}
+      {(d.camera_make || d.camera_model || d.camera) &&
+        row(
+          'camera',
+          <>
+            <div>{[d.camera_make, d.camera_model].filter(Boolean).join(' ') || d.camera}</div>
+            {exposure.length > 0 && <div className="text-muted tabular-nums">{exposure.join(' · ')}</div>}
+            {flash && (
+              <div className="text-xs text-muted">
+                {flash}
+                {num(d.aperture) ? ` · aperture ${num(d.aperture)}` : ''}
+              </div>
+            )}
+          </>,
+          'cam',
+        )}
+      {(d.city || d.country || lat !== null) &&
+        row(
+          'pin',
+          <>
+            {(d.city || d.country) && <div>{placeText([d.city, d.state, d.country].filter(Boolean).join(', '))}</div>}
+            {lat !== null && lon !== null && (
+              <>
+                <div className="text-muted tabular-nums">
+                  {lat.toFixed(5)}, {lon.toFixed(5)}
+                  {d.altitude !== null && d.altitude !== undefined ? ` · ${fmtAltitude(d.altitude)}` : ''}
+                </div>
+                <MiniMap lat={lat} lon={lon} />
+              </>
+            )}
+          </>,
+          'loc',
+        )}
+      {(lat === null || lon === null) &&
+        row(
+          'pin',
+          <Link className="inline-flex items-center gap-1" to={`/photos/locate?photo=${d.id}`}>
+            <Icon name="plus" size={14} />
+            Add location
+          </Link>,
+          'addloc',
+        )}
+      {d.hidden && row('ban', <span className={chipClass({ tone: 'warning' })}>Hidden: only you can see it</span>, 'hid')}
+      {d.blur !== null &&
+        d.blur !== undefined &&
+        row('sparkle', <span className="text-muted">Sharpness score {Math.round(d.blur)}</span>, 'blur')}
+      {d.objects &&
+        d.objects.length > 0 &&
+        row(
+          'tag',
+          <div className={badges}>
+            {d.objects.map(({ name }) => (
+              <Link
+                key={name}
+                className={chipClass({ interactive: true })}
+                to={`/photos?objects=${encodeURIComponent(name)}`}
+                onClick={onClose}
+              >
+                {name}
+              </Link>
+            ))}
+          </div>,
+          'obj',
+        )}
+    </DetailsAside>
   )
 }

@@ -1,0 +1,29 @@
+{
+  "_about": "What photos/screenshots/detect.py looks for: screenshot folders and names, the dates and apps in their names, and screen sizes. Patterns are Python regular expressions (case-insensitive); edit here, not in the code.",
+
+  "folder": "(^|/)(screenshots?|screen ?shots?|screen[ _]?record(ings?)?|screencasts?|captures)(/|$)",
+
+  "name": "^(screenshot|screen[ _]shot|screen[ _]?recording|screencast|capture[ _]d.(é|e)cran|bildschirmfoto|schermafbeelding|captura[ _]de[ _]pantalla|istantanea[ _]schermo|zrzut[ _]ekranu)",
+
+  "_dates": "Dates in screenshot names, tried in order. Groups: year, month, day, hour, minute, then optional seconds and AM/PM. Examples: macOS 'Screenshot 2024-08-04 at 11.32.56 PM'; GNOME 'Screenshot from 2024-08-13 16-42-57', Xiaomi 'Screenshot_2024-01-02-10-11-12-345'; Windows 11 'Screenshot 2023-07-28 210831'; Android/Pixel/Moto 'Screenshot_20250409-014028', Samsung/KDE 'Screenshot_20260806_144414', Steam '20241204101112_1'; Flameshot '2024-12-04_10-11'.",
+  "dates": [
+    "(\\d{4})-(\\d\\d)-(\\d\\d)[ _]at[ _](\\d{1,2})\\.(\\d\\d)\\.(\\d\\d)(?:[ _\\u202f]?([AaPp][Mm]))?",
+    "(\\d{4})-(\\d\\d)-(\\d\\d)[ _-](\\d\\d)-(\\d\\d)-(\\d\\d)",
+    "(\\d{4})-(\\d\\d)-(\\d\\d)[ _](\\d\\d)(\\d\\d)(\\d\\d)",
+    "(?<!\\d)(\\d{4})(\\d\\d)(\\d\\d)[-_]?(\\d\\d)(\\d\\d)(\\d\\d)(?!\\d)",
+    "(\\d{4})-(\\d\\d)-(\\d\\d)_(\\d\\d)-(\\d\\d)(?![-\\d])"
+  ],
+
+  "_screen_sizes": "Phone (portrait), tablet and desktop screens, in pixels. A PNG or WebP of exactly one of these sizes (either way round) with no camera EXIF is likely, not certainly, a screenshot: wallpapers and exported images share them, so it only goes on the review list.",
+  "screen_sizes": [
+    [720, 1520], [720, 1600], [750, 1334], [828, 1792],
+    [1080, 1920], [1080, 2220], [1080, 2280], [1080, 2300], [1080, 2316], [1080, 2340], [1080, 2400], [1080, 2460],
+    [1125, 2436], [1170, 2532], [1179, 2556], [1206, 2622], [1242, 2688], [1284, 2778], [1290, 2796], [1320, 2868],
+    [1440, 2960], [1440, 3088], [1440, 3120], [1440, 3200],
+    [1280, 800], [1366, 768], [1440, 900], [1536, 864], [1600, 900], [1680, 1050], [1920, 1080], [1920, 1200],
+    [2560, 1440], [2560, 1600], [2880, 1800], [3024, 1964], [3456, 2234], [3840, 2160]
+  ],
+
+  "_tall": "Height over width above which a PNG or WebP is a scrolling capture (phone screens are about 2.1 to 2.3).",
+  "tall": 2.5
+}

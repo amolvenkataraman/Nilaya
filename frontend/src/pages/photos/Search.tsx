@@ -14,13 +14,30 @@ import { countLabel, dropSpan, type SearchPage, type SearchTerm } from './search
 import { placeText } from '../../lib/format'
 
 const MAX = 200
-const href = (q: string) => (q ? `/photos?q=${encodeURIComponent(q)}` : '/photos')
+const searchHref = (q: string) => (q ? `/photos?q=${encodeURIComponent(q)}` : '/photos')
+
+/** What a search box searches: the photo search by default; the Screenshots pages pass their own list. */
+export type SearchScope = {
+  /** Where a query goes ('' to clear it), given the page's current params. */
+  href: (q: string, params: URLSearchParams) => string
+  placeholder: string
+  label: string
+  title: string
+}
+
+const PHOTOS: SearchScope = {
+  href: searchHref,
+  placeholder: 'Search places, things, cameras, dates…',
+  label: 'Search photos',
+  title: 'Try: dog toronto 2019 · videos in india · pixel 7 june 2023  ( / to focus, Esc to clear)',
+}
 
 /** The search box: in the top bar, or `inline` at the top of the page on phones (the top bar has no room there).
  *  Enter searches, Esc clears, "/" focuses; it shows the current ?q= so it can be refined. */
-export function SearchBox({ inline = false }: { inline?: boolean }) {
+export function SearchBox({ inline = false, scope = PHOTOS }: { inline?: boolean; scope?: SearchScope }) {
   const [params] = useSearchParams()
   const navigate = useNavigate()
+  const href = (q: string) => scope.href(q, params)
   const current = (params.get('q') ?? '').slice(0, MAX)
   const [text, setText] = useState(current)
   useEffect(() => setText(current), [current]) // follow the URL (a removed term, Back)
@@ -46,7 +63,7 @@ export function SearchBox({ inline = false }: { inline?: boolean }) {
   }
   const clear = () => {
     setText('')
-    if (current) navigate('/photos')
+    if (current) navigate(href(''))
   }
   return (
     // biome-ignore lint/a11y/useSemanticElements: a form, for Enter to submit; role=search makes it a landmark
@@ -77,9 +94,9 @@ export function SearchBox({ inline = false }: { inline?: boolean }) {
           if (text || current) clear()
           else input.current?.blur()
         }}
-        placeholder="Search places, things, cameras, dates…"
-        aria-label="Search photos"
-        title="Try: dog toronto 2019 · videos in india · pixel 7 june 2023  ( / to focus, Esc to clear)"
+        placeholder={scope.placeholder}
+        aria-label={scope.label}
+        title={scope.title}
         enterKeyHint="search"
         maxLength={MAX}
       />
@@ -219,7 +236,7 @@ function Interpretation({ q, page }: { q: string; page: SearchPage | null }) {
                       <button
                         type="button"
                         className="inline-grid size-5 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent text-muted hover:bg-[color-mix(in_srgb,var(--tc)_18%,transparent)] hover:text-fg"
-                        onClick={() => navigate(href(dropSpan(q, t.span)))}
+                        onClick={() => navigate(searchHref(dropSpan(q, t.span)))}
                         aria-label={`Remove ${kindOf(t)}: ${t.label}`}
                         title="Remove"
                       >
@@ -286,7 +303,7 @@ function NoResults({ q, page }: { q: string; page: SearchPage | null }) {
               <Link
                 key={x}
                 className="inline-flex h-6 items-center gap-1 rounded-full border border-border bg-surface-2 px-2.5 text-xs font-medium whitespace-nowrap text-fg hover:border-accent hover:text-accent hover:no-underline"
-                to={href(x)}
+                to={searchHref(x)}
               >
                 {x}
               </Link>

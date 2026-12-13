@@ -13,8 +13,21 @@ export const useAlbums = () => useQuery(photoAlbumsQuery<Album[]>())
 export const useLibraries = () => useQuery(photoLibrariesQuery<Library[]>())
 export const useHiddenMode = () => useQuery(photoHiddenModeQuery<HiddenMode>())
 
-// Keys whose data depends on which libraries are visible / whether hidden photos show.
-const LISTING = new Set(['timeline', 'summary', 'stats', 'storage', 'browse', 'superlatives', 'days', 'on-this-day', 'libraries', 'counts'])
+// Keys whose data depends on which libraries are visible / whether hidden photos show, or that an ingest changes
+// (screenshots: photo ingest routes them to their own library).
+const LISTING = new Set([
+  'timeline',
+  'summary',
+  'stats',
+  'storage',
+  'browse',
+  'superlatives',
+  'days',
+  'on-this-day',
+  'libraries',
+  'counts',
+  'screenshots',
+])
 /** Refetch everything that lists the library (timeline, totals, stats…), not albums or single photos. */
 export function refreshListings(qc: QueryClient) {
   return qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === 'photos' && LISTING.has(String(q.queryKey[1])) })
@@ -87,10 +100,13 @@ export function useLibraryVisibility() {
 }
 
 // ---------------------------------------------------------------- ingest
-export async function startIngest() {
+/** Photos and screenshot libraries alike. Refreshes Photos once the server has it (where ingest runs inline,
+ *  as locally, that already shows what came in; otherwise the notification says when it's done). */
+export async function startIngest(qc: QueryClient) {
   try {
     await post('photos/ingest')
-    toast.show('Ingest started. New photos appear once it finishes.')
+    toast.show('Ingest started. New photos and screenshots appear once it finishes.')
+    qc.invalidateQueries({ queryKey: ['photos'] })
   } catch (e) {
     const err = e as ApiError
     toast.error(err.status === 403 ? "Ingest needs a library you own or edit. Ask the library's owner to run it." : err.message)

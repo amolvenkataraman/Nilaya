@@ -81,6 +81,7 @@ export default defineConfig({
       '/media': toDjango,
       '/private': toDjango,
       '/photo_cdn': toDjango,
+      '/photo_view': toDjango, // HEIF as JPEG
     },
   },
   test: {
