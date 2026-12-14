@@ -35,6 +35,20 @@ class ApiKeyTests(TestCase):
         near = self.call("get", "/api/v2/places/photos-near?latitude=43.4&longitude=-80.5", r.json()["token"])
         self.assertEqual(near.status_code, 403)  # photo links need photos:read
 
+    def test_allows_also_needs_a_signed_in_user_and_a_key_with_that_app(self):
+        from django.contrib.auth.models import AnonymousUser
+        from django.test import RequestFactory
+
+        from .auth import allows_also
+        places_key, _ = ApiKey.issue(self.user, "Map", ["places:read"])
+        both_key, _ = ApiKey.issue(self.user, "Map and photos", ["places:read", "photos:read"])
+        for user, auth, allowed in ((AnonymousUser(), None, False), (self.user, self.user, True),
+                                    (self.user, places_key, False), (self.user, both_key, True)):
+            request = RequestFactory().get("/api/v2/places/stats")
+            request.user, request.auth = user, auth
+            self.assertEqual(allows_also(request, "photos"), allowed)
+        self.assertFalse(allows_also(request, "photos", write=True))
+
     def test_token_is_shown_once_and_stored_hashed(self):
         key = ApiKey.objects.get()
         self.assertTrue(self.token.startswith("nly_"))

@@ -38,8 +38,12 @@ def _authenticate(request, token):
 
 
 def allows_also(request, app, write=False):
-    """Whether the request may also see another app's data: always signed in, and with a key that has that app's
-    access. For endpoints that leave the other app's part out instead of refusing (see require_also)."""
+    """Whether the request may also have `app`'s data (its write access with `write`), besides the app whose
+    endpoint it called. A signed-in browser session may; a request made with an API key may when the key has that
+    access too; a request from someone not signed in never may. For endpoints that leave the other app's part out
+    instead of refusing (require_also refuses)."""
+    if not request.user.is_authenticated:
+        return False
     key = getattr(request, "auth", None)
     return not isinstance(key, ApiKey) or key.allows(app, write)
 
