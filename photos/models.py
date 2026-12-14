@@ -142,6 +142,13 @@ class Photo(PhotoFile, models.Model):
     # blur_score is stored in ai_index_info["blur_score"] (AI-derived, no column needed)
     # PHOTO or SCREENSHOT: always its library's kind (set from it when the row is made, and by moves between kinds).
     kind = models.PositiveSmallIntegerField(default=PHOTO, choices=((PHOTO, "Photo"), (SCREENSHOT, "Screenshot")))
+    # Screenshots only (photos/screenshots): the app it was taken in (from its name when the phone put it there, or
+    # given by hand), the kind of device whose screen it is (screens.device: 0 unknown, 1 phone, 2 tablet,
+    # 3 computer), and for a capture of several monitors {"boxes": [[x, y, w, h] in 1/10000ths, ...], "shown": the
+    # one its tile shows, len(boxes) for all of it} (screens.read_monitors). Kept as they were if it becomes a photo.
+    app = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    device = models.PositiveSmallIntegerField(default=0)
+    monitors = models.JSONField(null=True, blank=True)
 
     objects = PhotosOnly()
     all_kinds = models.Manager()
@@ -262,10 +269,14 @@ class Photo(PhotoFile, models.Model):
         self.thumbnail_hash = signed.stored_signature(signed.thumb_path(self))
         self.save_fields(["photo_hash", "thumbnail_hash"])
 
-    def thumbnail_box(self):
-        """The one thumbnail's bounding box. Screenshots get a taller one, so a 1080x2460 phone shot is a legible
-        211x480 tile instead of 88x200 (still one WebP, ~12 KB)."""
-        return (500, 480) if self.kind == SCREENSHOT else (500, 200)
+    def thumbnail_box(self, monitors=0):
+        """The one thumbnail's bounding box. Screenshots get a bigger one, for the photo timeline's row heights: a
+        1080x2460 phone shot is a legible 211x480 tile instead of 88x200, and a capture of several monitors gets
+        signals.json "thumb_px" of width for each to be its own tile (three 16:9 ones: 1920x360)."""
+        if self.kind != SCREENSHOT:
+            return (500, 200)
+        from photos.screenshots.screens import MONITORS
+        return (max(1000, MONITORS["thumb_px"] * monitors), 480)
 
 
 class ShareAlbum(models.Model):

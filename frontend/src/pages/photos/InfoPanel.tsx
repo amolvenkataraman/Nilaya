@@ -199,9 +199,7 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
           'addloc',
         )}
       {d.hidden && row('ban', <span className={chipClass({ tone: 'warning' })}>Hidden: only you can see it</span>, 'hid')}
-      {d.blur !== null &&
-        d.blur !== undefined &&
-        row('sparkle', <span className="text-muted">Sharpness score {Math.round(d.blur)}</span>, 'blur')}
+      {d.blur !== null && d.blur !== undefined && row('sparkle', <span className="text-muted">Sharpness score {d.blur}</span>, 'blur')}
       {d.faces && d.faces.length > 0 && row('users', <FaceList photo={photo} faces={d.faces} onOpen={onClose} />, 'faces')}
       {d.objects &&
         d.objects.length > 0 &&

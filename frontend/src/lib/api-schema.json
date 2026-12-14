@@ -1750,7 +1750,7 @@
           "blur": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -8415,7 +8415,7 @@
           "blur": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -8875,7 +8875,7 @@
           "blur": {
             "anyOf": [
               {
-                "type": "number"
+                "type": "integer"
               },
               {
                 "type": "null"
@@ -11504,6 +11504,16 @@
             ],
             "title": "Date Taken"
           },
+          "device": {
+            "enum": [
+              "phone",
+              "tablet",
+              "computer",
+              ""
+            ],
+            "title": "Device",
+            "type": "string"
+          },
           "filename": {
             "title": "Filename",
             "type": "string"
@@ -11558,6 +11568,20 @@
             ],
             "title": "Mimetype"
           },
+          "monitor": {
+            "title": "Monitor",
+            "type": "integer"
+          },
+          "monitors": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Monitors",
+            "type": "array"
+          },
           "size_kb": {
             "anyOf": [
               {
@@ -11611,6 +11635,9 @@
           "library_id",
           "library",
           "app",
+          "device",
+          "monitors",
+          "monitor",
           "size_kb",
           "hidden",
           "filename",
@@ -11640,6 +11667,16 @@
               }
             ],
             "title": "Date Taken"
+          },
+          "device": {
+            "enum": [
+              "phone",
+              "tablet",
+              "computer",
+              ""
+            ],
+            "title": "Device",
+            "type": "string"
           },
           "height": {
             "anyOf": [
@@ -11680,6 +11717,20 @@
             "title": "Library Id",
             "type": "integer"
           },
+          "monitor": {
+            "title": "Monitor",
+            "type": "integer"
+          },
+          "monitors": {
+            "items": {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            "title": "Monitors",
+            "type": "array"
+          },
           "size_kb": {
             "anyOf": [
               {
@@ -11733,6 +11784,9 @@
           "library_id",
           "library",
           "app",
+          "device",
+          "monitors",
+          "monitor",
           "size_kb",
           "hidden"
         ],
@@ -12025,6 +12079,30 @@
         "title": "ShareAlbumOut",
         "type": "object"
       },
+      "ShotAppIn": {
+        "properties": {
+          "app": {
+            "default": "",
+            "maxLength": 64,
+            "title": "App",
+            "type": "string"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "ShotAppIn",
+        "type": "object"
+      },
       "ShotCountOut": {
         "properties": {
           "count": {
@@ -12085,6 +12163,10 @@
             "title": "Count",
             "type": "integer"
           },
+          "editable": {
+            "title": "Editable",
+            "type": "boolean"
+          },
           "id": {
             "title": "Id",
             "type": "integer"
@@ -12110,9 +12192,24 @@
           "name",
           "count",
           "last",
-          "id"
+          "id",
+          "editable"
         ],
         "title": "ShotLibraryOut",
+        "type": "object"
+      },
+      "ShotMonitorIn": {
+        "properties": {
+          "monitor": {
+            "minimum": 0,
+            "title": "Monitor",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "monitor"
+        ],
+        "title": "ShotMonitorIn",
         "type": "object"
       },
       "ShotPageOut": {
@@ -12170,6 +12267,13 @@
             "title": "Count",
             "type": "integer"
           },
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/ShotCountOut"
+            },
+            "title": "Devices",
+            "type": "array"
+          },
           "first": {
             "anyOf": [
               {
@@ -12208,6 +12312,17 @@
             "title": "Months",
             "type": "array"
           },
+          "no_app": {
+            "title": "No App",
+            "type": "integer"
+          },
+          "resolutions": {
+            "items": {
+              "$ref": "#/components/schemas/ShotCountOut"
+            },
+            "title": "Resolutions",
+            "type": "array"
+          },
           "review": {
             "title": "Review",
             "type": "integer"
@@ -12229,6 +12344,9 @@
           "last",
           "libraries",
           "apps",
+          "no_app",
+          "devices",
+          "resolutions",
           "months",
           "review"
         ],
@@ -22528,7 +22646,7 @@
     },
     "/api/v2/photos/screenshots": {
       "get": {
-        "description": "library: a screenshot library's id and app: an app's exact name (both from /summary); start/end: the user's\ndays; q: in the path (the file name, with the app in it).",
+        "description": "library: a screenshot library's id; app: an app's exact name, no_app: those without one; device: whose screen\n(\"monitors\": captures of several); resolution: \"1080x2400\" (all from /summary); start/end: the user's days;\nq: in the file name or the app.",
         "operationId": "photos_screenshots_api_list_screenshots",
         "parameters": [
           {
@@ -22598,6 +22716,43 @@
             "schema": {
               "default": "",
               "title": "App",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "no_app",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "No App",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "device",
+            "required": false,
+            "schema": {
+              "default": "",
+              "enum": [
+                "phone",
+                "tablet",
+                "computer",
+                "monitors",
+                ""
+              ],
+              "title": "Device",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resolution",
+            "required": false,
+            "schema": {
+              "default": "",
+              "title": "Resolution",
               "type": "string"
             }
           },
@@ -22700,6 +22855,42 @@
           }
         ],
         "summary": "Screenshots, newest first (order=oldest: oldest first), keyset-paged like /photos/timeline",
+        "tags": [
+          "screenshots"
+        ]
+      }
+    },
+    "/api/v2/photos/screenshots/app": {
+      "post": {
+        "operationId": "photos_screenshots_api_set_app",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShotAppIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Set the app these screenshots were taken in, or take it off (owners/editors of the library)",
         "tags": [
           "screenshots"
         ]
@@ -23005,6 +23196,53 @@
           }
         ],
         "summary": "One screenshot, with what's known about it",
+        "tags": [
+          "screenshots"
+        ]
+      }
+    },
+    "/api/v2/photos/screenshots/{shot_id}/monitor": {
+      "post": {
+        "operationId": "photos_screenshots_api_set_monitor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "shot_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Shot Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShotMonitorIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Which monitor of a capture of several its tile shows (owners/editors of the library)",
         "tags": [
           "screenshots"
         ]

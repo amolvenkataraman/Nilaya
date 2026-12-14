@@ -3,7 +3,7 @@
 import { fmtStamp, fmtTime } from '../../../lib/dates'
 import { fmtBytes } from '../../../lib/format'
 import { labelPref } from '../tileLabel'
-import type { Shot } from './api'
+import { fmtResolution, type Shot } from './api'
 
 export type ShotLabel = 'none' | 'time' | 'resolution' | 'size' | 'app'
 
@@ -19,7 +19,7 @@ export const shotLabel = labelPref<ShotLabel>(
   'time',
 )
 
-const resolution = (s: Shot) => (s.width && s.height ? `${s.width}×${s.height}` : '')
+const resolution = (s: Shot) => (s.width && s.height ? fmtResolution(s.width, s.height) : '')
 
 export function shotLabelText(s: Shot, l: ShotLabel): string {
   switch (l) {

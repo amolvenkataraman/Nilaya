@@ -28,6 +28,8 @@ from PIL import ExifTags, Image
 from photos import imaging
 from photos.photofile import _extension
 
+from .screens import is_android
+
 with open(Path(__file__).with_name("signals.json"), encoding="utf-8") as _f:
     _DATA = json.load(_f)
 
@@ -74,7 +76,7 @@ def by_facts(png, width, height, camera, software, known_sizes=frozenset()):
     Software. Strong for Android's camera-less EXIF; medium for a screen-sized or very tall PNG."""
     if camera:
         return NONE
-    if str(software or "").startswith("Android"):
+    if is_android(software):
         return Signal(STRONG, "android exif")
     if not png or not width or not height:
         return NONE

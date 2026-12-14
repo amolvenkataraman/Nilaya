@@ -10,7 +10,6 @@ from typing import Literal, Optional
 
 from django.db.models import Count, F, Max, Min, Q, Sum
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from ninja import Field, Query, Router, Schema
 from ninja.errors import HttpError
 
@@ -322,7 +321,7 @@ class PhotoDetailOut(PhotoOut):
     main_color: Optional[str]
     has_raw: bool
     has_orig: bool
-    blur: Optional[float]
+    blur: Optional[int]
     objects: list[ObjectOut]
     faces: list[api_people.PhotoFaceOut]  # who's in it, for you (not the faces you hid)
     hidden: bool
@@ -357,10 +356,6 @@ class PhotoDetailOut(PhotoOut):
     def resolve_has_raw(o): return bool(o.raw_filepath)
     @staticmethod
     def resolve_has_orig(o): return bool(o.orig_filepath)
-    @staticmethod
-    def resolve_blur(o):
-        info = o.ai_index_info or {}
-        return round(info["blur_score"], 1) if info.get("blur_score") is not None else None
     @staticmethod
     def resolve_objects(o):
         ids = sorted(set((o.ai_index_info or {}).get("objects") or []))

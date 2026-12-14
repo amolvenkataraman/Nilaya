@@ -20,7 +20,7 @@ from photos import indeximg, models, signed
 from photos.api_common import IdsIn, PhotoOut, _page
 from photos.days import day_range, user_tz
 
-from . import detect
+from . import screens
 from .models import Screenshot
 from .moves import keep_as_photos, move_many
 
@@ -55,7 +55,10 @@ class ScreenshotOut(Schema):
     length: Optional[int]
     library_id: int
     library: str   # its screenshot library's name
-    app: str       # from its name, when the phone put the app there
+    app: str       # from its name when the phone put the app there, or given by hand ("" for none)
+    device: Literal["phone", "tablet", "computer", ""]  # whose screen it is ("" when unknown)
+    monitors: list[list[int]]  # a capture of several: each monitor's x, y, w, h in 1/10000ths, left to right
+    monitor: int   # the one its tile shows; len(monitors) for all of it
     size_kb: Optional[int]
     hidden: bool
 
@@ -73,8 +76,16 @@ class ScreenshotOut(Schema):
         return obj.album.name
 
     @staticmethod
-    def resolve_app(obj):
-        return detect.app_from_name(obj.filepath)
+    def resolve_device(obj):
+        return screens.DEVICE_NAMES.get(obj.device, "")
+
+    @staticmethod
+    def resolve_monitors(obj):
+        return (obj.monitors or {}).get("boxes") or []
+
+    @staticmethod
+    def resolve_monitor(obj):
+        return (obj.monitors or {}).get("shown") or 0
 
     @staticmethod
     def resolve_size_kb(obj):
@@ -98,21 +109,34 @@ class ShotPageOut(Schema):
 @router.get("", response=ShotPageOut,
             summary="Screenshots, newest first (order=oldest: oldest first), keyset-paged like /photos/timeline")
 def list_screenshots(request, before: Optional[datetime.datetime] = None, before_id: Optional[uuid.UUID] = None,
-                     limit: int = 120, library: Optional[int] = None, app: str = "",
+                     limit: int = 120, library: Optional[int] = None, app: str = "", no_app: bool = False,
+                     device: Literal["phone", "tablet", "computer", "monitors", ""] = "", resolution: str = "",
                      start: Optional[datetime.date] = None, end: Optional[datetime.date] = None, q: str = "",
                      video: Optional[bool] = None, order: Literal["newest", "oldest"] = "newest"):
-    """library: a screenshot library's id and app: an app's exact name (both from /summary); start/end: the user's
-    days; q: in the path (the file name, with the app in it)."""
+    """library: a screenshot library's id; app: an app's exact name, no_app: those without one; device: whose screen
+    ("monitors": captures of several); resolution: "1080x2400" (all from /summary); start/end: the user's days;
+    q: in the file name or the app."""
     qs = shots(request)
     if library:
         qs = qs.filter(album_id=library)
     if app:
-        qs = qs.filter(filepath__contains=f"_{app}.")  # Samsung's "Screenshot_20260806_144414_One UI Home.jpg"
+        qs = qs.filter(app=app)
+    elif no_app:
+        qs = qs.filter(app="")
+    if device == "monitors":
+        qs = qs.filter(monitors__isnull=False)
+    elif device:
+        qs = qs.filter(device=screens.DEVICE_CODES[device])
+    if resolution:
+        w, _, h = resolution.partition("x")
+        if not (w.isdigit() and h.isdigit()):
+            raise HttpError(400, "resolution is width x height, e.g. 1080x2400")
+        qs = qs.filter(width=int(w), height=int(h))
     if start or end:
         lo, hi = day_range(request.user, start or datetime.date(1970, 1, 1), end or datetime.date(2999, 12, 31))
         qs = qs.filter(date_taken__gte=lo, date_taken__lt=hi)
     if q := q.strip()[:128]:
-        qs = qs.filter(filepath__icontains=q)
+        qs = qs.filter(Q(filepath__icontains=q) | Q(app__icontains=q))
     if video is not None:
         qs = qs.filter(video=video)
     return _page(qs, before, limit, before_id, oldest=order == "oldest")
@@ -126,6 +150,7 @@ class ShotCountOut(Schema):
 
 class ShotLibraryOut(ShotCountOut):
     id: int
+    editable: bool  # the user owns or edits it: may set apps, pick monitors, hide, move and delete
 
 
 class ShotSummaryOut(Schema):
@@ -135,19 +160,12 @@ class ShotSummaryOut(Schema):
     first: Optional[datetime.datetime]
     last: Optional[datetime.datetime]
     libraries: list[ShotLibraryOut]  # every screenshot library the user has, empty ones too (none: how to make one)
-    apps: list[ShotCountOut]
+    apps: list[ShotCountOut]  # every app, most screenshots first
+    no_app: int               # screenshots without an app
+    devices: list[ShotCountOut]  # "phone", "tablet", "computer" and "monitors" (captures of several), with any
+    resolutions: list[ShotCountOut]  # "1080x2400", most screenshots first (the 40 commonest)
     months: list[ShotCountOut]  # "2026-07", newest first (the scrubber)
     review: int             # photos waiting on the review list
-
-
-def _counts(rows, n):
-    """[{name, count, last}] of the n biggest groups, from (name, date) pairs."""
-    groups = {}
-    for name, when in rows:
-        count, last = groups.get(name, (0, None))
-        groups[name] = (count + 1, when if last is None or (when and when > last) else last)
-    biggest = sorted(groups.items(), key=lambda g: -g[1][0])[:n]
-    return [{"name": name, "count": count, "last": last} for name, (count, last) in biggest]
 
 
 @router.get("/summary", response=ShotSummaryOut, summary="Counts: in all, per library, per app and per month; the review list")
@@ -155,19 +173,28 @@ def summary(request):
     qs = shots(request)
     counts = {r["album_id"]: r for r in qs.values("album_id").annotate(count=Count("id"), last=Max("date_taken"))
               .order_by()}
-    libs = [{"id": a.id, "name": a.name, "count": 0, "last": None, **counts.get(a.id, {})}
+    editable = set(libraries(request.user, editable=True).values_list("album_id", flat=True))
+    libs = [{"id": a.id, "name": a.name, "count": 0, "last": None, "editable": a.id in editable,
+             **counts.get(a.id, {})}
             for a in models.Album.objects.filter(id__in=libraries(request.user)).order_by("name")]
     agg = qs.aggregate(n=Count("id"), videos=Count("id", filter=Q(video=True)), size=Sum("size_total"),
                        first=Min("date_taken"), last=Max("date_taken"))
     months = [{"name": r["m"].strftime("%Y-%m"), "count": r["c"]} for r in
               qs.exclude(date_taken=None).annotate(m=TruncMonth("date_taken", tzinfo=user_tz(request.user)))
               .values("m").annotate(c=Count("id")).order_by("-m") if r["m"]]
-    # Apps are in the names: one pass over them (short strings, a few ms for thousands).
-    apps = [(app, when) for path, when in qs.values_list("filepath", "date_taken")
-            if (app := detect.app_from_name(path))]
+    apps = [{"name": r["app"], "count": r["c"], "last": r["last"]} for r in
+            qs.exclude(app="").values("app").annotate(c=Count("id"), last=Max("date_taken")).order_by("-c", "app")]
+    by_device = dict(qs.values_list("device").annotate(c=Count("id")).order_by())
+    devices = [{"name": name, "count": by_device[code]} for code, name in screens.DEVICE_NAMES.items()
+               if by_device.get(code)]
+    if several := qs.filter(monitors__isnull=False).count():
+        devices.append({"name": "monitors", "count": several})
+    resolutions = [{"name": f"{r['width']}x{r['height']}", "count": r["c"]} for r in
+                   qs.exclude(width=None).exclude(height=None).values("width", "height").annotate(c=Count("id"))
+                   .order_by("-c")[:40]]
     return {"count": agg["n"], "videos": agg["videos"], "size_kb": agg["size"] or 0, "first": agg["first"],
-            "last": agg["last"], "libraries": libs, "apps": _counts(apps, 30),
-            "months": months, "review": _review(request.user).count()}
+            "last": agg["last"], "libraries": libs, "apps": apps, "no_app": qs.filter(app="").count(),
+            "devices": devices, "resolutions": resolutions, "months": months, "review": _review(request.user).count()}
 
 
 @router.get("/{uuid:shot_id}", response=ScreenshotDetailOut, summary="One screenshot, with what's known about it")
@@ -185,6 +212,40 @@ def delete(request, payload: IdsIn):
     items = list(shots(request, editable=True).filter(id__in=payload.ids).select_related("album"))
     indeximg.delete_photos(items)
     return {"deleted": len(items)}
+
+
+class ShotAppIn(Schema):
+    ids: list[uuid.UUID] = Field(..., max_length=1000)
+    app: str = Field("", max_length=64)  # "" takes it off
+
+
+@router.post("/app", summary="Set the app these screenshots were taken in, or take it off (owners/editors of the "
+                             "library)")
+def set_app(request, payload: ShotAppIn):
+    app = " ".join(payload.app.split())  # no stray or doubled spaces: "Chrome " and "Chrome" are one app
+    if app:  # and "chrome" is the account's "Chrome", when it has one
+        same = list(Screenshot.objects.filter(album_id__in=libraries(request.user), app__iexact=app)
+                    .values_list("app", flat=True).distinct().order_by())
+        app = app if app in same else next(iter(same), app)
+    changed = shots(request, editable=True).filter(id__in=payload.ids).exclude(app=app).update(app=app)
+    return {"changed": changed, "app": app}
+
+
+class ShotMonitorIn(Schema):
+    monitor: int = Field(..., ge=0)  # len(monitors) for all of it
+
+
+@router.post("/{uuid:shot_id}/monitor", summary="Which monitor of a capture of several its tile shows (owners/"
+                                                "editors of the library)")
+def set_monitor(request, shot_id: uuid.UUID, payload: ShotMonitorIn):
+    shot = shots(request, editable=True).filter(id=shot_id).first()
+    if shot is None or not shot.monitors:
+        raise HttpError(404, "Not a capture of several monitors you can change")
+    if payload.monitor > len(shot.monitors["boxes"]):
+        raise HttpError(400, "No such monitor")
+    shot.monitors = {**shot.monitors, "shown": payload.monitor}
+    shot.save_fields(["monitors"])
+    return {"monitor": payload.monitor}
 
 
 class ShotHideIn(Schema):

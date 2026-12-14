@@ -1,18 +1,21 @@
 // The screenshots grid, laid out like the photo timeline (PhotoStream): day sections with the same headers, the
 // same row heights per thumbnail size, the label in the bottom-left corner (time, resolution, size or app:
-// shotLabel) and the same select mode, paging and windowing. One difference: a tall scrolling capture is shown as
-// its top (cropped to 1:3) and a very wide one cropped to 2.4:1, so neither becomes a sliver or takes over a row.
+// shotLabel) and the same select mode, paging and windowing. Two differences: a tall scrolling capture is shown as
+// its top (cropped to 1:3), so it doesn't become a sliver; and a capture of several monitors shows one of them
+// (cut from its thumbnail, which has room for each), with a mini-map of the others in the corner: click one to show
+// it, the shown one again for all of it (a tap on a phone goes to the next). A wide capture of one screen is shown
+// whole, as the timeline shows a panorama (up to 5:1; wider still is fitted inside its tile, not cropped).
 // Click opens the viewer; in select mode (or with Ctrl/Shift, or a long press) clicks pick screenshots for the
 // bar's bulk actions.
-import type { UseInfiniteQueryResult } from '@tanstack/react-query'
+import { type UseInfiniteQueryResult, useQueryClient } from '@tanstack/react-query'
 import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { Icon } from '../../../components/Icon'
-import { ErrorBox } from '../../../components/ui'
+import { ErrorBox, useMediaQuery } from '../../../components/ui'
 import { safeHref } from '../../../lib/api'
 import { cn } from '../../../lib/cn'
 import { fmtDate, groupByDay } from '../../../lib/dates'
 import { fmtBytes, plural } from '../../../lib/format'
-import type { Box } from '../../../lib/justify'
+import { type Box, WIDEST } from '../../../lib/justify'
 import { useDayRule, userDay } from '../../../lib/preferences'
 import { useLatest } from '../../../lib/useLatest'
 import { useLongPress } from '../../../lib/useLongPress'
@@ -20,17 +23,69 @@ import { JustifiedDays, useStableSections } from '../JustifiedDays'
 import { ROW_REM, StreamSkeleton, tileText, useNextPage, useStreamLayout, videoBadge, type Zoom } from '../PhotoStream'
 import { PickAll, pickedImg, TileCheck, tileBg, tileShade } from '../TilePick'
 import { dayLabel, fmtDuration } from '../util'
-import { type Shot, useManyLibraries } from './api'
+import { type Shot, shotAspect, showMonitor, useEditable, useManyLibraries } from './api'
 import { ShotsBar, shotSelection } from './ShotsBar'
 import { shotLabel, shotLabelText, shotTitle } from './shotLabel'
 
-/** Shown aspect range: a tall capture shows its top, a panorama-wide one its middle. */
+/** The narrowest tile: a taller capture shows its top. */
 const MIN_ASPECT = 1 / 3
-const MAX_ASPECT = 2.4
 /** A phone screen's height / width: a tall capture's badge counts screens of it. */
 const SCREEN = 2.2
 
-const shown = (a: number) => (Number.isFinite(a) && a > 0 ? Math.min(Math.max(a, MIN_ASPECT), MAX_ASPECT) : 0.5)
+const shown = (s: Shot) => {
+  const a = shotAspect(s)
+  return Number.isFinite(a) && a > 0 ? Math.max(a, MIN_ASPECT) : 0.5
+}
+
+/** The layout of a capture of several monitors, the one its tile shows filled (all of them: all of it). Click a
+ *  monitor to show it, the shown one again for the whole capture; on a touch screen a tap goes to the next. Saved
+ *  for the library when the user may change it. Beside the tile's button, not in it: buttons don't nest. */
+function MonitorMap({ shot }: { shot: Shot }) {
+  const qc = useQueryClient()
+  const save = useEditable(shot.library_id)
+  const coarse = useMediaQuery('(pointer: coarse)')
+  const n = shot.monitors.length
+  const all = shot.monitor >= n
+  const show = (i: number) => showMonitor(qc, shot, i, save)
+  const which = `${all ? 'All' : `Monitor ${shot.monitor + 1}`} of ${n}`
+  const frame = (
+    <span className="relative block" style={{ width: 44, height: Math.max(8, 44 / shot.aspect) }}>
+      {shot.monitors.map(([x, y, w, h], i) => {
+        const look = cn('absolute rounded-[1px] border border-white/80 p-0', all || i === shot.monitor ? 'bg-white' : 'bg-white/10')
+        const style = { left: `${x / 100}%`, top: `${y / 100}%`, width: `calc(${w / 100}% - 1px)`, height: `calc(${h / 100}% - 1px)` }
+        // Keyed by x: monitors sit side by side, so no two start at the same x.
+        return coarse ? (
+          <span key={x} className={look} style={style} />
+        ) : (
+          <button
+            key={x}
+            type="button"
+            className={cn(look, 'cursor-pointer hover:bg-white/60')}
+            style={style}
+            aria-label={i === shot.monitor ? `Show all ${n} monitors` : `Show monitor ${i + 1} of ${n}`}
+            onClick={() => show(i === shot.monitor ? n : i)}
+          />
+        )
+      })}
+    </span>
+  )
+  const box = cn('absolute right-1.5 bottom-1.5 z-2 rounded-sm bg-[rgba(0,0,0,0.55)]', coarse ? 'p-2' : 'p-1')
+  return coarse ? (
+    <button
+      type="button"
+      className={cn(box, 'border-0')}
+      title={`${which}: tap for the next`}
+      aria-label={`${which} shown: show the next`}
+      onClick={() => show((shot.monitor + 1) % (n + 1))}
+    >
+      {frame}
+    </button>
+  ) : (
+    <span className={box} title={`${which}: click one to show it, the shown one for all`}>
+      {frame}
+    </span>
+  )
+}
 
 const Tile = memo(function Tile({
   shot,
@@ -54,10 +109,12 @@ const Tile = memo(function Tile({
   const src = safeHref(shot.thumb_url)
   const [loaded, setLoaded] = useState(false)
   const tall = shot.aspect < MIN_ASPECT
+  const several = shot.monitors.length > 1
+  const m = shot.monitors[shot.monitor] // the monitor shown, of several
   const when = shot.date_taken ? new Date(shot.date_taken) : null
-  // The label's room: the tile less its margins, and less the "↓ 4×" badge on a tall capture.
-  const room = width - (tall ? 64 : 12)
-  return (
+  // The label's room: the tile less its margins, and less the "↓ 4×" badge or the mini-map in the other corner.
+  const room = width - (tall ? 64 : several ? 72 : 12)
+  const tile = (
     <button
       type="button"
       className={cn(
@@ -89,9 +146,20 @@ const Tile = memo(function Tile({
           decoding="async"
           draggable={false}
           onLoad={() => setLoaded(true)}
+          // One monitor of several: the thumbnail scaled so that monitor fills the tile, the rest outside it.
+          style={
+            m && {
+              width: `${1e6 / m[2]}%`,
+              height: `${1e6 / m[3]}%`,
+              left: `${(-m[0] / m[2]) * 100}%`,
+              top: `${(-m[1] / m[3]) * 100}%`,
+            }
+          }
           className={cn(
-            'size-full object-cover [transition:opacity_0.25s_ease,transform_0.25s_var(--ease)]',
-            tall ? 'object-top' : 'object-center',
+            '[transition:opacity_0.25s_ease,transform_0.25s_var(--ease)]',
+            m
+              ? 'absolute max-w-none'
+              : cn('size-full', shotAspect(shot) > WIDEST ? 'object-contain' : cn('object-cover', tall ? 'object-top' : 'object-center')),
             loaded ? 'opacity-100' : 'opacity-0',
             picked && pickedImg,
           )}
@@ -117,6 +185,13 @@ const Tile = memo(function Tile({
         </span>
       )}
     </button>
+  )
+  if (!several) return tile
+  return (
+    <div className="relative flex flex-none" style={{ width, height }}>
+      {tile}
+      <MonitorMap shot={shot} />
+    </div>
   )
 })
 

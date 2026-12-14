@@ -62,9 +62,9 @@ export function JustifiedDays<S extends PhotoSection>({
   renderHeader?: (s: S) => ReactNode
   renderTile: (p: Item<S>, box: Box) => ReactNode
   sectionClassName?: string
-  /** The aspect a tile is shown at, when not the item's own (screenshots clamp tall and wide captures).
-   *  Read once per section and width: pass a stable function. */
-  shownAspect?: (a: number) => number
+  /** The aspect a tile is shown at, when not the item's own (screenshots: tall captures clamped, one monitor of
+   *  several). Read once per section and width: pass a stable function. */
+  shownAspect?: (p: Item<S>) => number
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [headH, setHeadH] = useState(renderHeader ? headerGuess : 0)
@@ -79,7 +79,7 @@ export function JustifiedDays<S extends PhotoSection>({
         c = {
           sig,
           rows: justify(
-            s.items.map((p) => (shownAspect ? shownAspect(p.aspect) : p.aspect)),
+            s.items.map((p) => (shownAspect ? shownAspect(p) : p.aspect)),
             width,
             target,
             gap,

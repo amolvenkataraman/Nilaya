@@ -25,5 +25,14 @@
   ],
 
   "_tall": "Height over width above which a PNG or WebP is a scrolling capture (phone screens are about 2.1 to 2.3).",
-  "tall": 2.5
+  "tall": 2.5,
+
+  "_devices": "Which kind of device a screenshot came from (photos/screenshots/screens.py). A portrait capture whose short side is one of mobile_sides, or any with Android's EXIF, is a phone's when its long side over its short one is at least phone_ratio (phones 1.78 to 2.3, scrolling captures more), a tablet's below that (4:3 to 16:10). Everything else (landscape without Android's EXIF, odd-sized region captures, several monitors) is a computer's.",
+  "devices": {
+    "mobile_sides": [720, 750, 800, 828, 1080, 1125, 1170, 1179, 1200, 1206, 1242, 1284, 1290, 1320, 1440, 1488, 1536, 1600, 1620, 1640, 1668, 1752, 2048],
+    "phone_ratio": 1.75
+  },
+
+  "_monitors": "Finding the monitors in a capture of several (screens.find_monitors), only in one wider than min_ratio (width over height). The empty band (transparent or black) above or below the picture changing by more than jump of its height starts a new monitor (monitors of different sizes or offsets); one narrower than min_width of the capture is an edge, not a monitor. A run still wider than split_ratio (same-size monitors side by side) is split into parts of about screen_ratio each. The one shown first is the biggest; of those within near of it in size, the busiest (most edges). A thumbnail gets thumb_px of width per monitor.",
+  "monitors": {"min_ratio": 2.4, "jump": 0.03, "min_width": 0.05, "split_ratio": 2.4, "screen_ratio": 1.7778, "near": 0.9, "thumb_px": 640}
 }

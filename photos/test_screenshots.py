@@ -11,8 +11,10 @@ from unittest import mock
 from django.test import override_settings
 from PIL import Image
 
+from users.models import ComptechUser
+
 from .models import Album, Album_Subscriber, Face, FaceAssignment, Person, Photo, ShareAlbum, ShareAlbum_Photo
-from .screenshots import detect, moves
+from .screenshots import detect, moves, screens
 from .screenshots.models import Screenshot, ScreenshotCandidate
 from .test_ingest import IngestCase, jpeg
 
@@ -27,6 +29,23 @@ def png(path, size=(1080, 2400), colour=(30, 30, 30), software=None):
     if software:
         exif[0x0131] = software
     Image.new("RGB", size, colour).save(path, "PNG", exif=exif.tobytes() if software else None)
+    return path
+
+
+def monitors_png(path, layout):
+    """A capture of several monitors side by side, as GNOME saves one: each monitor (width, height, top) a busy or a
+    plain picture, transparent where no monitor is."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    img = Image.new("RGBA", (sum(w for w, _, _ in layout), max(h + top for _, h, top in layout)), (0, 0, 0, 0))
+    x = 0
+    for i, (w, h, top) in enumerate(layout):
+        screen = Image.new("RGBA", (w, h), (40 + 60 * i, 90, 160, 255))
+        if i == 1:  # the busy one: stripes
+            for y in range(0, h, 8):
+                screen.paste((250, 250, 250, 255), (0, y, w, y + 3))
+        img.paste(screen, (x, top))
+        x += w
+    img.save(path, "PNG")
     return path
 
 
@@ -86,6 +105,54 @@ class DetectTests(ScreenshotCase):
         with mock.patch.object(Image.Image, "load", side_effect=AssertionError("decoded")):
             self.assertEqual(detect.classify(path, "cut.png").reason, "screen-sized png")
             self.assertEqual(detect.classify(android, "x.png").reason, "android exif")
+
+
+class ScreensTests(ScreenshotCase):
+    def test_devices(self):
+        d = screens.device
+        self.assertEqual([d(1080, 2400), d(1080, 9000), d(1640, 2360), d(2400, 1080, "Android 14")],
+                         [screens.PHONE, screens.PHONE, screens.TABLET, screens.PHONE])
+        self.assertEqual([d(1920, 1080), d(2400, 1080), d(613, 900), d(3840, 1080, monitors=2), d(None, None)],
+                         [screens.COMPUTER, screens.COMPUTER, screens.COMPUTER, screens.COMPUTER, screens.UNKNOWN])
+
+    def test_monitors_found_by_their_edges_or_split_by_screen_shape(self):
+        offset = Image.open(monitors_png(self.dir + "/a.png", [(1366, 768, 300), (1920, 1080, 0), (1366, 768, 0)]))
+        boxes = screens.find_monitors(offset)
+        self.assertEqual(len(boxes), 3)
+        w, h = offset.size
+        self.assertEqual([(round(x * w / 10000), round(bw * w / 10000), round(bh * h / 10000)) for x, _, bw, bh in boxes],
+                         [(0, 1366, 768), (1366, 1920, 1080), (3286, 1366, 768)])
+        self.assertEqual(round(boxes[0][1] * h / 10000), 300)  # the left one sits lower
+        self.assertEqual(screens.main_monitor(offset, boxes), 1)  # the biggest
+        even = Image.open(monitors_png(self.dir + "/b.png", [(1920, 1080, 0), (1920, 1080, 0)]))
+        boxes = screens.find_monitors(even)
+        self.assertEqual(boxes, [[0, 0, 5000, 10000], [5000, 0, 5000, 10000]])
+        self.assertEqual(screens.main_monitor(even, boxes), 1)  # as big as the other, and busier
+        self.assertEqual(screens.find_monitors(Image.new("RGB", (2560, 1080))), [])  # an ultrawide: one screen
+        self.assertIsNone(screens.read_monitors(Image.new("RGB", (1080, 2400))))
+        self.assertEqual(screens.read_monitors(offset, {"boxes": [[0, 0, 1, 1]] * 3, "shown": 3})["shown"], 3)  # by hand
+
+    def test_ingest_stores_app_device_and_monitors_and_sizes_the_thumbnail_for_them(self):
+        png(self.shots_dir + "Ingest/Screenshot_20260806_144414_One UI Home.png", size=(1080, 2316), software="Android 14")
+        monitors_png(self.shots_dir + "Ingest/Screenshot from 2026-05-01 01-54-14.png",
+                     [(1366, 768, 300), (1920, 1080, 0), (1366, 768, 0)])
+        self.ingest_screens()
+        phone = Screenshot.objects.get(filepath__contains="One UI")
+        self.assertEqual((phone.app, phone.device, phone.monitors), ("One UI Home", screens.PHONE, None))
+        desk = Screenshot.objects.get(filepath__contains="from")
+        self.assertEqual((desk.app, desk.device, len(desk.monitors["boxes"]), desk.monitors["shown"]),
+                         ("", screens.COMPUTER, 3, 1))
+        self.assertEqual((desk.thumbnail_width, desk.thumbnail_height), (1920, 446))  # 640 px a monitor (4652 x 1080)
+        desk.app, desk.monitors = "Firefox", {**desk.monitors, "shown": 2}
+        desk.save()
+        desk.gen_thumbnail()  # made again: what was set by hand stays
+        desk.refresh_from_db()
+        self.assertEqual((desk.app, desk.monitors["shown"]), ("Firefox", 2))
+        phone.app = ""
+        phone.save()
+        phone.gen_thumbnail()  # an app taken off isn't read from the name again
+        phone.refresh_from_db()
+        self.assertEqual(phone.app, "")
 
 
 class ScreenshotIngestTests(ScreenshotCase):
@@ -276,6 +343,44 @@ class ApiTests(ScreenshotCase):
         self.assertEqual([m["name"] for m in s["months"]], ["2025-04", "2024-08"])
         one = self.get(f"/{page['items'][0]['id']}")
         self.assertEqual((one["filename"], one["library_id"]), ("Screenshot_20250410-090000.png", self.screens.id))
+
+    def test_device_resolution_and_app_filters_naming_apps_and_picking_monitors(self):
+        monitors_png(self.shots_dir + "Ingest/Screenshot from 2026-05-01 01-54-14.png",
+                     [(1920, 1080, 0), (1920, 1080, 0)])
+        self.ingest_screens()
+        count = lambda **q: len(self.get(**q)["items"])  # noqa: E731
+        self.assertEqual([count(device=d) for d in ("phone", "computer", "monitors", "tablet")], [2, 2, 1, 0])
+        self.assertEqual((count(resolution="1080x2400"), count(resolution="3840x1080")), (2, 1))
+        self.assertEqual((count(app="Chrome"), count(no_app=True)), (1, 3))
+        s = self.get("/summary")
+        self.assertEqual({d["name"]: d["count"] for d in s["devices"]}, {"phone": 2, "computer": 2, "monitors": 1})
+        self.assertEqual(s["resolutions"][0], {"name": "1080x2400", "count": 2, "last": None})
+        self.assertEqual((s["no_app"], s["libraries"][0]["editable"]), (3, True))
+
+        untagged = [i["id"] for i in self.get(no_app=True)["items"]]
+        self.assertEqual(self.post("/app", {"ids": untagged[:2], "app": "  Fire   fox "}), {"changed": 2, "app": "Fire fox"})
+        self.assertEqual((count(app="Fire fox"), count(q="fire")), (2, 2))
+        self.assertEqual([a["name"] for a in self.get("/summary")["apps"]], ["Fire fox", "Chrome"])
+        self.assertEqual(self.post("/app", {"ids": untagged[:1], "app": ""})["changed"], 1)  # taken off
+        self.assertEqual(self.post("/app", {"ids": untagged[:1], "app": "fire FOX"})["app"], "Fire fox")  # the one there is
+
+        wide = self.get(device="monitors")["items"][0]
+        self.assertEqual((len(wide["monitors"]), wide["monitor"]), (2, 1))
+        self.assertEqual(self.post(f"/{wide['id']}/monitor", {"monitor": 2}), {"monitor": 2})  # all of it
+        self.assertEqual(self.get(device="monitors")["items"][0]["monitor"], 2)
+        r = self.client.post(f"/api/v2/photos/screenshots/{wide['id']}/monitor", {"monitor": 3},
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+
+        # Someone who only views the library can't name apps or pick monitors.
+        viewer = ComptechUser.objects.create_user("viewer", password="pw")
+        Album_Subscriber.all_kinds.create(album=self.screens, user=viewer, subscribe_type=2)
+        self.client.force_login(viewer)
+        self.assertEqual(self.post("/app", {"ids": untagged, "app": "X"}), {"changed": 0, "app": "X"})
+        r = self.client.post(f"/api/v2/photos/screenshots/{wide['id']}/monitor", {"monitor": 0},
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 404)
+        self.assertFalse(self.get("/summary")["libraries"][0]["editable"])
 
     def test_the_one_ingest_brings_in_screenshots_too(self):
         from .tasks import ingest_all_photos

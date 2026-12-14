@@ -9,7 +9,7 @@ def sharpness(gray):
 
 
 def blur_score(path: str):
-    """Compute Laplacian variance of a grayscale image.
+    """Compute Laplacian variance of a grayscale image, as a whole number (the decimals mean nothing).
 
     Higher = sharper. Empirically < 50 is noticeably blurry for 12 MP photos,
     but the threshold is resolution-dependent — calibrate on a sample.
@@ -26,7 +26,7 @@ def blur_score(path: str):
                 img = np.asarray(ImageOps.exif_transpose(im).convert("L"))
         except Exception:
             return None
-    return sharpness(img)
+    return round(sharpness(img))
 
 
 def run(photos, force_reindex=False, delay=0):
@@ -53,7 +53,7 @@ def run(photos, force_reindex=False, delay=0):
         try:
             score = blur_score(photo.get_filepath())
             photo.merge_ai_index_info(blur_score=score)
-            print(f"Photo {photo.id} blur_score={score:.1f}" if score is not None else f"Photo {photo.id} blur_score=None")
+            print(f"Photo {photo.id} blur_score={score}")
         except Exception as e:
             print(f"Photo {photo.id} quality scoring failed: {e}")
 

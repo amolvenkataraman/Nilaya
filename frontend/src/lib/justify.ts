@@ -44,9 +44,12 @@ export function justify(aspects: number[], width: number, target: number, gap: n
   return rows
 }
 
+/** The widest a tile gets (width / height): a wider panorama is shown at this. */
+export const WIDEST = 5
+
 function clampAspect(a: number): number {
   if (!Number.isFinite(a) || a <= 0) return 1
-  return Math.min(Math.max(a, 0.25), 5)
+  return Math.min(Math.max(a, 0.25), WIDEST)
 }
 
 function makeRow(aspects: number[], start: number, end: number, h: number, gap: number, width: number): Row {

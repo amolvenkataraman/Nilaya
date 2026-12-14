@@ -37,7 +37,7 @@ class PhotoOut(Schema):
     megapixels: Optional[float] = None
     has_raw: bool = False
     has_orig: bool = False
-    blur: Optional[float] = None
+    blur: Optional[int] = None
 
     @staticmethod
     def resolve_thumb_url(obj):
@@ -98,7 +98,7 @@ class PhotoOut(Schema):
     @staticmethod
     def resolve_blur(obj):
         info = obj.ai_index_info or {}
-        return round(info["blur_score"], 1) if isinstance(info, dict) and info.get("blur_score") is not None else None
+        return info.get("blur_score") if isinstance(info, dict) else None
 
 
 class PageOut(Schema):

@@ -1,5 +1,6 @@
-// The Screenshots page's top bar, laid out like the photo grids': the search box (file names and the apps in them),
-// Filters (library, app, dates, recordings, order; the photo filters' drawer), Select, the thumbnail label and size.
+// The Screenshots page's top bar, laid out like the photo grids': the search box (file names and apps), Filters
+// (device, resolution, app or none, library, dates, recordings, order; the photo filters' drawer), Select, the
+// thumbnail label and size.
 // Search and filters live in the URL, so the page reads them from there.
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -9,11 +10,13 @@ import { choice, FilterButton, FilterDrawer } from '../Filters'
 import type { Zoom } from '../PhotoStream'
 import { SearchBox, type SearchScope } from '../Search'
 import { LabelMenu, SelectToggle, ZoomSwitch } from '../ToolbarControls'
-import { readShotFilters, SHOT_FILTERS, type ShotFilters, shotSummaryQuery } from './api'
+import { DEVICE_LABELS, fmtResolution, readShotFilters, SHOT_FILTERS, type ShotFilters, shotSummaryQuery } from './api'
 import { shotSelection } from './ShotsBar'
 import { shotLabel } from './shotLabel'
 
 const PATH = '/photos/screenshots'
+/** The App filter's choice for screenshots without one: no app name starts with a space (they're trimmed). */
+const NO_APP = ' none'
 
 /** The page's URL for these params (the viewer's ?photo= dropped: a new list closes it). */
 export function shotsHref(params: URLSearchParams) {
@@ -67,6 +70,52 @@ function ShotFiltersDrawer({ onClose }: { onClose: () => void }) {
       onClear={() => setF((x) => ({ ...readShotFilters(new URLSearchParams()), q: x.q }))}
       onClose={onClose}
     >
+      {s && s.devices.length > 0 && (
+        <FieldGroup label="Device">
+          <div className="flex flex-wrap gap-1">
+            {s.devices.map((d) => {
+              const on = f.device === d.name
+              return (
+                <button key={d.name} type="button" className={choice(on)} aria-pressed={on} onClick={() => set('device', on ? '' : d.name)}>
+                  {DEVICE_LABELS[d.name] ?? d.name} <span className="text-muted">{d.count}</span>
+                </button>
+              )
+            })}
+          </div>
+        </FieldGroup>
+      )}
+      <FieldRow>
+        <Field label="App">
+          <Select
+            value={f.no_app ? NO_APP : f.app}
+            onChange={(e) => {
+              const v = e.target.value
+              setF((x) => ({ ...x, app: v === NO_APP ? '' : v, no_app: v === NO_APP ? 'true' : '' }))
+            }}
+          >
+            <option value="">Any app</option>
+            {!!s?.no_app && <option value={NO_APP}>No app yet · {s.no_app}</option>}
+            {(s?.apps ?? []).map((a) => (
+              <option key={a.name} value={a.name}>
+                {a.name} · {a.count}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Resolution">
+          <Select value={f.resolution} onChange={(e) => set('resolution', e.target.value)}>
+            <option value="">Any size</option>
+            {(s?.resolutions ?? []).map((r) => {
+              const [w, h] = r.name.split('x')
+              return (
+                <option key={r.name} value={r.name}>
+                  {fmtResolution(w, h)} · {r.count}
+                </option>
+              )
+            })}
+          </Select>
+        </Field>
+      </FieldRow>
       <Switch checked={f.video === 'true'} onChange={(v) => set('video', v ? 'true' : '')} label="Screen recordings only" />
       <FieldRow>
         <Field label="Taken on or after">
@@ -97,16 +146,6 @@ function ShotFiltersDrawer({ onClose }: { onClose: () => void }) {
           </div>
         </FieldGroup>
       )}
-      <Field label="App">
-        <Select value={f.app} onChange={(e) => set('app', e.target.value)}>
-          <option value="">Any app</option>
-          {(s?.apps ?? []).map((a) => (
-            <option key={a.name} value={a.name}>
-              {a.name} · {a.count}
-            </option>
-          ))}
-        </Select>
-      </Field>
     </FilterDrawer>
   )
 }

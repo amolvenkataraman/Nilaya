@@ -1,7 +1,7 @@
 // The Screenshots pages' types, queries and actions (/api/v2/photos/screenshots). Query keys start with
 // ['photos', 'screenshots'], so the photo pages' "refresh everything in Photos" also refreshes these, but
 // nothing here ever reads a photo endpoint: screenshots and photos never share a list.
-import { infiniteQueryOptions, type QueryClient, queryOptions, useQuery } from '@tanstack/react-query'
+import { type InfiniteData, infiniteQueryOptions, type QueryClient, queryOptions, useQuery } from '@tanstack/react-query'
 import { toast } from '../../../components/toast'
 import { get, post } from '../../../lib/api'
 import { plural } from '../../../lib/format'
@@ -14,7 +14,7 @@ export type Candidate = Schemas['CandidateOut']
 type ShotPage = Schemas['ShotPageOut']
 
 /** The list's filters, by the endpoint's own names; the page's URL carries the same params ('' for off). */
-export const SHOT_FILTERS = ['library', 'app', 'start', 'end', 'video', 'order'] as const
+export const SHOT_FILTERS = ['library', 'device', 'resolution', 'app', 'no_app', 'start', 'end', 'video', 'order'] as const
 export type ShotFilters = Record<(typeof SHOT_FILTERS)[number] | 'q', string>
 
 export const readShotFilters = (params: URLSearchParams) =>
@@ -34,6 +34,27 @@ export const shotSummaryQuery = queryOptions({
 
 /** Whether the user has more than one screenshot library: only then do tiles, headers and the viewer name it. */
 export const useManyLibraries = () => useQuery({ ...shotSummaryQuery, select: (s) => s.libraries.length > 1 }).data ?? false
+
+/** Whether the user may change this library's screenshots (owner or editor): set apps, pick monitors. */
+export const useEditable = (libraryId: number) =>
+  useQuery({ ...shotSummaryQuery, select: (s) => !!s.libraries.find((l) => l.id === libraryId)?.editable }).data ?? false
+
+/** A device filter's words: "phone" → "Phones". */
+export const DEVICE_LABELS: Record<string, string> = {
+  phone: 'Phones',
+  tablet: 'Tablets',
+  computer: 'Computers',
+  monitors: 'Several monitors',
+}
+
+/** 1080, 2400 → "1080 × 2400". */
+export const fmtResolution = (width: number | string, height: number | string) => `${width} × ${height}`
+
+/** The aspect a screenshot's tile has: the monitor it shows, of a capture of several; else its own. */
+export function shotAspect(s: Shot) {
+  const m = s.monitors[s.monitor]
+  return m ? (m[2] * s.aspect) / m[3] : s.aspect
+}
 
 export const shotsQuery = (f: ShotFilters) =>
   infiniteQueryOptions({
@@ -78,6 +99,40 @@ export const hideShots = (qc: QueryClient, ids: string[], hidden: boolean) =>
     () => post<{ changed: number }>('photos/screenshots/hide', { ids, hidden }),
     (r) => (hidden ? `${plural(r.changed, 'screenshot')} hidden. Show hidden items to see them.` : 'Visible again'),
   )
+
+export const setShotApp = (qc: QueryClient, ids: string[], app: string) =>
+  act(
+    qc,
+    () => post<{ changed: number; app: string }>('photos/screenshots/app', { ids, app }),
+    (r) =>
+      !r.changed
+        ? 'Nothing changed (already set, or in a library you can only view)'
+        : r.app
+          ? `${plural(r.changed, 'screenshot')} now in ${r.app}`
+          : `App taken off ${plural(r.changed, 'screenshot')}`,
+  )
+
+/** Show another monitor of a capture of several (`monitor`: its index, or monitors.length for all of it): at once
+ *  in every list it's in, then saved when the user may change it (else it lasts until the list reloads). */
+export async function showMonitor(qc: QueryClient, shot: Shot, monitor: number, save: boolean) {
+  const put = (m: number) =>
+    qc.setQueriesData<InfiniteData<ShotPage>>(
+      { queryKey: [...KEY, 'list'] },
+      (d) =>
+        d && {
+          ...d,
+          pages: d.pages.map((p) => ({ ...p, items: p.items.map((s) => (s.id === shot.id ? { ...s, monitor: m } : s)) })),
+        },
+    )
+  put(monitor)
+  if (!save) return
+  try {
+    await post(`photos/screenshots/${encodeURIComponent(shot.id)}/monitor`, { monitor })
+  } catch (e) {
+    put(shot.monitor)
+    toast.fail(e)
+  }
+}
 
 export const deleteShots = (qc: QueryClient, ids: string[]) =>
   act(

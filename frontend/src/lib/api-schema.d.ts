@@ -2379,8 +2379,9 @@ export interface paths {
         };
         /**
          * Screenshots, newest first (order=oldest: oldest first), keyset-paged like /photos/timeline
-         * @description library: a screenshot library's id and app: an app's exact name (both from /summary); start/end: the user's
-         *     days; q: in the path (the file name, with the app in it).
+         * @description library: a screenshot library's id; app: an app's exact name, no_app: those without one; device: whose screen
+         *     ("monitors": captures of several); resolution: "1080x2400" (all from /summary); start/end: the user's days;
+         *     q: in the file name or the app.
          */
         get: operations["photos_screenshots_api_list_screenshots"];
         put?: never;
@@ -2402,6 +2403,40 @@ export interface paths {
         get: operations["photos_screenshots_api_screenshot"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/{shot_id}/monitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Which monitor of a capture of several its tile shows (owners/editors of the library) */
+        post: operations["photos_screenshots_api_set_monitor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the app these screenshots were taken in, or take it off (owners/editors of the library) */
+        post: operations["photos_screenshots_api_set_app"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7400,6 +7435,11 @@ export interface components {
             aspect: number;
             /** Date Taken */
             date_taken: string | null;
+            /**
+             * Device
+             * @enum {string}
+             */
+            device: "phone" | "tablet" | "computer" | "";
             /** Filename */
             filename: string;
             /** Height */
@@ -7419,6 +7459,10 @@ export interface components {
             library_id: number;
             /** Mimetype */
             mimetype: string | null;
+            /** Monitor */
+            monitor: number;
+            /** Monitors */
+            monitors: number[][];
             /** Size Kb */
             size_kb: number | null;
             /** Thumb Url */
@@ -7440,6 +7484,11 @@ export interface components {
             aspect: number;
             /** Date Taken */
             date_taken: string | null;
+            /**
+             * Device
+             * @enum {string}
+             */
+            device: "phone" | "tablet" | "computer" | "";
             /** Height */
             height: number | null;
             /** Hidden */
@@ -7455,6 +7504,10 @@ export interface components {
             library: string;
             /** Library Id */
             library_id: number;
+            /** Monitor */
+            monitor: number;
+            /** Monitors */
+            monitors: number[][];
             /** Size Kb */
             size_kb: number | null;
             /** Thumb Url */
@@ -7565,6 +7618,16 @@ export interface components {
              */
             videos: number;
         };
+        /** ShotAppIn */
+        ShotAppIn: {
+            /**
+             * App
+             * @default
+             */
+            app?: string;
+            /** Ids */
+            ids: string[];
+        };
         /** ShotCountOut */
         ShotCountOut: {
             /** Count */
@@ -7588,12 +7651,19 @@ export interface components {
         ShotLibraryOut: {
             /** Count */
             count: number;
+            /** Editable */
+            editable: boolean;
             /** Id */
             id: number;
             /** Last */
             last: string | null;
             /** Name */
             name: string;
+        };
+        /** ShotMonitorIn */
+        ShotMonitorIn: {
+            /** Monitor */
+            monitor: number;
         };
         /** ShotPageOut */
         ShotPageOut: {
@@ -7610,6 +7680,8 @@ export interface components {
             apps: components["schemas"]["ShotCountOut"][];
             /** Count */
             count: number;
+            /** Devices */
+            devices: components["schemas"]["ShotCountOut"][];
             /** First */
             first: string | null;
             /** Last */
@@ -7618,6 +7690,10 @@ export interface components {
             libraries: components["schemas"]["ShotLibraryOut"][];
             /** Months */
             months: components["schemas"]["ShotCountOut"][];
+            /** No App */
+            no_app: number;
+            /** Resolutions */
+            resolutions: components["schemas"]["ShotCountOut"][];
             /** Review */
             review: number;
             /** Size Kb */
@@ -12595,11 +12671,14 @@ export interface operations {
                 app?: string;
                 before?: string | null;
                 before_id?: string | null;
+                device?: "phone" | "tablet" | "computer" | "monitors" | "";
                 end?: string | null;
                 library?: number | null;
                 limit?: number;
+                no_app?: boolean;
                 order?: "newest" | "oldest";
                 q?: string;
+                resolution?: string;
                 start?: string | null;
                 video?: boolean | null;
             };
@@ -12639,6 +12718,52 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["ScreenshotDetailOut"];
                 };
+            };
+        };
+    };
+    photos_screenshots_api_set_monitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotMonitorIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_screenshots_api_set_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotAppIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

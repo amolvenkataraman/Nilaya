@@ -49,7 +49,7 @@ export function labelText(p: Photo, l: TileLabel): string {
     case 'size':
       return p.size_kb ? fmtBytes(p.size_kb) : ''
     case 'blur':
-      return p.blur != null ? `Blur ${Math.round(p.blur)}` : ''
+      return p.blur != null ? `Blur ${p.blur}` : ''
     default:
       return ''
   }
@@ -70,7 +70,7 @@ export function tileTitle(p: Photo): string {
     .filter(Boolean)
     .join(' · ')
   if (tech) lines.push(tech)
-  if (p.blur != null) lines.push(`Blur score ${Math.round(p.blur)}`)
+  if (p.blur != null) lines.push(`Blur score ${p.blur}`)
   if (p.has_raw || p.has_orig) lines.push(`${[p.has_raw && 'RAW', p.has_orig && 'Original'].filter(Boolean).join(' + ')} kept`)
   return lines.join('\n')
 }

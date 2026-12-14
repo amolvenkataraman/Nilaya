@@ -324,24 +324,40 @@ class PhotoFile:
     def gen_thumbnail(self, only_get_dims=False):
         from PIL import Image, ImageOps, UnidentifiedImageError
 
+        from photos.models import SCREENSHOT
+        from photos.screenshots import detect, screens
+
         thumb_path = self.get_thumb_filepath()
         fields = ["thumb_version", "thumbnail_width", "thumbnail_height", "main_color"]
         try:
             if not only_get_dims:
                 if os.path.exists(thumb_path):
                     self.thumb_version = (self.thumb_version or 0) + 1  # a new URL for the new thumbnail
+                screenshot = self.kind == SCREENSHOT
+                # Its first thumbnail as a screenshot (new, or moved from photos): the app its name gives. Not on
+                # later ones (device set by then), so an app taken off by hand stays off.
+                if screenshot and not self.device:
+                    self.app = self.app or detect.app_from_name(self.filepath)
+                monitors = 0
                 if not self.video:
                     with imaging.open_image(self.get_filepath()) as original:
                         # JPEGs decode straight at 1/2-1/8 of their size: a 200 MP shot is 600 MB in full.
                         original.draft(None, (1000, 1000))
                         img = ImageOps.exif_transpose(original)
-                        img.thumbnail(self.thumbnail_box(), Image.Resampling.LANCZOS)
+                        if screenshot:
+                            self.monitors = screens.read_monitors(img, self.monitors)
+                            monitors = len(self.monitors["boxes"]) if self.monitors else 0
+                        img.thumbnail(self.thumbnail_box(monitors), Image.Resampling.LANCZOS)
                         img.save(thumb_path, "WEBP", quality=85)
 
                 else:
                     self.width, self.height, self.length, self.framerate = generate_video_thumbnail(
                         self.get_filepath(), thumb_path, self.thumbnail_box())
                     fields += ["width", "height", "length", "framerate"]
+                if screenshot:
+                    software = (self.photo_exif_tags or {}).get("Software")
+                    self.device = screens.device(self.width, self.height, software, monitors)
+                    fields += ["app", "device", "monitors"]
 
             # Open the saved thumbnail and get dimensions
             with Image.open(thumb_path, formats=["WEBP"]) as thumb:

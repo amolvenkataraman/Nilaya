@@ -1,6 +1,6 @@
 // Select mode on the Screenshots page: its selection (the photo grids' model: Shift ranges, one store the tiles
-// subscribe to) and its action bar, the photo grids' SelectBar with screenshots' own actions: download,
-// hide/unhide, move to Photos, delete. Screenshots can't join albums or be shared.
+// subscribe to) and its action bar, the photo grids' SelectBar with screenshots' own actions: download, set the
+// app, hide/unhide, move to Photos, delete. Screenshots can't join albums or be shared.
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Icon } from '../../../components/Icon'
@@ -10,6 +10,7 @@ import { plural } from '../../../lib/format'
 import { downloadFiles, useHiddenMode } from '../actions'
 import { label, SelectBar } from '../SelectionBar'
 import { createSelection } from '../store'
+import { AppDialog } from './AppDialog'
 import { deleteShots, hideShots, moveToPhotos, type Shot } from './api'
 
 export const shotSelection = createSelection<Shot>((s) => s.id)
@@ -19,6 +20,7 @@ export function ShotsBar() {
   const qc = useQueryClient()
   const hiddenMode = useHiddenMode().data?.show ?? false
   const [del, setDel] = useState(false)
+  const [naming, setNaming] = useState(false)
   if (!s.mode) return null
   const picked = [...s.picked.values()]
   const ids = picked.map((p) => p.id)
@@ -29,6 +31,10 @@ export function ShotsBar() {
       <Button size="sm" onClick={() => downloadFiles(picked.map((p) => safeHref(p.url)))}>
         <Icon name="arrowDown" size={14} />
         <span className={label}>Download</span>
+      </Button>
+      <Button size="sm" onClick={() => setNaming(true)} title="Say which app these were taken in (or rename an app)">
+        <Icon name="apps" size={14} />
+        <span className={label}>App…</span>
       </Button>
       <Button size="sm" onClick={() => hideShots(qc, ids, true).then(then)} title="Hide (shown only in show-hidden mode)">
         <Icon name="ban" size={14} />
@@ -55,6 +61,14 @@ export function ShotsBar() {
       <Button variant="ghost" size="sm" onClick={shotSelection.clear}>
         Clear
       </Button>
+      {naming && (
+        <AppDialog
+          ids={ids}
+          current={new Set(picked.map((p) => p.app)).size === 1 ? picked[0].app : ''}
+          onClose={() => setNaming(false)}
+          onDone={() => shotSelection.setMode(false)}
+        />
+      )}
       <Confirm
         open={del}
         onClose={() => setDel(false)}

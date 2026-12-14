@@ -1,20 +1,27 @@
-// The screenshot viewer's details panel: when, the file, its library and the app it came from. No camera, place or
-// objects: screenshots have none.
+// The screenshot viewer's details panel: when, the file and its resolution, its library, the device and the app it
+// came from (named or renamed here). No camera, place or objects: screenshots have none.
 import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link } from 'react-router'
-import { chipClass } from '../../../components/ui'
+import { Icon } from '../../../components/Icon'
+import { Button, chipClass } from '../../../components/ui'
 import { fmtDate, fmtTime } from '../../../lib/dates'
 import { fmtBytes } from '../../../lib/format'
 import { badges, DetailsAside, row } from '../InfoPanel'
 import { fmtDuration } from '../util'
-import { type Shot, type ShotDetail, shotQuery } from './api'
+import { AppDialog } from './AppDialog'
+import { DEVICE_LABELS, fmtResolution, type Shot, type ShotDetail, shotQuery, useEditable } from './api'
 import { shotsHref } from './ShotsToolbar'
 
 export function ShotInfo({ shot, onClose }: { shot: Shot; onClose: () => void }) {
   const q = useQuery(shotQuery(shot.id))
   const d: Shot & Partial<ShotDetail> = { ...shot, ...(q.data ?? {}) }
   const when = d.date_taken ? new Date(d.date_taken) : null
-  const filter = (key: 'library' | 'app', value: string) => shotsHref(new URLSearchParams({ [key]: value }))
+  const filter = (key: 'library' | 'app' | 'device' | 'resolution', value: string) => shotsHref(new URLSearchParams({ [key]: value }))
+  const editable = useEditable(d.library_id)
+  const [naming, setNaming] = useState(false)
+  const device = d.monitors.length ? 'monitors' : d.device
+  const chip = chipClass({ interactive: true })
   return (
     <DetailsAside onClose={onClose}>
       {when &&
@@ -32,35 +39,52 @@ export function ShotInfo({ shot, onClose }: { shot: Shot; onClose: () => void })
             {d.filename || 'Screenshot'}
           </div>
           <div className="text-muted tabular-nums">
-            {[
-              d.width && d.height ? `${d.width} × ${d.height}` : '',
-              d.size_kb ? fmtBytes(d.size_kb) : '',
-              d.video && d.length ? fmtDuration(d.length) : '',
-            ]
-              .filter(Boolean)
-              .join(' · ')}
+            {[d.size_kb ? fmtBytes(d.size_kb) : '', d.video && d.length ? fmtDuration(d.length) : ''].filter(Boolean).join(' · ')}
           </div>
-          {d.mimetype && (
-            <div className={badges}>
-              <span className={chipClass()}>{d.mimetype.replace(/^\w+\//, '').toUpperCase()}</span>
-            </div>
-          )}
+          <div className={badges}>
+            {d.width && d.height && (
+              <Link className={chip} to={filter('resolution', `${d.width}x${d.height}`)} onClick={onClose} title="Screenshots of this size">
+                {fmtResolution(d.width, d.height)}
+              </Link>
+            )}
+            {d.mimetype && <span className={chipClass()}>{d.mimetype.replace(/^\w+\//, '').toUpperCase()}</span>}
+          </div>
         </>,
         'file',
       )}
       {row(
         'folder',
         <div className={badges}>
-          <Link className={chipClass({ interactive: true })} to={filter('library', String(d.library_id))} onClick={onClose}>
+          <Link className={chip} to={filter('library', String(d.library_id))} onClick={onClose}>
             {d.library}
           </Link>
-          {d.app && (
-            <Link className={chipClass({ interactive: true })} to={filter('app', d.app)} onClick={onClose}>
-              {d.app}
+          {device && (
+            <Link className={chip} to={filter('device', device)} onClick={onClose}>
+              {DEVICE_LABELS[device]}
             </Link>
           )}
         </div>,
         'lib',
+      )}
+      {row(
+        'apps',
+        <div className="flex flex-wrap items-center gap-1.5">
+          {d.app ? (
+            <Link className={chip} to={filter('app', d.app)} onClick={onClose} title={`Every screenshot from ${d.app}`}>
+              {d.app}
+            </Link>
+          ) : (
+            <span className="text-muted">No app</span>
+          )}
+          {editable && (
+            <Button size="sm" variant="ghost" onClick={() => setNaming(true)}>
+              <Icon name="edit" size={13} />
+              {d.app ? 'Change' : 'Name the app'}
+            </Button>
+          )}
+          {naming && <AppDialog ids={[d.id]} current={d.app} onClose={() => setNaming(false)} />}
+        </div>,
+        'app',
       )}
       {d.hidden && row('ban', <span className={chipClass({ tone: 'warning' })}>Hidden: shown only in show-hidden mode</span>, 'hid')}
     </DetailsAside>
