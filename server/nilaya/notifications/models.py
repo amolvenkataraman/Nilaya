@@ -3,7 +3,7 @@ import uuid
 
 from django.db import IntegrityError, models
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 
 class Priority(models.IntegerChoices):
@@ -17,7 +17,7 @@ class Notification(models.Model):
     """One message for one user, shown in the bell menu and delivered to their channels."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, verbose_name='ID')
-    user = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='notification_user')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notification_user')
     title = models.CharField(max_length=128, null=False, blank=False)
     source = models.CharField(max_length=128, null=False, blank=False)  # app that sent it, e.g. "Calendar"
     description = models.TextField(null=True, blank=True)
@@ -54,7 +54,7 @@ class NotificationChannel(models.Model):
         WEBHOOK = "webhook", "Webhook (JSON, e.g. Home Assistant)"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="notification_channels")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="notification_channels")
     kind = models.CharField(max_length=16, choices=Kind.choices)
     name = models.CharField(max_length=64)
     config = models.JSONField(default=dict, blank=True)  # kind-specific: url, token, address, secret
@@ -73,7 +73,7 @@ class NotificationChannel(models.Model):
 
 class ReminderSettings(models.Model):
     """Automatic reminders (sent through the notifications above). 0 minutes = off."""
-    user = models.OneToOneField(ComptechUser, on_delete=models.CASCADE, related_name="reminder_settings")
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="reminder_settings")
     event_minutes = models.PositiveIntegerField(default=15)      # before timed events start
     deadline_minutes = models.PositiveIntegerField(default=1440)  # before calendar deadlines/assignments
     todo_minutes = models.PositiveIntegerField(default=60)       # before todos are due (if they have no own reminders)
@@ -91,7 +91,7 @@ class ReminderSettings(models.Model):
 
 class SentReminder(models.Model):
     """Dedupe key for automatic reminders (one row per thing reminded about, per occurrence)."""
-    user = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="+")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
     key = models.CharField(max_length=160)
     sent_on = models.DateTimeField(auto_now_add=True, db_index=True)
 

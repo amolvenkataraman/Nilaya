@@ -1,4 +1,4 @@
-"""/api/v2/photos/people: an account's own people (photos/people.py). Everything here reads and writes only the
+"""/api/v3/photos/people: an account's own people (photos/people.py). Everything here reads and writes only the
 signed-in account's Person and FaceAssignment rows; faces come only from photos it sees through its libraries.
 A face's picture is cut by the client from a picture plus the box (FaceOut): a photo's existing thumbnail, or for
 a video the frame the face was found in (/photos/faces/{id}/picture, read from the video when asked for). A person's
@@ -37,7 +37,7 @@ class FaceOut(Schema):
 
 def picture_url(face):
     """A video face's picture (the frame it was found in, face_picture); None for a photo's."""
-    return None if face.frame is None else f"/api/v2/photos/faces/{face.id}/picture?v={face.frame}"
+    return None if face.frame is None else f"/api/v3/photos/faces/{face.id}/picture?v={face.frame}"
 
 
 def face_out(face, cover=False):
@@ -47,7 +47,7 @@ def face_out(face, cover=False):
     aspect = round((p.thumbnail_width or 200) / (p.thumbnail_height or 200), 4)
     if cover:
         return {"id": face.id, "photo_id": p.id, "aspect": 1, "box": people.cover_box(box, aspect),
-                "thumb_url": f"/api/v2/photos/faces/{face.id}/cover?v={'.'.join(map(str, box))}"}
+                "thumb_url": f"/api/v3/photos/faces/{face.id}/cover?v={'.'.join(map(str, box))}"}
     return {"id": face.id, "photo_id": p.id, "thumb_url": picture_url(face) or signed.thumb_url(p), "box": box,
             "aspect": aspect}
 

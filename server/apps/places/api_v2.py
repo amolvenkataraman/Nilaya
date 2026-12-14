@@ -1,4 +1,4 @@
-"""/api/v2/places/: saved places in groups (your own groups plus public ones, read-only).
+"""/api/v3/places/: saved places in groups (your own groups plus public ones, read-only).
 
 Photo-derived features (photos here, visits, suggestions, most visited) live in places/api_photos.py, mounted only
 while the places.photos integration is on (nilaya/registry.py).

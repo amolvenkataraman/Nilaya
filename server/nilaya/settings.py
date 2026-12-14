@@ -201,7 +201,7 @@ TEMPLATES = [{
     ]},
 }]
 
-AUTH_USER_MODEL = 'users.ComptechUser'
+AUTH_USER_MODEL = 'users.User'
 AUTH_PASSWORD_VALIDATORS = [{'NAME': f'django.contrib.auth.password_validation.{v}'} for v in (
     'UserAttributeSimilarityValidator', 'MinimumLengthValidator', 'CommonPasswordValidator', 'NumericPasswordValidator')]
 LOGIN_URL = '/login'  # the app's sign-in page (nilaya/spa.py)

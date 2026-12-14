@@ -2,7 +2,7 @@
 
 from django.test import TestCase
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from nilaya.testing import built_app
 
@@ -23,7 +23,7 @@ class SpaTests(TestCase):
         self.assertEqual(r["Cache-Control"], "no-cache")
         self.assertIn("script-src 'self'", r["Content-Security-Policy"])
         self.assertEqual(self.client.get("/photos/upload/").status_code, 404)  # removed upload portal
-        self.client.force_login(ComptechUser.objects.create_user("amy", password="pw"))
+        self.client.force_login(User.objects.create_user("amy", password="pw"))
         self.assertContains(self.client.get("/places"), '<meta name="nilaya-session" content="1">')
         self.assertEqual(self.client.get("/photos/upload").status_code, 404)
 
@@ -50,7 +50,7 @@ class SpaTests(TestCase):
             self.assertEqual(local_path(url), expected, repr(url))
 
     def test_reserved_prefixes_are_never_the_app(self):
-        for path in ("/api/v2/nope", "/feeds/nope.ics", "/static/nope.js", "/.well-known/x", "/.well-known/ocm",
+        for path in ("/api/v3/nope", "/feeds/nope.ics", "/static/nope.js", "/.well-known/x", "/.well-known/ocm",
                      "/.well-known/nilaya", "/ocm", "/ocm/shares", "/ocm-provider", "/ocm-provider/"):  # federation's
             self.assertEqual(self.client.get(path).status_code, 404, path)
         self.assertEqual(self.client.get("/admin/").status_code, 302)  # to the sign-in page
@@ -76,13 +76,13 @@ class SpaTests(TestCase):
         self.assertRedirects(self.client.get("/admin/password_change/"), "/settings#set-password",
                              fetch_redirect_response=False)
 
-        self.client.force_login(ComptechUser.objects.create_user("amy", password="pw"))
+        self.client.force_login(User.objects.create_user("amy", password="pw"))
         r = self.client.get("/admin/", follow=True)  # signed in, not staff: refused, not sent round again
         self.assertEqual(r.status_code, 403)
 
-        self.client.force_login(ComptechUser.objects.create_user("root", password="pw", is_staff=True, is_superuser=True))
+        self.client.force_login(User.objects.create_user("root", password="pw", is_staff=True, is_superuser=True))
         self.assertEqual(self.client.get("/admin/").status_code, 200)
         self.assertRedirects(self.client.get("/admin/login/", {"next": "/admin/users/"}), "/admin/users/",
                              fetch_redirect_response=False)
         self.assertEqual(self.client.post("/admin/logout/").status_code, 200)
-        self.assertEqual(self.client.get("/api/v2/me").status_code, 401)
+        self.assertEqual(self.client.get("/api/v3/me").status_code, 401)

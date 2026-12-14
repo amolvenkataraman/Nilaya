@@ -98,7 +98,7 @@ export const clockMinutes = (t: string) => {
 /** The account's time zone (Settings › Profile); undefined, meaning the browser's own (lib/zones' fast path), when
  *  it's the same, unset or unknown to this browser. */
 export function useAccountZone(): Zone {
-  const tz = useMe().data?.timezone
+  const tz = useMe().data?.time_zone
   return validZone(tz) && tz !== HOME_ZONE ? tz : undefined
 }
 

@@ -18,7 +18,7 @@ import uuid
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from . import matching as M
 from . import profiles
@@ -120,7 +120,7 @@ def clean(data):
         name = (data["username"] or "").strip()
         out["user"] = None
         if name:
-            out["user"] = ComptechUser.objects.filter(username=name).first()
+            out["user"] = User.objects.filter(username=name).first()
             if out["user"] is None:
                 raise ValueError("No account with that username")
     return out

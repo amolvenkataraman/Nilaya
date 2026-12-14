@@ -26,7 +26,7 @@ import { allZones } from '../../lib/zones'
 import { userPath } from '../users/UserLink'
 import { PictureDialog } from './PictureDialog'
 
-type Form = { username: string; first_name: string; last_name: string; description: string; birthday: string; timezone: string }
+type Form = { username: string; first_name: string; last_name: string; description: string; birthday: string; time_zone: string }
 
 const toForm = (me: Me): Form => ({
   username: me.username ?? '',
@@ -34,7 +34,7 @@ const toForm = (me: Me): Form => ({
   last_name: me.last_name ?? '',
   description: me.description ?? '',
   birthday: me.birthday ?? '',
-  timezone: me.timezone ?? '',
+  time_zone: me.time_zone ?? '',
 })
 
 export function ProfileSection({ me }: { me: Me }) {
@@ -44,7 +44,7 @@ export function ProfileSection({ me }: { me: Me }) {
   const initial = useMemo(() => toForm(me), [me])
   const [form, setForm] = useState<Form>(initial)
   useEffect(() => setForm(initial), [initial])
-  const zones = allZones(me.timezone)
+  const zones = allZones(me.time_zone)
   const dirtyKeys = (Object.keys(form) as (keyof Form)[]).filter((k) => form[k] !== initial[k])
   const dirty = dirtyKeys.length > 0
   const set = (k: keyof Form) => (e: { target: { value: string } }) => {
@@ -127,8 +127,8 @@ export function ProfileSection({ me }: { me: Me }) {
           <Input id="pf-bday" type="date" value={form.birthday} onChange={set('birthday')} />
         </SettingRow>
         <SettingRow label="Time zone" hint="Used for reminders and quick-add dates" htmlFor="pf-tz" control="fill">
-          <Select id="pf-tz" value={form.timezone} onChange={set('timezone')}>
-            {!form.timezone && <option value="">Not set</option>}
+          <Select id="pf-tz" value={form.time_zone} onChange={set('time_zone')}>
+            {!form.time_zone && <option value="">Not set</option>}
             {zones.map((z) => (
               <option key={z} value={z}>
                 {z.replace(/_/g, ' ')}

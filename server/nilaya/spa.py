@@ -30,7 +30,7 @@ INDEX = Path(settings.REPO_DIR) / "frontend" / "dist" / "index.html"
 
 # Never served by the app (nilaya/urls.py keeps them out of the catch-all): unknown paths there 404.
 # ocm and ocm-provider: Open Cloud Mesh, standard federation (the legacy discovery path and the protocol's endpoints).
-# Nilaya Link, the family tier, needs nothing more: it lives under api/v2/federation/ and .well-known/nilaya.
+# Nilaya Link, the family tier, needs nothing more: it lives under api/v3/federation/ and .well-known/nilaya.
 RESERVED = ("api", "admin", "static", "media", "private", "photo_cdn", "photo_view", "feeds", ".well-known", "dav",
             "ocm", "ocm-provider")
 

@@ -395,7 +395,7 @@ def clean_icon(value):
     if value in (None, ""):
         return None
     if value not in ICONS:
-        raise ValueError("Unknown icon (see /api/v2/calendar/icons)")
+        raise ValueError("Unknown icon (see /api/v3/calendar/icons)")
     return value
 
 

@@ -1,4 +1,4 @@
-"""/api/v2/photos/: browse (places, cameras, objects), stats, storage and superlatives.
+"""/api/v3/photos/: browse (places, cameras, objects), stats, storage and superlatives.
 
 Superlatives: rankings across the libraries you see.
 

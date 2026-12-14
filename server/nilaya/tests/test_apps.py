@@ -22,19 +22,19 @@ from django.utils import timezone
 
 from nilaya import registry
 from nilaya.testing import built_app
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 ALL_APPS = [a for a in registry.APPS if a in registry.SWITCHABLE]  # Home and Notifications are core: always on
 CORE_APPS = set(registry.APPS) - set(ALL_APPS)
 # One cheap signed-in GET per app (200 for a new user), and the page it opens at.
 SMOKE = {
-    "calendar": "/api/v2/calendar/calendars",
-    "tasks": "/api/v2/tasks/overview",
-    "habits": "/api/v2/habits/",
-    "contacts": "/api/v2/contacts/",
-    "photos": "/api/v2/photos/summary",
-    "places": "/api/v2/places/groups",
-    "notifications": "/api/v2/notifications/unread-count",
+    "calendar": "/api/v3/calendar/calendars",
+    "tasks": "/api/v3/tasks/overview",
+    "habits": "/api/v3/habits/",
+    "contacts": "/api/v3/contacts/",
+    "photos": "/api/v3/photos/summary",
+    "places": "/api/v3/places/groups",
+    "notifications": "/api/v3/notifications/unread-count",
 }
 _URLCONFS = {}
 
@@ -173,7 +173,7 @@ class RegistryTests(SimpleTestCase):
         self.assertTrue(registry.Switches(["calendar"]).admin_hidden(Event))
         self.assertFalse(registry.Switches(["calendar"]).admin_hidden(Todo))
         self.assertFalse(tasks_off.admin_hidden(Habit))
-        self.assertFalse(tasks_off.admin_hidden(ComptechUser))
+        self.assertFalse(tasks_off.admin_hidden(User))
 
 
 class CommandTests(SimpleTestCase):
@@ -213,7 +213,7 @@ class CommandTests(SimpleTestCase):
 class SignedIn(TestCase):
     def setUp(self):
         self.enterContext(built_app())
-        self.user = ComptechUser.objects.create_user("kim", password="pw", is_staff=True, is_superuser=True)
+        self.user = User.objects.create_user("kim", password="pw", is_staff=True, is_superuser=True)
         self.client.force_login(self.user)
 
     def get(self, path, **kw):
@@ -228,18 +228,18 @@ class AppOffTests(SignedIn):
         spec = registry.APPS[app]
         if app in SMOKE:
             self.assertEqual(self.get(SMOKE[app]).status_code, 404, app)
-            self.assertEqual(self.get(f"/api/v2/{app}/guide.md").status_code, 404, app)
+            self.assertEqual(self.get(f"/api/v3/{app}/guide.md").status_code, 404, app)
         for route in spec.get("routes", ()):
             self.assertEqual(self.get(f"/{route}").status_code, 404, route)
             self.assertEqual(self.get(f"/{route}/anything").status_code, 404, route)
         for scope in spec.get("scopes", ()):
-            r = self.post("/api/v2/keys/", {"name": "k", "scopes": [f"{scope}:read"]})
+            r = self.post("/api/v3/keys/", {"name": "k", "scopes": [f"{scope}:read"]})
             self.assertEqual(r.status_code, 400, scope)
-            self.assertNotIn(scope, {a["app"] for a in self.get("/api/v2/keys/apps").json()})
+            self.assertNotIn(scope, {a["app"] for a in self.get("/api/v3/keys/apps").json()})
         for name in spec.get("beat", ()):
             self.assertNotIn(name, switches.schedule(settings.CELERY_BEAT_SCHEDULE))
         for kind in spec.get("feeds", ()):
-            self.assertEqual(self.post("/api/v2/feeds/", {"kind": kind, "name": "x"}).status_code, 404)
+            self.assertEqual(self.post("/api/v3/feeds/", {"kind": kind, "name": "x"}).status_code, 404)
         owned = [m for m in admin.site._registry if registry.owner(m) == app]
         for model in owned:
             self.assertEqual(self.get(f"/admin/{model._meta.app_label}/{model._meta.model_name}/").status_code, 404, model)
@@ -255,7 +255,7 @@ class AppOffTests(SignedIn):
                 for other in SMOKE:
                     if other != app:
                         self.assertEqual(self.get(SMOKE[other]).status_code, 200, f"{other} with {app} off")
-                self.assertEqual(self.get("/api/v2/me").status_code, 200)
+                self.assertEqual(self.get("/api/v3/me").status_code, 200)
                 self.assertEqual(self.get("/admin/").status_code, 200)
 
     def test_only_one_app_on(self):
@@ -271,8 +271,8 @@ class AppOffTests(SignedIn):
                 for i in switches.integrations:  # only those between the core apps and this one
                     self.assertLessEqual(set(registry.INTEGRATIONS[i]["requires"]), CORE_APPS | {app}, i)
                 self.assertEqual(self.get("/").status_code, 200)
-                self.assertEqual(self.get("/api/v2/me").status_code, 200)
-                self.assertEqual(self.get("/api/v2/openapi.json").status_code, 200)
+                self.assertEqual(self.get("/api/v3/me").status_code, 200)
+                self.assertEqual(self.get("/api/v3/openapi.json").status_code, 200)
 
     def test_all_on_has_no_meta_and_everything_answers(self):
         page = self.get("/settings").content.decode()
@@ -281,29 +281,29 @@ class AppOffTests(SignedIn):
             self.assertEqual(self.get(path).status_code, 200, path)
 
     def test_a_key_for_an_app_that_is_switched_off_grants_nothing(self):
-        r = self.post("/api/v2/keys/", {"name": "k", "scopes": ["photos:read", "tasks:read"]})
+        r = self.post("/api/v3/keys/", {"name": "k", "scopes": ["photos:read", "tasks:read"]})
         token = r.json()["token"]
         key_id = r.json()["key"]["id"]
         self.client.logout()
         auth = {"HTTP_AUTHORIZATION": f"Bearer {token}"}
-        self.assertEqual(self.get("/api/v2/photos/summary", **auth).status_code, 200)
+        self.assertEqual(self.get("/api/v3/photos/summary", **auth).status_code, 200)
         with switched("photos"):
-            self.assertEqual(self.get("/api/v2/photos/summary", **auth).status_code, 404)
-            self.assertEqual(self.get("/api/v2/tasks/overview", **auth).status_code, 200)
+            self.assertEqual(self.get("/api/v3/photos/summary", **auth).status_code, 404)
+            self.assertEqual(self.get("/api/v3/tasks/overview", **auth).status_code, 200)
             self.client.force_login(self.user)
             # Editing the key keeps its scope for when Photos is back.
-            r = self.client.patch(f"/api/v2/keys/{key_id}", {"name": "renamed", "scopes": ["tasks:write"]},
+            r = self.client.patch(f"/api/v3/keys/{key_id}", {"name": "renamed", "scopes": ["tasks:write"]},
                                   content_type="application/json")
             self.assertEqual(r.status_code, 200, r.content)
             self.assertEqual(sorted(r.json()["scopes"]), ["photos:read", "tasks:write"])
 
     def test_a_feed_of_an_app_that_is_off_is_gone(self):
-        r = self.post("/api/v2/feeds/", {"kind": "tasks", "name": "Phone"})
+        r = self.post("/api/v3/feeds/", {"kind": "tasks", "name": "Phone"})
         path = "/" + r.json()["url"].split("://", 1)[-1].split("/", 1)[1]
         self.assertEqual(self.get(path).status_code, 200)
         with switched("tasks"):
             self.assertEqual(self.get(path).status_code, 404)
-            self.assertEqual(self.get("/api/v2/feeds/").json(), [])
+            self.assertEqual(self.get("/api/v3/feeds/").json(), [])
         with switched("calendar", "tasks"):
             self.assertEqual(self.get(path).status_code, 404)  # no feed app on: /feeds/ isn't mounted at all
 
@@ -334,7 +334,7 @@ class AppOffTests(SignedIn):
 
     def test_place_search_while_an_app_that_uses_placewise_is_on(self):
         from nilaya.geo import service
-        search = "/api/v2/places/geocode?q=Toronto"
+        search = "/api/v3/places/geocode?q=Toronto"
         with mock.patch.object(service, "_client") as client:
             client.return_value.find.return_value = []
             for off in ((), ("places",), ("photos",)):
@@ -342,7 +342,7 @@ class AppOffTests(SignedIn):
                     self.assertEqual(self.get(search).status_code, 200, off)
             with switched("places", "photos"):
                 self.assertEqual(self.get(search).status_code, 404)
-                self.assertNotIn("placewise", self.get("/api/v2/maintenance/jobs").json()["services"])
+                self.assertNotIn("placewise", self.get("/api/v3/maintenance/jobs").json()["services"])
                 calls = client.call_count
                 with self.assertRaises(service.Unavailable):
                     service.lookup(43.6, -79.4)
@@ -352,7 +352,7 @@ class AppOffTests(SignedIn):
 class IntegrationTests(SignedIn):
     def setUp(self):
         super().setUp()
-        self.cal = self.post("/api/v2/calendar/calendars", {"name": "Home"}).json()["id"]
+        self.cal = self.post("/api/v3/calendar/calendars", {"name": "Home"}).json()["id"]
         start = timezone.now() + datetime.timedelta(hours=2)
         self.event_body = {"calendar_id": self.cal, "name": "Dentist", "start": start.isoformat(),
                            "end": (start + datetime.timedelta(hours=1)).isoformat()}
@@ -360,42 +360,42 @@ class IntegrationTests(SignedIn):
     def test_calendar_tasks(self):
         from apps.calendar.models import Todo
         Todo.objects.create(user=self.user, name="Pay rent", complete_by=timezone.now() + datetime.timedelta(hours=3))
-        event = self.post("/api/v2/calendar/events", self.event_body).json()
-        kinds = {i["kind"] for i in self.get("/api/v2/calendar/agenda?include_overdue=true").json()}
+        event = self.post("/api/v3/calendar/events", self.event_body).json()
+        kinds = {i["kind"] for i in self.get("/api/v3/calendar/agenda?include_overdue=true").json()}
         self.assertIn("todo", kinds)
-        self.assertIsNotNone(self.get("/api/v2/calendar/insights").json()["todos"])
+        self.assertIsNotNone(self.get("/api/v3/calendar/insights").json()["todos"])
         with switched("calendar.tasks"):
-            kinds = {i["kind"] for i in self.get("/api/v2/calendar/agenda?include_overdue=true").json()}
+            kinds = {i["kind"] for i in self.get("/api/v3/calendar/agenda?include_overdue=true").json()}
             self.assertNotIn("todo", kinds)
-            self.assertIsNone(self.get("/api/v2/calendar/insights").json()["todos"])
-            self.assertEqual(self.client.post(f"/api/v2/tasks/from-event/{event['id']}").status_code, 404)
-        self.assertEqual(self.client.post(f"/api/v2/tasks/from-event/{event['id']}").status_code, 201)
+            self.assertIsNone(self.get("/api/v3/calendar/insights").json()["todos"])
+            self.assertEqual(self.client.post(f"/api/v3/tasks/from-event/{event['id']}").status_code, 404)
+        self.assertEqual(self.client.post(f"/api/v3/tasks/from-event/{event['id']}").status_code, 201)
 
     def test_calendar_photos(self):
-        self.assertIsNotNone(self.get("/api/v2/calendar/insights").json()["photos"])
+        self.assertIsNotNone(self.get("/api/v3/calendar/insights").json()["photos"])
         with switched("calendar.photos"):
-            self.assertIsNone(self.get("/api/v2/calendar/insights").json()["photos"])
+            self.assertIsNone(self.get("/api/v3/calendar/insights").json()["photos"])
         with switched("photos"):
-            self.assertIsNone(self.get("/api/v2/calendar/insights").json()["photos"])
+            self.assertIsNone(self.get("/api/v3/calendar/insights").json()["photos"])
 
     def test_calendar_places(self):
-        group = self.post("/api/v2/places/groups", {"name": "Mine"}).json()["id"]
-        place = self.post("/api/v2/places/", {"group_id": group, "name": "Clinic", "latitude": 43.4,
+        group = self.post("/api/v3/places/groups", {"name": "Mine"}).json()["id"]
+        place = self.post("/api/v3/places/", {"group_id": group, "name": "Clinic", "latitude": 43.4,
                                              "longitude": -80.5}).json()["id"]
-        made = self.post("/api/v2/calendar/events", {**self.event_body, "place_id": place}).json()
+        made = self.post("/api/v3/calendar/events", {**self.event_body, "place_id": place}).json()
         self.assertEqual(made["place"]["name"], "Clinic")
         with switched("places"):
-            shown = self.get(f"/api/v2/calendar/events/{made['id']}").json()
+            shown = self.get(f"/api/v3/calendar/events/{made['id']}").json()
             self.assertIsNone(shown["place"])
-            other = self.post("/api/v2/calendar/events", {**self.event_body, "place_id": place})
+            other = self.post("/api/v3/calendar/events", {**self.event_body, "place_id": place})
             self.assertEqual(other.status_code, 201)
             self.assertIsNone(other.json()["place"])
 
     def test_calendar_contacts(self):
         from apps.contacts.models import Person
         person = Person.objects.create(owner=self.user, first_name="Ana")
-        event = self.post("/api/v2/calendar/events", self.event_body).json()
-        url = f"/api/v2/calendar/events/{event['id']}/attendees"
+        event = self.post("/api/v3/calendar/events", self.event_body).json()
+        url = f"/api/v3/calendar/events/{event['id']}/attendees"
         self.assertEqual(self.post(url, {"contact_id": str(person.id)}).status_code, 201)
         with switched("calendar.contacts"):
             self.assertEqual(self.post(url, {"contact_id": str(person.id)}).status_code, 400)
@@ -406,7 +406,7 @@ class IntegrationTests(SignedIn):
         from apps.photos.models import Person
         contact = Contact.objects.create(owner=self.user, first_name="Ana")
         person = Person.objects.create(owner=self.user, name="A", contact=contact, centroid=bytes(512))
-        url = f"/api/v2/photos/people/{person.id}"
+        url = f"/api/v3/photos/people/{person.id}"
         self.assertEqual(person.label, contact.name)
         with switched("photos.contacts"):
             self.assertIsNone(person.linked)
@@ -417,23 +417,23 @@ class IntegrationTests(SignedIn):
         self.assertEqual(r.status_code, 200, r.content)
 
     def test_places_photos(self):
-        near = "/api/v2/places/photos-near?latitude=43.4&longitude=-80.5"
+        near = "/api/v3/places/photos-near?latitude=43.4&longitude=-80.5"
         self.assertEqual(self.get(near).status_code, 200)
         with switched("photos"):
             self.assertEqual(self.get(near).status_code, 404)
-            self.assertEqual(self.get("/api/v2/places/suggestions").status_code, 404)
-            stats = self.get("/api/v2/places/stats")
+            self.assertEqual(self.get("/api/v3/places/suggestions").status_code, 404)
+            stats = self.get("/api/v3/places/stats")
             self.assertEqual(stats.status_code, 200)
             self.assertEqual(stats.json()["most_visited"], [])
 
     def test_a_places_key_gets_places_stats_with_or_without_photos(self):
-        token = self.post("/api/v2/keys/", {"name": "Map", "scopes": ["places:read"]}).json()["token"]
+        token = self.post("/api/v3/keys/", {"name": "Map", "scopes": ["places:read"]}).json()["token"]
         self.client.logout()
         auth = {"HTTP_AUTHORIZATION": f"Bearer {token}"}
-        r = self.get("/api/v2/places/stats", **auth)
+        r = self.get("/api/v3/places/stats", **auth)
         self.assertEqual((r.status_code, r.json()["most_visited"]), (200, []))  # most visited needs photos:read
         with switched("places.photos"):
-            self.assertEqual(self.get("/api/v2/places/stats", **auth).status_code, 200)
+            self.assertEqual(self.get("/api/v3/places/stats", **auth).status_code, 200)
 
     def test_automatic_reminders_run_only_their_parts(self):
         from apps.tasks import auto_reminders
@@ -448,6 +448,6 @@ class IntegrationTests(SignedIn):
 
     def test_todos_keep_working_without_calendar(self):
         with switched("calendar"):
-            r = self.post("/api/v2/tasks/quick", {"text": "Buy milk tomorrow"})
+            r = self.post("/api/v3/tasks/quick", {"text": "Buy milk tomorrow"})
             self.assertEqual(r.status_code, 201, r.content)
-            self.assertEqual(self.get("/api/v2/tasks/overview").status_code, 200)
+            self.assertEqual(self.get("/api/v3/tasks/overview").status_code, 200)

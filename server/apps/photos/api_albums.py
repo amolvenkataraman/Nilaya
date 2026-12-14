@@ -1,4 +1,4 @@
-"""/api/v2/photos/albums: shared albums (create, edit, cover, members, photos in them)."""
+"""/api/v3/photos/albums: shared albums (create, edit, cover, members, photos in them)."""
 
 import datetime
 import uuid
@@ -157,11 +157,11 @@ def album_members(request, album_id: uuid.UUID):
 @router.post("/albums/{uuid:album_id}/members", response={201: dict}, summary="Share an album with someone (owner)")
 def add_album_member(request, album_id: uuid.UUID, payload: MemberIn):
     from nilaya.notifications.service import notify
-    from nilaya.users.models import ComptechUser
+    from nilaya.users.models import User
 
     from .models import ShareAlbum_Subscriber
     a = _own_share_album(request.user, album_id)
-    target = get_object_or_404(ComptechUser, username=payload.username)
+    target = get_object_or_404(User, username=payload.username)
     if target.id == request.user.id or ShareAlbum_Subscriber.objects.filter(album=a, user=target).exists():
         raise HttpError(400, "They already have access")
     m = ShareAlbum_Subscriber.objects.create(album=a, user=target, subscribe_type=ROLE_TO_TYPE[payload.role])

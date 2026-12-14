@@ -1,4 +1,4 @@
-"""/api/v2/feeds/: private ICS feed URLs (browser session only). Only the kinds of the apps that are on exist here
+"""/api/v3/feeds/: private ICS feed URLs (browser session only). Only the kinds of the apps that are on exist here
 (nilaya/registry.py): a feed of an app that's off isn't listed, made or fetched, but is kept for when it's back."""
 
 import datetime

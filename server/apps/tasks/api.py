@@ -1,4 +1,4 @@
-"""/api/v2/tasks/: projects, kanban buckets, labels, tasks, comments, relations, reminders, saved views."""
+"""/api/v3/tasks/: projects, kanban buckets, labels, tasks, comments, relations, reminders, saved views."""
 
 from ninja import Router
 

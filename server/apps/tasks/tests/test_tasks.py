@@ -9,7 +9,7 @@ import pytz
 from django.test import TestCase
 
 from apps.calendar.models import Todo
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.tasks.service import parse_quick_add
 
@@ -40,14 +40,14 @@ class QuickAddTests(TestCase):
 
 class TaskApiTests(TestCase):
     def setUp(self):
-        self.owner = ComptechUser.objects.create_user("own", password="pw")
-        self.other = ComptechUser.objects.create_user("oth", password="pw")
+        self.owner = User.objects.create_user("own", password="pw")
+        self.other = User.objects.create_user("oth", password="pw")
         self.client.force_login(self.owner)
 
     def post(self, path, body=None, user=None):
         if user:
             self.client.force_login(user)
-        return self.client.post(f"/api/v2/tasks/{path}", body or {}, content_type="application/json")
+        return self.client.post(f"/api/v3/tasks/{path}", body or {}, content_type="application/json")
 
     def test_creator_loses_edit_rights_when_made_read_only(self):
         from apps.tasks.models import ProjectMember
@@ -55,7 +55,7 @@ class TaskApiTests(TestCase):
         ProjectMember.objects.create(project_id=p["id"], user=self.other, role=ProjectMember.Role.WRITE)
         t = self.post("", {"title": "Mine", "project_id": p["id"]}, user=self.other).json()
         ProjectMember.objects.filter(project_id=p["id"], user=self.other).update(role=ProjectMember.Role.READ)
-        r = self.client.patch(f"/api/v2/tasks/{t['id']}", {"title": "Changed"}, content_type="application/json")
+        r = self.client.patch(f"/api/v3/tasks/{t['id']}", {"title": "Changed"}, content_type="application/json")
         self.assertIn(r.status_code, (403, 404))
 
     def test_import_keeps_completion_and_creation_dates(self):
@@ -63,56 +63,56 @@ class TaskApiTests(TestCase):
         t = self.post("", {"title": "Old done task", "project_id": p["id"], "done": True, "done_at": "2025-03-04T10:00:00Z",
                            "created_at": "2025-02-01T09:00:00Z", "end": "2025-03-05T10:00:00Z", "ref": "vikunja:#12"}).json()
         self.assertEqual((t["done"], t["done_at"][:10], t["created_on"][:10], t["ref"]), (True, "2025-03-04", "2025-02-01", "vikunja:#12"))
-        self.assertEqual(self.client.get("/api/v2/tasks/overview").json()["done_today"], 0)  # history isn't "done today"
-        r = self.client.patch(f"/api/v2/tasks/{t['id']}", {"done_at": "2025-03-06T10:00:00Z"}, content_type="application/json").json()
+        self.assertEqual(self.client.get("/api/v3/tasks/overview").json()["done_today"], 0)  # history isn't "done today"
+        r = self.client.patch(f"/api/v3/tasks/{t['id']}", {"done_at": "2025-03-06T10:00:00Z"}, content_type="application/json").json()
         self.assertEqual(r["done_at"][:10], "2025-03-06")
         bad = self.post("", {"title": "Future", "done": True, "done_at": "2999-01-01T00:00:00Z"})
         self.assertEqual(bad.status_code, 400)
 
     def test_orphan_todos_land_in_the_inbox(self):
         Todo.objects.create(user=self.owner, name="From the calendar")
-        inbox = self.client.get("/api/v2/tasks/overview").json()["inbox_id"]
+        inbox = self.client.get("/api/v3/tasks/overview").json()["inbox_id"]
         self.assertEqual(str(Todo.objects.get().project_id), inbox)
 
     def test_reorder_and_quick_add_into_a_column(self):
         p = self.post("projects", {"name": "Board"}).json()
-        todo, doing, done = self.client.get(f"/api/v2/tasks/projects/{p['id']}/buckets").json()
+        todo, doing, done = self.client.get(f"/api/v3/tasks/projects/{p['id']}/buckets").json()
         q = self.post("quick", {"text": "Fix bug tomorrow !3", "project_id": p["id"], "bucket_id": doing["id"]}).json()
         self.assertEqual((q["bucket_id"], q["priority"]), (doing["id"], 15))
         a, b = self.post("", {"title": "A", "project_id": p["id"]}).json(), self.post("", {"title": "B", "project_id": p["id"]}).json()
         self.post(f"projects/{p['id']}/reorder", {"ids": [b["id"], q["id"], a["id"]]})
-        order = [t["title"] for t in self.client.get(f"/api/v2/tasks/?project={p['id']}&sort=position").json()["items"]]
+        order = [t["title"] for t in self.client.get(f"/api/v3/tasks/?project={p['id']}&sort=position").json()["items"]]
         self.assertEqual(order, ["B", "Fix bug", "A"])
 
     def test_renaming_a_label_to_one_you_have_is_refused(self):
         self.post("labels", {"name": "home"})
         work = self.post("labels", {"name": "work"}).json()
         for name in ("home", "HOME"):
-            r = self.client.patch(f"/api/v2/tasks/labels/{work['id']}", {"name": name}, content_type="application/json")
+            r = self.client.patch(f"/api/v3/tasks/labels/{work['id']}", {"name": name}, content_type="application/json")
             self.assertEqual(r.status_code, 400)
-        r = self.client.patch(f"/api/v2/tasks/labels/{work['id']}", {"name": "Work"}, content_type="application/json")
+        r = self.client.patch(f"/api/v3/tasks/labels/{work['id']}", {"name": "Work"}, content_type="application/json")
         self.assertEqual(r.json()["name"], "Work")  # its own name in other capitals is fine
 
     def test_a_label_name_with_an_ampersand_is_checked_as_saved(self):
         self.assertEqual(self.post("labels", {"name": "R&D"}).status_code, 201)
         self.assertEqual(self.post("labels", {"name": "r&d"}).status_code, 400)
         ops = self.post("labels", {"name": "ops"}).json()
-        r = self.client.patch(f"/api/v2/tasks/labels/{ops['id']}", {"name": "R&D"}, content_type="application/json")
+        r = self.client.patch(f"/api/v3/tasks/labels/{ops['id']}", {"name": "R&D"}, content_type="application/json")
         self.assertEqual(r.status_code, 400)
 
     def test_overview_can_include_projects_labels_and_views(self):
         self.post("labels", {"name": "home"})
-        r = self.client.get("/api/v2/tasks/overview?include=projects,labels,views").json()
+        r = self.client.get("/api/v3/tasks/overview?include=projects,labels,views").json()
         self.assertEqual((len(r["projects"]), [l["name"] for l in r["labels"]], r["views"]), (1, ["home"], []))
-        self.assertNotIn("projects", self.client.get("/api/v2/tasks/overview").json())
+        self.assertNotIn("projects", self.client.get("/api/v3/tasks/overview").json())
 
     def test_done_after_filter(self):
         t = self.post("", {"title": "Ship it", "percent": 40, "time_spent": 30}).json()
         self.assertEqual((t["percent"], t["time_spent"]), (40, 30))
         self.post(f"{t['id']}/done")
-        self.assertEqual(self.client.get("/api/v2/tasks/?done=true&done_after=2000-01-01T00:00:00Z").json()["total"], 1)
-        self.assertEqual(self.client.get("/api/v2/tasks/?done=true&done_after=2999-01-01T00:00:00Z").json()["total"], 0)
-        self.assertEqual(self.client.get("/api/v2/tasks/overview").json()["done_today"], 1)
+        self.assertEqual(self.client.get("/api/v3/tasks/?done=true&done_after=2000-01-01T00:00:00Z").json()["total"], 1)
+        self.assertEqual(self.client.get("/api/v3/tasks/?done=true&done_after=2999-01-01T00:00:00Z").json()["total"], 0)
+        self.assertEqual(self.client.get("/api/v3/tasks/overview").json()["done_today"], 1)
 
     def test_repeating_task_moves_forward_and_stays_open(self):
         due = "2026-11-04T09:00:00+00:00"
@@ -121,22 +121,22 @@ class TaskApiTests(TestCase):
         self.assertTrue(r["repeated"])
         self.assertFalse(r["task"]["done"])
         self.assertGreater(r["task"]["due"], due)
-        undone = self.client.post(f"/api/v2/tasks/{t['id']}/done?done=false").json()  # Undo puts the dates back
+        undone = self.client.post(f"/api/v3/tasks/{t['id']}/done?done=false").json()  # Undo puts the dates back
         self.assertEqual(dt_parse(undone["task"]["due"]), dt_parse(due))
         self.assertEqual(self.post("", {"title": "Someday", "priority": 0}).json()["priority_label"], "None")
 
     def test_done_column_sync_and_wip_limit(self):
         p = self.post("projects", {"name": "Reno"}).json()
-        todo, doing, done = self.client.get(f"/api/v2/tasks/projects/{p['id']}/buckets").json()
+        todo, doing, done = self.client.get(f"/api/v3/tasks/projects/{p['id']}/buckets").json()
         a = self.post("", {"title": "A", "project_id": p["id"]}).json()
         b = self.post("", {"title": "B", "project_id": p["id"]}).json()
         self.assertTrue(self.post(f"{a['id']}/move", {"bucket_id": done["id"]}).json()["done"])
         self.assertEqual(self.post(f"{a['id']}/done?done=false").json()["task"]["bucket_id"], todo["id"])
-        self.client.patch(f"/api/v2/tasks/buckets/{doing['id']}", {"limit": 1}, content_type="application/json")
+        self.client.patch(f"/api/v3/tasks/buckets/{doing['id']}", {"limit": 1}, content_type="application/json")
         self.assertEqual(self.post(f"{a['id']}/move", {"bucket_id": doing["id"]}).status_code, 200)
         self.assertEqual(self.post(f"{b['id']}/move", {"bucket_id": doing["id"]}).status_code, 400)
         self.post("", {"title": "sub", "project_id": p["id"], "parent_id": a["id"], "bucket_id": doing["id"]})
-        self.client.patch(f"/api/v2/tasks/buckets/{doing['id']}", {"limit": 2}, content_type="application/json")
+        self.client.patch(f"/api/v3/tasks/buckets/{doing['id']}", {"limit": 2}, content_type="application/json")
         self.assertEqual(self.post(f"{b['id']}/move", {"bucket_id": doing["id"]}).status_code, 200)  # subtasks don't count
 
     def test_sharing_roles(self):
@@ -145,45 +145,45 @@ class TaskApiTests(TestCase):
         t = self.post("", {"title": "Groceries", "project_id": p["id"], "description": "<b>milk</b> & eggs"}).json()
         self.assertEqual(t["description"], "milk &amp; eggs")
         self.client.force_login(self.other)
-        self.assertEqual(self.client.get(f"/api/v2/tasks/{t['id']}").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/v3/tasks/{t['id']}").status_code, 404)
         self.post(f"projects/{p['id']}/members", {"username": "oth", "role": 0}, user=self.owner)
         self.client.force_login(self.other)
-        self.assertEqual(self.client.get(f"/api/v2/tasks/{t['id']}").status_code, 200)
-        patch = lambda: self.client.patch(f"/api/v2/tasks/{t['id']}", {"title": "x"}, content_type="application/json")
+        self.assertEqual(self.client.get(f"/api/v3/tasks/{t['id']}").status_code, 200)
+        patch = lambda: self.client.patch(f"/api/v3/tasks/{t['id']}", {"title": "x"}, content_type="application/json")
         self.assertEqual(patch().status_code, 403)
         self.post(f"projects/{p['id']}/members", {"username": "oth", "role": 1}, user=self.owner)
         self.client.force_login(self.other)
         self.assertEqual(patch().status_code, 200)
-        self.assertEqual(self.client.delete(f"/api/v2/tasks/projects/{p['id']}").status_code, 403)
+        self.assertEqual(self.client.delete(f"/api/v3/tasks/projects/{p['id']}").status_code, 403)
 
     def test_relations_are_stored_both_ways_and_cycles_are_refused(self):
         a = self.post("", {"title": "A"}).json()
         b = self.post("", {"title": "B", "parent_id": a["id"]}).json()
         self.post(f"{a['id']}/relations", {"other_id": b["id"], "kind": "blocks"})
-        self.assertEqual(self.client.get(f"/api/v2/tasks/{b['id']}").json()["relations"][0]["kind"], "blocked_by")
-        r = self.client.patch(f"/api/v2/tasks/{a['id']}", {"parent_id": b["id"]}, content_type="application/json")
+        self.assertEqual(self.client.get(f"/api/v3/tasks/{b['id']}").json()["relations"][0]["kind"], "blocked_by")
+        r = self.client.patch(f"/api/v3/tasks/{a['id']}", {"parent_id": b["id"]}, content_type="application/json")
         self.assertEqual(r.status_code, 400)
-        listed = {t["id"]: t["relation_count"] for t in self.client.get("/api/v2/tasks/?done=false").json()["items"]}
+        listed = {t["id"]: t["relation_count"] for t in self.client.get("/api/v3/tasks/?done=false").json()["items"]}
         self.assertEqual((listed[a["id"]], listed[b["id"]]), (1, 1))
 
 
 class NullPatchTests(TestCase):
     def test_null_for_a_required_field_is_ignored_not_a_500(self):
-        user = ComptechUser.objects.create_user("nul", password="pw")
+        user = User.objects.create_user("nul", password="pw")
         self.client.force_login(user)
         post = lambda path, body: self.client.post(path, body, content_type="application/json").json()
-        task = post("/api/v2/tasks/", {"title": "T"})["id"]
-        group = post("/api/v2/places/groups", {"name": "G"})["id"]
-        place = post("/api/v2/places/", {"group_id": group, "name": "P", "latitude": 1, "longitude": 2})["id"]
-        cal = post("/api/v2/calendar/calendars", {"name": "C"})["id"]
-        event = post("/api/v2/calendar/events", {"calendar_id": cal, "name": "E", "start": "2026-11-05T15:00:00Z"})["id"]
-        for path, field in ((f"/api/v2/tasks/{task}", "title"), (f"/api/v2/tasks/{task}", "priority"),
-                            (f"/api/v2/places/groups/{group}", "name"), (f"/api/v2/places/{place}", "latitude"),
-                            (f"/api/v2/calendar/events/{event}", "name"), ("/api/v2/me", "first_name")):
+        task = post("/api/v3/tasks/", {"title": "T"})["id"]
+        group = post("/api/v3/places/groups", {"name": "G"})["id"]
+        place = post("/api/v3/places/", {"group_id": group, "name": "P", "latitude": 1, "longitude": 2})["id"]
+        cal = post("/api/v3/calendar/calendars", {"name": "C"})["id"]
+        event = post("/api/v3/calendar/events", {"calendar_id": cal, "name": "E", "start": "2026-11-05T15:00:00Z"})["id"]
+        for path, field in ((f"/api/v3/tasks/{task}", "title"), (f"/api/v3/tasks/{task}", "priority"),
+                            (f"/api/v3/places/groups/{group}", "name"), (f"/api/v3/places/{place}", "latitude"),
+                            (f"/api/v3/calendar/events/{event}", "name"), ("/api/v3/me", "first_name")):
             with self.subTest(path=path, field=field):
                 self.assertEqual(self.client.patch(path, {field: None}, content_type="application/json").status_code, 200)
         self.assertEqual(Todo.objects.get(id=task).name, "T")
-        self.assertEqual(self.client.post(f"/api/v2/calendar/events/{event}/duplicate?days=99999999").status_code, 400)
+        self.assertEqual(self.client.post(f"/api/v3/calendar/events/{event}/duplicate?days=99999999").status_code, 400)
 
 
 class SharingFixTests(TestCase):
@@ -192,14 +192,14 @@ class SharingFixTests(TestCase):
     def setUp(self):
         from apps.tasks.models import ProjectMember
         self.Role = ProjectMember.Role
-        self.owner = ComptechUser.objects.create_user("own", password="pw")
-        self.other = ComptechUser.objects.create_user("oth", password="pw")
+        self.owner = User.objects.create_user("own", password="pw")
+        self.other = User.objects.create_user("oth", password="pw")
         self.client.force_login(self.owner)
         self.project = self.api("post", "projects", {"name": "Shared"}).json()
 
     def api(self, method, path, body=None, user=None):
         self.client.force_login(user or self.owner)
-        return getattr(self.client, method)(f"/api/v2/tasks/{path}", body or {}, content_type="application/json")
+        return getattr(self.client, method)(f"/api/v3/tasks/{path}", body or {}, content_type="application/json")
 
     def share(self, role):
         from apps.tasks.models import ProjectMember
@@ -277,7 +277,7 @@ class SharingFixTests(TestCase):
 
 class RepeatAndInputTests(TestCase):
     def setUp(self):
-        self.user = ComptechUser.objects.create_user("rep", password="pw", timezone="America/Toronto")
+        self.user = User.objects.create_user("rep", password="pw", time_zone="America/Toronto")
         self.client.force_login(self.user)
 
     def test_repeats_keep_the_day_of_month_and_the_wall_clock_time(self):
@@ -299,9 +299,9 @@ class RepeatAndInputTests(TestCase):
         self.assertEqual(done_at(daily, local(2026, 3, 7, 10)), "2026-03-08 09:00")  # DST starts Mar 8
 
     def test_a_repeating_task_dropped_in_done_moves_on_and_stays_open(self):
-        post = lambda path, body=None: self.client.post(f"/api/v2/tasks/{path}", body or {}, content_type="application/json")
+        post = lambda path, body=None: self.client.post(f"/api/v3/tasks/{path}", body or {}, content_type="application/json")
         p = post("projects", {"name": "Chores"}).json()
-        todo, _, done = self.client.get(f"/api/v2/tasks/projects/{p['id']}/buckets").json()
+        todo, _, done = self.client.get(f"/api/v3/tasks/projects/{p['id']}/buckets").json()
         t = post("", {"title": "Bins", "project_id": p["id"], "due": "2026-11-04T09:00:00+00:00",
                       "repeat_mode": 1, "repeat_every": 604800}).json()
         moved = post(f"{t['id']}/move", {"bucket_id": done["id"]}).json()
@@ -309,10 +309,10 @@ class RepeatAndInputTests(TestCase):
         self.assertGreater(moved["due"], t["due"])
 
     def test_out_of_range_numbers_are_refused_and_unknown_zones_fall_back(self):
-        r = self.client.post("/api/v2/tasks/", {"title": "T", "time_spent": 40000}, content_type="application/json")
+        r = self.client.post("/api/v3/tasks/", {"title": "T", "time_spent": 40000}, content_type="application/json")
         self.assertEqual(r.status_code, 422)  # smallint column on Postgres
-        ComptechUser.objects.filter(id=self.user.id).update(timezone="Mars/Olympus")
-        r = self.client.post("/api/v2/tasks/quick", {"text": "Stretch every day"}, content_type="application/json")
+        User.objects.filter(id=self.user.id).update(time_zone="Mars/Olympus")
+        r = self.client.post("/api/v3/tasks/quick", {"text": "Stretch every day"}, content_type="application/json")
         self.assertEqual(r.status_code, 201)
 
 
@@ -320,8 +320,8 @@ class PagingBoardBulkTests(TestCase):
     """Keyset paging, the one-request board, placing next to a neighbour, bulk changes."""
 
     def setUp(self):
-        self.owner = ComptechUser.objects.create_user("own", password="pw")
-        self.other = ComptechUser.objects.create_user("oth", password="pw")
+        self.owner = User.objects.create_user("own", password="pw")
+        self.other = User.objects.create_user("oth", password="pw")
         self.client.force_login(self.owner)
         self.p = self.api("post", "projects", {"name": "Big"}).json()
         self.todo, self.doing, self.done = self.api("get", f"projects/{self.p['id']}/buckets").json()
@@ -329,8 +329,8 @@ class PagingBoardBulkTests(TestCase):
     def api(self, method, path, body=None, user=None):
         self.client.force_login(user or self.owner)
         if method == "get":
-            return self.client.get(f"/api/v2/tasks/{path}", body or {})
-        return getattr(self.client, method)(f"/api/v2/tasks/{path}", body or {}, content_type="application/json")
+            return self.client.get(f"/api/v3/tasks/{path}", body or {})
+        return getattr(self.client, method)(f"/api/v3/tasks/{path}", body or {}, content_type="application/json")
 
     def add(self, title, **kw):
         return self.api("post", "", {"title": title, "project_id": self.p["id"], **kw}).json()
@@ -411,8 +411,8 @@ class ReminderTests(TestCase):
 
         from apps.tasks.models import ProjectMember, Reminder
         from apps.tasks.service import create_project
-        self.owner = ComptechUser.objects.create_user("rex", password="pw", timezone="America/Toronto")
-        self.helper = ComptechUser.objects.create_user("sid", password="pw", timezone="America/Toronto")
+        self.owner = User.objects.create_user("rex", password="pw", time_zone="America/Toronto")
+        self.helper = User.objects.create_user("sid", password="pw", time_zone="America/Toronto")
         self.p = create_project(self.owner, "Chores")
         ProjectMember.objects.create(project=self.p, user=self.helper, role=ProjectMember.Role.WRITE)
         self.now = timezone.now()
@@ -440,7 +440,7 @@ class ReminderTests(TestCase):
         self.r.save()
         self.client.force_login(self.owner)  # removed from the list (and so unassigned): no more reminders
         m = ProjectMember.objects.get(user=self.helper)
-        self.client.delete(f"/api/v2/tasks/projects/{self.p.id}/members/{m.id}")
+        self.client.delete(f"/api/v3/tasks/projects/{self.p.id}/members/{m.id}")
         send_due_reminders()
         self.assertEqual(self.sent_to(), ["rex", "rex", "sid"])
 
@@ -481,7 +481,7 @@ class ReminderTests(TestCase):
         self.assertFalse(Reminder.objects.filter(sent_at__isnull=True).exists())
 
     def test_list_reminder_settings_api(self):
-        url = f"/api/v2/tasks/projects/{self.p.id}/reminders"
+        url = f"/api/v3/tasks/projects/{self.p.id}/reminders"
         self.client.force_login(self.helper)
         self.assertEqual(self.client.get(url).json(), {"remind": "both", "reminder_minutes": []})
         r = self.client.patch(url, {"remind": "creator"}, content_type="application/json")
@@ -491,7 +491,7 @@ class ReminderTests(TestCase):
                               content_type="application/json")
         self.assertEqual(r.json(), {"remind": "assignees", "reminder_minutes": [60, 1440]})
         self.assertEqual(self.client.patch(url, {"remind": "everyone"}, content_type="application/json").status_code, 422)
-        self.client.force_login(ComptechUser.objects.create_user("zed", password="pw"))
+        self.client.force_login(User.objects.create_user("zed", password="pw"))
         self.assertEqual(self.client.get(url).status_code, 404)
 
     def test_today_and_upcoming_end_at_local_midnight_across_dst(self):
@@ -505,6 +505,6 @@ class ReminderTests(TestCase):
         nextday = Todo.objects.create(user=self.owner, name="Next", project=self.p,
                                       complete_by=TZ.localize(datetime.datetime(2026, 11, 2, 0, 15)))
         with mock.patch.object(timezone, "now", return_value=now):
-            ids = {t["id"] for t in self.client.get("/api/v2/tasks/?view=today").json()["items"]}
+            ids = {t["id"] for t in self.client.get("/api/v3/tasks/?view=today").json()["items"]}
         self.assertIn(str(late.id), ids)
         self.assertNotIn(str(nextday.id), ids)

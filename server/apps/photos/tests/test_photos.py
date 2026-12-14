@@ -7,7 +7,7 @@ from unittest import mock
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.photos.models import Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo
 
@@ -15,7 +15,7 @@ from apps.photos.models import Album, Album_Subscriber, Photo, ShareAlbum, Share
 class TimelineFilterTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.user = ComptechUser.objects.create_user("pat", password="pw")
+        cls.user = User.objects.create_user("pat", password="pw")
         album = Album.objects.create(name="Phone", owner=cls.user, location="/tmp/")
         Album_Subscriber.objects.create(album=album, user=cls.user, subscribe_type=0)
 
@@ -32,7 +32,7 @@ class TimelineFilterTests(TestCase):
 
     def ids(self, **q):
         self.client.force_login(self.user)
-        r = self.client.get("/api/v2/photos/timeline", q)
+        r = self.client.get("/api/v3/photos/timeline", q)
         self.assertEqual(r.status_code, 200, r.content)
         return [p["id"] for p in r.json()["items"]]
 
@@ -40,23 +40,23 @@ class TimelineFilterTests(TestCase):
         self.assertEqual(self.ids(q="paRI"), [str(self.paris.id)])
         self.assertEqual(self.ids(camera_make="can"), [str(self.paris.id)])
         self.assertEqual(self.ids(north=50, south=40, east=5, west=-90), [str(self.paris.id), str(self.toronto.id)])
-        first = self.client.get("/api/v2/photos/timeline", {"order": "oldest", "limit": 2}).json()
+        first = self.client.get("/api/v3/photos/timeline", {"order": "oldest", "limit": 2}).json()
         self.assertEqual([p["id"] for p in first["items"]], [str(self.old.id), str(self.toronto.id)])
         rest = self.ids(order="oldest", before=first["next_before"], before_id=first["next_before_id"])
         self.assertEqual(rest, [str(self.paris.id)])
 
     def test_have_reports_which_file_hashes_are_in_your_libraries(self):
         Photo.objects.filter(id=self.paris.id).update(md5_hash="a" * 32)
-        stranger = ComptechUser.objects.create_user("sam", password="pw")
+        stranger = User.objects.create_user("sam", password="pw")
         for user, expected in ((self.user, {"a" * 32: str(self.paris.id)}), (stranger, {})):
             self.client.force_login(user)
-            r = self.client.post("/api/v2/photos/have", {"md5": ["A" * 32, "b" * 32]}, content_type="application/json")
+            r = self.client.post("/api/v3/photos/have", {"md5": ["A" * 32, "b" * 32]}, content_type="application/json")
             self.assertEqual((r.status_code, r.json()), (200, expected))
 
 
 class SuperlativesTests(TestCase):
     def test_rankings_count_an_imported_original_once_and_rank_days(self):
-        user = ComptechUser.objects.create_user("sup", password="pw")
+        user = User.objects.create_user("sup", password="pw")
         album = Album.objects.create(name="Camera", owner=user, location="/tmp/")
         Album_Subscriber.objects.create(album=album, user=user, subscribe_type=0)
         day = timezone.make_aware(datetime.datetime(2024, 5, 1, 12))
@@ -66,7 +66,7 @@ class SuperlativesTests(TestCase):
         raw = mk("p.jpg", size=200, size_total=900, raw_filepath="p.cr2", megapixels=24.0)
         mk("p.cr2", size=700, size_total=700)  # the RAW, imported again
         self.client.force_login(user)
-        get = lambda cat: self.client.get(f"/api/v2/photos/superlatives/{cat}", {"limit": 20}).json()
+        get = lambda cat: self.client.get(f"/api/v3/photos/superlatives/{cat}", {"limit": 20}).json()
         self.assertEqual([i["id"] for i in get("biggest-files")["items"]], [str(clip.id), str(raw.id)])
         self.assertEqual([i["id"] for i in get("biggest-orig-videos")["items"]], [str(clip.id)])
         self.assertEqual([i["id"] for i in get("biggest-raw")["items"]], [str(raw.id)])
@@ -78,7 +78,7 @@ class SuperlativesTests(TestCase):
 class YearToDateTests(TestCase):
     def test_ytd_starts_on_the_users_first_day_of_the_year_in_summer_too(self):
         import pytz
-        user = ComptechUser.objects.create_user("ytd", password="pw")  # Canada/Eastern, days begin at 5 am
+        user = User.objects.create_user("ytd", password="pw")  # Canada/Eastern, days begin at 5 am
         album = Album.objects.create(name="Camera", owner=user, location="/tmp/")
         Album_Subscriber.objects.create(album=album, user=user, subscribe_type=0)
         tz = pytz.timezone("Canada/Eastern")
@@ -88,7 +88,7 @@ class YearToDateTests(TestCase):
                                  date_taken=tz.localize(datetime.datetime(*wall)))
         self.client.force_login(user)
         with mock.patch("apps.photos.api_insights.timezone.now", return_value=tz.localize(datetime.datetime(2026, 7, 15, 12))):
-            ytd = self.client.get("/api/v2/photos/stats").json()["periods"]["ytd"]
+            ytd = self.client.get("/api/v3/photos/stats").json()["periods"]["ytd"]
         # This year: 1 Jan 6 am only. Last year to 15 July: 1 Jan 2025 6 am, 31 Dec 23:30 isn't before 15 July.
         self.assertEqual(ytd, {"count": 1, "previous": 1})
 
@@ -98,7 +98,7 @@ class PublicAlbumTests(TestCase):
 
     @classmethod
     def setUpTestData(cls):
-        cls.owner = ComptechUser.objects.create_user("ann", password="pw", first_name="Ann")
+        cls.owner = User.objects.create_user("ann", password="pw", first_name="Ann")
         album = Album.objects.create(name="Camera", owner=cls.owner, location="/tmp/")
         when = timezone.make_aware(datetime.datetime(2024, 3, 10, 12))
         cls.shown = Photo.objects.create(owner=cls.owner, album=album, filepath="a.jpg", orientation="", date_taken=when)
@@ -109,23 +109,23 @@ class PublicAlbumTests(TestCase):
             ShareAlbum_Photo.objects.create(sharealbum=cls.album, photo=p)
 
     def test_public_albums_show_without_hidden_photos_and_private_ones_only_to_members(self):
-        info = self.client.get(f"/api/v2/photos/public/albums/{self.album.id}").json()
+        info = self.client.get(f"/api/v3/photos/public/albums/{self.album.id}").json()
         self.assertEqual((info["name"], info["owner"], info["photos"], info["member"]), ("Trip", "Ann", 1, False))
         self.assertIn(str(self.shown.id), info["cover_url"])  # not the hidden cover
-        items = self.client.get(f"/api/v2/photos/public/albums/{self.album.id}/photos").json()["items"]
+        items = self.client.get(f"/api/v3/photos/public/albums/{self.album.id}/photos").json()["items"]
         self.assertEqual([p["id"] for p in items], [str(self.shown.id)])
         ShareAlbum.objects.filter(id=self.album.id).update(public=False)
-        self.assertEqual(self.client.get(f"/api/v2/photos/public/albums/{self.album.id}").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/v3/photos/public/albums/{self.album.id}").status_code, 404)
         self.client.force_login(self.owner)
-        self.assertTrue(self.client.get(f"/api/v2/photos/public/albums/{self.album.id}").json()["member"])
+        self.assertTrue(self.client.get(f"/api/v3/photos/public/albums/{self.album.id}").json()["member"])
 
 
 class DeletePermissionTests(TestCase):
     """Deleting removes files from disk: only library owners/editors may, never viewers."""
 
     def setUp(self):
-        self.owner = ComptechUser.objects.create_user("own", password="pw")
-        self.viewer = ComptechUser.objects.create_user("vie", password="pw")
+        self.owner = User.objects.create_user("own", password="pw")
+        self.viewer = User.objects.create_user("vie", password="pw")
         self.album = Album.objects.create(name="Camera", owner=self.owner, location="/nonexistent/")
         Album_Subscriber.objects.create(album=self.album, user=self.owner, subscribe_type=0)
         Album_Subscriber.objects.create(album=self.album, user=self.viewer, subscribe_type=2)
@@ -134,12 +134,12 @@ class DeletePermissionTests(TestCase):
 
     def test_viewers_cannot_delete_but_owners_can(self):
         self.client.force_login(self.viewer)
-        self.assertEqual(self.client.post(f"/api/v2/photos/{self.photo.id}/delete-original").status_code, 403)
-        r = self.client.post("/api/v2/photos/delete", {"ids": [str(self.photo.id)]}, content_type="application/json")
+        self.assertEqual(self.client.post(f"/api/v3/photos/{self.photo.id}/delete-original").status_code, 403)
+        r = self.client.post("/api/v3/photos/delete", {"ids": [str(self.photo.id)]}, content_type="application/json")
         self.assertEqual(r.json(), {"deleted": 0})
         self.assertTrue(Photo.objects.filter(id=self.photo.id).exists())
         self.client.force_login(self.owner)
-        r = self.client.post("/api/v2/photos/delete", {"ids": [str(self.photo.id)]}, content_type="application/json")
+        r = self.client.post("/api/v3/photos/delete", {"ids": [str(self.photo.id)]}, content_type="application/json")
         self.assertEqual(r.json(), {"deleted": 1})
         self.assertFalse(Photo.objects.filter(id=self.photo.id).exists())
 
@@ -147,22 +147,22 @@ class DeletePermissionTests(TestCase):
         Photo.objects.filter(id=self.photo.id).update(latitude=48.85, longitude=2.35, location_city="Paris", location_country="FR")
         self.client.force_login(self.owner)
         with mock.patch("apps.photos.cache.schedule_matview_refresh") as refresh, self.captureOnCommitCallbacks(execute=True):
-            self.client.post(f"/api/v2/photos/{self.photo.id}/location", {"lat": None, "lng": None},
+            self.client.post(f"/api/v3/photos/{self.photo.id}/location", {"lat": None, "lng": None},
                              content_type="application/json")
             self.photo.refresh_from_db()
             self.assertEqual((self.photo.latitude, self.photo.location_city), (None, None))  # the place went too
-            self.client.post("/api/v2/photos/delete", {"ids": [str(self.photo.id)]}, content_type="application/json")
+            self.client.post("/api/v3/photos/delete", {"ids": [str(self.photo.id)]}, content_type="application/json")
         self.assertEqual([c.args for c in refresh.call_args_list], [(("photos_photo_location_cache",),), ()])
 
     def test_add_and_remove_from_a_shared_album(self):
         sa = ShareAlbum.objects.create(owner=self.owner, name="Best")
         self.client.force_login(self.viewer)  # not an editor of the album
-        r = self.client.post(f"/api/v2/photos/albums/{sa.id}/photos", {"ids": [str(self.photo.id)]}, content_type="application/json")
+        r = self.client.post(f"/api/v3/photos/albums/{sa.id}/photos", {"ids": [str(self.photo.id)]}, content_type="application/json")
         self.assertEqual(r.status_code, 404)
         self.client.force_login(self.owner)
-        r = self.client.post(f"/api/v2/photos/albums/{sa.id}/photos", {"ids": [str(self.photo.id)]}, content_type="application/json")
+        r = self.client.post(f"/api/v3/photos/albums/{sa.id}/photos", {"ids": [str(self.photo.id)]}, content_type="application/json")
         self.assertEqual(r.json(), {"added": [str(self.photo.id)]})
-        r = self.client.delete(f"/api/v2/photos/albums/{sa.id}/photos", {"ids": [str(self.photo.id)]}, content_type="application/json")
+        r = self.client.delete(f"/api/v3/photos/albums/{sa.id}/photos", {"ids": [str(self.photo.id)]}, content_type="application/json")
         self.assertEqual(r.json(), {"removed": 1})
 
 
@@ -171,8 +171,8 @@ class GeoGamesTests(TestCase):
     """Geoguessr (guess where a photo was taken) and the location-entry tool (set locations for photos without one)."""
 
     def setUp(self):
-        self.owner = ComptechUser.objects.create_user("geo1", password="pw")
-        self.viewer = ComptechUser.objects.create_user("geo2", password="pw")
+        self.owner = User.objects.create_user("geo1", password="pw")
+        self.viewer = User.objects.create_user("geo2", password="pw")
         album = Album.objects.create(name="Camera", owner=self.owner, location="/nonexistent/")
         Album_Subscriber.objects.create(album=album, user=self.owner, subscribe_type=0)
         Album_Subscriber.objects.create(album=album, user=self.viewer, subscribe_type=2)
@@ -183,34 +183,34 @@ class GeoGamesTests(TestCase):
 
     def test_game_round_and_next_photo_to_locate(self):
         self.client.force_login(self.viewer)
-        self.assertEqual(self.client.get("/api/v2/photos/game/round").json()["id"], str(self.tagged.id))
-        self.assertEqual(self.client.get("/api/v2/photos/locate/next").json()["id"], str(self.untagged.id))
-        self.assertEqual(self.client.get(f"/api/v2/photos/locate/next?exclude={self.untagged.id}").status_code, 404)  # skipped
+        self.assertEqual(self.client.get("/api/v3/photos/game/round").json()["id"], str(self.tagged.id))
+        self.assertEqual(self.client.get("/api/v3/photos/locate/next").json()["id"], str(self.untagged.id))
+        self.assertEqual(self.client.get(f"/api/v3/photos/locate/next?exclude={self.untagged.id}").status_code, 404)  # skipped
         broken = Photo.objects.create(owner=self.owner, album=self.tagged.album, filepath="b.jpg", orientation="1",
                                       date_taken=timezone.now(), latitude=43.46, longitude=0.0)  # phone GPS bug
-        self.assertEqual(self.client.get("/api/v2/photos/locate/next?zero=true").json()["id"], str(broken.id))
-        self.assertEqual(self.client.get("/api/v2/photos/points", {"south": 40, "west": -1, "north": 50, "east": 1}).json(), [])
+        self.assertEqual(self.client.get("/api/v3/photos/locate/next?zero=true").json()["id"], str(broken.id))
+        self.assertEqual(self.client.get("/api/v3/photos/points", {"south": 40, "west": -1, "north": 50, "east": 1}).json(), [])
 
     def test_only_owners_and_editors_can_set_a_location(self):
         body = {"lat": 48.85, "lng": 2.35}
         self.client.force_login(self.viewer)
-        r = self.client.post(f"/api/v2/photos/{self.untagged.id}/location", body, content_type="application/json")
+        r = self.client.post(f"/api/v3/photos/{self.untagged.id}/location", body, content_type="application/json")
         self.assertEqual(r.status_code, 404)
         self.untagged.refresh_from_db()
         self.assertIsNone(self.untagged.latitude)
         self.client.force_login(self.owner)
-        r = self.client.post(f"/api/v2/photos/{self.untagged.id}/location", body, content_type="application/json")
+        r = self.client.post(f"/api/v3/photos/{self.untagged.id}/location", body, content_type="application/json")
         self.assertEqual((r.status_code, round(r.json()["lat"], 2)), (200, 48.85))
-        bad = self.client.post(f"/api/v2/photos/{self.untagged.id}/location", {"lat": 95, "lng": 0}, content_type="application/json")
+        bad = self.client.post(f"/api/v3/photos/{self.untagged.id}/location", {"lat": 95, "lng": 0}, content_type="application/json")
         self.assertEqual(bad.status_code, 422)
-        r = self.client.post(f"/api/v2/photos/{self.untagged.id}/location", {"lat": None, "lng": None}, content_type="application/json")
+        r = self.client.post(f"/api/v3/photos/{self.untagged.id}/location", {"lat": None, "lng": None}, content_type="application/json")
         self.assertEqual((r.status_code, r.json()["lat"]), (200, None))  # cleared
 
 
 class SignedMediaUrlTests(TestCase):
     def test_encoded_urls_verify_for_awkward_names_and_carry_the_thumbnail_version(self):
         """The signature covers the percent-encoded path and ?v= as sent, like nginx's secure_link_secret."""
-        user = ComptechUser.objects.create_user("lee", password="pw")
+        user = User.objects.create_user("lee", password="pw")
         with tempfile.TemporaryDirectory() as root, override_settings(PHOTOS_ROOT=root + "/", PRIVATE_ROOT=root + "/"):
             name = "Trip 2024/a #1?b%c ü.jpg"
             files = {name: b"photo", "photo_cache/thumbnail/{id}.webp": b"thumb"}
@@ -224,7 +224,7 @@ class SignedMediaUrlTests(TestCase):
                 with open(path, "wb") as f:
                     f.write(body)
             self.client.force_login(user)
-            item = self.client.get("/api/v2/photos/timeline").json()["items"][0]
+            item = self.client.get("/api/v3/photos/timeline").json()["items"][0]
             self.assertTrue(item["thumb_url"].endswith(".webp?v=2"))
             self.assertNotIn(" ", item["url"])
             for url, body in ((item["url"], b"photo"), (item["thumb_url"], b"thumb")):
@@ -238,7 +238,7 @@ class SignedMediaUrlTests(TestCase):
         import hashlib
 
         from django.conf import settings
-        user = ComptechUser.objects.create_user("kim", password="pw")
+        user = User.objects.create_user("kim", password="pw")
         album = Album.objects.create(name="Phone", owner=user, location=settings.PHOTOS_ROOT + "Camera/")
         photo = Photo(owner=user, album=album, filepath="2026/7/20260723_000439(1).jpg", thumb_version=3)
         photo.save()
@@ -258,7 +258,7 @@ class HeifTests(TestCase):
         imaging.register()
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
-        cls.user = ComptechUser.objects.create_user("hana", password="pw")
+        cls.user = User.objects.create_user("hana", password="pw")
         cls.album = Album.objects.create(name="iPhone", owner=cls.user, location=cls.dir + "/")
         # testdata/IMG_0001.HEIC, made once with pillow-heif's encoder (pi-heif only decodes): an upright 300x200
         # (wide) picture as a phone stores it, sideways pixels plus orientation 6; Apple iPhone 15, taken

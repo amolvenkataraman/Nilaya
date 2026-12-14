@@ -1,4 +1,4 @@
-"""/api/v2/calendar/: calendars, subscribing, subscribers, invites and categories."""
+"""/api/v3/calendar/: calendars, subscribing, subscribers, invites and categories."""
 
 import datetime
 import secrets
@@ -194,7 +194,7 @@ def preview_source(request, payload: PreviewIn):
         raise HttpError(503, "The server is in offline mode")
     _check_source(payload.calendar_type, payload.url)
     try:
-        tz = rec.zone(request.user.timezone if rec.valid_zone(request.user.timezone) else "")
+        tz = rec.zone(request.user.time_zone if rec.valid_zone(request.user.time_zone) else "")
         return preview(payload.calendar_type, payload.url, tz)
     except ValueError as ex:
         raise HttpError(422, str(ex))

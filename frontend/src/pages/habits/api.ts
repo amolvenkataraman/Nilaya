@@ -1,4 +1,4 @@
-// /api/v2/habits/ types, queries and mutations (query keys under ['habits'], from `hk`).
+// /api/v3/habits/ types, queries and mutations (query keys under ['habits'], from `hk`).
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { del, get, patch, post, api } from '../../lib/api'
 import { cancelRefetches } from '../../lib/queries'

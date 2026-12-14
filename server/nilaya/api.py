@@ -1,4 +1,4 @@
-"""V2 API: typed, documented JSON API for every app, mounted at /api/v2/.
+"""The API: typed, documented JSON API for every app, mounted at /api/v3/.
 
 Usable from any platform:
 - Browser: the login session cookie; unsafe methods need the CSRF token (X-CSRFToken).
@@ -6,7 +6,7 @@ Usable from any platform:
   (Settings -> API keys), sent as `Authorization: Bearer nly_...` or `X-API-Key: nly_...`.
   No cookies or CSRF involved. Keys can't manage keys.
 - JSON in and out, ISO 8601 datetimes with offsets, UUID ids, errors as {"detail": ...}.
-- OpenAPI schema: /api/v2/openapi.json, interactive docs: /api/v2/docs (signed-in users).
+- OpenAPI schema: /api/v3/openapi.json, interactive docs: /api/v3/docs (signed-in users).
 - Rate limit: 600 requests/minute per key or user.
 """
 
@@ -63,9 +63,9 @@ def build(switches):
 
     api = Api(
         title="Nilaya API",
-        description="The typed V2 API of Nilaya, a self-hosted life management and logging platform: "
+        description="The typed API of Nilaya, a self-hosted life management and logging platform: "
                     "calendar, tasks, habits, contacts, photos, places and notifications.",
-        version="2.0",
+        version="3.0",
         urls_namespace="api-v2",
         auth=[BearerKey(), HeaderKey(), django_auth],
         throttle=[PerPrincipalThrottle("600/m")],
@@ -74,7 +74,7 @@ def build(switches):
     )
     for prefix, router in switches.routers:
         api.add_router(prefix, router)
-    # /api/v2/<app>/guide.md: Markdown guides generated from this schema (see nilaya/api_guides.py).
+    # /api/v3/<app>/guide.md: Markdown guides generated from this schema (see nilaya/api_guides.py).
     register_guides(api, switches.scopes)
     return api
 

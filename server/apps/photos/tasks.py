@@ -5,7 +5,7 @@ from celery.utils.log import get_task_logger
 from django.conf import settings
 
 from apps.photos.models import *
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 from apps.photos.indeximg import photo_ingest_for_album
 from nilaya.notifications.service import notify
 
@@ -23,8 +23,8 @@ def refresh_photo_views(views):
 def ingest_all_photos(user_id=None):
     if user_id:
         try:
-            user = ComptechUser.objects.get(id=user_id)
-        except ComptechUser.DoesNotExist:
+            user = User.objects.get(id=user_id)
+        except User.DoesNotExist:
             logger.error(f"User with ID {user_id} does not exist.")
             return
         # Owner/editor only, of every kind of library: one Ingest brings in photos and screenshots alike.
@@ -117,6 +117,6 @@ def find_faces(album_ids=None):
 def group_faces(user_id):
     """Group the faces an account sees into its people: after it was given a library. On the "ai" queue."""
     from apps.photos import people
-    user = ComptechUser.objects.filter(id=user_id, is_active=True).first()
+    user = User.objects.filter(id=user_id, is_active=True).first()
     if user is not None:
         people.update(user)

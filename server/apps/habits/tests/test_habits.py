@@ -7,7 +7,7 @@ from django.test import TestCase
 
 from nilaya.apikeys.models import ApiKey
 from nilaya.notifications.models import Notification
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.habits import reminders, service
 from apps.habits.models import Entry, Habit, HabitSettings
@@ -46,7 +46,7 @@ class ScheduleTests(TestCase):
 class LogicTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.u = ComptechUser.objects.create_user("hab", password="pw")
+        cls.u = User.objects.create_user("hab", password="pw")
 
     def stats(self, h, today=WED):
         return service.habit_stats(h, today)
@@ -150,8 +150,8 @@ class LogicTests(TestCase):
 class ApiTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.u = ComptechUser.objects.create_user("amy", password="pw", timezone="America/Los_Angeles")
-        cls.other = ComptechUser.objects.create_user("eve", password="pw")
+        cls.u = User.objects.create_user("amy", password="pw", time_zone="America/Los_Angeles")
+        cls.other = User.objects.create_user("eve", password="pw")
 
     def setUp(self):
         self.client.force_login(self.u)
@@ -159,12 +159,12 @@ class ApiTests(TestCase):
 
     def call(self, method, path, body=None, **extra):
         if method == "get":
-            return self.client.get("/api/v2/habits/" + path, **extra)
-        return getattr(self.client, method)("/api/v2/habits/" + path, data=json.dumps(body if body is not None else {}),
+            return self.client.get("/api/v3/habits/" + path, **extra)
+        return getattr(self.client, method)("/api/v3/habits/" + path, data=json.dumps(body if body is not None else {}),
                                             content_type="application/json", **extra)
 
     def test_check_uses_the_users_local_date(self):
-        tokyo = ComptechUser.objects.create_user("kei", password="pw", timezone="Asia/Tokyo")
+        tokyo = User.objects.create_user("kei", password="pw", time_zone="Asia/Tokyo")
         now = pytz.utc.localize(dt.datetime(2026, 11, 4, 3, 0))  # Tokyo noon Nov 4, Los Angeles 8 pm Nov 3
         self.assertEqual(service.local_today(tokyo, now), D(2026, 11, 4))
         h = mk(self.u, start_date=D(2026, 10, 1))
@@ -265,7 +265,7 @@ class ApiTests(TestCase):
 
 class ReminderTests(TestCase):
     def setUp(self):
-        self.u = ComptechUser.objects.create_user("rem", password="pw", timezone="America/Los_Angeles")
+        self.u = User.objects.create_user("rem", password="pw", time_zone="America/Los_Angeles")
         self.tz = pytz.timezone("America/Los_Angeles")
 
     def at(self, h, m):

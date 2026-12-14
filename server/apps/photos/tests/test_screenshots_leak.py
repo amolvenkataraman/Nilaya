@@ -18,15 +18,15 @@ from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
 
-from nilaya.api_v2 import api
+from nilaya.api import api
 from apps.places.models import Location, LocationGroup
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.photos.models import (Album, Album_Subscriber, Face, FaceAssignment, Person, Photo, ShareAlbum, ShareAlbum_Photo,
                      ShareAlbum_Subscriber, refresh_photo_matviews)
 from apps.photos.screenshots.models import Screenshot
 
-PREFIXES = ("/api/v2/photos", "/api/v2/places", "/api/v2/calendar/insights")
+PREFIXES = ("/api/v3/photos", "/api/v3/places", "/api/v3/calendar/insights")
 # GETs that never read photos (static guides, placewise lookups, the session's switch, the folder picker) or are the
 # screenshots' own, or list libraries of both kinds on purpose (Photos › Libraries).
 NOT_PHOTOS = re.compile(r"/guide\.md$|/places/(geocode|here|outline)$|/photos/hidden-mode$|/photos/screenshots"
@@ -37,19 +37,19 @@ QUERY = {"start": None, "end": None, "south": LAT - 1, "north": LAT + 1, "west":
          "latitude": LAT, "longitude": LON}
 # Optional parameters that take another path through the code (filters, the live table instead of the views).
 VARIANTS = {
-    "/api/v2/photos/timeline": [{"video": "false"}, {"q": "Waterloo"}, {"q": "Pixel"}, {"objects": "person"},
+    "/api/v3/photos/timeline": [{"video": "false"}, {"q": "Waterloo"}, {"q": "Pixel"}, {"objects": "person"},
                                 {"camera_make": "Google"}, {"country": "Canada"}, {"city": "Waterloo"},
                                 {"order": "oldest"}, {"north": LAT + 1, "south": LAT - 1, "east": LON + 1, "west": LON - 1}],
-    "/api/v2/photos/points": [{"max_alt": 5000}, {"include_planes": "true"}],
-    "/api/v2/photos/search": [{"q": "Waterloo"}, {"q": "person"}, {"q": "Pixel"}, {"q": "Screens"}, {"q": "last year"}],
-    "/api/v2/photos/on-this-day": [{"per_year": 50}],
-    "/api/v2/calendar/insights": [{"period": "month"}],
+    "/api/v3/photos/points": [{"max_alt": 5000}, {"include_planes": "true"}],
+    "/api/v3/photos/search": [{"q": "Waterloo"}, {"q": "person"}, {"q": "Pixel"}, {"q": "Screens"}, {"q": "last year"}],
+    "/api/v3/photos/on-this-day": [{"per_year": 50}],
+    "/api/v3/calendar/insights": [{"period": "month"}],
 }
 
 
 class ScreenshotLeakTests(TestCase):
     def setUp(self):
-        self.me = ComptechUser.objects.create_user("sam", password="pw")
+        self.me = User.objects.create_user("sam", password="pw")
         now = timezone.now()
         self.year_ago = now.replace(year=now.year - 1)  # "on this day"
         lib = Album.objects.create(name="Camera", owner=self.me, location="/tmp/leak/photos/")
@@ -143,7 +143,7 @@ class ScreenshotLeakTests(TestCase):
         self.compare(before, self.snapshot(shot_id), shot)
 
     def test_nor_in_show_hidden_mode(self):
-        self.client.post("/api/v2/photos/hidden-mode", {"show": True}, content_type="application/json")
+        self.client.post("/api/v3/photos/hidden-mode", {"show": True}, content_type="application/json")
         shot_id = uuid.uuid4()
         before = self.snapshot(shot_id)
         shot = self.add_screenshot(shot_id, hidden=True)
@@ -153,15 +153,15 @@ class ScreenshotLeakTests(TestCase):
         shot = self.add_screenshot()
         post = lambda url, body: self.client.post(url, body, content_type="application/json")  # noqa: E731
         ids = {"ids": [str(shot.id)]}
-        self.assertEqual(post(f"/api/v2/photos/albums/{self.shared.id}/photos", ids).json(), {"added": []})
-        self.assertEqual(post("/api/v2/photos/hide", ids).json(), {"changed": 0})
-        self.assertEqual(post("/api/v2/photos/delete", ids).json(), {"deleted": 0})
-        self.assertEqual(post(f"/api/v2/photos/{shot.id}/location", {"lat": 1, "lng": 1}).status_code, 404)
-        self.assertEqual(post(f"/api/v2/photos/{shot.id}/delete-original", {}).status_code, 404)
-        self.assertEqual(post("/api/v2/photos/have", {"md5": [shot.md5_hash]}).json(), {})
+        self.assertEqual(post(f"/api/v3/photos/albums/{self.shared.id}/photos", ids).json(), {"added": []})
+        self.assertEqual(post("/api/v3/photos/hide", ids).json(), {"changed": 0})
+        self.assertEqual(post("/api/v3/photos/delete", ids).json(), {"deleted": 0})
+        self.assertEqual(post(f"/api/v3/photos/{shot.id}/location", {"lat": 1, "lng": 1}).status_code, 404)
+        self.assertEqual(post(f"/api/v3/photos/{shot.id}/delete-original", {}).status_code, 404)
+        self.assertEqual(post("/api/v3/photos/have", {"md5": [shot.md5_hash]}).json(), {})
         screens = shot.album_id
-        self.assertEqual(post(f"/api/v2/photos/libraries/{screens}/only", {}).status_code, 404)
-        self.assertEqual(self.client.patch(f"/api/v2/photos/libraries/{screens}", {"visible": False},
+        self.assertEqual(post(f"/api/v3/photos/libraries/{screens}/only", {}).status_code, 404)
+        self.assertEqual(self.client.patch(f"/api/v3/photos/libraries/{screens}", {"visible": False},
                                            content_type="application/json").status_code, 404)
         shot.refresh_from_db()
         self.assertEqual((shot.hidden, shot.latitude), (False, LAT))

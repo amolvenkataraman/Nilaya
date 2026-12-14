@@ -1,4 +1,4 @@
-"""Shared parts of /api/v2/calendar/: validation patterns, calendar schemas, role checks and the
+"""Shared parts of /api/v3/calendar/: validation patterns, calendar schemas, role checks and the
 calendar/subscription output used by calendars, events and insights."""
 
 import datetime

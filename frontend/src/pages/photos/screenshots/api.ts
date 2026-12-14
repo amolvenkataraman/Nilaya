@@ -1,4 +1,4 @@
-// The Screenshots pages' types, queries and actions (/api/v2/photos/screenshots). Query keys start with
+// The Screenshots pages' types, queries and actions (/api/v3/photos/screenshots). Query keys start with
 // ['photos', 'screenshots'], so the photo pages' "refresh everything in Photos" also refreshes these, but
 // nothing here ever reads a photo endpoint: screenshots and photos never share a list.
 import { type InfiniteData, infiniteQueryOptions, type QueryClient, queryOptions, useQuery } from '@tanstack/react-query'

@@ -16,7 +16,7 @@ from django.test import TestCase, override_settings
 from PIL import Image
 
 from apps.contacts.models import Person as Contact
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.photos import people
 from apps.photos.AI import faces as ai
@@ -74,8 +74,8 @@ class NumbersTests(TestCase):
 class PeopleTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.amol = ComptechUser.objects.create_user("amol", password="pw")
-        cls.alex = ComptechUser.objects.create_user("alex", password="pw")
+        cls.amol = User.objects.create_user("amol", password="pw")
+        cls.alex = User.objects.create_user("alex", password="pw")
         cls.lib = Album.objects.create(name="Phone", owner=cls.amol, location="/x/")
         Album_Subscriber.objects.create(album=cls.lib, user=cls.amol, subscribe_type=0)
         Album_Subscriber.objects.create(album=cls.lib, user=cls.alex, subscribe_type=2)
@@ -160,9 +160,9 @@ class GroupingTests(PeopleTestCase):
         self.assertEqual((p0.cover_id, p0.cover_chosen), (self.faces0[2].id, False))
 
         self.client.force_login(self.amol)
-        r = self.client.patch(f"/api/v2/photos/people/{p0.id}", {"cover_id": self.faces0[3].id},
+        r = self.client.patch(f"/api/v3/photos/people/{p0.id}", {"cover_id": self.faces0[3].id},
                               content_type="application/json")
-        self.assertEqual(r.json()["cover"]["thumb_url"].split("?")[0], f"/api/v2/photos/faces/{self.faces0[3].id}/cover")
+        self.assertEqual(r.json()["cover"]["thumb_url"].split("?")[0], f"/api/v3/photos/faces/{self.faces0[3].id}/cover")
         people.update(self.amol, [add_face(self.photos[10], look(0)).id])  # more faces come: the pick stays
         p0.refresh_from_db()
         self.assertEqual((p0.cover_id, p0.cover_chosen), (self.faces0[3].id, True))
@@ -213,15 +213,15 @@ class SamePersonTests(PeopleTestCase):
         self.client.force_login(self.amol)
 
     def same(self):
-        return [(s["a"], s["b"]) for s in self.client.get("/api/v2/photos/people").json()["same"]]
+        return [(s["a"], s["b"]) for s in self.client.get("/api/v3/photos/people").json()["same"]]
 
     def test_people_alike_are_suggested_until_told_apart_or_merged(self):
         self.assertEqual(self.same(), [(self.p0.id, self.split.id)])  # person 1 and the stranger aren't alike
-        r = self.client.post(f"/api/v2/photos/people/{self.split.id}/not-same", {"other": self.p0.id},
+        r = self.client.post(f"/api/v3/photos/people/{self.split.id}/not-same", {"other": self.p0.id},
                              content_type="application/json")
         self.assertEqual(r.status_code, 204)
         self.assertEqual(self.same(), [])
-        r = self.client.post("/api/v2/photos/people/merge", {"into": self.p0.id, "people": [self.split.id]},
+        r = self.client.post("/api/v3/photos/people/merge", {"into": self.p0.id, "people": [self.split.id]},
                              content_type="application/json")
         self.assertEqual((r.status_code, r.json()["faces"]), (200, 5), r.content)
         self.assertFalse(Person.objects.filter(id=self.split.id).exists())
@@ -254,25 +254,25 @@ class IsolationTests(PeopleTestCase):
         self.assertEqual(Person.objects.filter(owner=self.alex).count(), 2)
         self.assertEqual(Face.objects.count(), 11)  # never copied per account
         self.client.force_login(self.alex)
-        listed = self.client.get("/api/v2/photos/people").json()["people"]
+        listed = self.client.get("/api/v3/photos/people").json()["people"]
         self.assertEqual({p["id"] for p in listed}, set(Person.objects.filter(owner=self.alex).values_list("id", flat=True)))
         self.assertNotIn("Mum", [p["name"] for p in listed])
 
     def test_another_account_cant_read_or_change_your_people(self):
         self.client.force_login(self.alex)
         theirs = Person.objects.filter(owner=self.alex).first()
-        for r in (self.client.get(f"/api/v2/photos/people/{self.mine.id}/photos"),
-                  self.client.get(f"/api/v2/photos/people/{self.mine.id}/faces"),
-                  self.client.patch(f"/api/v2/photos/people/{self.mine.id}", {"name": "x"}, content_type="application/json"),
-                  self.client.post("/api/v2/photos/people/merge", {"into": theirs.id, "people": [self.mine.id]},
+        for r in (self.client.get(f"/api/v3/photos/people/{self.mine.id}/photos"),
+                  self.client.get(f"/api/v3/photos/people/{self.mine.id}/faces"),
+                  self.client.patch(f"/api/v3/photos/people/{self.mine.id}", {"name": "x"}, content_type="application/json"),
+                  self.client.post("/api/v3/photos/people/merge", {"into": theirs.id, "people": [self.mine.id]},
                                    content_type="application/json"),
-                  self.client.post("/api/v2/photos/people/merge", {"into": self.mine.id, "people": [theirs.id]},
+                  self.client.post("/api/v3/photos/people/merge", {"into": self.mine.id, "people": [theirs.id]},
                                    content_type="application/json"),
-                  self.client.post(f"/api/v2/photos/people/{theirs.id}/not-same", {"other": self.mine.id},
+                  self.client.post(f"/api/v3/photos/people/{theirs.id}/not-same", {"other": self.mine.id},
                                    content_type="application/json"),
-                  self.client.post(f"/api/v2/photos/people/{self.mine.id}/not-same", {"other": theirs.id},
+                  self.client.post(f"/api/v3/photos/people/{self.mine.id}/not-same", {"other": theirs.id},
                                    content_type="application/json"),
-                  self.client.post("/api/v2/photos/people/faces", {"ids": [self.faces0[0].id], "action": "reject",
+                  self.client.post("/api/v3/photos/people/faces", {"ids": [self.faces0[0].id], "action": "reject",
                                                                   "person": self.mine.id}, content_type="application/json")):
             self.assertEqual(r.status_code, 404, r.content)
         self.mine.refresh_from_db()
@@ -280,13 +280,13 @@ class IsolationTests(PeopleTestCase):
         self.assertTrue(Person.objects.filter(id=theirs.id, not_same=[]).exists())
         # nor link one of your contacts: only the account's own
         contact = Contact.objects.create(owner=self.amol, first_name="Mum")
-        r = self.client.patch(f"/api/v2/photos/people/{theirs.id}", {"contact_id": str(contact.id)},
+        r = self.client.patch(f"/api/v3/photos/people/{theirs.id}", {"contact_id": str(contact.id)},
                               content_type="application/json")
         self.assertEqual(r.status_code, 404)
 
     def test_the_info_panel_shows_only_your_names(self):
         self.client.force_login(self.alex)
-        faces = self.client.get(f"/api/v2/photos/{self.photos[0].id}/details").json()["faces"]
+        faces = self.client.get(f"/api/v3/photos/{self.photos[0].id}/details").json()["faces"]
         self.assertEqual(len(faces), 1)
         self.assertNotEqual(faces[0]["name"], "Mum")
         self.assertIn(faces[0]["person_id"], set(Person.objects.filter(owner=self.alex).values_list("id", flat=True)))
@@ -297,29 +297,29 @@ class IsolationTests(PeopleTestCase):
         other.save()
         Photo.objects.filter(album=self.lib).update(date_taken="2024-01-01T10:00:00Z")
         self.client.force_login(self.amol)
-        both = self.client.get("/api/v2/photos/search", {"q": "mum bob"}).json()
+        both = self.client.get("/api/v3/photos/search", {"q": "mum bob"}).json()
         self.assertEqual([t["type"] for t in both["interpreted"]], ["person", "person"])
         self.assertEqual([i["id"] for i in both["items"]], [str(self.photos[4].id)])
-        self.assertEqual(self.client.get("/api/v2/photos/search", {"q": "mum"}).json()["count"], 5)
+        self.assertEqual(self.client.get("/api/v3/photos/search", {"q": "mum"}).json()["count"], 5)
         self.client.force_login(self.alex)
-        read = self.client.get("/api/v2/photos/search", {"q": "mum"}).json()["interpreted"]
+        read = self.client.get("/api/v3/photos/search", {"q": "mum"}).json()["interpreted"]
         self.assertNotIn("person", [t["type"] for t in read])  # alex never named anyone Mum
 
 
 class PrivacyTests(PeopleTestCase):
     def test_a_shared_album_member_gets_no_faces_from_it(self):
-        sam = ComptechUser.objects.create_user("sam", password="pw")
+        sam = User.objects.create_user("sam", password="pw")
         album = ShareAlbum.objects.create(owner=self.amol, name="Trip", public=True)
         ShareAlbum_Photo.objects.create(sharealbum=album, photo=self.photos[0])
         album.sharealbum_users_subscribed.create(user=sam)
         self.assertEqual(people.update(sam), set())
         self.client.force_login(sam)
-        self.assertEqual(self.client.get(f"/api/v2/photos/{self.photos[0].id}/details").json()["faces"], [])
-        public = self.client.get(f"/api/v2/photos/public/albums/{album.id}").content.decode()
+        self.assertEqual(self.client.get(f"/api/v3/photos/{self.photos[0].id}/details").json()["faces"], [])
+        public = self.client.get(f"/api/v3/photos/public/albums/{album.id}").content.decode()
         self.assertNotIn("face", public.lower())
 
     def test_someone_given_a_library_gets_its_faces_grouped(self):
-        sam = ComptechUser.objects.create_user("sam", password="pw")
+        sam = User.objects.create_user("sam", password="pw")
         with self.captureOnCommitCallbacks(execute=True):  # Celery runs inline here (localdev/nilaya.dev.toml)
             Album_Subscriber.objects.create(album=self.lib, user=sam, subscribe_type=2)
         self.assertEqual(Person.objects.filter(owner=sam).count(), 2)
@@ -331,30 +331,30 @@ class HideTests(PeopleTestCase):
         people.update(self.alex)
         p0 = self.person_of(self.amol, self.faces0[0])[0]
         self.client.force_login(self.amol)
-        r = self.client.post("/api/v2/photos/people/faces", {"ids": [self.faces0[0].id, self.stranger.id], "action": "hide"},
+        r = self.client.post("/api/v3/photos/people/faces", {"ids": [self.faces0[0].id, self.stranger.id], "action": "hide"},
                              content_type="application/json")
         self.assertEqual(r.json(), {"count": 2, "person": None})
         self.assertEqual(self.person_of(self.amol, self.faces0[0]), (None, FaceAssignment.HIDDEN))
         people.update(self.amol)
         self.assertEqual(self.person_of(self.amol, self.faces0[0]), (None, FaceAssignment.HIDDEN))  # not suggested
-        listed = self.client.get("/api/v2/photos/people").json()
+        listed = self.client.get("/api/v3/photos/people").json()
         self.assertEqual(listed["hidden_faces"], 2)
         self.assertEqual({p["id"]: p["faces"] for p in listed["people"]}[p0], 4)
-        self.assertNotIn(self.faces0[0].id, [f["id"] for f in self.client.get(f"/api/v2/photos/people/{p0}/faces").json()])
-        self.assertEqual(self.client.get(f"/api/v2/photos/{self.photos[0].id}/details").json()["faces"], [])
-        self.assertEqual({f["id"] for f in self.client.get("/api/v2/photos/people/hidden-faces").json()},
+        self.assertNotIn(self.faces0[0].id, [f["id"] for f in self.client.get(f"/api/v3/photos/people/{p0}/faces").json()])
+        self.assertEqual(self.client.get(f"/api/v3/photos/{self.photos[0].id}/details").json()["faces"], [])
+        self.assertEqual({f["id"] for f in self.client.get("/api/v3/photos/people/hidden-faces").json()},
                          {self.faces0[0].id, self.stranger.id})
 
         # per account: alex still sees it as one of theirs, and can't show amol's again
         self.client.force_login(self.alex)
-        self.assertEqual(len(self.client.get(f"/api/v2/photos/{self.photos[0].id}/details").json()["faces"]), 1)
-        r = self.client.post("/api/v2/photos/people/faces", {"ids": [self.faces0[0].id], "action": "show"},
+        self.assertEqual(len(self.client.get(f"/api/v3/photos/{self.photos[0].id}/details").json()["faces"]), 1)
+        r = self.client.post("/api/v3/photos/people/faces", {"ids": [self.faces0[0].id], "action": "show"},
                              content_type="application/json")
         self.assertEqual(r.json()["count"], 0)
         self.assertEqual(self.person_of(self.amol, self.faces0[0]), (None, FaceAssignment.HIDDEN))
 
         self.client.force_login(self.amol)
-        r = self.client.post("/api/v2/photos/people/faces", {"ids": [self.faces0[0].id], "action": "show"},
+        r = self.client.post("/api/v3/photos/people/faces", {"ids": [self.faces0[0].id], "action": "show"},
                              content_type="application/json")
         self.assertEqual(r.json()["count"], 1)
         self.assertEqual(self.person_of(self.amol, self.faces0[0]), (p0, FaceAssignment.AUTO))  # placed again at once
@@ -362,7 +362,7 @@ class HideTests(PeopleTestCase):
 
 class LibrarySwitchTests(PeopleTestCase):
     def switch(self, on):
-        return self.client.patch(f"/api/v2/photos/libraries/{self.lib.id}", {"faces": on}, content_type="application/json")
+        return self.client.patch(f"/api/v3/photos/libraries/{self.lib.id}", {"faces": on}, content_type="application/json")
 
     def test_owners_and_editors_switch_it_and_off_deletes_the_librarys_faces(self):
         people.update(self.amol)
@@ -381,7 +381,7 @@ class LibrarySwitchTests(PeopleTestCase):
         self.assertFalse(FaceAssignment.objects.exists())  # every account's
         self.assertEqual(list(Person.objects.values_list("id", "cover")), [(mum.id, None)])  # a name stays
         self.assertEqual(Photo.objects.get(id=self.photos[0].id).ai_index_info, {"objects": [0]})  # looked at afresh
-        self.assertFalse(self.client.get("/api/v2/photos/libraries").json()[0]["faces"])
+        self.assertFalse(self.client.get("/api/v3/photos/libraries").json()[0]["faces"])
 
         with mock.patch("apps.photos.tasks.find_faces.delay") as task, self.captureOnCommitCallbacks(execute=True):
             self.switch(True)
@@ -423,7 +423,7 @@ class StepTests(TestCase):
         import cv2
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
-        cls.user = ComptechUser.objects.create_user("ai", password="pw")
+        cls.user = User.objects.create_user("ai", password="pw")
         album = Album.objects.create(name="Phone", owner=cls.user, location=cls.dir + "/")
         Album_Subscriber.objects.create(album=album, user=cls.user, subscribe_type=0)
         Image.new("RGB", (3000, 2000), (90, 120, 150)).save(f"{cls.dir}/a.jpg")
@@ -492,17 +492,17 @@ class StepTests(TestCase):
 
         face = Face.objects.get(photo=self.video, x=7500)
         self.client.force_login(self.user)
-        r = self.client.get(f"/api/v2/photos/faces/{face.id}/picture")
+        r = self.client.get(f"/api/v3/photos/faces/{face.id}/picture")
         self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/jpeg"))
         self.assertEqual(Image.open(io.BytesIO(r.content)).size, (64, 48))
-        shown = self.client.get(f"/api/v2/photos/{self.video.id}/details").json()["faces"]
-        self.assertEqual(shown[-1]["picture"], f"/api/v2/photos/faces/{face.id}/picture?v=22")
+        shown = self.client.get(f"/api/v3/photos/{self.video.id}/details").json()["faces"]
+        self.assertEqual(shown[-1]["picture"], f"/api/v3/photos/faces/{face.id}/picture?v=22")
         # not for a photo's face (cut from its thumbnail), nor for someone who doesn't see the library
         photo_face = Face.objects.create(photo=self.photo, x=0, y=0, w=10, h=10, score=900, model=ai.MODEL_ID,
                                                   embedding=ai.direction(look(0)), quality=100)
-        self.assertEqual(self.client.get(f"/api/v2/photos/faces/{photo_face.id}/picture").status_code, 404)
-        self.client.force_login(ComptechUser.objects.create_user("eve", password="pw"))
-        self.assertEqual(self.client.get(f"/api/v2/photos/faces/{face.id}/picture").status_code, 404)
+        self.assertEqual(self.client.get(f"/api/v3/photos/faces/{photo_face.id}/picture").status_code, 404)
+        self.client.force_login(User.objects.create_user("eve", password="pw"))
+        self.assertEqual(self.client.get(f"/api/v3/photos/faces/{face.id}/picture").status_code, 404)
 
     def test_a_cover_is_cut_from_the_photo_itself(self):
         from PIL import ImageDraw
@@ -514,7 +514,7 @@ class StepTests(TestCase):
         face = Face.objects.create(photo=photo, x=5000, y=3000, w=1000, h=2000, score=950, model=ai.MODEL_ID,
                                    embedding=ai.direction(look(0)), quality=200)
         self.client.force_login(self.user)
-        r = self.client.get(f"/api/v2/photos/faces/{face.id}/cover?v=1")
+        r = self.client.get(f"/api/v3/photos/faces/{face.id}/cover?v=1")
         self.assertEqual((r.status_code, r["Content-Type"]), (200, "image/jpeg"))
         cover = Image.open(io.BytesIO(r.content)).convert("RGB")
         self.assertEqual(cover.size, (320, 320))  # sharp: from the 3000 px photo, not its 300 px thumbnail
@@ -522,8 +522,8 @@ class StepTests(TestCase):
         red = cover.getpixel((round((x + w / 2) / 10000 * 320), round((y + h / 2) / 10000 * 320)))
         self.assertGreater(red[0], 180)
         self.assertLess(red[2], 80)
-        self.client.force_login(ComptechUser.objects.create_user("eve2", password="pw"))
-        self.assertEqual(self.client.get(f"/api/v2/photos/faces/{face.id}/cover").status_code, 404)
+        self.client.force_login(User.objects.create_user("eve2", password="pw"))
+        self.assertEqual(self.client.get(f"/api/v3/photos/faces/{face.id}/cover").status_code, 404)
 
     def test_looking_again_keeps_the_faces_found_again_and_who_they_are(self):
 

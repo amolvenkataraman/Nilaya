@@ -51,7 +51,7 @@ def project_role(user, project, members=None):
 def visible_tasks(user):
     """Tasks in projects you can open, your own loose tasks, and tasks assigned to you. A member removed
     from a project stops seeing the tasks they created there. Subqueries only, so no DISTINCT is needed."""
-    assigned = Todo.assignees.through.objects.filter(comptechuser_id=user.id).values("todo_id")
+    assigned = Todo.assignees.through.objects.filter(user_id=user.id).values("todo_id")
     return Todo.objects.filter(Q(project_id__in=_project_ids(user)) | Q(user=user, project__isnull=True)
                                | Q(id__in=assigned))
 

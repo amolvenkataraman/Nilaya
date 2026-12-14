@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from django.test import TestCase, override_settings
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.calendar.models import Calendar, Event, Subscriber
 from apps.calendar.sync import sync_google, sync_ical
@@ -32,7 +32,7 @@ def response(body, status=200, headers=None):
 
 class SyncTests(TestCase):
     def setUp(self):
-        self.user = ComptechUser.objects.create_user("syn", password="pw")
+        self.user = User.objects.create_user("syn", password="pw")
         self.cal = Calendar.objects.create(name="Feed", owner=self.user, calendar_type=1, calendar_url="https://x/f.ics")
         Subscriber.objects.create(calendar=self.cal, user=self.user, subscribe_type=0)
         self.client.force_login(self.user)
@@ -41,7 +41,7 @@ class SyncTests(TestCase):
         self.addCleanup(self.guard.stop)
 
     def local(self, start, end):
-        r = self.client.get("/api/v2/calendar/events", {"start": start.isoformat(), "end": end.isoformat()})
+        r = self.client.get("/api/v3/calendar/events", {"start": start.isoformat(), "end": end.isoformat()})
         self.assertEqual(r.status_code, 200, r.content)
         return [(e["name"], dt.datetime.fromisoformat(e["start"]).astimezone(TZ).strftime("%m-%d %H:%M"))
                 for e in r.json()]
@@ -61,7 +61,7 @@ class SyncTests(TestCase):
         nov = self.local(dt.datetime(2026, 10, 26, tzinfo=TZ), dt.datetime(2026, 12, 1, tzinfo=TZ))
         self.assertEqual(nov, [("Standup", "10-27 09:00"), ("Standup", "11-03 09:00"),  # 9:00 on both sides of DST
                                ("Dentist", "11-05 10:00"), ("Standup (moved)", "11-17 11:00")])
-        bday = self.client.get("/api/v2/calendar/events", {"start": "2027-03-01T00:00:00-05:00",
+        bday = self.client.get("/api/v3/calendar/events", {"start": "2027-03-01T00:00:00-05:00",
                                                            "end": "2027-04-01T00:00:00-04:00"}).json()
         self.assertEqual([(b["name"], b["start_date"], b["transparency"]) for b in bday],
                          [("Sam's birthday", "2027-03-15", "free")])
@@ -88,24 +88,24 @@ class SyncTests(TestCase):
         feed = (DATA / "feed.ics").read_bytes()
         stream = lambda *a, **k: response(feed)
         with mock.patch("apps.calendar.sync.requests.get", side_effect=stream) as g:
-            pv = self.client.post("/api/v2/calendar/preview-source", {"url": "webcal://x/f.ics"}, content_type="application/json")
+            pv = self.client.post("/api/v3/calendar/preview-source", {"url": "webcal://x/f.ics"}, content_type="application/json")
         self.assertEqual(pv.status_code, 200, pv.content)
         self.assertEqual(g.call_args.args[0], "https://x/f.ics")  # webcal is fetched over https
         self.assertEqual((pv.json()["series"], pv.json()["events"] >= 2), (2, True))
-        bad = self.client.post("/api/v2/calendar/calendars", {"name": "X", "calendar_type": 1, "calendar_url": "ftp://x"},
+        bad = self.client.post("/api/v3/calendar/calendars", {"name": "X", "calendar_type": 1, "calendar_url": "ftp://x"},
                                content_type="application/json")
         self.assertEqual(bad.status_code, 400)
-        cal = self.client.post("/api/v2/calendar/calendars", {"name": "Uni", "calendar_type": 1, "calendar_url": "webcal://x/f.ics",
+        cal = self.client.post("/api/v3/calendar/calendars", {"name": "Uni", "calendar_type": 1, "calendar_url": "webcal://x/f.ics",
                                                               "auto_sync": True}, content_type="application/json").json()
         with mock.patch("apps.calendar.sync.requests.get", side_effect=stream) as g:
-            r = self.client.post(f"/api/v2/calendar/calendars/{cal['id']}/sync",
+            r = self.client.post(f"/api/v3/calendar/calendars/{cal['id']}/sync",
                                  {"start": "2026-11-01", "end": "2026-12-01", "token": "tok"}, content_type="application/json")
             self.assertEqual((r.status_code, r.json()["ok"]), (200, True))
-            r = self.client.post(f"/api/v2/calendar/calendars/{cal['id']}/sync")  # no body: its own window
+            r = self.client.post(f"/api/v3/calendar/calendars/{cal['id']}/sync")  # no body: its own window
             self.assertEqual(r.status_code, 200)
         self.assertEqual(g.call_args.args[0], "https://x/f.ics")
         self.assertTrue(Event.objects.filter(calendar_id=cal["id"], sync_id="single-1@example.org").exists())
-        self.assertEqual(self.client.post(f"/api/v2/calendar/calendars/{cal['id']}/sync", {"start": "2026-12-01", "end": "2026-11-01"},
+        self.assertEqual(self.client.post(f"/api/v3/calendar/calendars/{cal['id']}/sync", {"start": "2026-12-01", "end": "2026-11-01"},
                                           content_type="application/json").status_code, 400)
 
     @override_settings(ONLINE_MODE=True)
@@ -114,7 +114,7 @@ class SyncTests(TestCase):
                              ("COLOR:not-a-colour", None), ("", None)):
             feed = "\r\n".join(x for x in ("BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//T//EN", line, "END:VCALENDAR") if x)
             with mock.patch("apps.calendar.sync.requests.get", return_value=response(feed)):
-                pv = self.client.post("/api/v2/calendar/preview-source", {"url": "https://x/f.ics"},
+                pv = self.client.post("/api/v3/calendar/preview-source", {"url": "https://x/f.ics"},
                                       content_type="application/json")
             self.assertEqual(pv.json()["colour"], colour, line)
 
@@ -144,7 +144,7 @@ class SyncTests(TestCase):
         self.assertEqual(Event.objects.get(sync_id="g3").status, "cancelled")
         nov = self.local(dt.datetime(2026, 10, 26, tzinfo=TZ), dt.datetime(2026, 12, 1, tzinfo=TZ))
         self.assertEqual(nov, [("Gym", "10-27 18:00"), ("Gym", "11-03 18:00"), ("Gym (late)", "11-17 20:00")])
-        xmas = self.client.get("/api/v2/calendar/events", {"start": "2026-12-25T00:00:00-05:00",
+        xmas = self.client.get("/api/v3/calendar/events", {"start": "2026-12-25T00:00:00-05:00",
                                                            "end": "2026-12-26T00:00:00-05:00"}).json()
         self.assertEqual([(x["name"], x["kind"], x["start_date"], x["transparency"]) for x in xmas],
                          [("Holiday", "all_day", "2026-12-25", "free")])
@@ -161,7 +161,7 @@ class SyncTests(TestCase):
 
 class FeedSafetyTests(TestCase):
     def setUp(self):
-        user = ComptechUser.objects.create_user("saf", password="pw")
+        user = User.objects.create_user("saf", password="pw")
         self.cal = Calendar.objects.create(name="Feed", owner=user, calendar_type=1, calendar_url="https://x/f.ics")
 
     def test_this_hosts_lan_address_is_blocked_and_big_feeds_are_cut_off(self):

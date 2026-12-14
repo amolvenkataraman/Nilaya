@@ -43,7 +43,7 @@ class PhotoLibrariesOnly(models.Manager):
 
 class Album(models.Model):
     name = models.CharField(max_length=64)
-    owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='album_owner')
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='album_owner')
     parent_album = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='child_albums')
     oldestdate = models.DateTimeField(null=True, blank=True)
     newestdate = models.DateTimeField(null=True, blank=True)
@@ -67,7 +67,7 @@ class Album(models.Model):
 
 class Album_Subscriber(models.Model):
     album = models.ForeignKey(Album, on_delete=models.CASCADE, related_name='users_subscribed')
-    user = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='album_subscribed')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='album_subscribed')
     subscribe_type = models.PositiveSmallIntegerField(choices=(
         (0, 'Owner'),
         (1, 'Editor'),
@@ -87,7 +87,7 @@ class Album_Subscriber(models.Model):
 
 class Photo(PhotoFile, models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, verbose_name='ID')
-    owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='photo_owner')
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photo_owner')
     album = models.ForeignKey(Album, on_delete=models.PROTECT, related_name='photo_album')
     filepath = models.CharField(max_length=128)
     raw_filepath = models.CharField(max_length=128, null=True, blank=True)
@@ -281,7 +281,7 @@ class Photo(PhotoFile, models.Model):
 
 class ShareAlbum(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, verbose_name='ID')
-    owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='sharealbum_owner')
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='sharealbum_owner')
     name = models.CharField(max_length=64)
     description = models.TextField(null=True, blank=True)
     public = models.BooleanField(default=False)
@@ -299,7 +299,7 @@ class ShareAlbum_Photo(models.Model):
 
 class ShareAlbum_Subscriber(models.Model):
     album = models.ForeignKey(ShareAlbum, on_delete=models.CASCADE, related_name='sharealbum_users_subscribed')
-    user = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='sharealbum_subscribed')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='sharealbum_subscribed')
     subscribe_type = models.PositiveSmallIntegerField(choices=(
         (0, 'Owner'),
         (1, 'Editor'),
@@ -332,7 +332,7 @@ class Face(models.Model):
 class Person(models.Model):
     """Someone in one account's photos: a group of faces (FaceAssignment), named by the account or by linking one
     of its own contacts. Never shared with other accounts, nor through shared albums or links."""
-    owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="+")
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
     contact = models.ForeignKey("contacts.Person", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     name = models.CharField(max_length=128, blank=True)  # the linked contact's name wins (Person.linked)
     cover = models.ForeignKey(Face, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
@@ -358,7 +358,7 @@ class FaceAssignment(models.Model):
     ("not this person": the face is never given to anyone again by clustering); or hidden (no person: nobody,
     left out of People and the info panel, never grouped) until the account shows it again."""
     AUTO, CONFIRMED, REJECTED, HIDDEN = 0, 1, 2, 3
-    account = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="+")
+    account = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
     face = models.ForeignKey(Face, on_delete=models.CASCADE, related_name="assignments")
     person = models.ForeignKey(Person, on_delete=models.CASCADE, null=True, related_name="assignments")
     source = models.PositiveSmallIntegerField(choices=((AUTO, "auto"), (CONFIRMED, "confirmed"), (REJECTED, "rejected"),

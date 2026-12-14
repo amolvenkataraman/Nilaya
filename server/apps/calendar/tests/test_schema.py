@@ -10,7 +10,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from nilaya.notifications.models import Notification
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.calendar.models import Calendar, Event, EventCategory, EventReminder, Invite, Subscriber
 
@@ -24,14 +24,14 @@ def at(y, m, d, h=0, mi=0):
 
 class Base(TestCase):
     def setUp(self):
-        self.ann = ComptechUser.objects.create_user("ann", password="pw", timezone="America/Toronto")
-        self.bob = ComptechUser.objects.create_user("bob", password="pw")
+        self.ann = User.objects.create_user("ann", password="pw", time_zone="America/Toronto")
+        self.bob = User.objects.create_user("bob", password="pw")
         self.cal = Calendar.objects.create(name="Mine", owner=self.ann, colour="#112233")
         self.ann_sub = Subscriber.objects.create(calendar=self.cal, user=self.ann, subscribe_type=0)
         self.client.force_login(self.ann)
 
     def api(self, method, path, body=None):
-        r = getattr(self.client, method)("/api/v2/calendar" + path, json.dumps(body) if body is not None else None,
+        r = getattr(self.client, method)("/api/v3/calendar" + path, json.dumps(body) if body is not None else None,
                                          content_type="application/json")
         return r
 
@@ -42,7 +42,7 @@ class Base(TestCase):
 
     def ids_in(self, start, end, **params):
         q = "&".join(f"{k}={v}" for k, v in params.items())
-        r = self.client.get("/api/v2/calendar/events", {"start": start.isoformat(), "end": end.isoformat(), **params})
+        r = self.client.get("/api/v3/calendar/events", {"start": start.isoformat(), "end": end.isoformat(), **params})
         self.assertEqual(r.status_code, 200, r.content)
         return r.json()
 
@@ -172,13 +172,13 @@ class InviteAndAvailabilityTests(Base):
     def test_invite_expiry_max_uses_and_role_in_both_flows(self):
         inv = Invite.objects.create(calendar=self.cal, code="ONE", max_uses=1, role=1)
         self.client.force_login(self.bob)
-        self.assertEqual(self.client.post("/api/v2/calendar/subscribe?code=ONE").status_code, 200)
+        self.assertEqual(self.client.post("/api/v3/calendar/subscribe?code=ONE").status_code, 200)
         self.assertEqual(Subscriber.objects.get(user=self.bob, calendar=self.cal).subscribe_type, 1)
-        carl = ComptechUser.objects.create_user("carl", password="pw")
+        carl = User.objects.create_user("carl", password="pw")
         self.client.force_login(carl)
-        self.assertIn("used up", self.client.post("/api/v2/calendar/subscribe?code=ONE").json()["detail"])
+        self.assertIn("used up", self.client.post("/api/v3/calendar/subscribe?code=ONE").json()["detail"])
         Invite.objects.create(calendar=self.cal, code="OLD", expires_on=timezone.now() - dt.timedelta(minutes=1))
-        r = self.client.post("/api/v2/calendar/subscribe?code=OLD")
+        r = self.client.post("/api/v3/calendar/subscribe?code=OLD")
         self.assertEqual((r.status_code, r.json()["detail"]), (410, "Invite code has expired"))
         inv.refresh_from_db()
         self.assertEqual(inv.uses, 1)
@@ -192,7 +192,7 @@ class InviteAndAvailabilityTests(Base):
         mk(11, transparency="free")
         mk(13, status="cancelled")
         mk(15, status="tentative")
-        busy = self.client.get("/api/v2/calendar/availability/ann?date=2026-11-05").json()["busy"]
+        busy = self.client.get("/api/v3/calendar/availability/ann?date=2026-11-05").json()["busy"]
         self.assertEqual([dt.datetime.fromisoformat(b["start"]).astimezone(TZ).hour for b in busy], [9, 15])
 
 
@@ -222,7 +222,7 @@ class CalendarManagementTests(Base):
         self.client.force_login(self.bob)
         self.assertEqual(self.api("get", f"/calendars/{self.cal.id}").json()["sync"]["url"], "https://example.com/x.ics")
         self.assertEqual(self.api("delete", f"/calendars/{self.cal.id}?confirm=Mine").status_code, 403)
-        self.client.force_login(ComptechUser.objects.create_user("eve", password="pw"))
+        self.client.force_login(User.objects.create_user("eve", password="pw"))
         self.assertEqual(self.api("get", f"/calendars/{self.cal.id}/invites").status_code, 404)
         self.client.force_login(self.ann)
         self.assertEqual(self.api("delete", f"/calendars/{self.cal.id}?confirm=mine").status_code, 400)
@@ -281,7 +281,7 @@ class FeedTests(Base):
         s = self.weekly(exdates=["2026-11-10T14:00:00Z"], tags=["team"], colour="#abcdef")
         r = self.api("patch", f"/events/{s.id}:2026-11-17T14:00:00Z?scope=this", {"name": "Moved"})
         self.assertEqual(r.status_code, 200)
-        url = self.client.post("/api/v2/feeds/", {"kind": "calendar", "name": "Phone"},
+        url = self.client.post("/api/v3/feeds/", {"kind": "calendar", "name": "Phone"},
                                content_type="application/json").json()["url"]
         body = self.client.get("/" + url.split("://", 1)[-1].split("/", 1)[1]).content.decode().replace("\r\n ", "")
         self.assertIn("DTSTART;TZID=Canada/Eastern:20261020T090000", body)

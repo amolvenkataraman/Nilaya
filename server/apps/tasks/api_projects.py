@@ -1,4 +1,4 @@
-"""/api/v2/tasks/: overview, projects, members, buckets and the board, labels, saved views."""
+"""/api/v3/tasks/: overview, projects, members, buckets and the board, labels, saved views."""
 
 import datetime
 import uuid
@@ -13,7 +13,7 @@ from ninja.errors import HttpError
 
 from apps.calendar.models import Todo
 from nilaya.users import preferences
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from . import service as svc
 from .api_helpers import (
@@ -213,7 +213,7 @@ def add_member(request, project_id: uuid.UUID, payload: MemberIn):
     p = _project(request.user, project_id, ProjectMember.Role.ADMIN)
     if p.is_inbox:
         raise HttpError(400, "The Inbox is private")
-    user = get_object_or_404(ComptechUser, username=payload.username)
+    user = get_object_or_404(User, username=payload.username)
     if user.id == p.owner_id:
         raise HttpError(400, "That's the owner")
     m, _ = ProjectMember.objects.update_or_create(project=p, user=user, defaults={"role": payload.role})
@@ -231,7 +231,7 @@ def remove_member(request, project_id: uuid.UUID, member_id: int):
         raise HttpError(403, "Only admins can remove other people")
     with transaction.atomic():
         m.delete()  # they no longer see the project's tasks, assigned ones included
-        Todo.assignees.through.objects.filter(todo__project=p, comptechuser_id=m.user_id).delete()
+        Todo.assignees.through.objects.filter(todo__project=p, user_id=m.user_id).delete()
     return 204, None
 
 

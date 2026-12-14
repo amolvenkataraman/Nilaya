@@ -1,9 +1,9 @@
-// Tiny typed client for the V2 JSON API (/api/v2/). Session-cookie auth; unsafe methods send
+// Tiny typed client for the V2 JSON API (/api/v3/). Session-cookie auth; unsafe methods send
 // the CSRF token from the `csrftoken` cookie. A 401 sends the browser to the login page.
 
 import { signedOut } from './owner'
 
-export const API_BASE = '/api/v2'
+export const API_BASE = '/api/v3'
 
 export class ApiError extends Error {
   status: number
@@ -41,7 +41,7 @@ export function readCookie(name: string, cookie: string = typeof document === 'u
   return ''
 }
 
-/** Build "/api/v2/<path>?a=1" skipping empty values. `path` must not start with a scheme. */
+/** Build "/api/v3/<path>?a=1" skipping empty values. `path` must not start with a scheme. */
 export function apiUrl(path: string, query?: Query): string {
   if (/^[a-z][a-z0-9+.-]*:|^\/\//i.test(path)) throw new Error('apiUrl expects a relative API path')
   const url = API_BASE + (path.startsWith('/') ? path : '/' + path)

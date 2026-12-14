@@ -1,8 +1,8 @@
 """Ninja auth: an API key in `Authorization: Bearer nly_...` or `X-API-Key: nly_...`.
 
-The app is taken from the URL (/api/v2/<app>/...) and the access level from the method
+The app is taken from the URL (/api/v3/<app>/...) and the access level from the method
 (GET/HEAD/OPTIONS = read), except for the lookups in READ_POSTS, which are POST only for their
-body size. Keys never work for /api/v2/keys/ (no key can mint keys)."""
+body size. Keys never work for /api/v3/keys/ (no key can mint keys)."""
 
 import datetime
 
@@ -23,7 +23,7 @@ def _authenticate(request, token):
     key = ApiKey.from_token(token)
     if key is None:
         return None
-    parts = request.path.split("/api/v2/", 1)[-1].strip("/").split("/")
+    parts = request.path.split("/api/v3/", 1)[-1].strip("/").split("/")
     app = parts[0] if parts and parts[0] in registry.active.scopes else None
     if app is None:
         return None  # key management, docs, or unknown: session only

@@ -1,4 +1,4 @@
-"""/api/v2/photos/: read-only library access (timeline, albums, on this day, summary).
+"""/api/v3/photos/: read-only library access (timeline, albums, on this day, summary).
 
 Media URLs are signed nginx paths (/private/... thumbnails, /photo_cdn/... originals),
 percent-encoded and signed per request (signed.py).

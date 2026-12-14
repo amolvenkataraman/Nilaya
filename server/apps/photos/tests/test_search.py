@@ -1,4 +1,4 @@
-"""Smart search: how free text is read (photos/search.py) and what /api/v2/photos/search may return."""
+"""Smart search: how free text is read (photos/search.py) and what /api/v3/photos/search may return."""
 
 import datetime
 from unittest import mock
@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from django.test import SimpleTestCase, TestCase
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.photos import search
 from apps.photos.models import PLANE_ALTITUDE_M, Album, Album_Subscriber, Photo
@@ -64,8 +64,8 @@ class ParseTests(SimpleTestCase):
 
 class SearchApiTests(TestCase):
     def setUp(self):
-        self.user = ComptechUser.objects.create_user("fay", password="pw")
-        other = ComptechUser.objects.create_user("gus", password="pw")
+        self.user = User.objects.create_user("fay", password="pw")
+        other = User.objects.create_user("gus", password="pw")
         mine = Album.objects.create(name="Camera", owner=self.user, location="/tmp/a/")
         theirs = Album.objects.create(name="Theirs", owner=other, location="/tmp/b/")
         Album_Subscriber.objects.create(album=mine, user=self.user, subscribe_type=0)
@@ -83,7 +83,7 @@ class SearchApiTests(TestCase):
         self.client.force_login(self.user)
 
     def test_only_visible_photos_match_and_types_combine(self):
-        r = self.client.get("/api/v2/photos/search", {"q": "dogs cats waterloo canada 2019"}).json()
+        r = self.client.get("/api/v3/photos/search", {"q": "dogs cats waterloo canada 2019"}).json()
         # (dog or cat) and Waterloo in Canada and 2019: not the hidden one, the US Waterloo or another user's.
         self.assertEqual({p["id"] for p in r["items"]}, {str(self.dog.id), str(self.cat.id)})
         self.assertEqual(r["count"], 2)
@@ -96,19 +96,19 @@ class SearchApiTests(TestCase):
         _early, noon, late = (Photo.objects.create(owner=self.user, album=album, filepath=f"{n}.jpg", orientation="1",
                                                   date_taken=t) for n, t in (("early", at(6, 2)), ("noon", at(6, 12)),
                                                                              ("late", at(7, 1, 30))))
-        self.user.timezone = "America/Toronto"
-        self.user.save(update_fields=["timezone"])
+        self.user.time_zone = "America/Toronto"
+        self.user.save(update_fields=["time_zone"])
         with mock.patch("django.utils.timezone.now", return_value=at(7, 12)):
             for q in ("yesterday", "6 november"):
                 with self.subTest(q=q):
-                    r = self.client.get("/api/v2/photos/search", {"q": q}).json()
+                    r = self.client.get("/api/v3/photos/search", {"q": q}).json()
                     self.assertEqual({p["id"] for p in r["items"]}, {str(noon.id), str(late.id)})  # 2 am is the 5th
 
     def test_places_leave_out_photos_taken_from_a_plane(self):
-        places = {c["name"] for c in self.client.get("/api/v2/photos/sidebar").json()["summary"]["cities"]}
+        places = {c["name"] for c in self.client.get("/api/v3/photos/sidebar").json()["summary"]["cities"]}
         self.assertIn("Elsewhere", places)
         self.assertNotIn("Somecity", places)
-        r = self.client.get("/api/v2/photos/search", {"q": "somecity"}).json()
+        r = self.client.get("/api/v3/photos/search", {"q": "somecity"}).json()
         self.assertEqual((r["items"], r["interpreted"][0]["type"]), ([], "text"))  # not a place you visited
 
 
@@ -116,7 +116,7 @@ class WaterSearchScopeTests(TestCase):
     def test_a_search_narrowed_to_a_library_does_not_stand_in_for_the_whole_library(self):
         """Water matches are cached per searched set: "lake ontario phone library" first, then "lake ontario"."""
         from types import SimpleNamespace as NS
-        user = ComptechUser.objects.create_user("lea", password="pw")
+        user = User.objects.create_user("lea", password="pw")
         libs = [Album.objects.create(name=n, owner=user, location=f"/tmp/{n}/") for n in ("Camera", "Phone")]
         shore = []
         for lib in libs:
@@ -131,6 +131,6 @@ class WaterSearchScopeTests(TestCase):
                         (lake, "Lake Ontario") if phrase.casefold() == "lake ontario" else None), \
                 mock.patch("nilaya.geo.places.service.rings", return_value=[]), \
                 mock.patch("nilaya.geo.places.service.lookup_many", side_effect=lambda lats, lons: [on for _ in lats]):
-            ids = lambda q: {p["id"] for p in self.client.get("/api/v2/photos/search", {"q": q}).json()["items"]}  # noqa: E731
+            ids = lambda q: {p["id"] for p in self.client.get("/api/v3/photos/search", {"q": q}).json()["items"]}  # noqa: E731
             self.assertEqual(ids("lake ontario phone library"), {str(shore[1].id)})
             self.assertEqual(ids("lake ontario"), {str(p.id) for p in shore})

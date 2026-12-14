@@ -3,7 +3,7 @@
 from django.core.management.base import BaseCommand, CommandError
 
 from nilaya.notifications.service import Priority, notify
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 
 class Command(BaseCommand):
@@ -18,7 +18,7 @@ class Command(BaseCommand):
         parser.add_argument("--priority", default="normal", choices=[p.name.lower() for p in Priority])
 
     def handle(self, username, title, body, source, url, priority, **options):
-        user = ComptechUser.objects.filter(username=username).first()
+        user = User.objects.filter(username=username).first()
         if user is None:
             raise CommandError(f"No user {username!r}")
         n = notify(user, title, body, source=source, url=url, priority=Priority[priority.upper()])

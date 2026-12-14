@@ -1,4 +1,4 @@
-"""/api/v2/me: the signed-in user."""
+"""/api/v3/me: the signed-in user."""
 
 import datetime
 import uuid
@@ -29,7 +29,7 @@ class MeOut(Schema):
     email: str
     description: str
     birthday: Optional[datetime.date]
-    timezone: str
+    time_zone: str
     profile_picture: str
     is_staff: bool
     groups: list[GroupOut]
@@ -54,7 +54,7 @@ class MePatch(Schema):
     last_name: Optional[str] = Field(None, max_length=150)
     description: Optional[str] = Field(None, max_length=512)
     birthday: Optional[datetime.date] = None
-    timezone: Optional[str] = None
+    time_zone: Optional[str] = None
 
 
 @router.get("", response=MeOut, summary="The signed-in user")
@@ -66,18 +66,18 @@ def me(request):
 def update_me(request, payload: MePatch):
     user = request.user
     data = {k: v for k, v in payload.dict(exclude_unset=True).items() if v is not None or k == "birthday"}
-    if "timezone" in data and data["timezone"] not in pytz.all_timezones_set:
+    if "time_zone" in data and data["time_zone"] not in pytz.all_timezones_set:
         raise HttpError(400, "Unknown time zone")
     if "username" in data:
         from django.core.exceptions import ValidationError
-        from .models import ComptechUser
+        from .models import User
         from .models import USERNAME_RULE
-        data["username"] = ComptechUser.normalize_username(data["username"])
+        data["username"] = User.normalize_username(data["username"])
         try:
-            ComptechUser.username_validator(data["username"])
+            User.username_validator(data["username"])
         except ValidationError as exc:
             raise HttpError(400, USERNAME_RULE) from exc
-        if ComptechUser.objects.filter(username__iexact=data["username"]).exclude(pk=user.pk).exists():
+        if User.objects.filter(username__iexact=data["username"]).exclude(pk=user.pk).exists():
             raise HttpError(400, "That username is already taken")
     for key, value in data.items():
         setattr(user, key, value)
@@ -168,7 +168,7 @@ def change_password(request, payload: PasswordIn):
         raise HttpError(400, " ".join(exc.messages)) from exc
     user.set_password(payload.new)
     user.save(update_fields=["password"])
-    update_session_auth_hash(request, user)  # stay signed in here (ComptechUser.save signs the phones out)
+    update_session_auth_hash(request, user)  # stay signed in here (User.save signs the phones out)
     return 204, None
 
 
@@ -296,10 +296,10 @@ class PersonOut(Schema):
 def person(request, username: str):
     from django.shortcuts import get_object_or_404
 
-    from .models import ComptechUser
+    from .models import User
     lookup = {"username": username}
     try:
         lookup = {"id": uuid.UUID(username)}
     except ValueError:
         pass
-    return get_object_or_404(ComptechUser, is_active=True, **lookup)
+    return get_object_or_404(User, is_active=True, **lookup)

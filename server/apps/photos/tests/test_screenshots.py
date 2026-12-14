@@ -11,7 +11,7 @@ from unittest import mock
 from django.test import override_settings
 from PIL import Image
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.photos.models import Album, Album_Subscriber, Face, FaceAssignment, Person, Photo, ShareAlbum, ShareAlbum_Photo
 from apps.photos.screenshots import detect, moves, screens
@@ -321,10 +321,10 @@ class ApiTests(ScreenshotCase):
         self.client.force_login(self.user)
 
     def get(self, url="", **query):
-        return self.client.get(f"/api/v2/photos/screenshots{url}", query).json()
+        return self.client.get(f"/api/v3/photos/screenshots{url}", query).json()
 
     def post(self, url, body):
-        return self.client.post(f"/api/v2/photos/screenshots{url}", body, content_type="application/json").json()
+        return self.client.post(f"/api/v3/photos/screenshots{url}", body, content_type="application/json").json()
 
     def test_list_filter_page_and_summary(self):
         page = self.get(limit=2)
@@ -368,16 +368,16 @@ class ApiTests(ScreenshotCase):
         self.assertEqual((len(wide["monitors"]), wide["monitor"]), (2, 1))
         self.assertEqual(self.post(f"/{wide['id']}/monitor", {"monitor": 2}), {"monitor": 2})  # all of it
         self.assertEqual(self.get(device="monitors")["items"][0]["monitor"], 2)
-        r = self.client.post(f"/api/v2/photos/screenshots/{wide['id']}/monitor", {"monitor": 3},
+        r = self.client.post(f"/api/v3/photos/screenshots/{wide['id']}/monitor", {"monitor": 3},
                              content_type="application/json")
         self.assertEqual(r.status_code, 400)
 
         # Someone who only views the library can't name apps or pick monitors.
-        viewer = ComptechUser.objects.create_user("viewer", password="pw")
+        viewer = User.objects.create_user("viewer", password="pw")
         Album_Subscriber.all_kinds.create(album=self.screens, user=viewer, subscribe_type=2)
         self.client.force_login(viewer)
         self.assertEqual(self.post("/app", {"ids": untagged, "app": "X"}), {"changed": 0, "app": "X"})
-        r = self.client.post(f"/api/v2/photos/screenshots/{wide['id']}/monitor", {"monitor": 0},
+        r = self.client.post(f"/api/v3/photos/screenshots/{wide['id']}/monitor", {"monitor": 0},
                              content_type="application/json")
         self.assertEqual(r.status_code, 404)
         self.assertFalse(self.get("/summary")["libraries"][0]["editable"])
@@ -393,7 +393,7 @@ class ApiTests(ScreenshotCase):
         # A user whose only library holds screenshots may start it.
         Album_Subscriber.objects.filter(user=self.user).delete()
         with mock.patch("apps.photos.tasks.ingest_all_photos.delay") as delay:
-            self.assertEqual(self.client.post("/api/v2/photos/ingest").status_code, 202)
+            self.assertEqual(self.client.post("/api/v3/photos/ingest").status_code, 202)
         delay.assert_called_once()
 
     def test_hide_and_delete(self):
@@ -411,7 +411,7 @@ class ApiTests(ScreenshotCase):
         _, other = ApiKey.issue(self.user, "t", ["tasks:write"])
         self.client.logout()
         call = lambda method, token, url="", **kw: getattr(self.client, method)(  # noqa: E731
-            f"/api/v2/photos/screenshots{url}", HTTP_AUTHORIZATION=f"Bearer {token}", **kw).status_code
+            f"/api/v3/photos/screenshots{url}", HTTP_AUTHORIZATION=f"Bearer {token}", **kw).status_code
         self.assertEqual((call("get", reader), call("get", other)), (200, 403))
         hide = {"data": {"ids": [str(Screenshot.objects.first().id)]}, "content_type": "application/json"}
         self.assertEqual((call("post", reader, "/hide", **hide), call("post", writer, "/hide", **hide)), (403, 200))
@@ -423,7 +423,7 @@ class ApiTests(ScreenshotCase):
         png(self.ingest + "a.png", size=(1080, 2400))
         png(self.ingest + "b.png", size=(1080, 2400), colour=(9, 9, 9))
         self.run_ingest()
-        listed = self.client.get("/api/v2/photos/screenshots/review").json()
+        listed = self.client.get("/api/v3/photos/screenshots/review").json()
         self.assertEqual(len(listed), 2)
         a, b = listed
         self.assertEqual(self.post("/review/keep", {"ids": [a["id"]]}), {"kept": 1})
@@ -434,7 +434,7 @@ class ApiTests(ScreenshotCase):
         Album.objects.filter(id=self.album.id).update(screenshots_to=other)
         self.assertEqual(self.post("/review/move", {"ids": [b["id"]]})["moved"], [b["id"]])
         self.assertEqual(Screenshot.objects.get(id=b["id"]).album_id, other.id)
-        self.assertEqual(self.client.get("/api/v2/photos/screenshots/review").json(), [])
+        self.assertEqual(self.client.get("/api/v3/photos/screenshots/review").json(), [])
         self.assertEqual(self.get("/summary")["count"], 4)
         # And back to the photo library that sends its screenshots there.
         back = self.post("/move-to-photos", {"ids": [b["id"]]})
@@ -443,7 +443,7 @@ class ApiTests(ScreenshotCase):
         # A library that names none has no review list, and its photos can't be sent anywhere.
         Album.objects.filter(id=self.album.id).update(screenshots_to=None)
         ScreenshotCandidate.objects.update(verdict=None)
-        self.assertEqual(self.client.get("/api/v2/photos/screenshots/review").json(), [])
+        self.assertEqual(self.client.get("/api/v3/photos/screenshots/review").json(), [])
         self.assertEqual(self.post("/review/move", {"ids": [a["id"]]})["moved"], [])
 
 
@@ -461,10 +461,10 @@ class LibraryTests(ScreenshotCase):
         os.symlink(self.elsewhere, self.dir + "/family/away")
 
     def folders(self, path=""):
-        return self.client.get("/api/v2/photos/libraries/folders", {"path": path})
+        return self.client.get("/api/v3/photos/libraries/folders", {"path": path})
 
     def create(self, path, name="Kids", kind="photos", **more):
-        return self.client.post("/api/v2/photos/libraries", {"name": name, "kind": kind, "path": path, **more},
+        return self.client.post("/api/v3/photos/libraries", {"name": name, "kind": kind, "path": path, **more},
                                 content_type="application/json")
 
     def test_the_picker_lists_folders_under_the_base_only(self):
@@ -535,7 +535,7 @@ class LibraryTests(ScreenshotCase):
         from nilaya.apikeys.models import ApiKey
         _, token = ApiKey.issue(self.user, "k", ["photos:write"])
         self.client.logout()
-        r = self.client.post("/api/v2/photos/libraries", {"name": "X", "path": "family/x"},
+        r = self.client.post("/api/v3/photos/libraries", {"name": "X", "path": "family/x"},
                              content_type="application/json", HTTP_AUTHORIZATION=f"Bearer {token}")
         self.assertEqual(r.status_code, 401)  # it makes folders on the server: a signed-in browser only
         self.client.force_login(self.user)
@@ -543,20 +543,20 @@ class LibraryTests(ScreenshotCase):
         self.user.save()
         self.assertEqual(self.folders().status_code, 403)
         self.assertEqual(self.create("family/x").status_code, 403)
-        self.assertIsNone(self.client.get("/api/v2/photos/libraries/manage").json()["base"])
+        self.assertIsNone(self.client.get("/api/v3/photos/libraries/manage").json()["base"])
         self.assertFalse(os.path.exists(self.dir + "/family/x"))
 
     def test_screenshots_go_to(self):
-        url = f"/api/v2/photos/libraries/{self.album.id}/screenshots-to"
+        url = f"/api/v3/photos/libraries/{self.album.id}/screenshots-to"
         put = lambda target, u=url: self.client.put(u, {"library_id": target}, content_type="application/json")  # noqa: E731
         self.assertEqual(put(None).json()["screenshots_to"], None)
         self.assertEqual(put(self.screens.id).json()["screenshots_to"], self.screens.id)
-        listed = {lib["id"]: lib for lib in self.client.get("/api/v2/photos/libraries/manage").json()["libraries"]}
+        listed = {lib["id"]: lib for lib in self.client.get("/api/v3/photos/libraries/manage").json()["libraries"]}
         self.assertEqual((listed[self.album.id]["screenshots_to"], listed[self.screens.id]["kind"]),
                          (self.screens.id, "screenshots"))
         self.assertEqual(put(self.album.id).status_code, 400)  # not a screenshot library
         Album_Subscriber.all_kinds.filter(album=self.screens).update(subscribe_type=2)
         self.assertEqual(put(self.screens.id).status_code, 400)  # one they only view
-        self.assertEqual(put(None, f"/api/v2/photos/libraries/{self.screens.id}/screenshots-to").status_code, 404)
+        self.assertEqual(put(None, f"/api/v3/photos/libraries/{self.screens.id}/screenshots-to").status_code, 404)
         Album_Subscriber.objects.filter(album=self.album).update(subscribe_type=1)
         self.assertEqual(put(None).status_code, 404)  # an editor can't change it

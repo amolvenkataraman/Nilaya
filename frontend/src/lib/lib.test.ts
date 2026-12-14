@@ -16,7 +16,7 @@ describe('api client', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('builds URLs, skipping empty params, and refuses absolute URLs', () => {
-    expect(apiUrl('tasks/', { view: 'today', q: '', project: null, limit: 5 })).toBe('/api/v2/tasks/?view=today&limit=5')
+    expect(apiUrl('tasks/', { view: 'today', q: '', project: null, limit: 5 })).toBe('/api/v3/tasks/?view=today&limit=5')
     expect(() => apiUrl('https://evil.example/x')).toThrow()
     expect(() => apiUrl('//evil.example/x')).toThrow()
   })
@@ -73,7 +73,7 @@ describe('api client', () => {
       '/app/tasks',
       '/map/',
       '/photos/?album=x',
-      '/api/v2/me',
+      '/api/v3/me',
       '//evil.example',
       'https://example.com/',
     ])

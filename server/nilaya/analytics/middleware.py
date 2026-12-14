@@ -4,9 +4,9 @@ from django.utils import timezone
 
 from .models import Usage
 
-# First path segment (or /api/v2/<segment>) -> app. Page loads are the app's routes (/tasks, /places, ...).
+# First path segment (or /api/v3/<segment>) -> app. Page loads are the app's routes (/tasks, /places, ...).
 ALIASES = {"": "home", "me": "profile", "users": "profile", "auth": "profile"}
-SKIP = ("/static/", "/media/", "/private/", "/photo_cdn/", "/favicon", "/admin/jsi18n", "/api/v2/analytics/")
+SKIP = ("/static/", "/media/", "/private/", "/photo_cdn/", "/favicon", "/admin/jsi18n", "/api/v3/analytics/")
 
 
 class AnalyticsMiddleware:
@@ -32,7 +32,7 @@ class AnalyticsMiddleware:
         if user is None or not user.is_authenticated:
             return
         parts = request.path.strip("/").split("/")
-        is_api = request.path.startswith("/api/v2/")
+        is_api = request.path.startswith("/api/v3/")
         segment = parts[2] if is_api and len(parts) > 2 else parts[0]
         app = ALIASES.get(segment, segment)[:24]
         is_page = not is_api and response.get("Content-Type", "").startswith("text/html")

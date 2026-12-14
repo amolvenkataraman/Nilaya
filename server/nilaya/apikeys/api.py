@@ -1,4 +1,4 @@
-"""/api/v2/keys/: manage your API keys (signed-in browser session only)."""
+"""/api/v3/keys/: manage your API keys (signed-in browser session only)."""
 
 import datetime
 import uuid

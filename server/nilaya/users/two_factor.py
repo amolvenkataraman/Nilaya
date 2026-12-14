@@ -217,9 +217,9 @@ def _fingerprint(two_factor):
 
 
 def trust(response, two_factor):
-    """Remember this browser for trust_days. Only the browser sign-in (/api/v2/auth/) reads the cookie."""
+    """Remember this browser for trust_days. Only the browser sign-in (/api/v3/auth/) reads the cookie."""
     response.set_cookie(_trust_cookie(two_factor.user), signing.dumps(_fingerprint(two_factor), salt=TRUST_SALT),
-                        max_age=conf("trust_days") * 86400, path="/api/v2/auth/", secure=settings.SESSION_COOKIE_SECURE,
+                        max_age=conf("trust_days") * 86400, path="/api/v3/auth/", secure=settings.SESSION_COOKIE_SECURE,
                         httponly=True, samesite="Lax")
 
 

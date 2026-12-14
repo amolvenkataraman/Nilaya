@@ -15,7 +15,7 @@ from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from PIL import Image
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.photos.AI import dfine, objects, pipeline
 from apps.photos.models import Album, Photo
@@ -41,7 +41,7 @@ class AiIndexTests(TestCase):
     def setUpTestData(cls):
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
-        user = ComptechUser.objects.create_user("ai", password="pw")
+        user = User.objects.create_user("ai", password="pw")
         album = Album.objects.create(name="Phone", owner=user, location=cls.dir + "/", faces=False)  # objects here
         noise = (np.random.default_rng(1).random((120, 160, 3)) * 255).astype(np.uint8)
         Image.fromarray(noise).save(f"{cls.dir}/a.jpg")
@@ -151,7 +151,7 @@ class RealModelTests(TestCase):
         imaging.register()
         with tempfile.TemporaryDirectory() as d, override_settings(PHOTOS_OBJECTS_MODEL=self.model):
             shutil.copy(os.path.join(os.path.dirname(__file__), "testdata", "IMG_0001.HEIC"), d)
-            user = ComptechUser.objects.create_user("real", password="pw")
+            user = User.objects.create_user("real", password="pw")
             album = Album.objects.create(name="Phone", owner=user, location=d + "/")
             photo = Photo.objects.create(owner=user, album=album, filepath="IMG_0001.HEIC", orientation="")
             pipeline.run([photo], ["objects"])

@@ -1,4 +1,4 @@
-"""/api/v2/photos/libraries...: the libraries you see, and managing them (Photos › Libraries). A library is an
+"""/api/v3/photos/libraries...: the libraries you see, and managing them (Photos › Libraries). A library is an
 Album whose folder (Album.location) holds photos or screenshots, with an Ingest folder that new files arrive in.
 
 - The photo libraries you see, and showing or hiding them in the timeline and stats (the sidebar's Libraries).

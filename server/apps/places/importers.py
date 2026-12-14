@@ -1,4 +1,4 @@
-"""Reading places from uploaded files for POST /api/v2/places/import: GeoJSON (incl. Google Takeout
+"""Reading places from uploaded files for POST /api/v3/places/import: GeoJSON (incl. Google Takeout
 "Saved Places.json") and KML. Pure parsing: each item is a dict ready for Location(**item), or None
 when a feature has no usable point. Safe parsers only (expat with DTDs refused; no external entities)."""
 

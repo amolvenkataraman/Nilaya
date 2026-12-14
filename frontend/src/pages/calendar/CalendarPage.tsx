@@ -411,7 +411,7 @@ function CalendarMain() {
         )}
         {zoneOpen && (
           <Suspense fallback={null}>
-            <ZonePicker tz={tz} onPick={setTz} onClose={() => setZoneOpen(false)} profileZone={me?.timezone} />
+            <ZonePicker tz={tz} onPick={setTz} onClose={() => setZoneOpen(false)} profileZone={me?.time_zone} />
           </Suspense>
         )}
         {dlg === 'subscribe' && (

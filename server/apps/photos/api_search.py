@@ -1,4 +1,4 @@
-"""/api/v2/photos/search: free-text photo search (see photos/search.py for the rules).
+"""/api/v3/photos/search: free-text photo search (see photos/search.py for the rules).
 
 Same paging and items as /timeline, plus how the query was read:
 - interpreted: [{type, kind, value, label, span, typo, detail}]; span = [first, last+1] indices into q.split(),

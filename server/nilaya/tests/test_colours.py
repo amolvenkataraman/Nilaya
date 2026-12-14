@@ -2,7 +2,7 @@
 
 from django.test import SimpleTestCase, TestCase
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from nilaya.colours import NAMES, to_hex
 
@@ -30,10 +30,10 @@ class ToHexTests(SimpleTestCase):
 
 class ApiTakesHexOnlyTests(TestCase):
     def setUp(self):
-        self.client.force_login(ComptechUser.objects.create_user("ann", password="pw"))
+        self.client.force_login(User.objects.create_user("ann", password="pw"))
 
     def post(self, path, body):
-        return self.client.post(f"/api/v2/{path}", body, content_type="application/json")
+        return self.client.post(f"/api/v3/{path}", body, content_type="application/json")
 
     def test_non_hex_is_rejected_and_hex_is_stored_lowercase(self):
         for colour in ("red", "#abc", "rgb(1, 2, 3)", "#aabbccdd"):

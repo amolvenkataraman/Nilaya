@@ -6,7 +6,7 @@ import io
 from django.test import TestCase
 from PIL import Image
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 
 def png_bytes():
@@ -17,29 +17,29 @@ def png_bytes():
 
 class ProfileApiTests(TestCase):
     def setUp(self):
-        self.me = ComptechUser.objects.create_user("cat", password="old-pass-123", first_name="Cat")
-        ComptechUser.objects.create_user("dan", password="pw", first_name="Dan", description="Hi")
+        self.me = User.objects.create_user("cat", password="old-pass-123", first_name="Cat")
+        User.objects.create_user("dan", password="pw", first_name="Dan", description="Hi")
         self.client.force_login(self.me)
 
     def test_profile_picture_upload_and_others_profiles(self):
         url = "data:image/png;base64," + base64.b64encode(png_bytes()).decode()
-        r = self.client.post("/api/v2/me/picture", {"data_url": url}, content_type="application/json")
+        r = self.client.post("/api/v3/me/picture", {"data_url": url}, content_type="application/json")
         self.assertEqual(r.status_code, 200, r.content)
         self.assertTrue(r.json()["profile_picture"].endswith(".jpg"))
-        bad = self.client.post("/api/v2/me/picture", {"data_url": "data:image/png;base64,bm90IGFuIGltYWdl"},
+        bad = self.client.post("/api/v3/me/picture", {"data_url": "data:image/png;base64,bm90IGFuIGltYWdl"},
                                content_type="application/json")
         self.assertEqual(bad.status_code, 400)
-        dan = self.client.get("/api/v2/users/dan").json()
+        dan = self.client.get("/api/v3/users/dan").json()
         self.assertEqual((dan["username"], dan["name"], dan["description"]), ("dan", "Dan", "Hi"))
         self.assertNotIn("email", dan)
-        self.assertEqual(self.client.get("/api/v2/users/nobody").status_code, 404)
+        self.assertEqual(self.client.get("/api/v3/users/nobody").status_code, 404)
 
     def test_password_change_checks_the_old_one_and_keeps_you_signed_in(self):
-        r = self.client.post("/api/v2/me/password", {"old": "wrong", "new": "N3w-strong-pass!"}, content_type="application/json")
+        r = self.client.post("/api/v3/me/password", {"old": "wrong", "new": "N3w-strong-pass!"}, content_type="application/json")
         self.assertEqual(r.status_code, 400)
-        r = self.client.post("/api/v2/me/password", {"old": "old-pass-123", "new": "N3w-strong-pass!"}, content_type="application/json")
+        r = self.client.post("/api/v3/me/password", {"old": "old-pass-123", "new": "N3w-strong-pass!"}, content_type="application/json")
         self.assertEqual(r.status_code, 204)
-        self.assertEqual(self.client.get("/api/v2/me").status_code, 200)  # session kept
+        self.assertEqual(self.client.get("/api/v3/me").status_code, 200)  # session kept
         self.me.refresh_from_db()
         self.assertTrue(self.me.check_password("N3w-strong-pass!"))
 
@@ -52,30 +52,30 @@ class ProfileApiTests(TestCase):
         _, script_key = ApiKey.issue(self.me, "script", ["tasks:read"])
         laptop = Client()
         laptop.force_login(self.me)
-        tasks = lambda key: Client().get("/api/v2/tasks/", HTTP_AUTHORIZATION=f"Bearer {key}").status_code
-        self.assertEqual((tasks(phone_key), tasks(script_key), laptop.get("/api/v2/me").status_code), (200, 200, 200))
+        tasks = lambda key: Client().get("/api/v3/tasks/", HTTP_AUTHORIZATION=f"Bearer {key}").status_code
+        self.assertEqual((tasks(phone_key), tasks(script_key), laptop.get("/api/v3/me").status_code), (200, 200, 200))
 
-        r = self.client.post("/api/v2/me/password", {"old": "old-pass-123", "new": "N3w-strong-pass!"}, content_type="application/json")
+        r = self.client.post("/api/v3/me/password", {"old": "old-pass-123", "new": "N3w-strong-pass!"}, content_type="application/json")
         self.assertEqual(r.status_code, 204)
         self.assertIsNone(Device.from_token(device_token))
         self.assertEqual(tasks(phone_key), 401)
         self.assertEqual(tasks(script_key), 200)
-        self.assertEqual(laptop.get("/api/v2/me").status_code, 401)
-        self.assertEqual(self.client.get("/api/v2/me").status_code, 200)  # this browser stays signed in
+        self.assertEqual(laptop.get("/api/v3/me").status_code, 401)
+        self.assertEqual(self.client.get("/api/v3/me").status_code, 200)  # this browser stays signed in
 
         device, _ = Device.issue(self.me, "Pixel 8")
         self.me.check_password("N3w-strong-pass!")  # a hash upgrade isn't a new password
         self.assertTrue(Device.objects.filter(pk=device.pk).exists())
 
     def test_username_change_checks_format_and_clashes(self):
-        patch = lambda name: self.client.patch("/api/v2/me", {"username": name}, content_type="application/json")
+        patch = lambda name: self.client.patch("/api/v3/me", {"username": name}, content_type="application/json")
         self.assertEqual(patch("DAN").status_code, 400)  # taken (folded to dan)
         for bad in ("no spaces", "cat.2", "cat_2", "cat-2", "cat@home", "cat+1", "çat"):
             r = patch(bad)
             self.assertEqual(r.status_code, 400, bad)
             self.assertIn("lowercase letters and digits", r.json()["detail"])
         self.assertEqual(patch(" Cat2 ").json()["username"], "cat2")  # capitals are folded, not refused
-        me = self.client.get(f"/api/v2/users/{self.me.id}").json()  # by id too
+        me = self.client.get(f"/api/v3/users/{self.me.id}").json()  # by id too
         self.assertEqual((me["username"], me["is_staff"]), ("cat2", False))
 
 
@@ -83,10 +83,10 @@ class UsernameRuleTests(TestCase):
     """Usernames are a-z and 0-9, stored lowercase: they become username@domain addresses once servers federate."""
 
     def test_new_users_are_stored_lowercase_and_sign_in_with_any_case(self):
-        eve = ComptechUser.objects.create_user("Eve", password="pw-123456")
+        eve = User.objects.create_user("Eve", password="pw-123456")
         self.assertEqual(eve.username, "eve")
         for typed in ("eve", "EVE", " Eve "):
-            r = self.client.post("/api/v2/auth/login", {"username": typed, "password": "pw-123456"},
+            r = self.client.post("/api/v3/auth/login", {"username": typed, "password": "pw-123456"},
                                  content_type="application/json")
             self.assertEqual(r.status_code, 200, typed)
             self.client.logout()
@@ -96,12 +96,12 @@ class UsernameRuleTests(TestCase):
 
         for bad in ("a.b", "a_b", "a-b", "a@b", "a+b", "é", "ａ", "A"):
             with self.assertRaises(ValidationError, msg=bad):
-                ComptechUser.username_validator(bad)
-        ComptechUser.username_validator("amol2")
+                User.username_validator(bad)
+        User.username_validator("amol2")
 
-        from nilaya.users.admin import CTUAdmin
+        from nilaya.users.admin import AccountAdmin
 
-        Form = CTUAdmin.add_form
+        Form = AccountAdmin.add_form
         data = {"password1": "a-long-pass-123", "password2": "a-long-pass-123"}
         self.assertFalse(Form({**data, "username": "amol.v"}).is_valid())
         form = Form({**data, "username": "Zed"})
@@ -109,7 +109,7 @@ class UsernameRuleTests(TestCase):
         self.assertEqual(form.save().username, "zed")
 
 class SignInTests(TestCase):
-    """POST /api/v2/auth/login and /logout: CSRF, safe next, failure limit."""
+    """POST /api/v3/auth/login and /logout: CSRF, safe next, failure limit."""
 
     def setUp(self):
         from django.core.cache import cache
@@ -122,7 +122,7 @@ class SignInTests(TestCase):
         self.enterContext(built_app())
         # Mid-window and still: a 15-minute window ending during a test would reset the address counts.
         self.enterContext(mock.patch("nilaya.users.auth_api.time.time", return_value=1_800_000_450.0))
-        ComptechUser.objects.create_user("eve", password="right-pass-1")
+        User.objects.create_user("eve", password="right-pass-1")
         self.client = Client(enforce_csrf_checks=True)
         self.client.get("/login")  # sets the CSRF cookie
 
@@ -132,18 +132,18 @@ class SignInTests(TestCase):
 
     def test_sign_in_needs_csrf_and_only_goes_to_paths_on_this_site(self):
         creds = {"username": "eve", "password": "right-pass-1"}
-        self.assertEqual(self.post("/api/v2/auth/login", creds, csrf=False).status_code, 403)
+        self.assertEqual(self.post("/api/v3/auth/login", creds, csrf=False).status_code, 403)
         for nxt, expected in (("/tasks?view=today", "/tasks?view=today"), ("//evil.example/x", "/evil.example/x"),
                               ("/\\evil.example", "/evil.example"), ("/\t/evil.example", "/evil.example"),
                               ("https://evil.example/", "/"), ("javascript:alert(1)", "/")):
-            r = self.post("/api/v2/auth/login", {**creds, "next": nxt})
+            r = self.post("/api/v3/auth/login", {**creds, "next": nxt})
             self.assertEqual((r.status_code, r.json()["next"]), (200, expected), nxt)
-        self.assertEqual(self.client.get("/api/v2/me").status_code, 200)
-        self.assertEqual(self.post("/api/v2/auth/logout").status_code, 204)
-        self.assertEqual(self.client.get("/api/v2/me").status_code, 401)
+        self.assertEqual(self.client.get("/api/v3/me").status_code, 200)
+        self.assertEqual(self.post("/api/v3/auth/logout").status_code, 204)
+        self.assertEqual(self.client.get("/api/v3/me").status_code, 401)
 
     def login(self, username, password, ip, **extra):  # signing in rotates the CSRF token, so read it each time
-        return self.client.post("/api/v2/auth/login", {"username": username, "password": password},
+        return self.client.post("/api/v3/auth/login", {"username": username, "password": password},
                                 content_type="application/json",
                                 HTTP_X_CSRFTOKEN=self.client.cookies["csrftoken"].value, HTTP_X_REAL_IP=ip, **extra)
 
@@ -211,14 +211,14 @@ class PreferencesTests(TestCase):
     """Defaults until changed; only changes are stored; the day start moves late-night moments to the day before."""
 
     def setUp(self):
-        self.user = ComptechUser.objects.create_user("pat", password="pw")
+        self.user = User.objects.create_user("pat", password="pw")
         self.client.force_login(self.user)
 
     def patch(self, **body):
-        return self.client.patch("/api/v2/me/preferences", body, content_type="application/json")
+        return self.client.patch("/api/v3/me/preferences", body, content_type="application/json")
 
     def test_defaults_changes_and_reset(self):
-        p = self.client.get("/api/v2/me").json()["preferences"]
+        p = self.client.get("/api/v3/me").json()["preferences"]
         self.assertEqual((p["week_start"], p["day_starts_at"], p["quiet_hours"]["enabled"]), (0, "05:00:00", False))
         self.assertEqual(self.patch(week_start=1, quiet_hours={"enabled": True, "start": "23:00", "end": "07:00"}).status_code, 200)
         self.user.refresh_from_db()

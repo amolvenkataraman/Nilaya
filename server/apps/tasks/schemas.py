@@ -1,4 +1,4 @@
-"""Request and response schemas of /api/v2/tasks/, and the limits they validate against."""
+"""Request and response schemas of /api/v3/tasks/, and the limits they validate against."""
 
 import datetime
 import uuid

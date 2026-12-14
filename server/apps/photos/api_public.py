@@ -1,4 +1,4 @@
-"""/api/v2/photos/public/: what anyone with the link may use, signed in or not.
+"""/api/v3/photos/public/: what anyone with the link may use, signed in or not.
 
 A shared album's page: public albums for anyone; private ones for their owner and members (the same
 rule the old /photos/?album=<id> page had). Hidden photos never show.

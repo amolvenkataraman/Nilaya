@@ -12,7 +12,7 @@ from nilaya.users.models import *
 from . import recurrence as rec
 
 # Icon keys for calendars, events and categories (a superset of the Habits icon set;
-# the UI draws them). Served by GET /api/v2/calendar/icons.
+# the UI draws them). Served by GET /api/v3/calendar/icons.
 ICONS = (
     "calendar", "clock", "bell", "flag", "star", "heart", "smile", "users", "user", "home", "briefcase",
     "school", "book", "pen", "brain", "target", "laptop", "code", "phone", "video", "alert", "dots",
@@ -71,7 +71,7 @@ def user_brief(user):
 
 class Calendar(models.Model):
     name = models.CharField(max_length=64)
-    owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='calendar_owner')
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='calendar_owner')
     colour = models.CharField(max_length=7, default='#000000', validators=[validate_hex])
     icon = models.CharField(max_length=24, blank=True, default='')
     description = models.TextField(blank=True, default='')
@@ -125,7 +125,7 @@ class Calendar(models.Model):
 
 class Subscriber(models.Model):
     calendar = models.ForeignKey(Calendar, on_delete=models.CASCADE, related_name='users_subscribed')
-    user = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='calendar_subscribed')
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='calendar_subscribed')
     subscribe_type = models.PositiveSmallIntegerField(choices=(
         (0, 'Owner'),
         (1, 'Admin'),
@@ -153,7 +153,7 @@ class Subscriber(models.Model):
 class EventCategory(models.Model):
     """A user's own event categories. Events use their calendar owner's categories.
     legacy_id links the categories made from the old fixed list (0–9, 100)."""
-    owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='event_categories')
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='event_categories')
     name = models.CharField(max_length=64)
     # "" = use the calendar colour
     colour = models.CharField(max_length=7, blank=True, default='', validators=[validate_hex])
@@ -263,7 +263,7 @@ class Event(models.Model):
     custom_info = models.JSONField(default=dict, null=True, blank=True)
     created_on = models.DateTimeField(default=timezone.now)
     updated_on = models.DateTimeField(auto_now=True)
-    created_by = models.ForeignKey(ComptechUser, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
 
     objects = EventManager()
 
@@ -474,7 +474,7 @@ class EventAttendee(models.Model):
             ('tentative', 'Tentative'))
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='attendees')
     contact = models.ForeignKey('contacts.Person', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
-    user = models.ForeignKey(ComptechUser, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     name = models.CharField(max_length=200, blank=True, default='')
     email = models.EmailField(max_length=254, blank=True, default='')
     rsvp = models.CharField(max_length=12, choices=RSVP, default='needs_action')
@@ -498,7 +498,7 @@ class CalendarMigrationLog(models.Model):
 class Todo(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, verbose_name='ID')
     parent = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True)
-    user = models.ForeignKey(ComptechUser, on_delete=models.CASCADE)
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
     name = models.CharField(max_length=256)
     status = models.PositiveSmallIntegerField(choices=(
         (0, 'Uncategorized'),
@@ -524,7 +524,7 @@ class Todo(models.Model):
     bucket = models.ForeignKey('tasks.Bucket', on_delete=models.SET_NULL, null=True, blank=True, related_name='tasks')
     position = models.FloatField(default=0)
     labels = models.ManyToManyField('tasks.Label', blank=True, related_name='tasks')
-    assignees = models.ManyToManyField(ComptechUser, blank=True, related_name='assigned_todos')
+    assignees = models.ManyToManyField(User, blank=True, related_name='assigned_todos')
     start_on = models.DateTimeField(null=True, blank=True)
     repeat_mode = models.PositiveSmallIntegerField(choices=(
         (0, 'Does not repeat'),

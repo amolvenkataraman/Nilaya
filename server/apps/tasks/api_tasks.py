@@ -1,4 +1,4 @@
-"""/api/v2/tasks/: listing, creating (incl. quick add and from an event), bulk edits, one task, comments, relations."""
+"""/api/v3/tasks/: listing, creating (incl. quick add and from an event), bulk edits, one task, comments, relations."""
 
 import datetime
 import uuid
@@ -13,7 +13,7 @@ from ninja.errors import HttpError
 
 from nilaya import registry
 from apps.calendar.models import Event, Todo
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from . import service as svc
 from .api_helpers import (
@@ -240,7 +240,7 @@ def _bulk_move(user, ids, project):
         rows.filter(completed=True).update(project=project, bucket_id=done_b)
         rows.filter(completed=False).update(project=project, bucket_id=open_b)
         # assignees who aren't in the new project would keep seeing it
-        Todo.assignees.through.objects.filter(todo_id__in=chunk).exclude(comptechuser_id__in=allowed).delete()
+        Todo.assignees.through.objects.filter(todo_id__in=chunk).exclude(user_id__in=allowed).delete()
 
 
 @router.post("/bulk", response=BulkOut,
@@ -405,7 +405,7 @@ def add_comment(request, task_id: uuid.UUID, payload: CommentIn):
         people.add(t.user_id)  # the creator, while they can still open it
     if people:
         from nilaya.notifications.service import notify
-        for u in ComptechUser.objects.filter(id__in=people):
+        for u in User.objects.filter(id__in=people):
             notify(u, f"{request.user.get_full_name() or request.user.username} commented on \"{t.name}\"",
                    c.body[:200], source="Tasks", url=f"/tasks?task={t.id}")
     return 201, c

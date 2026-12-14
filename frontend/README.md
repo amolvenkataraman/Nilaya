@@ -3,7 +3,7 @@
 The interface of Nilaya, a self-hosted life management and logging platform (see the [main README](../README.md)).
 
 The only interface: a React single-page app served at `/` (every page URL), built only on the typed V2
-JSON API (`/api/v2/`). Django serves just the API, admin, ICS feeds and files.
+JSON API (`/api/v3/`). Django serves just the API, admin, ICS feeds and files.
 Stack: React 19, React Router 7, TanStack Query 5, TypeScript, Vite 7, Tailwind 4 on the app's design tokens,
 Base UI for dialogs, menus and popovers (restyled, no stock look), Leaflet for maps. No chart library, no CDN at
 runtime: everything is bundled. **Conventions for changing the code: [AGENTS.md](AGENTS.md).**
@@ -83,7 +83,7 @@ after a deploy reloads itself once.
 
 ## Security notes
 
-- Session-cookie auth (signed in through `POST /api/v2/auth/login`); unsafe requests send `X-CSRFToken`
+- Session-cookie auth (signed in through `POST /api/v3/auth/login`); unsafe requests send `X-CSRFToken`
   from the `csrftoken` cookie. A 401 redirects to `/login?next=<current path>`; the server only accepts
   `next` paths on this site.
 - Strict Content-Security-Policy on `index.html`: same-origin scripts only, no inline scripts.

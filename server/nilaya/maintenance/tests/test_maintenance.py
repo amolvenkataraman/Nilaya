@@ -5,17 +5,17 @@ from django.db import IntegrityError, transaction
 from django.test import TestCase
 from django.utils import timezone
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from nilaya.maintenance.models import RUNNING_STALE, Run
 from nilaya.maintenance.tasks import run_job
 
-API = "/api/v2/maintenance"
+API = "/api/v3/maintenance"
 
 
 class RunTests(TestCase):
     def setUp(self):
-        self.staff = ComptechUser.objects.create_user("stu", password="pw", is_staff=True)
+        self.staff = User.objects.create_user("stu", password="pw", is_staff=True)
         self.client.force_login(self.staff)
 
     def start(self, key="photo-caches"):

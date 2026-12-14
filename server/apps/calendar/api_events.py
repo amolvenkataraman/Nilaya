@@ -1,4 +1,4 @@
-"""/api/v2/calendar/events: events and occurrences (create, edit with scope, duplicate, delete) and attendees."""
+"""/api/v3/calendar/events: events and occurrences (create, edit with scope, duplicate, delete) and attendees."""
 
 import datetime
 import uuid
@@ -377,7 +377,7 @@ def _save(e):
 def list_events(request, start: datetime.datetime, end: datetime.datetime,
                 calendar: list[int] = Query([]), include_hidden: bool = False, q: str = "", tag: str = "",
                 include_cancelled: bool = False, include_inactive: bool = False):
-    tz = rec.zone(request.user.timezone if rec.valid_zone(request.user.timezone) else "")
+    tz = rec.zone(request.user.time_zone if rec.valid_zone(request.user.time_zone) else "")
     start, end = _aware(start, tz), _aware(end, tz)
     if end <= start or end - start > datetime.timedelta(days=400):
         raise HttpError(400, "Pick a range of up to 400 days")
@@ -635,8 +635,8 @@ def add_attendee(request, event_id: str, payload: AttendeeIn):
         if not a.email and contact.emails:
             a.email = (contact.emails[0] or {}).get("value", "")[:254]
     if payload.user_id:
-        from nilaya.users.models import ComptechUser
-        u = ComptechUser.objects.filter(id=payload.user_id).first()
+        from nilaya.users.models import User
+        u = User.objects.filter(id=payload.user_id).first()
         if u is None:
             raise HttpError(400, "Unknown user")
         a.user = u

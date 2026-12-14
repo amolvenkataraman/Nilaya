@@ -6,14 +6,14 @@ from django.test import TestCase
 from django.utils import timezone
 
 from nilaya.notifications.models import Notification
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.contacts import importers, profiles
 from apps.contacts.models import Interaction, Person, Relationship
 from apps.contacts.reminders import run as run_reminders
 from apps.contacts.vcard import parse_vcards
 
-API = "/api/v2/contacts/"
+API = "/api/v3/contacts/"
 
 VCF_21 = (
     "BEGIN:VCARD\r\nVERSION:2.1\r\n"
@@ -73,8 +73,8 @@ def upload(name, text):
 class Base(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.me = ComptechUser.objects.create_user("me", password="pw")
-        cls.other = ComptechUser.objects.create_user("other", password="pw")
+        cls.me = User.objects.create_user("me", password="pw")
+        cls.other = User.objects.create_user("other", password="pw")
 
     def setUp(self):
         self.client.force_login(self.me)
@@ -435,12 +435,12 @@ class ReminderTests(Base):
 
 class BirthdaysTests(TestCase):
     def test_birthdays_in_range_with_age_and_leap_day(self):
-        user = ComptechUser.objects.create_user("bday", password="pw")
+        user = User.objects.create_user("bday", password="pw")
         Person.objects.create(owner=user, first_name="Ada", birthday_year=1990, birthday_month=3, birthday_day=10)
         Person.objects.create(owner=user, first_name="Leap", birthday_month=2, birthday_day=29)
-        Person.objects.create(owner=ComptechUser.objects.create_user("other", password="pw"), first_name="Nope",
+        Person.objects.create(owner=User.objects.create_user("other", password="pw"), first_name="Nope",
                               birthday_month=3, birthday_day=10)
         self.client.force_login(user)
-        r = self.client.get("/api/v2/contacts/birthdays?start=2027-02-01&end=2027-03-31").json()
+        r = self.client.get("/api/v3/contacts/birthdays?start=2027-02-01&end=2027-03-31").json()
         self.assertEqual([(b["name"], b["date"], b["age"]) for b in r],
                          [("Leap", "2027-02-28", None), ("Ada", "2027-03-10", 37)])

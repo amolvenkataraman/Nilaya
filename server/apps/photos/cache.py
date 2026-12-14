@@ -48,7 +48,7 @@ def cached(request, name, compute, *params):
     except Exception:
         return compute()
     libs = sorted(Album_Subscriber.objects.filter(user=request.user, visible=True).values_list("album_id", flat=True))
-    scope = hashlib.blake2s(repr((libs, request.user.timezone, day_offset(request.user), params)).encode(), digest_size=8).hexdigest()
+    scope = hashlib.blake2s(repr((libs, request.user.time_zone, day_offset(request.user), params)).encode(), digest_size=8).hexdigest()
     key = f"photos:{name}:{gen}:{request.user.pk}:{scope}"
     try:
         value = cache.get(key)

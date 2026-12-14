@@ -1,4 +1,4 @@
-"""/api/v2/calendar/: agenda, someone's availability and insights (where your time went)."""
+"""/api/v3/calendar/: agenda, someone's availability and insights (where your time went)."""
 
 import datetime
 from typing import Literal, Optional
@@ -65,14 +65,14 @@ def _working(user, date: datetime.date, tz) -> list[dict]:
 def availability(request, username: str, date: datetime.date):
     from django.db.models import Q
 
-    from nilaya.users.models import ComptechUser
+    from nilaya.users.models import User
 
     subs = list(Subscriber.objects.filter(user__username=username, user__is_active=True, calendar__active=True,
                                           display_busy__in=[1, 2]).select_related("user"))
     if subs:
         user = subs[0].user
     elif request.user.is_authenticated:
-        user = ComptechUser.objects.filter(username=username, is_active=True).first()
+        user = User.objects.filter(username=username, is_active=True).first()
     else:
         user = None
     if user is None:

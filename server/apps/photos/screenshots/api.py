@@ -1,4 +1,4 @@
-"""/api/v2/photos/screenshots/: the Screenshots pages' API. Every query here starts from `shots()` (the Screenshot
+"""/api/v3/photos/screenshots/: the Screenshots pages' API. Every query here starts from `shots()` (the Screenshot
 proxy in the user's screenshot libraries), and nothing here returns a photo; the photo endpoints, in turn, can't
 return a screenshot (photos/models.py, photos/test_screenshots_leak.py).
 

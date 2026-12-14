@@ -1,4 +1,4 @@
-"""/api/v2/auth/: browser sign-in and sign-out for the React app (session cookie + CSRF).
+"""/api/v3/auth/: browser sign-in and sign-out for the React app (session cookie + CSRF).
 
 These operations run without authentication (auth=None), so Ninja's session auth doesn't check CSRF
 for them: each one checks it itself. API keys never sign in here; they're sent on every request.

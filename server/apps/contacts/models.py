@@ -12,14 +12,14 @@ import uuid
 from django.db import models
 from django.utils import timezone
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from . import profiles as profile_mod
 
 
 class Tag(models.Model):
     TAG, GROUP = "tag", "group"
-    owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="+")
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
     kind = models.CharField(max_length=8, choices=[(TAG, "Tag"), (GROUP, "Group")], default=TAG)
     name = models.CharField(max_length=64)
 
@@ -33,8 +33,8 @@ class Tag(models.Model):
 
 class Person(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="contacts")
-    user = models.ForeignKey(ComptechUser, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="contacts")
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
                              help_text="The site account of this person, if they have one")
 
     prefix = models.CharField(max_length=32, blank=True)
@@ -183,7 +183,7 @@ class Relationship(models.Model):
 
 class DismissedDuplicate(models.Model):
     """The owner said these two are different people (a_id < b_id)."""
-    owner = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="+")
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
     a = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="+")
     b = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="+")
 
@@ -193,6 +193,6 @@ class DismissedDuplicate(models.Model):
 
 class ContactSettings(models.Model):
     BIRTHDAY = [("off", "Off"), ("day_before", "The day before"), ("on_day", "On the day")]
-    user = models.OneToOneField(ComptechUser, on_delete=models.CASCADE, related_name="+")
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="+")
     birthday_reminders = models.CharField(max_length=12, choices=BIRTHDAY, default="day_before")
     keep_in_touch_reminders = models.BooleanField(default=True)

@@ -1,4 +1,4 @@
-"""/api/v2/places/: the photo-derived features of Places (photos near a place or a point, visits, suggested places),
+"""/api/v3/places/: the photo-derived features of Places (photos near a place or a point, visits, suggested places),
 read from the photos the user can see through `photos.api_v2.library` (which also leaves hidden photos out). An API
 key needs photos access for them as well as places access (apikeys.auth.require_also).
 

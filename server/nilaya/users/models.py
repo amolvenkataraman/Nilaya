@@ -13,30 +13,29 @@ USERNAME_RULE = "Usernames are lowercase letters and digits only (a-z, 0-9)"
 class UsernameValidator(RegexValidator):
     """Usernames become addresses (username@domain) once servers federate, where another server keeps them: only
     a-z and 0-9, so there's no @, +, look-alike letters or two names differing in case. Typed capitals are folded
-    to lowercase (ComptechUser.normalize_username) rather than refused."""
+    to lowercase (User.normalize_username) rather than refused."""
     regex = r"^[a-z0-9]+\Z"
     message = USERNAME_RULE + "."
     flags = re.ASCII
 
 
-class ComptechUserManager(UserManager):
+class AccountManager(UserManager):
     def get_by_natural_key(self, username):
         # Sign-in (browser, phones, DAV) finds "Amol" as amol: every username is stored lowercase.
         return super().get_by_natural_key(username.strip().lower() if isinstance(username, str) else username)
 
 
-# Create your models here.
 class UserGroup(models.Model):
     name = models.CharField(max_length=32)
-    description = models.CharField(max_length=512, default="No description")
-    picture = models.ImageField(upload_to="media/users/group_pictures", null=True, blank=True)
+    description = models.CharField(max_length=512, blank=True, default="")
+    picture = models.ImageField(upload_to="users/group_pictures", null=True, blank=True)
     priority = models.IntegerField(default=1)
     public = models.BooleanField(default=False)
 
     def __str__(self):
         return f"{self.name}"
     
-class ComptechUser(AbstractUser):
+class User(AbstractUser):
     username_validator = UsernameValidator()
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, verbose_name='ID')
@@ -44,18 +43,25 @@ class ComptechUser(AbstractUser):
         "username", max_length=150, unique=True, validators=[username_validator], help_text=USERNAME_RULE + ".",
         error_messages={"unique": "That username is already taken."},
     )
-    description = models.CharField(max_length=512, default="No description")
-    birthday = models.DateField(null=True, blank=True)
-    timezone = models.CharField(max_length=32, default='Canada/Eastern')
+    class Kind(models.TextChoices):
+        MEMBER = "member", "Member"      # a full account: family, the people this server is for
+        FRIEND = "friend", "Friend"      # limited, per app
+        GUEST = "guest", "Guest"         # temporary access
+        REMOTE = "remote", "Remote"      # a person whose account is on a paired server (federation, later)
+        SERVICE = "service", "Service"   # a program, not a person
+
+    kind = models.CharField(max_length=8, choices=Kind.choices, default=Kind.MEMBER)
+    home = models.CharField(max_length=255, blank=True, default="")  # a remote person's server; blank: this one
+    description = models.CharField(max_length=512, blank=True, default="")
+    birthday = models.DateField(null=True, blank=True)  # shown on the profile (Settings › Profile)
+    time_zone = models.CharField(max_length=64, default='Canada/Eastern')
     profile_picture = models.ImageField(upload_to="users/profile_pictures", default='profile_picture.png')
-    friends = models.ManyToManyField("self", related_name='user_friends', blank=True)
     user_groups = models.ManyToManyField(UserGroup, blank=True)
-    newuser = models.BooleanField(default=True)
     preferences = models.JSONField(default=dict, blank=True)  # only what the user changed; users.preferences has the defaults
 
     REQUIRED_FIELDS = ['first_name', 'last_name', 'password']
 
-    objects = ComptechUserManager()
+    objects = AccountManager()
 
     def __str__(self):
         return f"{self.username}"
@@ -75,14 +81,9 @@ class ComptechUser(AbstractUser):
         if new_password:
             self.devices.all().delete()
 
-class FriendRequest(models.Model):
-    fromuser = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='friend_request_from')
-    touser = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name='friend_request_to')
-
-
 class TwoFactor(models.Model):
     """Two-step sign-in for one person: the row exists only while it's on (users/two_factor.py)."""
-    user = models.OneToOneField(ComptechUser, on_delete=models.CASCADE, primary_key=True, related_name="two_factor")
+    user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True, related_name="two_factor")
     secret = models.CharField(max_length=200)  # the authenticator app's key, encrypted with settings.TWO_FACTOR_KEY
     enabled_on = models.DateTimeField(auto_now_add=True)
     last_step = models.BigIntegerField(default=0)  # the time step of the newest code accepted: no code works twice

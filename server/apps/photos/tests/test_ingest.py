@@ -10,7 +10,7 @@ from unittest import mock
 from django.test import TestCase, override_settings
 from PIL import Image
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.photos import imaging, indeximg, photofile
 from apps.photos.indeximg import delete_photos
@@ -41,7 +41,7 @@ class IngestCase(TestCase):
                                      PHOTOS_INGEST_RETENTION_DAYS=365, PHOTOS_INGEST_RAW_RETENTION_DAYS=365)
         settings.enable()
         self.addCleanup(settings.disable)
-        self.user = ComptechUser.objects.create_user("ivy", password="pw")
+        self.user = User.objects.create_user("ivy", password="pw")
         self.lib = os.path.join(self.dir, "lib") + "/"
         self.ingest = self.lib + "Ingest/"
         os.makedirs(self.ingest)
@@ -189,7 +189,7 @@ class HostileFileTests(IngestCase):
                     img.load()
             self.run_ingest()
             self.client.force_login(self.user)
-            r = self.client.post("/api/v2/me/picture", {"data_url": "data:image/jpeg;base64," + base64.b64encode(eps).decode()},
+            r = self.client.post("/api/v3/me/picture", {"data_url": "data:image/jpeg;base64," + base64.b64encode(eps).decode()},
                                  content_type="application/json")
         self.assertEqual(r.status_code, 400)
         self.assertFalse(gs.mock_calls)

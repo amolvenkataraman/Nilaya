@@ -1,4 +1,4 @@
-"""Per-account preferences: ComptechUser.preferences holds only what the user changed; `Preferences` gives every
+"""Per-account preferences: User.preferences holds only what the user changed; `Preferences` gives every
 setting its type and default, so adding one is a line here and a control in Settings (no migration).
 
 A setting that has to be filtered across users in SQL gets its own column instead (the time zone; the automatic
@@ -103,7 +103,7 @@ def zone(user):
     """The user's time zone as a pytz zone (callers localize with it); the server's when theirs is blank or unknown."""
     import pytz
     from django.conf import settings
-    name = getattr(user, "timezone", "") or ""
+    name = getattr(user, "time_zone", "") or ""
     if name not in pytz.all_timezones_set:
         name = settings.TIME_ZONE if settings.TIME_ZONE in pytz.all_timezones_set else "UTC"
     return pytz.timezone(name)

@@ -4,7 +4,7 @@ recovery codes (staff can also do it in the admin: Users > select > Reset two-st
 from django.core.management.base import BaseCommand, CommandError
 
 from nilaya.users import two_factor
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 
 class Command(BaseCommand):
@@ -15,8 +15,8 @@ class Command(BaseCommand):
 
     def handle(self, username, **options):
         try:
-            user = ComptechUser.objects.get_by_natural_key(username)
-        except ComptechUser.DoesNotExist:
+            user = User.objects.get_by_natural_key(username)
+        except User.DoesNotExist:
             raise CommandError(f"No user {username}") from None
         done = two_factor.turn_off(user, by="The server's admin")
         self.stdout.write(f"Two-step sign-in turned off for {user.username}." if done else f"{user.username} didn't have it on.")

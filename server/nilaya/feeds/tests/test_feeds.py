@@ -6,15 +6,15 @@ from django.test import TestCase
 from django.utils import timezone
 
 from apps.calendar.models import Calendar, Event, Subscriber, Todo
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 
 class FeedTests(TestCase):
     def setUp(self):
-        self.user = ComptechUser.objects.create_user("kai", password="pw")
+        self.user = User.objects.create_user("kai", password="pw")
         cal = Calendar.objects.create(name="Mine", owner=self.user)
         Subscriber.objects.create(calendar=cal, user=self.user, subscribe_type=0)
-        other = Calendar.objects.create(name="Not mine", owner=ComptechUser.objects.create_user("lee", password="pw"))
+        other = Calendar.objects.create(name="Not mine", owner=User.objects.create_user("lee", password="pw"))
         soon = timezone.now() + datetime.timedelta(days=2)
         Event.objects.create(calendar=cal, name="Lunch, then\nwalk", startdate=soon, enddate=soon + datetime.timedelta(hours=1),
                              meeting_url="https://meet.example/x\r\nATTENDEE:mailto:evil@example.com")
@@ -24,7 +24,7 @@ class FeedTests(TestCase):
         self.client.force_login(self.user)
 
     def make(self, kind):
-        r = self.client.post("/api/v2/feeds/", {"kind": kind, "name": "Phone"}, content_type="application/json")
+        r = self.client.post("/api/v3/feeds/", {"kind": kind, "name": "Phone"}, content_type="application/json")
         self.assertEqual(r.status_code, 201)
         return r.json()["url"].split("://", 1)[-1].split("/", 1)[1]  # path part
 
@@ -42,16 +42,16 @@ class FeedTests(TestCase):
 
     def test_tasks_feed_has_open_due_tasks_and_revoked_feeds_404(self):
         path = self.make("tasks")
-        feed_id = self.client.get("/api/v2/feeds/").json()[0]["id"]
+        feed_id = self.client.get("/api/v3/feeds/").json()[0]["id"]
         body = self.client.get("/" + path).content.decode()
         self.assertIn("File taxes", body)
         self.assertNotIn("Done already", body)
-        self.client.delete(f"/api/v2/feeds/{feed_id}")
+        self.client.delete(f"/api/v3/feeds/{feed_id}")
         self.assertEqual(self.client.get("/" + path).status_code, 404)
         self.assertEqual(self.client.get("/feeds/f_deadbeef_nope.ics").status_code, 404)
 
     def test_others_private_events_are_busy_in_my_feed(self):
-        other = ComptechUser.objects.get(username="lee")
+        other = User.objects.get(username="lee")
         cal = Calendar.objects.get(name="Not mine")
         Subscriber.objects.create(calendar=cal, user=self.user, subscribe_type=2)
         soon = timezone.now() + datetime.timedelta(days=3)

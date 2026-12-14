@@ -1,4 +1,4 @@
-"""/api/v2/contacts/: a private personal CRM (people, interactions, relationships, import/export, merge)."""
+"""/api/v3/contacts/: a private personal CRM (people, interactions, relationships, import/export, merge)."""
 
 import datetime
 import json

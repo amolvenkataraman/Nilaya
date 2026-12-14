@@ -60,7 +60,7 @@ export function GuidesSection() {
                 {/* The app name never truncates (it used to shrink to its first letter); the path gives way. */}
                 <span className="flex min-w-0 flex-1 items-baseline whitespace-nowrap">
                   <span className="shrink-0">{a.label}</span>
-                  <span className="min-w-0 truncate text-xs text-muted">&nbsp;· /api/v2/{a.app}/guide.md</span>
+                  <span className="min-w-0 truncate text-xs text-muted">&nbsp;· /api/v3/{a.app}/guide.md</span>
                 </span>
                 <a className={ghost} href={apiUrl(`${encodeURIComponent(a.app)}/guide.md`)} {...newTab}>
                   Open

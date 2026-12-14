@@ -27,7 +27,7 @@ from django.db import connection, transaction
 from django.db.models import Count, Q
 from PIL import Image
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from .AI import faces as ai
 from .models import Album_Subscriber, Face, FaceAssignment, Person, Photo
@@ -145,7 +145,7 @@ def untangle(user):
 def update_for_albums(album_ids, recentre=False):
     """After new faces were found in these libraries: update every account that sees one of them.
     recentre: faces were looked at again and have new numbers, so its people's centroids are worked out anew first."""
-    for user in ComptechUser.objects.filter(is_active=True, album_subscribed__album_id__in=album_ids).distinct():
+    for user in User.objects.filter(is_active=True, album_subscribed__album_id__in=album_ids).distinct():
         if recentre:
             refresh(Person.objects.filter(owner=user).values_list("id", flat=True))
         update(user)

@@ -24,7 +24,7 @@ from django.core.management.base import BaseCommand, CommandError
 from apps.places.models import Location, LocationGroup
 from apps.photos.models import Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo, ShareAlbum_Subscriber
 from apps.calendar.models import Calendar, Event, Invite, Subscriber, Todo
-from nilaya.users.models import ComptechUser, UserGroup
+from nilaya.users.models import User, UserGroup
 
 # Any folders of JPEGs/videos. Defaults live in the gitignored localdev/data/sources/ (a symlink to
 # your own folder works); override with LOCALDEV_PHONE_PHOTOS / LOCALDEV_CAMERA_PHOTOS.
@@ -79,9 +79,9 @@ class Command(BaseCommand):
         self._default_avatar()
         rng = random.Random(42)
 
-        if ComptechUser.objects.exists():
+        if User.objects.exists():
             self.stdout.write("Base data already present (use --fresh to reseed).")
-            users = {u.username: u for u in ComptechUser.objects.all()}
+            users = {u.username: u for u in User.objects.all()}
         else:
             users = self._users()
             self._calendars(users, rng)
@@ -114,18 +114,16 @@ class Command(BaseCommand):
         ]
         users = {}
         for username, first, last, birthday, admin in spec:
-            create = ComptechUser.objects.create_superuser if admin else ComptechUser.objects.create_user
+            create = User.objects.create_superuser if admin else User.objects.create_user
             u = create(
                 username=username, password=PASSWORD, first_name=first, last_name=last,
                 email=f"{username}@example.com",
             )
             u.birthday = birthday
             u.description = f"Hi, I'm {first}."
-            u.newuser = False
             u.save()
             u.user_groups.add(family if username != "sam" else uni)
             users[username] = u
-        users["amol"].friends.add(users["alex"], users["sam"])
         return users
 
     # ------------------------------------------------------------------ calendar

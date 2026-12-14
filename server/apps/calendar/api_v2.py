@@ -1,4 +1,4 @@
-"""/api/v2/calendar/: calendars you're subscribed to and their events.
+"""/api/v3/calendar/: calendars you're subscribed to and their events.
 
 Roles come from Calendar.owner (owner) and Subscriber.subscribe_type (admin or
 subscriber): owners and admins edit, subscribers read, everyone else gets 404.

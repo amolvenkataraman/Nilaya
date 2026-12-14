@@ -7,29 +7,29 @@ from .models import *
 
 
 class LowercaseUsernameField(UsernameField):
-    """Folds capitals before the field's rule is checked, as sign-in and Settings do (ComptechUser.normalize_username)."""
+    """Folds capitals before the field's rule is checked, as sign-in and Settings do (User.normalize_username)."""
 
     def to_python(self, value):
         value = super().to_python(value)
         return value.strip().lower() if isinstance(value, str) else value
 
 
-class CTUCreationForm(AdminUserCreationForm):
+class AccountCreationForm(AdminUserCreationForm):
     class Meta(AdminUserCreationForm.Meta):
-        model = ComptechUser
+        model = User
         field_classes = {"username": LowercaseUsernameField}
 
 
-class CTUChangeForm(UserChangeForm):
+class AccountChangeForm(UserChangeForm):
     class Meta(UserChangeForm.Meta):
-        model = ComptechUser
+        model = User
         field_classes = {"username": LowercaseUsernameField}
 
 
 # Register your models here.
-class CTUAdmin(UserAdmin):
-    add_form = CTUCreationForm
-    form = CTUChangeForm
+class AccountAdmin(UserAdmin):
+    add_form = AccountCreationForm
+    form = AccountChangeForm
     search_fields = ('id', 'username', 'first_name', 'last_name', 'email')
     list_display = UserAdmin.list_display + ('two_step',)
     list_select_related = ('two_factor',)
@@ -37,7 +37,7 @@ class CTUAdmin(UserAdmin):
 
     fieldsets = UserAdmin.fieldsets + (
         ("Other", {
-            'fields': ('birthday', 'timezone', 'profile_picture', 'description', 'friends', 'user_groups', 'newuser',),
+            'fields': ('kind', 'home', 'birthday', 'time_zone', 'profile_picture', 'description', 'user_groups'),
         }),
     )
 
@@ -56,6 +56,5 @@ class CTUAdmin(UserAdmin):
                                    "again in Settings.")
 
 
-admin.site.register(ComptechUser, CTUAdmin)
+admin.site.register(User, AccountAdmin)
 admin.site.register(UserGroup)
-admin.site.register(FriendRequest)

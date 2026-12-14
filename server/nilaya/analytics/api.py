@@ -1,4 +1,4 @@
-"""/api/v2/analytics/: staff-only usage summary (browser session only)."""
+"""/api/v3/analytics/: staff-only usage summary (browser session only)."""
 
 import datetime
 

@@ -1,4 +1,4 @@
-"""/api/v2/habits/: habits, daily entries, today's checklist, stats and reminder settings."""
+"""/api/v3/habits/: habits, daily entries, today's checklist, stats and reminder settings."""
 
 import datetime
 import uuid
@@ -52,7 +52,7 @@ GUIDE_INTRO = """Track habits you want to build (or limit), one entry per habit 
   user's notification channels if the habit isn't done yet. `PATCH settings` turns on an evening nudge
   ("2 habits left today").
 
-Phone shortcut: `POST /api/v2/habits/{id}/check` with an API key (`habits:write`) and no body toggles a
+Phone shortcut: `POST /api/v3/habits/{id}/check` with an API key (`habits:write`) and no body toggles a
 yes/no habit for today, or adds 1 to a measurable one; send `{"amount": 250}` to add more,
 `{"done": true}` to set it explicitly, or `{"date": "YYYY-MM-DD"}` for an earlier day."""
 

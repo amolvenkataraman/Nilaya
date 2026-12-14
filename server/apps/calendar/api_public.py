@@ -1,4 +1,4 @@
-"""/api/v2/calendar/public/: what anyone with the link may see, signed in or not.
+"""/api/v3/calendar/public/: what anyone with the link may see, signed in or not.
 
 - A public calendar: its name and colour, and its events (times, name, location) for a range.
 - A countdown to an event's start or end: public events, events on public calendars, or the

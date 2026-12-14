@@ -7,15 +7,15 @@ from django.test import TestCase
 from django.utils import timezone
 
 from nilaya.notifications.models import Notification
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.photos.models import Album, Album_Subscriber, Photo, ShareAlbum_Photo
 
 
 class AlbumParityTests(TestCase):
     def setUp(self):
-        self.me = ComptechUser.objects.create_user("ali", password="pw")
-        self.friend = ComptechUser.objects.create_user("bea", password="pw")
+        self.me = User.objects.create_user("ali", password="pw")
+        self.friend = User.objects.create_user("bea", password="pw")
         self.cam = Album.objects.create(name="Camera", owner=self.me, location="/x/")
         self.phone = Album.objects.create(name="Phone", owner=self.me, location="/y/")
         for a in (self.cam, self.phone):
@@ -27,7 +27,7 @@ class AlbumParityTests(TestCase):
         self.client.force_login(self.me)
 
     def j(self, method, path, body=None):
-        return getattr(self.client, method)("/api/v2/photos" + path, body, content_type="application/json")
+        return getattr(self.client, method)("/api/v3/photos" + path, body, content_type="application/json")
 
     def test_create_edit_cover_share_and_delete_an_album(self):
         a = self.j("post", "/albums", {"name": "Trip", "description": "June", "public": False}).json()
@@ -56,7 +56,7 @@ class AlbumParityTests(TestCase):
 
     def test_timeline_range_and_ingest(self):
         after = (timezone.now() - datetime.timedelta(minutes=30)).isoformat()
-        got = self.client.get("/api/v2/photos/timeline", {"after": after}).json()["items"]
+        got = self.client.get("/api/v3/photos/timeline", {"after": after}).json()["items"]
         self.assertEqual([p["id"] for p in got], [str(self.p1.id)])
         with mock.patch("apps.photos.tasks.ingest_all_photos.delay") as delay:
             self.assertEqual(self.j("post", "/ingest").status_code, 202)

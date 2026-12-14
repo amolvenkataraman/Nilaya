@@ -26,16 +26,16 @@ for path in PUBLIC:
     r = s.get(BASE + path, allow_redirects=False)
     check(r.status_code == 200, f"{r.status_code} {path} (signed out)")
 # The upload portal was removed: its page and endpoint are gone.
-for path in ("/photos/upload", "/api/v2/photos/public/upload"):
+for path in ("/photos/upload", "/api/v3/photos/public/upload"):
     r = s.get(BASE + path, allow_redirects=False)
     check(r.status_code == 404, f"{r.status_code} {path} (removed)")
 for path in ("/", "/tasks?view=today", "/photos/albums"):
     r = s.get(BASE + path, allow_redirects=False)
     check(r.status_code == 302 and r.headers["Location"].startswith("/login?next="), f"{r.status_code} {path} -> {r.headers.get('Location')}")
-check(s.get(BASE + "/api/v2/me").status_code == 401, "401 /api/v2/me (signed out)")
+check(s.get(BASE + "/api/v3/me").status_code == 401, "401 /api/v3/me (signed out)")
 
 # Sign in through the API, like the app's /login page.
-r = s.post(f"{BASE}/api/v2/auth/login", json={"username": "amol", "password": "localdev", "next": "/tasks"},
+r = s.post(f"{BASE}/api/v3/auth/login", json={"username": "amol", "password": "localdev", "next": "/tasks"},
            headers={"X-CSRFToken": s.cookies["csrftoken"], "Referer": BASE})
 check(r.status_code == 200 and r.json().get("next") == "/tasks" and "sessionid" in s.cookies, f"{r.status_code} sign in")
 if "sessionid" not in s.cookies:
@@ -61,25 +61,25 @@ for old, new in REDIRECTS.items():
     check(r.status_code == 301 and r.headers.get("Location") == new, f"{r.status_code} {old} -> {r.headers.get('Location')}")
 
 API = [
-    "/api/v2/me", "/api/v2/tasks/overview", "/api/v2/habits/today", "/api/v2/calendar/agenda?days=7",
-    "/api/v2/calendar/calendars", "/api/v2/photos/summary", "/api/v2/photos/superlatives/biggest-files?limit=20",
-    "/api/v2/places/", "/api/v2/notifications/unread-count", "/api/v2/tasks/guide.md", "/api/v2/contacts/stats",
-    "/api/v2/calendar/availability/alex?date=2026-11-09",
+    "/api/v3/me", "/api/v3/tasks/overview", "/api/v3/habits/today", "/api/v3/calendar/agenda?days=7",
+    "/api/v3/calendar/calendars", "/api/v3/photos/summary", "/api/v3/photos/superlatives/biggest-files?limit=20",
+    "/api/v3/places/", "/api/v3/notifications/unread-count", "/api/v3/tasks/guide.md", "/api/v3/contacts/stats",
+    "/api/v3/calendar/availability/alex?date=2026-11-09",
 ]
 for path in API:
     r = s.get(BASE + path)
     check(r.status_code == 200, f"{r.status_code} {path}")
 
 # Public calendar and shared album pages for whatever exists locally.
-pub = [c for c in s.get(f"{BASE}/api/v2/calendar/calendars").json() if c.get("public")]
+pub = [c for c in s.get(f"{BASE}/api/v3/calendar/calendars").json() if c.get("public")]
 if pub:
-    check(s.get(f"{BASE}/api/v2/calendar/public/calendars/{pub[0]['id']}").status_code == 200, "public calendar API")
-albums = [a for a in s.get(f"{BASE}/api/v2/photos/albums").json() if a["public"]]
+    check(s.get(f"{BASE}/api/v3/calendar/public/calendars/{pub[0]['id']}").status_code == 200, "public calendar API")
+albums = [a for a in s.get(f"{BASE}/api/v3/photos/albums").json() if a["public"]]
 if albums:
-    check(requests.get(f"{BASE}/api/v2/photos/public/albums/{albums[0]['id']}").status_code == 200, "public album API (signed out)")
+    check(requests.get(f"{BASE}/api/v3/photos/public/albums/{albums[0]['id']}").status_code == 200, "public album API (signed out)")
 
 # A thumbnail + full-size file through the signed URLs (Django serving, no nginx).
-items = s.get(f"{BASE}/api/v2/photos/timeline?limit=5").json()["items"]
+items = s.get(f"{BASE}/api/v3/photos/timeline?limit=5").json()["items"]
 if items:
     p = items[0]
     for url, expect_ok in ((p["thumb_url"], True), (p["url"], True),
@@ -89,6 +89,6 @@ if items:
 else:
     print("(no photos yet: skipped file checks)")
 
-r = s.post(f"{BASE}/api/v2/auth/logout", headers={"X-CSRFToken": s.cookies["csrftoken"], "Referer": BASE})
-check(r.status_code == 204 and s.get(BASE + "/api/v2/me").status_code == 401, f"{r.status_code} sign out")
+r = s.post(f"{BASE}/api/v3/auth/logout", headers={"X-CSRFToken": s.cookies["csrftoken"], "Referer": BASE})
+check(r.status_code == 204 and s.get(BASE + "/api/v3/me").status_code == 401, f"{r.status_code} sign out")
 sys.exit(1 if failed else 0)

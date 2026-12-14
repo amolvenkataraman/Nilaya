@@ -8,11 +8,11 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from apps.photos.models import Album, Album_Subscriber, Photo
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.places.models import Location, LocationGroup
 
-API = "/api/v2/places"
+API = "/api/v3/places"
 TZ = timezone.get_default_timezone()
 
 
@@ -23,8 +23,8 @@ def at(day, hour=12):
 class PlacesTestCase(TestCase):
     def setUp(self):
         cache.clear()
-        self.amol = ComptechUser.objects.create_user("amol", password="x")
-        self.alex = ComptechUser.objects.create_user("alex", password="x")
+        self.amol = User.objects.create_user("amol", password="x")
+        self.alex = User.objects.create_user("alex", password="x")
         self.mine = LocationGroup.objects.create(name="Food", owner=self.amol)
         self.public = LocationGroup.objects.create(name="Shared", owner=self.alex, is_public=True)
         self.private = LocationGroup.objects.create(name="Secret", owner=self.alex)
@@ -144,7 +144,7 @@ class StatsTests(PlacesTestCase):
         from django.core.cache.backends.locmem import LocMemCache
         down = mock.Mock(side_effect=ConnectionError("Redis is down"))
         with mock.patch.object(LocMemCache, "get", down), mock.patch.object(LocMemCache, "set", down):
-            self.assertEqual(self.client.get("/api/v2/me").status_code, 200)
+            self.assertEqual(self.client.get("/api/v3/me").status_code, 200)
             self.assertEqual(self.client.get(f"{API}/stats").status_code, 200)
         self.assertTrue(down.called)
 
@@ -206,12 +206,12 @@ class ExportImportTests(PlacesTestCase):
 class GeocodeSearchTests(TestCase):
     def test_place_search_says_503_when_placewise_is_not_running(self):
         from nilaya.geo import service
-        u = ComptechUser.objects.create_user("geo", password="pw")
+        u = User.objects.create_user("geo", password="pw")
         self.client.force_login(u)
         service._client.cache_clear()
         try:
             with override_settings(PLACEWISE_URL="http://127.0.0.1:9"):  # nothing listens on the discard port
-                self.assertEqual(self.client.get("/api/v2/places/geocode?q=Toronto").status_code, 503)
+                self.assertEqual(self.client.get("/api/v3/places/geocode?q=Toronto").status_code, 503)
         finally:
             service._client.cache_clear()
 
@@ -222,7 +222,7 @@ class GroupVisibilityTests(TestCase):
 
     def setUp(self):
         from apps.places.models import Location, LocationGroup
-        self.me = ComptechUser.objects.create_user("gv", password="pw")
+        self.me = User.objects.create_user("gv", password="pw")
         self.food = LocationGroup.objects.create(name="Food", owner=self.me)
         self.old = LocationGroup.objects.create(name="Old trips", owner=self.me)
         for g in (self.food, self.old):
@@ -230,25 +230,25 @@ class GroupVisibilityTests(TestCase):
         self.client.force_login(self.me)
 
     def names(self, **params):
-        return sorted(p["name"] for p in self.client.get("/api/v2/places/", params).json())
+        return sorted(p["name"] for p in self.client.get("/api/v3/places/", params).json())
 
     def test_groups_start_hidden_and_visible_only_loads_shown_groups(self):
-        groups = {g["name"]: g["visible"] for g in self.client.get("/api/v2/places/groups").json()}
+        groups = {g["name"]: g["visible"] for g in self.client.get("/api/v3/places/groups").json()}
         self.assertEqual(groups, {"Food": False, "Old trips": False})
         self.assertEqual(self.names(visible="true"), [])
-        self.client.put(f"/api/v2/places/groups/{self.food.id}/visibility", {"visible": True}, content_type="application/json")
+        self.client.put(f"/api/v3/places/groups/{self.food.id}/visibility", {"visible": True}, content_type="application/json")
         self.assertEqual(self.names(visible="true"), ["Food spot"])
-        self.client.post(f"/api/v2/places/groups/{self.old.id}/only")
+        self.client.post(f"/api/v3/places/groups/{self.old.id}/only")
         self.assertEqual(self.names(visible="true"), ["Old trips spot"])
         self.assertEqual(self.names(q="spot"), ["Food spot", "Old trips spot"])  # search still finds everything
-        pins = self.client.get("/api/v2/places/pins?visible=true").json()  # the map's light load
+        pins = self.client.get("/api/v3/places/pins?visible=true").json()  # the map's light load
         self.assertEqual([(p["name"], sorted(p)) for p in pins], [("Old trips spot", sorted(
             ["id", "group_id", "name", "latitude", "longitude", "category", "status", "rating", "address", "visited_on"]))])
 
     def test_archived_groups_drop_out_unless_asked_for(self):
-        self.client.patch(f"/api/v2/places/groups/{self.old.id}", {"archived": True}, content_type="application/json")
-        self.assertEqual([g["name"] for g in self.client.get("/api/v2/places/groups").json()], ["Food"])
-        listed = self.client.get("/api/v2/places/groups?include_archived=true").json()
+        self.client.patch(f"/api/v3/places/groups/{self.old.id}", {"archived": True}, content_type="application/json")
+        self.assertEqual([g["name"] for g in self.client.get("/api/v3/places/groups").json()], ["Food"])
+        listed = self.client.get("/api/v3/places/groups?include_archived=true").json()
         self.assertEqual({g["name"]: g["archived"] for g in listed}, {"Food": False, "Old trips": True})
-        self.client.post(f"/api/v2/places/groups/{self.old.id}/only")
+        self.client.post(f"/api/v3/places/groups/{self.old.id}/only")
         self.assertEqual(self.names(visible="true"), [])  # archived groups never load

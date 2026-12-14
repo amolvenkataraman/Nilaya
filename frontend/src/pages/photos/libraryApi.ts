@@ -1,4 +1,4 @@
-// Photos › Libraries: the types, queries and actions behind managing libraries (/api/v2/photos/libraries/...):
+// Photos › Libraries: the types, queries and actions behind managing libraries (/api/v3/photos/libraries/...):
 // every library of either kind with its folder, the folder picker for a new one (staff), making one, and where a
 // photo library's screenshots go. Changes refresh all of Photos: libraries, counts and the review list follow them.
 import { keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query'

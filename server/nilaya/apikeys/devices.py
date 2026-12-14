@@ -1,4 +1,4 @@
-"""/api/v2/devices/: signing in from the mobile apps.
+"""/api/v3/devices/: signing in from the mobile apps.
 
 A phone signs in once with a username and password and gets two things back: a device token, and an
 API key for the app that asked. The phone never stores the password. Every other app on that phone

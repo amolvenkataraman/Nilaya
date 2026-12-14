@@ -1,4 +1,4 @@
-"""Shared parts of /api/v2/photos/: the photo, page, library and album schemas, the library a user can see
+"""Shared parts of /api/v3/photos/: the photo, page, library and album schemas, the library a user can see
 (hidden photos left out), the per-day rollup and keyset paging. Media URLs are the signed nginx paths
 (/private/... thumbnails, /photo_cdn/... originals), percent-encoded and signed per request (signed.py)."""
 

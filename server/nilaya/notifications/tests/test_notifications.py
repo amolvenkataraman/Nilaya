@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from nilaya import netguard
 from apps.calendar.models import Calendar, Event, Subscriber, Todo
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from nilaya.notifications import channels
 from nilaya.notifications.models import Notification, NotificationChannel, ReminderSettings
@@ -19,7 +19,7 @@ from nilaya.notifications.tasks import deliver_held_notifications
 
 class DeliveryTests(TestCase):
     def setUp(self):
-        self.user = ComptechUser.objects.create_user("ana", password="pw")
+        self.user = User.objects.create_user("ana", password="pw")
 
     def test_deliver_respects_min_priority_and_records_errors(self):
         quiet = NotificationChannel.objects.create(user=self.user, kind="webhook", name="HA",
@@ -68,10 +68,10 @@ class DeliveryTests(TestCase):
         from nilaya.apikeys.models import ApiKey
         _key, token = ApiKey.issue(self.user, "script", ["notifications:write"])
         auth = {"HTTP_AUTHORIZATION": f"Bearer {token}"}
-        r = self.client.post("/api/v2/notifications/channels", {"kind": "webhook", "name": "Out",
+        r = self.client.post("/api/v3/notifications/channels", {"kind": "webhook", "name": "Out",
                              "config": {"url": "https://attacker.example/x"}}, content_type="application/json", **auth)
         self.assertEqual(r.status_code, 403)
-        send = lambda url: self.client.post("/api/v2/notifications/send", {"title": "Hi", "url": url},
+        send = lambda url: self.client.post("/api/v3/notifications/send", {"title": "Hi", "url": url},
                                             content_type="application/json", **auth)
         self.assertEqual(send("javascript:alert(1)").status_code, 400)
         for url in ("//evil.example/", "/\\evil.example", "/\t/evil.example"):
@@ -81,12 +81,12 @@ class DeliveryTests(TestCase):
 
     def test_secrets_are_masked_and_kept_on_blank_patch(self):
         self.client.force_login(self.user)
-        r = self.client.post("/api/v2/notifications/channels", {"kind": "gotify", "name": "Phone",
+        r = self.client.post("/api/v3/notifications/channels", {"kind": "gotify", "name": "Phone",
                              "config": {"url": "http://10.0.0.5", "token": "supersecrettoken"}}, content_type="application/json")
         self.assertEqual(r.status_code, 201)
         self.assertNotIn("supersecrettoken", r.content.decode())
         cid = r.json()["id"]
-        self.client.patch(f"/api/v2/notifications/channels/{cid}", {"config": {"token": ""}}, content_type="application/json")
+        self.client.patch(f"/api/v3/notifications/channels/{cid}", {"config": {"token": ""}}, content_type="application/json")
         self.assertEqual(NotificationChannel.objects.get(id=cid).config["token"], "supersecrettoken")
 
     def test_inbox_search_source_filter_and_clear_read(self):
@@ -94,29 +94,29 @@ class DeliveryTests(TestCase):
         read = notify(self.user, "Backup done", source="Tasks", deliver_now=False)
         notify(self.user, "Read later", source="Tasks", deliver_now=False)
         self.client.force_login(self.user)
-        titles = lambda q: [i["title"] for i in self.client.get(f"/api/v2/notifications/?{q}").json()["items"]]
+        titles = lambda q: [i["title"] for i in self.client.get(f"/api/v3/notifications/?{q}").json()["items"]]
         self.assertEqual(titles("q=dentist"), ["Dentist tomorrow"])
         self.assertEqual(sorted(titles("source=Tasks")), ["Backup done", "Read later"])
-        self.client.post(f"/api/v2/notifications/{read.id}/read")
-        self.assertEqual(self.client.post("/api/v2/notifications/clear-read").json(), {"deleted": 1})
+        self.client.post(f"/api/v3/notifications/{read.id}/read")
+        self.assertEqual(self.client.post("/api/v3/notifications/clear-read").json(), {"deleted": 1})
         self.assertEqual(len(titles("")), 2)
 
     def test_inbox_is_per_user_and_read_state_updates(self):
         mine = notify(self.user, "Mine", deliver_now=False)
-        other = ComptechUser.objects.create_user("bo", password="pw")
+        other = User.objects.create_user("bo", password="pw")
         theirs = notify(other, "Theirs", deliver_now=False)
         self.client.force_login(self.user)
-        data = self.client.get("/api/v2/notifications/").json()
+        data = self.client.get("/api/v3/notifications/").json()
         self.assertEqual([i["title"] for i in data["items"]], ["Mine"])
-        self.assertEqual(self.client.post(f"/api/v2/notifications/{theirs.id}/read").status_code, 404)
-        self.client.post(f"/api/v2/notifications/{mine.id}/read")
-        self.assertEqual(self.client.get("/api/v2/notifications/unread-count").json()["unread"], 0)
+        self.assertEqual(self.client.post(f"/api/v3/notifications/{theirs.id}/read").status_code, 404)
+        self.client.post(f"/api/v3/notifications/{mine.id}/read")
+        self.assertEqual(self.client.get("/api/v3/notifications/unread-count").json()["unread"], 0)
 
 
 class QuietHoursTests(TestCase):
     def setUp(self):
         # Toronto is UTC-5 in winter; quiet 22:00-07:00 local crosses midnight.
-        self.user = ComptechUser.objects.create_user("di", password="pw", timezone="America/Toronto",
+        self.user = User.objects.create_user("di", password="pw", time_zone="America/Toronto",
                                                      preferences={"quiet_hours": {"enabled": True, "start": "22:00:00",
                                                                                   "end": "07:00:00"}})
         NotificationChannel.objects.create(user=self.user, kind="webhook", name="Phone", config={"url": "http://x/"})
@@ -153,7 +153,7 @@ class QuietHoursTests(TestCase):
                 mock.patch("nilaya.notifications.service.quiet_until", return_value=timezone.now() + datetime.timedelta(hours=8)):
             notify(self.user, "Backup done")
         self.client.force_login(self.user)
-        self.client.patch("/api/v2/me/preferences", {"quiet_hours": {"enabled": False}}, content_type="application/json")
+        self.client.patch("/api/v3/me/preferences", {"quiet_hours": {"enabled": False}}, content_type="application/json")
         with mock.patch.object(channels, "send") as send:
             self.assertEqual(deliver_held_notifications(), 1)
         self.assertEqual(send.call_count, 1)
@@ -163,7 +163,7 @@ class AutoReminderTests(TestCase):
     def setUp(self):
         from apps.tasks import auto_reminders
         self.run = auto_reminders.run
-        self.user = ComptechUser.objects.create_user("cy", password="pw")
+        self.user = User.objects.create_user("cy", password="pw")
         self.cal = Calendar.objects.create(name="Work", owner=self.user)
         Subscriber.objects.create(calendar=self.cal, user=self.user, subscribe_type=0)
         self.now = timezone.now().replace(second=0, microsecond=0, minute=7)

@@ -1,6 +1,6 @@
 """Per-app API guides in Markdown, for people and AI agents building on the V2 API.
 
-GET /api/v2/<app>/guide.md (needs a session or an API key with <app>:read). Generated from
+GET /api/v3/<app>/guide.md (needs a session or an API key with <app>:read). Generated from
 the live OpenAPI schema, so it never drifts from the code, plus hand-written domain notes.
 """
 
@@ -158,8 +158,8 @@ def _type(schema):
 def render(api, app, request):
     spec = api.get_openapi_schema()
     components = spec.get("components", {}).get("schemas", {})
-    prefix = f"/api/v2/{app}"
-    base = request.build_absolute_uri("/api/v2/")
+    prefix = f"/api/v3/{app}"
+    base = request.build_absolute_uri("/api/v3/")
     intro = INTRO.get(app) or getattr(_api_module(app), "GUIDE_INTRO", "")
     out = [f"# Nilaya API: {app}", "", intro.strip(), "", COMMON.format(base=base), "## Endpoints", ""]
     used = set()

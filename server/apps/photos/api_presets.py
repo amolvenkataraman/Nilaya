@@ -1,4 +1,4 @@
-"""/api/v2/photos/locate/presets: the location-entry page's default spots, from settings.
+"""/api/v3/photos/locate/presets: the location-entry page's default spots, from settings.
 
 They are personal coordinates, so they live outside the code and the public JS bundle: settings.py
 reads them from the untracked secrets file nilaya/photos_locate.json, {"presets": [...], "focus": [...]},

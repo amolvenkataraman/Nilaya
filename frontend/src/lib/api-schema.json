@@ -7134,8 +7134,8 @@
             "title": "Profile Picture",
             "type": "string"
           },
-          "timezone": {
-            "title": "Timezone",
+          "time_zone": {
+            "title": "Time Zone",
             "type": "string"
           },
           "username": {
@@ -7151,7 +7151,7 @@
           "email",
           "description",
           "birthday",
-          "timezone",
+          "time_zone",
           "profile_picture",
           "is_staff",
           "groups",
@@ -7210,7 +7210,7 @@
             ],
             "title": "Last Name"
           },
-          "timezone": {
+          "time_zone": {
             "anyOf": [
               {
                 "type": "string"
@@ -7219,7 +7219,7 @@
                 "type": "null"
               }
             ],
-            "title": "Timezone"
+            "title": "Time Zone"
           },
           "username": {
             "anyOf": [
@@ -15317,13 +15317,13 @@
     }
   },
   "info": {
-    "description": "The typed V2 API of Nilaya, a self-hosted life management and logging platform: calendar, tasks, habits, contacts, photos, places and notifications.",
+    "description": "The typed API of Nilaya, a self-hosted life management and logging platform: calendar, tasks, habits, contacts, photos, places and notifications.",
     "title": "Nilaya API",
-    "version": "2.0"
+    "version": "3.0"
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/v2/analytics/summary": {
+    "/api/v3/analytics/summary": {
       "get": {
         "operationId": "analytics_api_summary",
         "parameters": [
@@ -15354,7 +15354,7 @@
         ]
       }
     },
-    "/api/v2/auth/login": {
+    "/api/v3/auth/login": {
       "post": {
         "operationId": "users_auth_api_sign_in",
         "parameters": [],
@@ -15396,7 +15396,7 @@
         ]
       }
     },
-    "/api/v2/auth/logout": {
+    "/api/v3/auth/logout": {
       "post": {
         "operationId": "users_auth_api_sign_out",
         "parameters": [],
@@ -15411,7 +15411,7 @@
         ]
       }
     },
-    "/api/v2/calendar/agenda": {
+    "/api/v3/calendar/agenda": {
       "get": {
         "operationId": "calendar_api_v2_agenda",
         "parameters": [
@@ -15469,7 +15469,7 @@
         ]
       }
     },
-    "/api/v2/calendar/availability/{username}": {
+    "/api/v3/calendar/availability/{username}": {
       "get": {
         "operationId": "calendar_api_v2_availability",
         "parameters": [
@@ -15511,7 +15511,7 @@
         ]
       }
     },
-    "/api/v2/calendar/calendars": {
+    "/api/v3/calendar/calendars": {
       "get": {
         "operationId": "calendar_api_v2_list_calendars",
         "parameters": [
@@ -15610,7 +15610,7 @@
         ]
       }
     },
-    "/api/v2/calendar/calendars/{calendar_id}": {
+    "/api/v3/calendar/calendars/{calendar_id}": {
       "delete": {
         "operationId": "calendar_api_v2_delete_calendar",
         "parameters": [
@@ -15747,7 +15747,7 @@
         ]
       }
     },
-    "/api/v2/calendar/calendars/{calendar_id}/invites": {
+    "/api/v3/calendar/calendars/{calendar_id}/invites": {
       "get": {
         "operationId": "calendar_api_v2_list_invites",
         "parameters": [
@@ -15845,7 +15845,7 @@
         ]
       }
     },
-    "/api/v2/calendar/calendars/{calendar_id}/invites/{invite_id}": {
+    "/api/v3/calendar/calendars/{calendar_id}/invites/{invite_id}": {
       "delete": {
         "operationId": "calendar_api_v2_delete_invite",
         "parameters": [
@@ -15950,7 +15950,7 @@
         ]
       }
     },
-    "/api/v2/calendar/calendars/{calendar_id}/subscribers": {
+    "/api/v3/calendar/calendars/{calendar_id}/subscribers": {
       "get": {
         "operationId": "calendar_api_v2_list_subscribers",
         "parameters": [
@@ -15997,7 +15997,7 @@
         ]
       }
     },
-    "/api/v2/calendar/calendars/{calendar_id}/subscribers/{sub_id}": {
+    "/api/v3/calendar/calendars/{calendar_id}/subscribers/{sub_id}": {
       "delete": {
         "operationId": "calendar_api_v2_remove_subscriber",
         "parameters": [
@@ -16102,7 +16102,7 @@
         ]
       }
     },
-    "/api/v2/calendar/calendars/{calendar_id}/subscription": {
+    "/api/v3/calendar/calendars/{calendar_id}/subscription": {
       "delete": {
         "operationId": "calendar_api_v2_unsubscribe",
         "parameters": [
@@ -16138,7 +16138,7 @@
         ]
       }
     },
-    "/api/v2/calendar/calendars/{calendar_id}/sync": {
+    "/api/v3/calendar/calendars/{calendar_id}/sync": {
       "post": {
         "description": "Body optional: {start, end, token} (SyncIn). Without one, the calendar's own window.",
         "operationId": "calendar_api_v2_sync_now",
@@ -16175,7 +16175,7 @@
         ]
       }
     },
-    "/api/v2/calendar/categories": {
+    "/api/v3/calendar/categories": {
       "get": {
         "operationId": "calendar_api_v2_categories",
         "parameters": [
@@ -16270,7 +16270,7 @@
         ]
       }
     },
-    "/api/v2/calendar/categories/{category_id}": {
+    "/api/v3/calendar/categories/{category_id}": {
       "delete": {
         "operationId": "calendar_api_v2_delete_category",
         "parameters": [
@@ -16357,7 +16357,7 @@
         ]
       }
     },
-    "/api/v2/calendar/events": {
+    "/api/v3/calendar/events": {
       "get": {
         "operationId": "calendar_api_v2_list_events",
         "parameters": [
@@ -16519,7 +16519,7 @@
         ]
       }
     },
-    "/api/v2/calendar/events/{event_id}": {
+    "/api/v3/calendar/events/{event_id}": {
       "delete": {
         "operationId": "calendar_api_v2_delete_event",
         "parameters": [
@@ -16689,7 +16689,7 @@
         ]
       }
     },
-    "/api/v2/calendar/events/{event_id}/attendees": {
+    "/api/v3/calendar/events/{event_id}/attendees": {
       "get": {
         "operationId": "calendar_api_v2_list_attendees",
         "parameters": [
@@ -16787,7 +16787,7 @@
         ]
       }
     },
-    "/api/v2/calendar/events/{event_id}/attendees/{attendee_id}": {
+    "/api/v3/calendar/events/{event_id}/attendees/{attendee_id}": {
       "delete": {
         "operationId": "calendar_api_v2_remove_attendee",
         "parameters": [
@@ -16892,7 +16892,7 @@
         ]
       }
     },
-    "/api/v2/calendar/events/{event_id}/duplicate": {
+    "/api/v3/calendar/events/{event_id}/duplicate": {
       "post": {
         "operationId": "calendar_api_v2_duplicate_event",
         "parameters": [
@@ -16945,7 +16945,7 @@
         ]
       }
     },
-    "/api/v2/calendar/guide.md": {
+    "/api/v3/calendar/guide.md": {
       "get": {
         "operationId": "guide_calendar",
         "parameters": [],
@@ -16971,7 +16971,7 @@
         ]
       }
     },
-    "/api/v2/calendar/icons": {
+    "/api/v3/calendar/icons": {
       "get": {
         "operationId": "calendar_api_v2_icons",
         "parameters": [],
@@ -16997,7 +16997,7 @@
         ]
       }
     },
-    "/api/v2/calendar/insights": {
+    "/api/v3/calendar/insights": {
       "get": {
         "operationId": "calendar_api_v2_insights",
         "parameters": [
@@ -17062,7 +17062,7 @@
         ]
       }
     },
-    "/api/v2/calendar/kinds": {
+    "/api/v3/calendar/kinds": {
       "get": {
         "operationId": "calendar_api_v2_kinds",
         "parameters": [],
@@ -17095,7 +17095,7 @@
         ]
       }
     },
-    "/api/v2/calendar/preview-source": {
+    "/api/v3/calendar/preview-source": {
       "post": {
         "operationId": "calendar_api_v2_preview_source",
         "parameters": [],
@@ -17131,7 +17131,7 @@
         ]
       }
     },
-    "/api/v2/calendar/public/calendars/{calendar_id}": {
+    "/api/v3/calendar/public/calendars/{calendar_id}": {
       "get": {
         "operationId": "calendar_api_public_public_calendar",
         "parameters": [
@@ -17163,7 +17163,7 @@
         ]
       }
     },
-    "/api/v2/calendar/public/calendars/{calendar_id}/events": {
+    "/api/v3/calendar/public/calendars/{calendar_id}/events": {
       "get": {
         "operationId": "calendar_api_public_public_events",
         "parameters": [
@@ -17219,7 +17219,7 @@
         ]
       }
     },
-    "/api/v2/calendar/public/calendars/{calendar_id}/subscribe": {
+    "/api/v3/calendar/public/calendars/{calendar_id}/subscribe": {
       "post": {
         "operationId": "calendar_api_public_subscribe_public",
         "parameters": [
@@ -17264,7 +17264,7 @@
         ]
       }
     },
-    "/api/v2/calendar/public/countdown/{event_id}": {
+    "/api/v3/calendar/public/countdown/{event_id}": {
       "get": {
         "operationId": "calendar_api_public_countdown",
         "parameters": [
@@ -17310,7 +17310,7 @@
         ]
       }
     },
-    "/api/v2/calendar/subscribe": {
+    "/api/v3/calendar/subscribe": {
       "post": {
         "operationId": "calendar_api_v2_subscribe",
         "parameters": [
@@ -17353,7 +17353,7 @@
         ]
       }
     },
-    "/api/v2/contacts/": {
+    "/api/v3/contacts/": {
       "get": {
         "operationId": "contacts_api_list_people",
         "parameters": [
@@ -17513,7 +17513,7 @@
         ]
       }
     },
-    "/api/v2/contacts/birthdays": {
+    "/api/v3/contacts/birthdays": {
       "get": {
         "operationId": "contacts_api_birthdays",
         "parameters": [
@@ -17571,7 +17571,7 @@
         ]
       }
     },
-    "/api/v2/contacts/bulk-delete": {
+    "/api/v3/contacts/bulk-delete": {
       "post": {
         "operationId": "contacts_api_bulk_delete",
         "parameters": [],
@@ -17607,7 +17607,7 @@
         ]
       }
     },
-    "/api/v2/contacts/duplicates": {
+    "/api/v3/contacts/duplicates": {
       "get": {
         "operationId": "contacts_api_list_duplicates",
         "parameters": [],
@@ -17644,7 +17644,7 @@
         ]
       }
     },
-    "/api/v2/contacts/duplicates/dismiss": {
+    "/api/v3/contacts/duplicates/dismiss": {
       "post": {
         "operationId": "contacts_api_dismiss_duplicate",
         "parameters": [],
@@ -17680,7 +17680,7 @@
         ]
       }
     },
-    "/api/v2/contacts/export": {
+    "/api/v3/contacts/export": {
       "get": {
         "operationId": "contacts_api_export",
         "parameters": [
@@ -17731,7 +17731,7 @@
         ]
       }
     },
-    "/api/v2/contacts/guide.md": {
+    "/api/v3/contacts/guide.md": {
       "get": {
         "operationId": "guide_contacts",
         "parameters": [],
@@ -17757,7 +17757,7 @@
         ]
       }
     },
-    "/api/v2/contacts/import/commit": {
+    "/api/v3/contacts/import/commit": {
       "post": {
         "operationId": "contacts_api_import_commit",
         "parameters": [],
@@ -17835,7 +17835,7 @@
         ]
       }
     },
-    "/api/v2/contacts/import/preview": {
+    "/api/v3/contacts/import/preview": {
       "post": {
         "operationId": "contacts_api_import_preview",
         "parameters": [],
@@ -17908,7 +17908,7 @@
         ]
       }
     },
-    "/api/v2/contacts/interactions/{interaction_id}": {
+    "/api/v3/contacts/interactions/{interaction_id}": {
       "delete": {
         "operationId": "contacts_api_delete_interaction",
         "parameters": [
@@ -17997,7 +17997,7 @@
         ]
       }
     },
-    "/api/v2/contacts/merge": {
+    "/api/v3/contacts/merge": {
       "post": {
         "operationId": "contacts_api_merge",
         "parameters": [],
@@ -18040,7 +18040,7 @@
         ]
       }
     },
-    "/api/v2/contacts/meta": {
+    "/api/v3/contacts/meta": {
       "get": {
         "operationId": "contacts_api_get_meta",
         "parameters": [],
@@ -18066,7 +18066,7 @@
         ]
       }
     },
-    "/api/v2/contacts/overview": {
+    "/api/v3/contacts/overview": {
       "get": {
         "operationId": "contacts_api_overview",
         "parameters": [],
@@ -18099,7 +18099,7 @@
         ]
       }
     },
-    "/api/v2/contacts/relationships/{rel_id}": {
+    "/api/v3/contacts/relationships/{rel_id}": {
       "delete": {
         "operationId": "contacts_api_delete_relationship",
         "parameters": [
@@ -18135,7 +18135,7 @@
         ]
       }
     },
-    "/api/v2/contacts/settings": {
+    "/api/v3/contacts/settings": {
       "get": {
         "operationId": "contacts_api_get_settings",
         "parameters": [],
@@ -18209,7 +18209,7 @@
         ]
       }
     },
-    "/api/v2/contacts/stats": {
+    "/api/v3/contacts/stats": {
       "get": {
         "operationId": "contacts_api_stats",
         "parameters": [],
@@ -18242,7 +18242,7 @@
         ]
       }
     },
-    "/api/v2/contacts/tags": {
+    "/api/v3/contacts/tags": {
       "get": {
         "operationId": "contacts_api_list_tags",
         "parameters": [],
@@ -18279,7 +18279,7 @@
         ]
       }
     },
-    "/api/v2/contacts/tags/{tag_id}": {
+    "/api/v3/contacts/tags/{tag_id}": {
       "delete": {
         "operationId": "contacts_api_delete_tag",
         "parameters": [
@@ -18366,7 +18366,7 @@
         ]
       }
     },
-    "/api/v2/contacts/{person_id}": {
+    "/api/v3/contacts/{person_id}": {
       "delete": {
         "operationId": "contacts_api_delete_person",
         "parameters": [
@@ -18497,7 +18497,7 @@
         ]
       }
     },
-    "/api/v2/contacts/{person_id}/avatar": {
+    "/api/v3/contacts/{person_id}/avatar": {
       "delete": {
         "operationId": "contacts_api_delete_avatar",
         "parameters": [
@@ -18639,7 +18639,7 @@
         ]
       }
     },
-    "/api/v2/contacts/{person_id}/interactions": {
+    "/api/v3/contacts/{person_id}/interactions": {
       "get": {
         "operationId": "contacts_api_list_interactions",
         "parameters": [
@@ -18739,7 +18739,7 @@
         ]
       }
     },
-    "/api/v2/contacts/{person_id}/relationships": {
+    "/api/v3/contacts/{person_id}/relationships": {
       "post": {
         "operationId": "contacts_api_add_relationship",
         "parameters": [
@@ -18793,7 +18793,7 @@
         ]
       }
     },
-    "/api/v2/devices/": {
+    "/api/v3/devices/": {
       "get": {
         "operationId": "apikeys_devices_list_devices",
         "parameters": [],
@@ -18824,7 +18824,7 @@
         ]
       }
     },
-    "/api/v2/devices/app-key": {
+    "/api/v3/devices/app-key": {
       "post": {
         "operationId": "apikeys_devices_app_key",
         "parameters": [],
@@ -18856,7 +18856,7 @@
         ]
       }
     },
-    "/api/v2/devices/sign-in": {
+    "/api/v3/devices/sign-in": {
       "post": {
         "operationId": "apikeys_devices_sign_in",
         "parameters": [],
@@ -18898,7 +18898,7 @@
         ]
       }
     },
-    "/api/v2/devices/sign-out": {
+    "/api/v3/devices/sign-out": {
       "post": {
         "operationId": "apikeys_devices_sign_out",
         "parameters": [],
@@ -18923,7 +18923,7 @@
         ]
       }
     },
-    "/api/v2/devices/{device_id}": {
+    "/api/v3/devices/{device_id}": {
       "delete": {
         "operationId": "apikeys_devices_remove_device",
         "parameters": [
@@ -18954,7 +18954,7 @@
         ]
       }
     },
-    "/api/v2/feeds/": {
+    "/api/v3/feeds/": {
       "get": {
         "operationId": "feeds_api_list_feeds",
         "parameters": [],
@@ -19022,7 +19022,7 @@
         ]
       }
     },
-    "/api/v2/feeds/{feed_id}": {
+    "/api/v3/feeds/{feed_id}": {
       "delete": {
         "operationId": "feeds_api_revoke_feed",
         "parameters": [
@@ -19053,7 +19053,7 @@
         ]
       }
     },
-    "/api/v2/habits/": {
+    "/api/v3/habits/": {
       "get": {
         "operationId": "habits_api_list_habits",
         "parameters": [
@@ -19142,7 +19142,7 @@
         ]
       }
     },
-    "/api/v2/habits/entries": {
+    "/api/v3/habits/entries": {
       "get": {
         "operationId": "habits_api_list_entries",
         "parameters": [
@@ -19217,7 +19217,7 @@
         ]
       }
     },
-    "/api/v2/habits/entries/{habit_id}/{day}": {
+    "/api/v3/habits/entries/{habit_id}/{day}": {
       "delete": {
         "operationId": "habits_api_delete_entry",
         "parameters": [
@@ -19326,7 +19326,7 @@
         ]
       }
     },
-    "/api/v2/habits/guide.md": {
+    "/api/v3/habits/guide.md": {
       "get": {
         "operationId": "guide_habits",
         "parameters": [],
@@ -19352,7 +19352,7 @@
         ]
       }
     },
-    "/api/v2/habits/overview": {
+    "/api/v3/habits/overview": {
       "get": {
         "operationId": "habits_api_overview",
         "parameters": [],
@@ -19385,7 +19385,7 @@
         ]
       }
     },
-    "/api/v2/habits/reorder": {
+    "/api/v3/habits/reorder": {
       "post": {
         "operationId": "habits_api_reorder",
         "parameters": [],
@@ -19421,7 +19421,7 @@
         ]
       }
     },
-    "/api/v2/habits/settings": {
+    "/api/v3/habits/settings": {
       "get": {
         "operationId": "habits_api_get_settings",
         "parameters": [],
@@ -19495,7 +19495,7 @@
         ]
       }
     },
-    "/api/v2/habits/today": {
+    "/api/v3/habits/today": {
       "get": {
         "operationId": "habits_api_today",
         "parameters": [],
@@ -19528,7 +19528,7 @@
         ]
       }
     },
-    "/api/v2/habits/{habit_id}": {
+    "/api/v3/habits/{habit_id}": {
       "delete": {
         "operationId": "habits_api_delete_habit",
         "parameters": [
@@ -19659,7 +19659,7 @@
         ]
       }
     },
-    "/api/v2/habits/{habit_id}/archive": {
+    "/api/v3/habits/{habit_id}/archive": {
       "post": {
         "operationId": "habits_api_archive_habit",
         "parameters": [
@@ -19720,7 +19720,7 @@
         ]
       }
     },
-    "/api/v2/habits/{habit_id}/check": {
+    "/api/v3/habits/{habit_id}/check": {
       "post": {
         "operationId": "habits_api_check",
         "parameters": [
@@ -19781,7 +19781,7 @@
         ]
       }
     },
-    "/api/v2/habits/{habit_id}/stats": {
+    "/api/v3/habits/{habit_id}/stats": {
       "get": {
         "operationId": "habits_api_stats",
         "parameters": [
@@ -19825,7 +19825,7 @@
         ]
       }
     },
-    "/api/v2/keys/": {
+    "/api/v3/keys/": {
       "get": {
         "operationId": "apikeys_api_list_keys",
         "parameters": [],
@@ -19891,7 +19891,7 @@
         ]
       }
     },
-    "/api/v2/keys/apps": {
+    "/api/v3/keys/apps": {
       "get": {
         "operationId": "apikeys_api_apps",
         "parameters": [],
@@ -19911,7 +19911,7 @@
         ]
       }
     },
-    "/api/v2/keys/{key_id}": {
+    "/api/v3/keys/{key_id}": {
       "delete": {
         "operationId": "apikeys_api_revoke_key",
         "parameters": [
@@ -19988,7 +19988,7 @@
         ]
       }
     },
-    "/api/v2/maintenance/jobs": {
+    "/api/v3/maintenance/jobs": {
       "get": {
         "operationId": "maintenance_api_jobs",
         "parameters": [],
@@ -20008,7 +20008,7 @@
         ]
       }
     },
-    "/api/v2/maintenance/jobs/{key}/run": {
+    "/api/v3/maintenance/jobs/{key}/run": {
       "post": {
         "operationId": "maintenance_api_start",
         "parameters": [
@@ -20055,7 +20055,7 @@
         ]
       }
     },
-    "/api/v2/maintenance/runs/{run_id}": {
+    "/api/v3/maintenance/runs/{run_id}": {
       "get": {
         "operationId": "maintenance_api_get_run",
         "parameters": [
@@ -20093,7 +20093,7 @@
         ]
       }
     },
-    "/api/v2/me": {
+    "/api/v3/me": {
       "get": {
         "operationId": "users_api_v2_me",
         "parameters": [],
@@ -20167,7 +20167,7 @@
         ]
       }
     },
-    "/api/v2/me/2fa": {
+    "/api/v3/me/2fa": {
       "get": {
         "operationId": "users_api_v2_two_factor_status",
         "parameters": [],
@@ -20194,7 +20194,7 @@
         ]
       }
     },
-    "/api/v2/me/2fa/disable": {
+    "/api/v3/me/2fa/disable": {
       "post": {
         "operationId": "users_api_v2_two_factor_disable",
         "parameters": [],
@@ -20224,7 +20224,7 @@
         ]
       }
     },
-    "/api/v2/me/2fa/enable": {
+    "/api/v3/me/2fa/enable": {
       "post": {
         "operationId": "users_api_v2_two_factor_enable",
         "parameters": [],
@@ -20261,7 +20261,7 @@
         ]
       }
     },
-    "/api/v2/me/2fa/recovery-codes": {
+    "/api/v3/me/2fa/recovery-codes": {
       "post": {
         "operationId": "users_api_v2_two_factor_recovery_codes",
         "parameters": [],
@@ -20298,7 +20298,7 @@
         ]
       }
     },
-    "/api/v2/me/2fa/setup": {
+    "/api/v3/me/2fa/setup": {
       "post": {
         "operationId": "users_api_v2_two_factor_setup",
         "parameters": [],
@@ -20325,7 +20325,7 @@
         ]
       }
     },
-    "/api/v2/me/guide.md": {
+    "/api/v3/me/guide.md": {
       "get": {
         "operationId": "guide_me",
         "parameters": [],
@@ -20351,7 +20351,7 @@
         ]
       }
     },
-    "/api/v2/me/password": {
+    "/api/v3/me/password": {
       "post": {
         "operationId": "users_api_v2_change_password",
         "parameters": [],
@@ -20387,7 +20387,7 @@
         ]
       }
     },
-    "/api/v2/me/picture": {
+    "/api/v3/me/picture": {
       "post": {
         "operationId": "users_api_v2_set_picture",
         "parameters": [],
@@ -20430,7 +20430,7 @@
         ]
       }
     },
-    "/api/v2/me/preferences": {
+    "/api/v3/me/preferences": {
       "patch": {
         "operationId": "users_api_v2_update_preferences",
         "parameters": [],
@@ -20473,7 +20473,7 @@
         ]
       }
     },
-    "/api/v2/notifications/": {
+    "/api/v3/notifications/": {
       "get": {
         "operationId": "notifications_api_inbox",
         "parameters": [
@@ -20564,7 +20564,7 @@
         ]
       }
     },
-    "/api/v2/notifications/channel-types": {
+    "/api/v3/notifications/channel-types": {
       "get": {
         "operationId": "notifications_api_channel_types",
         "parameters": [],
@@ -20579,7 +20579,7 @@
         ]
       }
     },
-    "/api/v2/notifications/channels": {
+    "/api/v3/notifications/channels": {
       "get": {
         "operationId": "notifications_api_list_channels",
         "parameters": [],
@@ -20657,7 +20657,7 @@
         ]
       }
     },
-    "/api/v2/notifications/channels/{channel_id}": {
+    "/api/v3/notifications/channels/{channel_id}": {
       "delete": {
         "operationId": "notifications_api_delete_channel",
         "parameters": [
@@ -20746,7 +20746,7 @@
         ]
       }
     },
-    "/api/v2/notifications/channels/{channel_id}/test": {
+    "/api/v3/notifications/channels/{channel_id}/test": {
       "post": {
         "operationId": "notifications_api_test_channel",
         "parameters": [
@@ -20790,7 +20790,7 @@
         ]
       }
     },
-    "/api/v2/notifications/clear-read": {
+    "/api/v3/notifications/clear-read": {
       "post": {
         "operationId": "notifications_api_clear_read",
         "parameters": [],
@@ -20816,7 +20816,7 @@
         ]
       }
     },
-    "/api/v2/notifications/guide.md": {
+    "/api/v3/notifications/guide.md": {
       "get": {
         "operationId": "guide_notifications",
         "parameters": [],
@@ -20842,7 +20842,7 @@
         ]
       }
     },
-    "/api/v2/notifications/read-all": {
+    "/api/v3/notifications/read-all": {
       "post": {
         "operationId": "notifications_api_read_all",
         "parameters": [],
@@ -20875,7 +20875,7 @@
         ]
       }
     },
-    "/api/v2/notifications/reminders": {
+    "/api/v3/notifications/reminders": {
       "get": {
         "operationId": "notifications_api_get_reminder_settings",
         "parameters": [],
@@ -20949,7 +20949,7 @@
         ]
       }
     },
-    "/api/v2/notifications/send": {
+    "/api/v3/notifications/send": {
       "post": {
         "operationId": "notifications_api_send_to_self",
         "parameters": [],
@@ -20992,7 +20992,7 @@
         ]
       }
     },
-    "/api/v2/notifications/sources": {
+    "/api/v3/notifications/sources": {
       "get": {
         "operationId": "notifications_api_sources",
         "parameters": [],
@@ -21018,7 +21018,7 @@
         ]
       }
     },
-    "/api/v2/notifications/unread-count": {
+    "/api/v3/notifications/unread-count": {
       "get": {
         "operationId": "notifications_api_unread_count",
         "parameters": [],
@@ -21051,7 +21051,7 @@
         ]
       }
     },
-    "/api/v2/notifications/{notification_id}": {
+    "/api/v3/notifications/{notification_id}": {
       "delete": {
         "operationId": "notifications_api_delete",
         "parameters": [
@@ -21088,7 +21088,7 @@
         ]
       }
     },
-    "/api/v2/notifications/{notification_id}/read": {
+    "/api/v3/notifications/{notification_id}/read": {
       "post": {
         "operationId": "notifications_api_mark_read",
         "parameters": [
@@ -21142,7 +21142,7 @@
         ]
       }
     },
-    "/api/v2/photos/albums": {
+    "/api/v3/photos/albums": {
       "get": {
         "operationId": "photos_api_v2_albums",
         "parameters": [],
@@ -21220,7 +21220,7 @@
         ]
       }
     },
-    "/api/v2/photos/albums/{album_id}": {
+    "/api/v3/photos/albums/{album_id}": {
       "delete": {
         "operationId": "photos_api_v2_delete_album",
         "parameters": [
@@ -21309,7 +21309,7 @@
         ]
       }
     },
-    "/api/v2/photos/albums/{album_id}/members": {
+    "/api/v3/photos/albums/{album_id}/members": {
       "get": {
         "operationId": "photos_api_v2_album_members",
         "parameters": [
@@ -21400,7 +21400,7 @@
         ]
       }
     },
-    "/api/v2/photos/albums/{album_id}/members/{member_id}": {
+    "/api/v3/photos/albums/{album_id}/members/{member_id}": {
       "delete": {
         "operationId": "photos_api_v2_remove_album_member",
         "parameters": [
@@ -21500,7 +21500,7 @@
         ]
       }
     },
-    "/api/v2/photos/albums/{album_id}/photos": {
+    "/api/v3/photos/albums/{album_id}/photos": {
       "delete": {
         "operationId": "photos_api_v2_remove_from_album",
         "parameters": [
@@ -21678,7 +21678,7 @@
         ]
       }
     },
-    "/api/v2/photos/browse/{category}": {
+    "/api/v3/photos/browse/{category}": {
       "get": {
         "operationId": "photos_api_v2_browse_category",
         "parameters": [
@@ -21714,7 +21714,7 @@
         ]
       }
     },
-    "/api/v2/photos/counts": {
+    "/api/v3/photos/counts": {
       "get": {
         "operationId": "photos_api_v2_counts",
         "parameters": [
@@ -21772,7 +21772,7 @@
         ]
       }
     },
-    "/api/v2/photos/days": {
+    "/api/v3/photos/days": {
       "get": {
         "operationId": "photos_api_v2_days",
         "parameters": [
@@ -21819,7 +21819,7 @@
         ]
       }
     },
-    "/api/v2/photos/delete": {
+    "/api/v3/photos/delete": {
       "post": {
         "operationId": "photos_api_v2_delete_photos",
         "parameters": [],
@@ -21855,7 +21855,7 @@
         ]
       }
     },
-    "/api/v2/photos/faces/{face_id}/cover": {
+    "/api/v3/photos/faces/{face_id}/cover": {
       "get": {
         "operationId": "photos_api_people_face_cover",
         "parameters": [
@@ -21891,7 +21891,7 @@
         ]
       }
     },
-    "/api/v2/photos/faces/{face_id}/picture": {
+    "/api/v3/photos/faces/{face_id}/picture": {
       "get": {
         "operationId": "photos_api_people_face_picture",
         "parameters": [
@@ -21927,7 +21927,7 @@
         ]
       }
     },
-    "/api/v2/photos/game/round": {
+    "/api/v3/photos/game/round": {
       "get": {
         "operationId": "photos_api_v2_game_round",
         "parameters": [],
@@ -21960,7 +21960,7 @@
         ]
       }
     },
-    "/api/v2/photos/guide.md": {
+    "/api/v3/photos/guide.md": {
       "get": {
         "operationId": "guide_photos",
         "parameters": [],
@@ -21986,7 +21986,7 @@
         ]
       }
     },
-    "/api/v2/photos/have": {
+    "/api/v3/photos/have": {
       "post": {
         "description": "For the phone app: which of the phone's files the server already holds, and as which photo, so the two\nshow as one. Hidden photos and libraries switched off in Sources count too: the question is whether the\nbytes are on the server, not whether they're showing.",
         "operationId": "photos_api_v2_have",
@@ -22035,7 +22035,7 @@
         ]
       }
     },
-    "/api/v2/photos/hidden-mode": {
+    "/api/v3/photos/hidden-mode": {
       "get": {
         "operationId": "photos_api_v2_get_hidden_mode",
         "parameters": [],
@@ -22095,7 +22095,7 @@
         ]
       }
     },
-    "/api/v2/photos/hide": {
+    "/api/v3/photos/hide": {
       "post": {
         "operationId": "photos_api_v2_hide",
         "parameters": [],
@@ -22131,7 +22131,7 @@
         ]
       }
     },
-    "/api/v2/photos/ingest": {
+    "/api/v3/photos/ingest": {
       "post": {
         "operationId": "photos_api_v2_ingest",
         "parameters": [],
@@ -22166,7 +22166,7 @@
         ]
       }
     },
-    "/api/v2/photos/libraries": {
+    "/api/v3/photos/libraries": {
       "get": {
         "operationId": "photos_api_v2_libraries",
         "parameters": [],
@@ -22240,7 +22240,7 @@
         ]
       }
     },
-    "/api/v2/photos/libraries/folders": {
+    "/api/v3/photos/libraries/folders": {
       "get": {
         "operationId": "photos_api_v2_library_folders",
         "parameters": [
@@ -22279,7 +22279,7 @@
         ]
       }
     },
-    "/api/v2/photos/libraries/manage": {
+    "/api/v3/photos/libraries/manage": {
       "get": {
         "operationId": "photos_api_v2_manage_libraries",
         "parameters": [],
@@ -22313,7 +22313,7 @@
         ]
       }
     },
-    "/api/v2/photos/libraries/{album_id}": {
+    "/api/v3/photos/libraries/{album_id}": {
       "patch": {
         "operationId": "photos_api_v2_update_library",
         "parameters": [
@@ -22360,7 +22360,7 @@
         ]
       }
     },
-    "/api/v2/photos/libraries/{album_id}/only": {
+    "/api/v3/photos/libraries/{album_id}/only": {
       "post": {
         "operationId": "photos_api_v2_only_library",
         "parameters": [
@@ -22397,7 +22397,7 @@
         ]
       }
     },
-    "/api/v2/photos/libraries/{album_id}/screenshots-to": {
+    "/api/v3/photos/libraries/{album_id}/screenshots-to": {
       "put": {
         "operationId": "photos_api_v2_set_screenshots_to",
         "parameters": [
@@ -22451,7 +22451,7 @@
         ]
       }
     },
-    "/api/v2/photos/locate/next": {
+    "/api/v3/photos/locate/next": {
       "get": {
         "operationId": "photos_api_v2_locate_next",
         "parameters": [
@@ -22544,7 +22544,7 @@
         ]
       }
     },
-    "/api/v2/photos/locate/presets": {
+    "/api/v3/photos/locate/presets": {
       "get": {
         "operationId": "photos_api_presets_locate_presets",
         "parameters": [],
@@ -22577,7 +22577,7 @@
         ]
       }
     },
-    "/api/v2/photos/on-this-day": {
+    "/api/v3/photos/on-this-day": {
       "get": {
         "operationId": "photos_api_v2_on_this_day",
         "parameters": [
@@ -22625,7 +22625,7 @@
         ]
       }
     },
-    "/api/v2/photos/people": {
+    "/api/v3/photos/people": {
       "get": {
         "operationId": "photos_api_people_list_people",
         "parameters": [],
@@ -22658,7 +22658,7 @@
         ]
       }
     },
-    "/api/v2/photos/people/faces": {
+    "/api/v3/photos/people/faces": {
       "post": {
         "operationId": "photos_api_people_place_faces",
         "parameters": [],
@@ -22701,7 +22701,7 @@
         ]
       }
     },
-    "/api/v2/photos/people/hidden-faces": {
+    "/api/v3/photos/people/hidden-faces": {
       "get": {
         "operationId": "photos_api_people_hidden_faces",
         "parameters": [
@@ -22749,7 +22749,7 @@
         ]
       }
     },
-    "/api/v2/photos/people/merge": {
+    "/api/v3/photos/people/merge": {
       "post": {
         "operationId": "photos_api_people_merge",
         "parameters": [],
@@ -22792,7 +22792,7 @@
         ]
       }
     },
-    "/api/v2/photos/people/{person_id}": {
+    "/api/v3/photos/people/{person_id}": {
       "patch": {
         "operationId": "photos_api_people_update_person",
         "parameters": [
@@ -22845,7 +22845,7 @@
         ]
       }
     },
-    "/api/v2/photos/people/{person_id}/faces": {
+    "/api/v3/photos/people/{person_id}/faces": {
       "get": {
         "operationId": "photos_api_people_person_faces",
         "parameters": [
@@ -22902,7 +22902,7 @@
         ]
       }
     },
-    "/api/v2/photos/people/{person_id}/not-same": {
+    "/api/v3/photos/people/{person_id}/not-same": {
       "post": {
         "operationId": "photos_api_people_not_same",
         "parameters": [
@@ -22948,7 +22948,7 @@
         ]
       }
     },
-    "/api/v2/photos/people/{person_id}/photos": {
+    "/api/v3/photos/people/{person_id}/photos": {
       "get": {
         "operationId": "photos_api_people_person_photos",
         "parameters": [
@@ -23035,7 +23035,7 @@
         ]
       }
     },
-    "/api/v2/photos/points": {
+    "/api/v3/photos/points": {
       "get": {
         "description": "year with until_year: every year up to and including it. max_alt: only photos taken at or below\nthat altitude (metres; unknown altitude counts). library_id: one library only.",
         "operationId": "photos_api_v2_points",
@@ -23167,7 +23167,7 @@
         ]
       }
     },
-    "/api/v2/photos/public/albums/{album_id}": {
+    "/api/v3/photos/public/albums/{album_id}": {
       "get": {
         "operationId": "photos_api_public_public_album",
         "parameters": [
@@ -23200,7 +23200,7 @@
         ]
       }
     },
-    "/api/v2/photos/public/albums/{album_id}/photos": {
+    "/api/v3/photos/public/albums/{album_id}/photos": {
       "get": {
         "operationId": "photos_api_public_public_album_photos",
         "parameters": [
@@ -23277,7 +23277,7 @@
         ]
       }
     },
-    "/api/v2/photos/screenshots": {
+    "/api/v3/photos/screenshots": {
       "get": {
         "description": "library: a screenshot library's id; app: an app's exact name, no_app: those without one; device: whose screen\n(\"monitors\": captures of several); resolution: \"1080x2400\" (all from /summary); start/end: the user's days;\nq: in the file name or the app.",
         "operationId": "photos_screenshots_api_list_screenshots",
@@ -23493,7 +23493,7 @@
         ]
       }
     },
-    "/api/v2/photos/screenshots/app": {
+    "/api/v3/photos/screenshots/app": {
       "post": {
         "operationId": "photos_screenshots_api_set_app",
         "parameters": [],
@@ -23529,7 +23529,7 @@
         ]
       }
     },
-    "/api/v2/photos/screenshots/delete": {
+    "/api/v3/photos/screenshots/delete": {
       "post": {
         "operationId": "photos_screenshots_api_delete",
         "parameters": [],
@@ -23565,7 +23565,7 @@
         ]
       }
     },
-    "/api/v2/photos/screenshots/hide": {
+    "/api/v3/photos/screenshots/hide": {
       "post": {
         "operationId": "photos_screenshots_api_hide",
         "parameters": [],
@@ -23601,7 +23601,7 @@
         ]
       }
     },
-    "/api/v2/photos/screenshots/move-to-photos": {
+    "/api/v3/photos/screenshots/move-to-photos": {
       "post": {
         "operationId": "photos_screenshots_api_move_to_photos",
         "parameters": [],
@@ -23637,7 +23637,7 @@
         ]
       }
     },
-    "/api/v2/photos/screenshots/review": {
+    "/api/v3/photos/screenshots/review": {
       "get": {
         "operationId": "photos_screenshots_api_review",
         "parameters": [
@@ -23685,7 +23685,7 @@
         ]
       }
     },
-    "/api/v2/photos/screenshots/review/keep": {
+    "/api/v3/photos/screenshots/review/keep": {
       "post": {
         "operationId": "photos_screenshots_api_keep",
         "parameters": [],
@@ -23721,7 +23721,7 @@
         ]
       }
     },
-    "/api/v2/photos/screenshots/review/move": {
+    "/api/v3/photos/screenshots/review/move": {
       "post": {
         "operationId": "photos_screenshots_api_move_to_screenshots",
         "parameters": [],
@@ -23757,7 +23757,7 @@
         ]
       }
     },
-    "/api/v2/photos/screenshots/summary": {
+    "/api/v3/photos/screenshots/summary": {
       "get": {
         "operationId": "photos_screenshots_api_summary",
         "parameters": [],
@@ -23790,7 +23790,7 @@
         ]
       }
     },
-    "/api/v2/photos/screenshots/{shot_id}": {
+    "/api/v3/photos/screenshots/{shot_id}": {
       "get": {
         "operationId": "photos_screenshots_api_screenshot",
         "parameters": [
@@ -23834,7 +23834,7 @@
         ]
       }
     },
-    "/api/v2/photos/screenshots/{shot_id}/monitor": {
+    "/api/v3/photos/screenshots/{shot_id}/monitor": {
       "post": {
         "operationId": "photos_screenshots_api_set_monitor",
         "parameters": [
@@ -23881,7 +23881,7 @@
         ]
       }
     },
-    "/api/v2/photos/search": {
+    "/api/v3/photos/search": {
       "get": {
         "operationId": "photos_api_search_search_photos",
         "parameters": [
@@ -23969,7 +23969,7 @@
         ]
       }
     },
-    "/api/v2/photos/sidebar": {
+    "/api/v3/photos/sidebar": {
       "get": {
         "operationId": "photos_api_v2_sidebar",
         "parameters": [],
@@ -24002,7 +24002,7 @@
         ]
       }
     },
-    "/api/v2/photos/stats": {
+    "/api/v3/photos/stats": {
       "get": {
         "operationId": "photos_api_v2_stats",
         "parameters": [],
@@ -24028,7 +24028,7 @@
         ]
       }
     },
-    "/api/v2/photos/storage": {
+    "/api/v3/photos/storage": {
       "get": {
         "operationId": "photos_api_v2_storage",
         "parameters": [],
@@ -24054,7 +24054,7 @@
         ]
       }
     },
-    "/api/v2/photos/summary": {
+    "/api/v3/photos/summary": {
       "get": {
         "operationId": "photos_api_v2_summary",
         "parameters": [],
@@ -24087,7 +24087,7 @@
         ]
       }
     },
-    "/api/v2/photos/superlatives/{category}": {
+    "/api/v3/photos/superlatives/{category}": {
       "get": {
         "operationId": "photos_api_v2_superlatives",
         "parameters": [
@@ -24153,7 +24153,7 @@
         ]
       }
     },
-    "/api/v2/photos/timeline": {
+    "/api/v3/photos/timeline": {
       "get": {
         "operationId": "photos_api_v2_timeline",
         "parameters": [
@@ -24434,7 +24434,7 @@
         ]
       }
     },
-    "/api/v2/photos/{photo_id}": {
+    "/api/v3/photos/{photo_id}": {
       "get": {
         "operationId": "photos_api_v2_photo",
         "parameters": [
@@ -24478,7 +24478,7 @@
         ]
       }
     },
-    "/api/v2/photos/{photo_id}/delete-original": {
+    "/api/v3/photos/{photo_id}/delete-original": {
       "post": {
         "operationId": "photos_api_v2_delete_original",
         "parameters": [
@@ -24515,7 +24515,7 @@
         ]
       }
     },
-    "/api/v2/photos/{photo_id}/details": {
+    "/api/v3/photos/{photo_id}/details": {
       "get": {
         "operationId": "photos_api_v2_photo_details",
         "parameters": [
@@ -24559,7 +24559,7 @@
         ]
       }
     },
-    "/api/v2/photos/{photo_id}/location": {
+    "/api/v3/photos/{photo_id}/location": {
       "post": {
         "operationId": "photos_api_v2_set_location",
         "parameters": [
@@ -24613,7 +24613,7 @@
         ]
       }
     },
-    "/api/v2/places/": {
+    "/api/v3/places/": {
       "get": {
         "operationId": "places_api_v2_list_places",
         "parameters": [
@@ -24847,7 +24847,7 @@
         ]
       }
     },
-    "/api/v2/places/categories": {
+    "/api/v3/places/categories": {
       "get": {
         "operationId": "places_api_v2_categories",
         "parameters": [],
@@ -24873,7 +24873,7 @@
         ]
       }
     },
-    "/api/v2/places/geocode": {
+    "/api/v3/places/geocode": {
       "get": {
         "description": "Up to 6 places: towns, states, parks, lakes, airports (IATA codes), landmarks, postcodes; typos and\nold names work. near_lat/near_lon (the map's centre) rank nearby places first.",
         "operationId": "places_api_v2_geocode",
@@ -24946,7 +24946,7 @@
         ]
       }
     },
-    "/api/v2/places/groups": {
+    "/api/v3/places/groups": {
       "get": {
         "operationId": "places_api_v2_list_groups",
         "parameters": [
@@ -25035,7 +25035,7 @@
         ]
       }
     },
-    "/api/v2/places/groups/{group_id}": {
+    "/api/v3/places/groups/{group_id}": {
       "delete": {
         "operationId": "places_api_v2_delete_group",
         "parameters": [
@@ -25122,7 +25122,7 @@
         ]
       }
     },
-    "/api/v2/places/groups/{group_id}/export": {
+    "/api/v3/places/groups/{group_id}/export": {
       "get": {
         "operationId": "places_api_v2_export_group",
         "parameters": [
@@ -25158,7 +25158,7 @@
         ]
       }
     },
-    "/api/v2/places/groups/{group_id}/only": {
+    "/api/v3/places/groups/{group_id}/only": {
       "post": {
         "operationId": "places_api_v2_only_group",
         "parameters": [
@@ -25194,7 +25194,7 @@
         ]
       }
     },
-    "/api/v2/places/groups/{group_id}/visibility": {
+    "/api/v3/places/groups/{group_id}/visibility": {
       "put": {
         "operationId": "places_api_v2_set_group_visibility",
         "parameters": [
@@ -25240,7 +25240,7 @@
         ]
       }
     },
-    "/api/v2/places/guide.md": {
+    "/api/v3/places/guide.md": {
       "get": {
         "operationId": "guide_places",
         "parameters": [],
@@ -25266,7 +25266,7 @@
         ]
       }
     },
-    "/api/v2/places/here": {
+    "/api/v3/places/here": {
       "get": {
         "operationId": "places_api_v2_here",
         "parameters": [
@@ -25315,7 +25315,7 @@
         ]
       }
     },
-    "/api/v2/places/import": {
+    "/api/v3/places/import": {
       "post": {
         "operationId": "places_api_v2_import_places",
         "parameters": [],
@@ -25379,7 +25379,7 @@
         ]
       }
     },
-    "/api/v2/places/outline": {
+    "/api/v3/places/outline": {
       "get": {
         "operationId": "places_api_v2_outline",
         "parameters": [
@@ -25416,7 +25416,7 @@
         ]
       }
     },
-    "/api/v2/places/photos-near": {
+    "/api/v3/places/photos-near": {
       "get": {
         "operationId": "places_api_v2_photos_near",
         "parameters": [
@@ -25484,7 +25484,7 @@
         ]
       }
     },
-    "/api/v2/places/pins": {
+    "/api/v3/places/pins": {
       "get": {
         "operationId": "places_api_v2_list_pins",
         "parameters": [
@@ -25677,7 +25677,7 @@
         ]
       }
     },
-    "/api/v2/places/sources": {
+    "/api/v3/places/sources": {
       "get": {
         "operationId": "places_api_v2_sources",
         "parameters": [],
@@ -25703,7 +25703,7 @@
         ]
       }
     },
-    "/api/v2/places/stats": {
+    "/api/v3/places/stats": {
       "get": {
         "operationId": "places_api_v2_stats",
         "parameters": [],
@@ -25736,7 +25736,7 @@
         ]
       }
     },
-    "/api/v2/places/suggestions": {
+    "/api/v3/places/suggestions": {
       "get": {
         "operationId": "places_api_v2_suggestions",
         "parameters": [
@@ -25798,7 +25798,7 @@
         ]
       }
     },
-    "/api/v2/places/{place_id}": {
+    "/api/v3/places/{place_id}": {
       "delete": {
         "operationId": "places_api_v2_delete_place",
         "parameters": [
@@ -25929,7 +25929,7 @@
         ]
       }
     },
-    "/api/v2/places/{place_id}/photos": {
+    "/api/v3/places/{place_id}/photos": {
       "get": {
         "operationId": "places_api_v2_place_photos",
         "parameters": [
@@ -25985,7 +25985,7 @@
         ]
       }
     },
-    "/api/v2/tasks/": {
+    "/api/v3/tasks/": {
       "get": {
         "operationId": "tasks_api_list_tasks",
         "parameters": [
@@ -26312,7 +26312,7 @@
         ]
       }
     },
-    "/api/v2/tasks/buckets/{bucket_id}": {
+    "/api/v3/tasks/buckets/{bucket_id}": {
       "delete": {
         "operationId": "tasks_api_delete_bucket",
         "parameters": [
@@ -26399,7 +26399,7 @@
         ]
       }
     },
-    "/api/v2/tasks/bulk": {
+    "/api/v3/tasks/bulk": {
       "post": {
         "operationId": "tasks_api_bulk",
         "parameters": [],
@@ -26442,7 +26442,7 @@
         ]
       }
     },
-    "/api/v2/tasks/comments/{comment_id}": {
+    "/api/v3/tasks/comments/{comment_id}": {
       "delete": {
         "operationId": "tasks_api_delete_comment",
         "parameters": [
@@ -26531,7 +26531,7 @@
         ]
       }
     },
-    "/api/v2/tasks/from-event/{event_id}": {
+    "/api/v3/tasks/from-event/{event_id}": {
       "post": {
         "operationId": "tasks_api_from_event",
         "parameters": [
@@ -26591,7 +26591,7 @@
         ]
       }
     },
-    "/api/v2/tasks/guide.md": {
+    "/api/v3/tasks/guide.md": {
       "get": {
         "operationId": "guide_tasks",
         "parameters": [],
@@ -26617,7 +26617,7 @@
         ]
       }
     },
-    "/api/v2/tasks/labels": {
+    "/api/v3/tasks/labels": {
       "get": {
         "operationId": "tasks_api_list_labels",
         "parameters": [],
@@ -26695,7 +26695,7 @@
         ]
       }
     },
-    "/api/v2/tasks/labels/{label_id}": {
+    "/api/v3/tasks/labels/{label_id}": {
       "delete": {
         "operationId": "tasks_api_delete_label",
         "parameters": [
@@ -26782,7 +26782,7 @@
         ]
       }
     },
-    "/api/v2/tasks/overview": {
+    "/api/v3/tasks/overview": {
       "get": {
         "operationId": "tasks_api_overview",
         "parameters": [
@@ -26826,7 +26826,7 @@
         ]
       }
     },
-    "/api/v2/tasks/projects": {
+    "/api/v3/tasks/projects": {
       "get": {
         "operationId": "tasks_api_list_projects",
         "parameters": [
@@ -26915,7 +26915,7 @@
         ]
       }
     },
-    "/api/v2/tasks/projects/{project_id}": {
+    "/api/v3/tasks/projects/{project_id}": {
       "delete": {
         "operationId": "tasks_api_delete_project",
         "parameters": [
@@ -27004,7 +27004,7 @@
         ]
       }
     },
-    "/api/v2/tasks/projects/{project_id}/board": {
+    "/api/v3/tasks/projects/{project_id}/board": {
       "get": {
         "operationId": "tasks_api_board",
         "parameters": [
@@ -27078,7 +27078,7 @@
         ]
       }
     },
-    "/api/v2/tasks/projects/{project_id}/buckets": {
+    "/api/v3/tasks/projects/{project_id}/buckets": {
       "get": {
         "operationId": "tasks_api_list_buckets",
         "parameters": [
@@ -27178,7 +27178,7 @@
         ]
       }
     },
-    "/api/v2/tasks/projects/{project_id}/members": {
+    "/api/v3/tasks/projects/{project_id}/members": {
       "get": {
         "operationId": "tasks_api_list_members",
         "parameters": [
@@ -27278,7 +27278,7 @@
         ]
       }
     },
-    "/api/v2/tasks/projects/{project_id}/members/{member_id}": {
+    "/api/v3/tasks/projects/{project_id}/members/{member_id}": {
       "delete": {
         "operationId": "tasks_api_remove_member",
         "parameters": [
@@ -27324,7 +27324,7 @@
         ]
       }
     },
-    "/api/v2/tasks/projects/{project_id}/place": {
+    "/api/v3/tasks/projects/{project_id}/place": {
       "post": {
         "operationId": "tasks_api_place_tasks",
         "parameters": [
@@ -27378,7 +27378,7 @@
         ]
       }
     },
-    "/api/v2/tasks/projects/{project_id}/reminders": {
+    "/api/v3/tasks/projects/{project_id}/reminders": {
       "get": {
         "operationId": "tasks_api_get_project_reminders",
         "parameters": [
@@ -27474,7 +27474,7 @@
         ]
       }
     },
-    "/api/v2/tasks/projects/{project_id}/reorder": {
+    "/api/v3/tasks/projects/{project_id}/reorder": {
       "post": {
         "operationId": "tasks_api_reorder_tasks",
         "parameters": [
@@ -27521,7 +27521,7 @@
         ]
       }
     },
-    "/api/v2/tasks/quick": {
+    "/api/v3/tasks/quick": {
       "post": {
         "operationId": "tasks_api_quick_add",
         "parameters": [],
@@ -27564,7 +27564,7 @@
         ]
       }
     },
-    "/api/v2/tasks/views": {
+    "/api/v3/tasks/views": {
       "get": {
         "operationId": "tasks_api_list_views",
         "parameters": [],
@@ -27642,7 +27642,7 @@
         ]
       }
     },
-    "/api/v2/tasks/views/{view_id}": {
+    "/api/v3/tasks/views/{view_id}": {
       "delete": {
         "operationId": "tasks_api_delete_view",
         "parameters": [
@@ -27731,7 +27731,7 @@
         ]
       }
     },
-    "/api/v2/tasks/{task_id}": {
+    "/api/v3/tasks/{task_id}": {
       "delete": {
         "operationId": "tasks_api_delete_task",
         "parameters": [
@@ -27862,7 +27862,7 @@
         ]
       }
     },
-    "/api/v2/tasks/{task_id}/comments": {
+    "/api/v3/tasks/{task_id}/comments": {
       "get": {
         "operationId": "tasks_api_list_comments",
         "parameters": [
@@ -27962,7 +27962,7 @@
         ]
       }
     },
-    "/api/v2/tasks/{task_id}/done": {
+    "/api/v3/tasks/{task_id}/done": {
       "post": {
         "operationId": "tasks_api_set_done",
         "parameters": [
@@ -28016,7 +28016,7 @@
         ]
       }
     },
-    "/api/v2/tasks/{task_id}/duplicate": {
+    "/api/v3/tasks/{task_id}/duplicate": {
       "post": {
         "operationId": "tasks_api_duplicate_task",
         "parameters": [
@@ -28060,7 +28060,7 @@
         ]
       }
     },
-    "/api/v2/tasks/{task_id}/move": {
+    "/api/v3/tasks/{task_id}/move": {
       "post": {
         "operationId": "tasks_api_move_task",
         "parameters": [
@@ -28114,7 +28114,7 @@
         ]
       }
     },
-    "/api/v2/tasks/{task_id}/relations": {
+    "/api/v3/tasks/{task_id}/relations": {
       "post": {
         "operationId": "tasks_api_add_relation",
         "parameters": [
@@ -28168,7 +28168,7 @@
         ]
       }
     },
-    "/api/v2/tasks/{task_id}/relations/{relation_id}": {
+    "/api/v3/tasks/{task_id}/relations/{relation_id}": {
       "delete": {
         "operationId": "tasks_api_delete_relation",
         "parameters": [
@@ -28214,7 +28214,7 @@
         ]
       }
     },
-    "/api/v2/tasks/{task_id}/unassign": {
+    "/api/v3/tasks/{task_id}/unassign": {
       "post": {
         "operationId": "tasks_api_unassign_me",
         "parameters": [
@@ -28251,7 +28251,7 @@
         ]
       }
     },
-    "/api/v2/users/{username}": {
+    "/api/v3/users/{username}": {
       "get": {
         "operationId": "users_api_v2_person",
         "parameters": [

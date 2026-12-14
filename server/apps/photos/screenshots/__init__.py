@@ -7,5 +7,5 @@ reaches screenshots through the Screenshot proxy.
 - detect: telling a screenshot from a photo, and its date and app from the file name (patterns: signals.json)
 - ingest: screenshot libraries' Ingest, and routing from the photo libraries that send their screenshots to one
 - moves: moving items between kinds, the review list, finding screenshots among photos
-- api: /api/v2/photos/screenshots/
+- api: /api/v3/photos/screenshots/
 """

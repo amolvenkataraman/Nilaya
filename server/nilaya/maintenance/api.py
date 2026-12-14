@@ -1,4 +1,4 @@
-"""/api/v2/maintenance/: staff-only maintenance jobs (Settings › Maintenance) and the state of the services
+"""/api/v3/maintenance/: staff-only maintenance jobs (Settings › Maintenance) and the state of the services
 they depend on. Browser session only."""
 
 import datetime

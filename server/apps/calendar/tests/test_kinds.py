@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 from django.test import TestCase, override_settings
 
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from apps.calendar import generators
 from apps.calendar.generators import Occurrence
@@ -18,7 +18,7 @@ from .test_sync import WINDOW, response
 
 DATA = Path(__file__).resolve().parent / "testdata"
 TZ = ZoneInfo("America/Toronto")
-API = "/api/v2/calendar"
+API = "/api/v3/calendar"
 NOV = {"start": "2026-11-01T00:00:00-04:00", "end": "2026-12-01T00:00:00-05:00"}
 
 
@@ -43,7 +43,7 @@ TEST_PROVIDERS = {"weekdays": {"path": "apps.calendar.tests.test_kinds.Weekdays"
 
 class KindTests(TestCase):
     def setUp(self):
-        self.user = ComptechUser.objects.create_user("kin", password="pw", timezone="America/Toronto")
+        self.user = User.objects.create_user("kin", password="pw", time_zone="America/Toronto")
         self.client.force_login(self.user)
         guard = mock.patch("apps.calendar.sync._check_host")  # test hosts like "x" don't resolve
         guard.start()

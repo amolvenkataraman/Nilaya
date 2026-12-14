@@ -81,8 +81,8 @@ class WaterSearchTests(TestCase):
     def setUp(self):
         cache.clear()
         from apps.photos.models import Album, Photo
-        from nilaya.users.models import ComptechUser
-        user = ComptechUser.objects.create_user("wes", password="pw")
+        from nilaya.users.models import User
+        user = User.objects.create_user("wes", password="pw")
         album = Album.objects.create(name="Camera", owner=user, location="/w/")
         mk = lambda lat, lon, **kw: Photo.objects.create(  # noqa: E731
             owner=user, album=album, filepath=f"{lat},{lon}.jpg", orientation="1", latitude=lat, longitude=lon, **kw)

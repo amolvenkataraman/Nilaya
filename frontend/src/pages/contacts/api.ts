@@ -1,4 +1,4 @@
-// /api/v2/contacts/ types (aliases of the generated schemas where the server types them), queries and mutations
+// /api/v3/contacts/ types (aliases of the generated schemas where the server types them), queries and mutations
 // (query keys under ['contacts']).
 import { keepPreviousData, queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, apiUrl, del, get, patch, post, upload } from '../../lib/api'

@@ -25,6 +25,6 @@ def drop(apps, schema_editor):
 
 class Migration(migrations.Migration):
 
-    dependencies = [("photos", "0002_initial")]
+    dependencies = [("photos", "0001_initial")]
 
     operations = [migrations.RunPython(create, drop)]

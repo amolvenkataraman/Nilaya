@@ -140,7 +140,7 @@ class ApiSchema(OpenAPISchema):
 def render() -> str:
     """The schema of the whole API, every app on, whatever this server has switched off (nilaya/registry.py)."""
     from nilaya import registry
-    from nilaya.api_v2 import api, build
+    from nilaya.api import api, build
 
     if not registry.active.everything:
         api = build(registry.Switches())

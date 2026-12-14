@@ -11,7 +11,7 @@ from django.test import Client, TestCase, override_settings
 from nilaya.notifications.models import Notification
 
 from nilaya.users import two_factor
-from nilaya.users.models import ComptechUser, TwoFactor
+from nilaya.users.models import User, TwoFactor
 
 NOW = 1_800_000_015.0  # mid-step, mid-window: a step or a limit window ending during a test would move the codes
 PASSWORD = "right-pass-1"
@@ -24,7 +24,7 @@ class TwoFactorTests(TestCase):
         cache.clear()
         self.now = NOW
         self.enterContext(mock.patch("time.time", side_effect=lambda: self.now))  # codes, limits and signed cookies
-        self.eve = ComptechUser.objects.create_user("eve", password=PASSWORD)
+        self.eve = User.objects.create_user("eve", password=PASSWORD)
 
     # ------------------------------------------------------------ helpers
 
@@ -37,9 +37,9 @@ class TwoFactorTests(TestCase):
     def enrol(self, client=None):
         """Turns it on for eve through the API; returns the authenticator's key and the recovery codes."""
         client = client or self.browser()
-        setup = client.post("/api/v2/me/2fa/setup").json()
+        setup = client.post("/api/v3/me/2fa/setup").json()
         key = base64.b32decode(setup["key"].replace(" ", ""))
-        r = client.post("/api/v2/me/2fa/enable", {"code": self.code(key), "password": PASSWORD}, content_type="application/json")
+        r = client.post("/api/v3/me/2fa/enable", {"code": self.code(key), "password": PASSWORD}, content_type="application/json")
         self.assertEqual(r.status_code, 201, r.content)
         self.next_step()  # the code that turned it on is used up
         return key, r.json()["codes"]
@@ -50,11 +50,11 @@ class TwoFactorTests(TestCase):
         return client
 
     def login(self, client, code="", remember=False, ip=REMOTE):
-        return client.post("/api/v2/auth/login", {"username": "eve", "password": PASSWORD, "code": code, "remember": remember},
+        return client.post("/api/v3/auth/login", {"username": "eve", "password": PASSWORD, "code": code, "remember": remember},
                            content_type="application/json", **ip)
 
     def phone(self, code=""):
-        return Client().post("/api/v2/devices/sign-in", {"username": "eve", "password": PASSWORD, "device_name": "Pixel",
+        return Client().post("/api/v3/devices/sign-in", {"username": "eve", "password": PASSWORD, "device_name": "Pixel",
                                                          "app": "tasks", "code": code}, content_type="application/json", **REMOTE)
 
     def titles(self):
@@ -70,13 +70,13 @@ class TwoFactorTests(TestCase):
 
     def test_turning_it_on_needs_a_code_from_the_new_key_and_the_password(self):
         client = self.browser()
-        self.assertEqual(client.get("/api/v2/me/2fa").json(),
+        self.assertEqual(client.get("/api/v3/me/2fa").json(),
                          {"available": True, "enabled": False, "enabled_on": None, "recovery_codes_left": 0, "trust_days": 30})
-        setup = client.post("/api/v2/me/2fa/setup").json()
+        setup = client.post("/api/v3/me/2fa/setup").json()
         self.assertTrue(setup["qr"].startswith("data:image/svg+xml"))
         self.assertTrue(setup["uri"].startswith("otpauth://totp/Nilaya:eve@"))
         key = base64.b32decode(setup["key"].replace(" ", ""))
-        enable = lambda code, password=PASSWORD: client.post("/api/v2/me/2fa/enable", {"code": code, "password": password},
+        enable = lambda code, password=PASSWORD: client.post("/api/v3/me/2fa/enable", {"code": code, "password": password},
                                                              content_type="application/json")
         self.assertEqual(enable(self.code(key), "wrong").status_code, 400)
         self.assertEqual(enable(self.code(key, 5)).status_code, 400)  # too far from now
@@ -89,8 +89,8 @@ class TwoFactorTests(TestCase):
         row = TwoFactor.objects.get()
         self.assertNotIn(setup["key"].replace(" ", ""), row.secret)  # stored encrypted
         self.assertNotIn(codes[0].replace("-", ""), str(row.recovery_codes))  # and hashed
-        self.assertEqual(client.post("/api/v2/me/2fa/setup").status_code, 400)  # already on
-        self.assertEqual(client.get("/api/v2/me/2fa").json()["recovery_codes_left"], 10)
+        self.assertEqual(client.post("/api/v3/me/2fa/setup").status_code, 400)  # already on
+        self.assertEqual(client.get("/api/v3/me/2fa").json()["recovery_codes_left"], 10)
         self.assertIn("Two-step sign-in turned on", self.titles())
 
     def test_browser_sign_in_asks_for_a_code_and_each_code_works_once(self):
@@ -99,11 +99,11 @@ class TwoFactorTests(TestCase):
         r = self.login(client)
         self.assertEqual(r.status_code, 403)
         self.assertEqual((r.json()["code_required"], r.json()["trust_days"]), (True, 30))
-        self.assertEqual(client.get("/api/v2/me").status_code, 401)  # the password alone signs no one in
+        self.assertEqual(client.get("/api/v3/me").status_code, 401)  # the password alone signs no one in
         self.assertEqual(self.login(client, "000000").status_code, 403)
         code = self.code(key)
         self.assertEqual(self.login(client, code).status_code, 200)
-        self.assertEqual(client.get("/api/v2/me").status_code, 200)
+        self.assertEqual(client.get("/api/v3/me").status_code, 200)
         self.assertEqual(self.login(Client(), code).status_code, 403)  # seen over a shoulder: already used
         self.assertEqual(self.login(Client(), self.code(key, -1)).status_code, 403)  # and so is anything older
         self.next_step()
@@ -113,13 +113,13 @@ class TwoFactorTests(TestCase):
         _, codes = self.enrol()
         self.assertEqual(self.login(Client(), codes[0].upper()).status_code, 200)  # any case
         self.assertEqual(self.login(Client(), codes[0]).status_code, 403)
-        self.assertEqual(self.browser().get("/api/v2/me/2fa").json()["recovery_codes_left"], 9)
+        self.assertEqual(self.browser().get("/api/v3/me/2fa").json()["recovery_codes_left"], 9)
         self.assertIn("A recovery code was used to sign in", self.titles())
 
         client = self.browser()
-        r = client.post("/api/v2/me/2fa/recovery-codes", {"password": "wrong"}, content_type="application/json")
+        r = client.post("/api/v3/me/2fa/recovery-codes", {"password": "wrong"}, content_type="application/json")
         self.assertEqual(r.status_code, 400)
-        fresh = client.post("/api/v2/me/2fa/recovery-codes", {"password": PASSWORD}, content_type="application/json").json()["codes"]
+        fresh = client.post("/api/v3/me/2fa/recovery-codes", {"password": PASSWORD}, content_type="application/json").json()["codes"]
         self.assertEqual(self.login(Client(), codes[1]).status_code, 403)
         self.assertEqual(self.login(Client(), fresh[0].replace("-", "")).status_code, 200)
 
@@ -128,8 +128,8 @@ class TwoFactorTests(TestCase):
         laptop = Client()
         r = self.login(laptop, self.code(key), remember=True)
         cookie = next(c for c in r.cookies.values() if c.key.startswith("nilaya_trust_"))
-        self.assertEqual((cookie["path"], cookie["httponly"], cookie["max-age"]), ("/api/v2/auth/", True, 30 * 86400))
-        laptop.post("/api/v2/auth/logout")
+        self.assertEqual((cookie["path"], cookie["httponly"], cookie["max-age"]), ("/api/v3/auth/", True, 30 * 86400))
+        laptop.post("/api/v3/auth/logout")
         self.assertEqual(self.login(laptop).status_code, 200)  # no code asked
         self.assertEqual(self.login(Client()).status_code, 403)  # another browser is still asked
 
@@ -143,7 +143,7 @@ class TwoFactorTests(TestCase):
 
         self.eve.set_password("N3w-strong-pass!")
         self.eve.save()
-        r = laptop.post("/api/v2/auth/login", {"username": "eve", "password": "N3w-strong-pass!"}, content_type="application/json")
+        r = laptop.post("/api/v3/auth/login", {"username": "eve", "password": "N3w-strong-pass!"}, content_type="application/json")
         self.assertEqual(r.status_code, 403)  # a new password forgets every browser
 
         self.eve.set_password(PASSWORD)
@@ -182,19 +182,19 @@ class TwoFactorTests(TestCase):
         self.assertEqual((r.status_code, r.json()["code_required"]), (403, True))
         self.assertEqual(self.phone("123").status_code, 403)
         self.assertEqual(self.phone(self.code(key)).status_code, 201)
-        app_key = Client().post("/api/v2/devices/app-key", {"device_token": device_token, "app": "habits"},
+        app_key = Client().post("/api/v3/devices/app-key", {"device_token": device_token, "app": "habits"},
                                 content_type="application/json")
         self.assertEqual(app_key.status_code, 201)  # existing device tokens keep working, without a code
         bearer = {"HTTP_AUTHORIZATION": f"Bearer {script_key}"}
-        self.assertEqual(Client().get("/api/v2/tasks/", **bearer).status_code, 200)
-        r = Client().post("/api/v2/me/2fa/disable", {"password": PASSWORD}, content_type="application/json", **bearer)
+        self.assertEqual(Client().get("/api/v3/tasks/", **bearer).status_code, 200)
+        r = Client().post("/api/v3/me/2fa/disable", {"password": PASSWORD}, content_type="application/json", **bearer)
         self.assertEqual(r.status_code, 401)  # never with an API key
         self.assertTrue(TwoFactor.objects.exists())
 
     def test_turning_it_off_needs_the_password(self):
         key, _ = self.enrol()
         client = self.browser()
-        off = lambda password: client.post("/api/v2/me/2fa/disable", {"password": password}, content_type="application/json")
+        off = lambda password: client.post("/api/v3/me/2fa/disable", {"password": password}, content_type="application/json")
         self.assertEqual(off("wrong").status_code, 400)
         self.assertEqual(off(PASSWORD).status_code, 204)
         self.assertFalse(TwoFactor.objects.exists())
@@ -206,11 +206,11 @@ class TwoFactorTests(TestCase):
         from django.core.management import call_command
 
         self.enrol()
-        admin = ComptechUser.objects.create_superuser("root", password="admin-pass-1", first_name="Ro")
+        admin = User.objects.create_superuser("root", password="admin-pass-1", first_name="Ro")
         staff = Client()
         staff.force_login(admin)
         with self.assertLogs("nilaya.users.two_factor", "WARNING") as logs:
-            r = staff.post("/admin/users/comptechuser/", {"action": "reset_two_factor", "_selected_action": [self.eve.pk]})
+            r = staff.post("/admin/users/user/", {"action": "reset_two_factor", "_selected_action": [self.eve.pk]})
         self.assertIn("eve reset by Ro", logs.output[0])
         self.assertEqual(r.status_code, 302)
         self.assertFalse(TwoFactor.objects.exists())
@@ -225,5 +225,5 @@ class TwoFactorTests(TestCase):
     @override_settings(TWO_FACTOR_KEY="")
     def test_without_a_key_file_it_cannot_be_turned_on(self):
         client = self.browser()
-        self.assertFalse(client.get("/api/v2/me/2fa").json()["available"])
-        self.assertEqual(client.post("/api/v2/me/2fa/setup").status_code, 503)
+        self.assertFalse(client.get("/api/v3/me/2fa").json()["available"])
+        self.assertEqual(client.post("/api/v3/me/2fa/setup").status_code, 503)

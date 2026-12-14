@@ -1,4 +1,4 @@
-"""/api/v2/notifications/: inbox (bell menu) and delivery channels for the signed-in user."""
+"""/api/v3/notifications/: inbox (bell menu) and delivery channels for the signed-in user."""
 
 import datetime
 import uuid

@@ -1,6 +1,6 @@
 """Habits: things a person wants to do (or limit) regularly, and one Entry per habit per local day.
 
-Dates are always the user's local calendar date (users.timezone), never the server's.
+Dates are always the user's local calendar date (users.User.time_zone), never the server's.
 Rules (schedule, goals, streaks, score) live in service.py.
 """
 
@@ -10,7 +10,7 @@ import uuid
 from django.db import models
 
 from nilaya.colours import validate_hex
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 ALL_DAYS = 0b1111111  # weekday bitmask, Monday = bit 0 ... Sunday = bit 6
 
@@ -35,7 +35,7 @@ class Habit(models.Model):
         INTERVAL = "interval", "Every N days"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(ComptechUser, on_delete=models.CASCADE, related_name="habits")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="habits")
     name = models.CharField(max_length=80)
     description = models.TextField(blank=True, default="")
     colour = models.CharField(max_length=7, blank=True, default="", validators=[validate_hex])  # "#rrggbb", "" = accent
@@ -97,7 +97,7 @@ class Entry(models.Model):
 class HabitSettings(models.Model):
     """Per-user options: an evening nudge listing what's left today."""
 
-    user = models.OneToOneField(ComptechUser, on_delete=models.CASCADE, related_name="habit_settings")
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="habit_settings")
     evening_nudge = models.BooleanField(default=False)
     nudge_time = models.TimeField(default=datetime.time(20, 0))
 

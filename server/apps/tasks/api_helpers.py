@@ -1,4 +1,4 @@
-"""Shared parts of /api/v2/tasks/: access checks, applying edits, filters, sorting and paging."""
+"""Shared parts of /api/v3/tasks/: access checks, applying edits, filters, sorting and paging."""
 
 import base64
 import binascii
@@ -14,7 +14,7 @@ from ninja.errors import HttpError
 
 from apps.calendar.models import Todo
 from nilaya.users import preferences
-from nilaya.users.models import ComptechUser
+from nilaya.users.models import User
 
 from . import service as svc
 from .models import Bucket, Comment, Label, Project, ProjectMember, Relation, Reminder
@@ -68,7 +68,7 @@ def _project_out(p, user, counts):
 def _assignees(t, usernames):
     """Assignees must be able to see the task: the project's owner and members (just the owner for a
     loose task). People already assigned can stay."""
-    users = list(ComptechUser.objects.filter(username__in=usernames))
+    users = list(User.objects.filter(username__in=usernames))
     if len(users) != len(set(usernames)):
         raise HttpError(400, "Unknown user in assignees")
     allowed = svc.assignable_user_ids(t) | set(t.assignees.values_list("id", flat=True))
