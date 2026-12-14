@@ -79,7 +79,7 @@ def _rule_lines(e, tz, tzid):
         if "UNTIL" in p:
             u = dt.datetime.strptime(p["UNTIL"], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC).astimezone(tz)
             p["UNTIL"] = u.strftime("%Y%m%d")
-            rule = ";".join([f"FREQ={p.pop('FREQ')}"] + [f"{k}={v}" for k, v in p.items()])
+            rule = rec.join_parts(p)
     out = [f"RRULE:{rule}"]
     for prop, keys in (("EXDATE", e.exdates), ("RDATE", e.rdates)):
         if keys:

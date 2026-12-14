@@ -202,7 +202,7 @@ def split(series, original):
         if "COUNT" in p:
             done = rec.rule_count_before(series, tz, original)  # RDATEs don't count towards COUNT
             p["COUNT"] = str(max(1, int(p["COUNT"]) - done))
-            rule = ";".join([f"FREQ={p.pop('FREQ')}"] + [f"{a}={b}" for a, b in p.items()])
+            rule = rec.join_parts(p)
         new = _clone(series, startdate=occ.startdate, enddate=occ.enddate, start_date=occ.start_date,
                      end_date=occ.end_date, rrule=rule,
                      exdates=[x for x in (series.exdates or []) if x >= k],

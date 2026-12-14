@@ -22,7 +22,6 @@ import datetime
 import logging
 from collections import defaultdict
 
-from django.db import IntegrityError
 from django.db.models import Count, Max, Q
 from django.utils import timezone
 
@@ -46,14 +45,6 @@ def _settings(cache, user_id):
 
 
 _tz = preferences.zone
-
-
-def _once(user, key):
-    try:
-        _, created = SentReminder.objects.get_or_create(user=user, key=key[:160])
-        return created
-    except IntegrityError:
-        return False
 
 
 def _when(dt, user):
@@ -92,7 +83,7 @@ def event_reminders(now, cache):
                 lead = st.deadline_minutes if deadline else st.event_minutes
                 keys = [base] if lead and e.startdate - datetime.timedelta(minutes=lead) <= now else []
             # Mark every due lead as sent, but notify once (a late-created event doesn't get 3 at once).
-            if keys and sum(_once(user, k) for k in keys):
+            if keys and sum(SentReminder.claim(user, k) for k in keys):
                 masked = masked_for(e, user, role)
                 name = "Busy" if masked else e.name
                 title = f"Due {_when(e.startdate, user)}: {name}" if deadline else f"{name} · {_when(e.startdate, user)}"
@@ -125,7 +116,7 @@ def todo_reminders(now, cache):
             else:
                 lead = _settings(cache, user.id).todo_minutes
                 keys = [base] if lead and t.complete_by - datetime.timedelta(minutes=lead) <= now else []
-            if keys and sum(_once(user, k) for k in keys):
+            if keys and sum(SentReminder.claim(user, k) for k in keys):
                 notify(user, f"Due {_when(t.complete_by, user)}: {t.name}", source="Tasks", url=f"/tasks?task={t.id}",
                        priority=Priority.HIGH if t.priority >= 15 else Priority.NORMAL,
                        expires_in=t.complete_by - now)
@@ -141,7 +132,7 @@ def daily_agendas(now):
         start = preferences.localize(tz, datetime.datetime.combine(local.date(), st.agenda_time))
         if not (start <= now < start + datetime.timedelta(hours=3)):
             continue
-        if not _once(user, f"agenda:{local.date().isoformat()}"):
+        if not SentReminder.claim(user, f"agenda:{local.date().isoformat()}"):
             continue
         # Local midnights: replace(hour=…) keeps the morning's UTC offset, an hour off on a DST day.
         day_start, day_end = preferences.midnight_bounds(local.date(), tz)
@@ -178,7 +169,8 @@ def deadlines_to_todos(now):
             if e.startdate < now or masked_for(e, user, roles.get(e.calendar_id)):
                 continue  # someone else's private deadline stays out of this Inbox
             ident = e.ident()
-            if Todo.objects.filter(user=user, custom_info__event_id=ident).exists() or not _once(user, f"d2t:{ident}"):
+            if (Todo.objects.filter(user=user, custom_info__event_id=ident).exists()
+                    or not SentReminder.claim(user, f"d2t:{ident}")):
                 continue
             inbox = ensure_inbox(user)
             t = Todo.objects.create(user=user, name=e.name[:256], description=e.description, complete_by=e.startdate,
