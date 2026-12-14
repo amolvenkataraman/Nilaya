@@ -12,7 +12,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from nilaya.port import steps
-from nilaya.port.core import Port
+from nilaya.port.core import Port, keep_times
 from nilaya.port.source import Source
 
 # The v2 schema this copy reads: the newest migration of each app in the v2-final release.
@@ -43,7 +43,7 @@ class Command(BaseCommand):
                                + ", ".join(f"{a} at {h} (needs {n})" for a, (h, n) in behind.items()))
         port = Port(src)
         try:
-            with transaction.atomic():
+            with keep_times(), transaction.atomic():
                 for step in steps.STEPS:
                     self.stdout.write(f"- {step.__doc__.splitlines()[0] if step.__doc__ else step.__name__}")
                     step(port)

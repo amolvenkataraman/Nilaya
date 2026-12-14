@@ -5,10 +5,19 @@ both sides for the report. v2 ids that became UUIDs are recorded in port.ids["<v
 """
 
 from django.contrib.auth.models import Group, Permission
+from django.utils import timezone
 
-from nilaya.users.models import User, UserGroup
+from apps.contacts.models import Contact, ContactSettings, DismissedDuplicate, Interaction, Relationship, Tag
+from apps.habits.models import Entry, Habit, HabitSettings
+from apps.places.models import Group as PlaceGroup, GroupPreference, Place
+from nilaya.analytics.models import Usage
+from nilaya.apikeys.models import ApiKey, Device
+from nilaya.feeds.models import Feed
+from nilaya.maintenance.models import Run
+from nilaya.notifications.models import Notification, NotificationChannel, SentReminder
+from nilaya.users.models import TwoFactor, User, UserGroup
 
-from .source import day, flag, js, text, uid, when
+from .source import text
 
 NO_DESCRIPTION = "No description"  # v2's default for user and group descriptions; 3.0's is ''
 
@@ -33,44 +42,78 @@ MODELS = {
 }
 
 
+def _on(*names):
+    """{"x_at": "x_on", ...} for the datetime renames."""
+    return {n: n[:-3] + "_on" for n in names}
+
+
 def users(p):
     """Accounts, groups and Django permissions."""
-    p.save(UserGroup, (UserGroup(
-        id=r["id"], name=r["name"], picture=text(r["picture"]) or None, priority=r["priority"], public=flag(r["public"]),
-        description="" if r["description"] == NO_DESCRIPTION else text(r["description"]),
-    ) for r in p.rows("users_usergroup")), v2="users_usergroup")
-
-    p.save(User, (User(
-        id=uid(r["id"]), password=r["password"], last_login=when(r["last_login"]), is_superuser=flag(r["is_superuser"]),
-        username=r["username"], first_name=r["first_name"], last_name=r["last_name"], email=r["email"],
-        is_staff=flag(r["is_staff"]), is_active=flag(r["is_active"]), date_joined=when(r["date_joined"]),
-        kind=User.Kind.MEMBER, home="", birthday=day(r["birthday"]), time_zone=r["timezone"] or "Canada/Eastern",
-        description="" if r["description"] == NO_DESCRIPTION else text(r["description"]),
-        profile_picture=r["profile_picture"], preferences=js(r["preferences"], {}),
-    ) for r in p.rows("users_comptechuser")), v2="users_comptechuser")
-
-    through = User.user_groups.through
-    p.save(through, (through(user_id=uid(r["comptechuser_id"]), usergroup_id=r["usergroup_id"])
-                     for r in p.rows("users_comptechuser_user_groups")), v2="users_comptechuser_user_groups")
+    plain = lambda r: "" if r["description"] == NO_DESCRIPTION else text(r["description"])
+    p.copy(UserGroup, "users_usergroup", set={"description": plain})
+    p.copy(User, "users_comptechuser", rename={"time_zone": "timezone"},
+           set={"description": plain, "kind": User.Kind.MEMBER, "home": ""})
+    p.copy(User.user_groups.through, "users_comptechuser_user_groups", rename={"user_id": "comptechuser_id"})
+    p.copy(TwoFactor, "users_twofactor", rename=_on("enabled_at"))
 
     if p.src.count("users_comptechuser_friends") or p.src.count("users_friendrequest"):
         p.warn(f"Friends ({p.src.count('users_comptechuser_friends')} links) and friend requests "
                f"({p.src.count('users_friendrequest')}) were not copied: 3.0 has no friends list.")
 
     # Django groups and permissions: matched by name and by (app label, codename), not by v2's numeric ids.
-    p.save(Group, (Group(id=r["id"], name=r["name"]) for r in p.rows("auth_group")), v2="auth_group")
+    p.copy(Group, "auth_group")
     perms = _permissions(p)
-    through = Group.permissions.through
-    rows = [through(group_id=r["group_id"], permission_id=perms[r["permission_id"]])
-            for r in p.rows("auth_group_permissions") if r["permission_id"] in perms]
-    p.save(through, rows, v2="auth_group_permissions", expected=len(rows))
-    through = User.groups.through
-    p.save(through, (through(user_id=uid(r["comptechuser_id"]), group_id=r["group_id"])
-                     for r in p.rows("users_comptechuser_groups")), v2="users_comptechuser_groups")
-    through = User.user_permissions.through
-    rows = [through(user_id=uid(r["comptechuser_id"]), permission_id=perms[r["permission_id"]])
-            for r in p.rows("users_comptechuser_user_permissions") if r["permission_id"] in perms]
-    p.save(through, rows, v2="users_comptechuser_user_permissions", expected=len(rows))
+    grant = lambda r: r["permission_id"] in perms
+    to_new = {"permission_id": lambda r: perms[r["permission_id"]]}
+    p.copy(Group.permissions.through, "auth_group_permissions", set=to_new, where=grant,
+           expected=sum(1 for r in p.rows("auth_group_permissions") if grant(r)))
+    p.copy(User.groups.through, "users_comptechuser_groups", rename={"user_id": "comptechuser_id"})
+    p.copy(User.user_permissions.through, "users_comptechuser_user_permissions", rename={"user_id": "comptechuser_id"},
+           set=to_new, where=grant, expected=sum(1 for r in p.rows("users_comptechuser_user_permissions") if grant(r)))
+
+
+def platform(p):
+    """Keys, devices, feeds, notifications, maintenance runs, usage."""
+    p.copy(Device, "apikeys_device", rename=_on("created_at", "last_used_at"))
+    p.copy(ApiKey, "apikeys_apikey", rename=_on("created_at", "expires_at", "last_used_at"))
+    p.copy(Feed, "feeds_feed", rename=_on("created_at", "last_fetched_at"))
+    p.copy(Notification, "notifications_notification", rename=_on("created_at", "expires_at"))
+    p.copy(NotificationChannel, "notifications_notificationchannel", rename=_on("created_at"))
+    p.copy(SentReminder, "notifications_sentreminder", rename=_on("sent_at"))
+    p.copy(Run, "maintenance_run", rename={**_on("created_at", "started_at", "finished_at"),
+                                           "heartbeat_at": "heartbeat"})
+    p.copy(Usage, "analytics_usage")
+
+
+def habits(p):
+    """Habits, their entries and settings."""
+    p.copy(Habit, "habits_habit", rename={"owner_id": "user_id", "start_on": "start_date", "end_on": "end_date",
+                                          **_on("created_at", "updated_at")})
+    p.copy(Entry, "habits_entry", rename=_on("updated_at"))
+    p.copy(HabitSettings, "habits_habitsettings")
+
+
+def contacts(p):
+    """Contacts (v2 people), tags, interactions, relationships, dismissed duplicates."""
+    p.copy(Tag, "contacts_tag", new_ids=True)
+    p.copy(Contact, "contacts_person", rename={"account_id": "user_id", "anniversary_on": "anniversary",
+                                                **_on("created_at", "updated_at")})
+    p.copy(Contact.tags.through, "contacts_person_tags", rename={"contact_id": "person_id"},
+           maps={"tag_id": "contacts_tag"})
+    p.copy(Interaction, "contacts_interaction", rename={"contact_id": "person_id", **_on("created_at")})
+    p.copy(Relationship, "contacts_relationship", rename={"contact_id": "person_id", **_on("created_at")})
+    p.copy(DismissedDuplicate, "contacts_dismissedduplicate")
+    p.copy(ContactSettings, "contacts_contactsettings")
+
+
+def places(p):
+    """Place groups (new UUIDs), places and per-person group visibility."""
+    now = timezone.now()
+    p.copy(PlaceGroup, "map_locationgroup", new_ids=True, rename={"public": "is_public"},
+           set={"created_at": now, "updated_at": now}, note="no v2 times: created/updated set to the copy's time")
+    p.copy(Place, "map_location", maps={"group_id": "map_locationgroup"},
+           rename={"created_at": "updated_on", "updated_at": "updated_on"}, note="created_at: v2's last update")
+    p.copy(GroupPreference, "map_grouppreference", maps={"group_id": "map_locationgroup"})
 
 
 def _permissions(p):
@@ -95,4 +138,4 @@ def _permissions(p):
     return out
 
 
-STEPS = [users]
+STEPS = [users, platform, habits, contacts, places]

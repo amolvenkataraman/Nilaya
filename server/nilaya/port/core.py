@@ -1,11 +1,17 @@
 """One copy run: the v2 source, id maps, batched saves and the count report."""
 
+import contextlib
 import itertools
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from django.apps import apps as django_apps
 from django.core.management.color import no_style
-from django.db import connection
+from django.db import connection, models
+
+from nilaya.ids import uuid7
+
+from . import source as conv
 
 
 @dataclass
@@ -47,6 +53,45 @@ class Port:
         self.models.append(model)
         return made
 
+    def copy(self, model, table, *, rename=None, maps=None, set=None, new_ids=False, where=None, expected=None,
+             note=""):
+        """Copy one v2 table into `model`, column by column, converting each value for its 3.0 field's type.
+
+        rename: {3.0 attname: v2 column} where the name changed ("owner_id": "user_id").
+        maps:   {3.0 attname: v2 table} for references to rows whose ids changed (recorded by new_ids).
+        set:    {3.0 attname: value or function(row)} computed values; they win over columns.
+        new_ids: the v2 integer id becomes a new UUID (recorded in self.ids[table]).
+        where:  function(row) -> bool, to leave rows out (give `expected`).
+        Columns 3.0 doesn't have are dropped; 3.0 fields v2 didn't have get their defaults."""
+        rename, maps, set = rename or {}, maps or {}, set or {}
+        fields = [f for f in model._meta.concrete_fields]
+        pk = model._meta.pk.attname
+
+        def build(row):
+            data = {}
+            for f in fields:
+                name = f.attname
+                if name in set:
+                    v = set[name]
+                    data[name] = v(row) if callable(v) else v
+                    continue
+                if name == pk and new_ids:
+                    data[name] = self.ids[table].setdefault(row["id"], uuid7())
+                    continue
+                column = rename.get(name, name)
+                if column not in row:
+                    continue
+                v = row[column]
+                if name in maps and v is not None:
+                    v = self.ids[maps[name]].get(v)
+                    if v is None:
+                        self.warn(f"{table}.{column}: a reference to a missing {maps[name]} row was cleared")
+                data[name] = convert(f, v)
+            return model(**data)
+
+        rows = (build(r) for r in self.rows(table) if where is None or where(r))
+        return self.save(model, rows, v2=table, expected=expected, note=note)
+
     def warn(self, text):
         self.warnings.append(text)
 
@@ -69,3 +114,46 @@ class Port:
     @property
     def ok(self):
         return all(l.ok for l in self.lines)
+
+
+def convert(f, v):
+    """A stored v2 value for 3.0 field `f`."""
+    kind = f.get_internal_type()
+    if isinstance(f, models.ForeignKey):
+        f = f.target_field
+        kind = f.get_internal_type()
+    if kind == "UUIDField":
+        return conv.uid(v)
+    if kind == "DateTimeField":
+        return conv.when(v)
+    if kind == "DateField":
+        return conv.day(v)
+    if kind == "TimeField":
+        return conv.clock(v)
+    if kind == "JSONField":
+        return conv.js(v, f.get_default() if v is None and not f.null else None)
+    if kind == "BooleanField":
+        return conv.flag(v)
+    if kind == "BinaryField":
+        return conv.blob(v)
+    if kind == "DecimalField":
+        return conv.dec(v)
+    if kind in ("CharField", "TextField", "EmailField", "URLField", "SlugField") and not f.null:
+        return conv.text(v)
+    return v
+
+
+@contextlib.contextmanager
+def keep_times():
+    """Copied rows keep their times: auto_now / auto_now_add would stamp them with now."""
+    changed = []
+    for model in django_apps.get_models():
+        for f in model._meta.concrete_fields:
+            if getattr(f, "auto_now", False) or getattr(f, "auto_now_add", False):
+                changed.append((f, f.auto_now, f.auto_now_add))
+                f.auto_now = f.auto_now_add = False
+    try:
+        yield
+    finally:
+        for f, now, add in changed:
+            f.auto_now, f.auto_now_add = now, add
