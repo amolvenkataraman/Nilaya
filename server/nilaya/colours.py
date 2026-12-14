@@ -4,7 +4,6 @@
   #rgba, #rrggbbaa (alpha dropped), rgb()/rgba(), any case. Anything else gives `default`.
 - `HexColour` / `HexColourOrEmpty`: API input types. They take #rrggbb only (any case) and lowercase it.
 - `validate_hex`: the model fields' validator.
-- `hex_migration`: the data migrations that brought stored colours to this form.
 """
 
 import json
@@ -45,36 +44,3 @@ def to_hex(value, default=None):
             except ValueError:
                 pass
     return default
-
-
-def hex_migration(app, fields):
-    """A RunPython function: every colour in `fields` ({model: [field, …]}) of `app` becomes lowercase #rrggbb.
-    Empty ones stay empty where the field allows it; an unparseable one gets the field's default (each is printed).
-    Only rows not already in that form are read, so it's quick on a large table."""
-    def run(apps, schema_editor):
-        converted = replaced = 0
-        for model_name, names in fields.items():
-            model = apps.get_model(app, model_name)
-            for name in names:
-                field = model._meta.get_field(name)
-                rows = model.objects.exclude(**{f"{name}__regex": r"^#[0-9a-f]{6}$"}).only("pk", name)
-                changed = []
-                for row in rows.iterator(chunk_size=500):
-                    old = getattr(row, name)
-                    if old in (None, "") and (field.null or field.blank):
-                        continue
-                    parsed = to_hex(old)
-                    new = parsed or field.get_default()
-                    if new == old:
-                        continue
-                    if parsed is None:
-                        replaced += 1
-                        print(f"  {app}.{model_name} {row.pk} {name}: {old!r} isn't a colour, now {new!r}")
-                    else:
-                        converted += 1
-                    setattr(row, name, new)
-                    changed.append(row)
-                model.objects.bulk_update(changed, [name], batch_size=500)
-        if converted or replaced:
-            print(f"  {app}: {converted} colours converted to #rrggbb, {replaced} unparseable set to the default")
-    return run

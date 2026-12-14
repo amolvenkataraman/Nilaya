@@ -164,7 +164,7 @@ class EventCategory(models.Model):
     class Meta:
         ordering = ['position', 'name']
         constraints = [models.UniqueConstraint(fields=['owner', 'legacy_id'], condition=Q(legacy_id__isnull=False),
-                                               name='scheduler_category_owner_legacy_uniq')]
+                                               name='calendar_category_owner_legacy_uniq')]
 
     def __str__(self):
         return f"{self.name} ({self.owner_id})"
@@ -240,7 +240,7 @@ class Event(models.Model):
     event_category = models.ForeignKey(EventCategory, on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name='events')
     location = models.CharField(max_length=256, null=True, blank=True)
-    place = models.ForeignKey('map.Location', on_delete=models.SET_NULL, null=True, blank=True, related_name='events')
+    place = models.ForeignKey('places.Location', on_delete=models.SET_NULL, null=True, blank=True, related_name='events')
     meeting_url = models.URLField(max_length=500, blank=True, default='')
     description = models.TextField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=STATUSES, default='confirmed')
@@ -269,15 +269,15 @@ class Event(models.Model):
 
     class Meta:
         indexes = [
-            models.Index(fields=['calendar', 'startdate'], name='scheduler_event_cal_start'),
-            models.Index(fields=['calendar', 'enddate'], name='scheduler_event_cal_end'),
+            models.Index(fields=['calendar', 'startdate'], name='calendar_event_cal_start'),
+            models.Index(fields=['calendar', 'enddate'], name='calendar_event_cal_end'),
         ]
         constraints = [
             models.UniqueConstraint(fields=['calendar', 'sync_id'], condition=Q(sync_id__isnull=False),
-                                    name='scheduler_event_cal_sync_id_uniq'),
+                                    name='calendar_event_cal_sync_id_uniq'),
             models.UniqueConstraint(fields=['recurrence_parent', 'original_start'],
                                     condition=Q(recurrence_parent__isnull=False),
-                                    name='scheduler_event_override_uniq'),
+                                    name='calendar_event_override_uniq'),
         ]
 
     def __str__(self):
@@ -465,7 +465,7 @@ class EventReminder(models.Model):
     minutes_before = models.PositiveIntegerField()
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=['event', 'minutes_before'], name='scheduler_eventreminder_uniq')]
+        constraints = [models.UniqueConstraint(fields=['event', 'minutes_before'], name='calendar_eventreminder_uniq')]
         ordering = ['-minutes_before']
 
 

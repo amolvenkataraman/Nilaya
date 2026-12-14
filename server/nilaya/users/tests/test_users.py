@@ -108,24 +108,6 @@ class UsernameRuleTests(TestCase):
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.save().username, "zed")
 
-    def test_migration_lowercases_what_it_safely_can(self):
-        import contextlib
-        import importlib
-        import io
-
-        from django.apps import apps
-
-        migration = importlib.import_module("nilaya.users.migrations.0007_username_rules")
-        for name in ("Fay", "GUS", "gus", "hal.9", "ok1"):
-            ComptechUser.objects.create(username=name)  # as old rows are: create() doesn't normalise
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            migration.lowercase_usernames(apps, None)
-        names = set(ComptechUser.objects.values_list("username", flat=True))
-        self.assertEqual(names, {"fay", "GUS", "gus", "hal.9", "ok1"})  # GUS would clash with gus: left
-        self.assertIn("GUS, hal.9", out.getvalue())
-
-
 class SignInTests(TestCase):
     """POST /api/v2/auth/login and /logout: CSRF, safe next, failure limit."""
 

@@ -4,7 +4,6 @@ from django.test import TestCase
 
 from nilaya.users.models import ComptechUser
 
-from nilaya import spa
 from nilaya.testing import built_app
 
 

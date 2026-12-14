@@ -6,14 +6,14 @@ import { api, del, get, patch, post, upload } from '../../lib/api'
 import type { Schemas } from '../../lib/types'
 import type { IconName } from '../../components/Icon'
 
-export type Place = Schemas['MapPlaceOut']
+export type Place = Schemas['PlacesPlaceOut']
 export type PlaceStatus = Place['status']
-export type PlaceInput = Schemas['MapPlaceIn']
+export type PlaceInput = Schemas['PlacesPlaceIn']
 /** A map pin (GET /places/pins): only what the map and list rows need; the full place loads when opened. Full
  *  places (search, text matches) go where pins do. */
 export type Pin = Schemas['PinOut'] & Partial<Place>
 /** A group, with my per-person map visibility (hidden by default) and the owner's archive flag. */
-export type Group = Schemas['MapGroupOut']
+export type Group = Schemas['PlacesGroupOut']
 /** GET /places/categories: untyped on the server. */
 export interface PlaceCategory {
   key: string
@@ -213,7 +213,7 @@ export const useSuggestions = (enabled: boolean) =>
     staleTime: 60 * 60_000,
   })
 
-export type PlaceStats = Schemas['MapStatsOut']
+export type PlaceStats = Schemas['PlacesStatsOut']
 export const usePlaceStats = (enabled: boolean) =>
   useQuery({
     queryKey: ['places', 'stats'],

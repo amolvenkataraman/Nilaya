@@ -34,7 +34,7 @@
     "calendar": {
       "label": "Calendar",
       "django": [
-        "scheduler"
+        "calendar"
       ],
       "api": {
         "/calendar/public/": "apps.calendar.api_public.router",
@@ -60,7 +60,7 @@
       "label": "Tasks",
       "django": [
         "tasks",
-        "scheduler.Todo"
+        "calendar.Todo"
       ],
       "api": {
         "/tasks/": "apps.tasks.api.router"
@@ -146,7 +146,7 @@
     "places": {
       "label": "Places",
       "django": [
-        "map"
+        "places"
       ],
       "api": {
         "/places/": "apps.places.api_v2.router"

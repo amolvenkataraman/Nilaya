@@ -4273,6 +4273,21 @@ export interface components {
             /** Visible */
             visible?: boolean | null;
         };
+        /** PlaceOut */
+        CalendarPlaceOut: {
+            /** Id */
+            id: string;
+            /** Lat */
+            lat: number;
+            /** Latitude */
+            latitude: number;
+            /** Lon */
+            lon: number;
+            /** Longitude */
+            longitude: number;
+            /** Name */
+            name: string;
+        };
         /** CandidateOut */
         CandidateOut: {
             /** Album Id */
@@ -4867,7 +4882,7 @@ export interface components {
             original_start: string | null;
             /** Override Id */
             override_id: string | null;
-            place: components["schemas"]["SchedulerPlaceOut"] | null;
+            place: components["schemas"]["CalendarPlaceOut"] | null;
             /** Priority */
             priority: number;
             /** Rdates */
@@ -5068,7 +5083,7 @@ export interface components {
             original_start: string | null;
             /** Override Id */
             override_id: string | null;
-            place: components["schemas"]["SchedulerPlaceOut"] | null;
+            place: components["schemas"]["CalendarPlaceOut"] | null;
             /** Priority */
             priority: number;
             /** Rdates */
@@ -6029,124 +6044,6 @@ export interface components {
             /** Screenshots To */
             screenshots_to: number | null;
         };
-        /** GroupOut */
-        MapGroupOut: {
-            /**
-             * Archived
-             * @default false
-             */
-            archived: boolean;
-            /** Count */
-            count: number;
-            /** Description */
-            description: string;
-            /** Id */
-            id: number;
-            /** Is Public */
-            is_public: boolean;
-            /** Mine */
-            mine: boolean;
-            /** Name */
-            name: string;
-            /**
-             * Visible
-             * @default false
-             */
-            visible: boolean;
-        };
-        /** PlaceIn */
-        MapPlaceIn: {
-            /** Address */
-            address?: string | null;
-            /** Altitude */
-            altitude?: number | null;
-            /**
-             * Category
-             * @default other
-             */
-            category?: string;
-            /**
-             * Description
-             * @default
-             */
-            description?: string;
-            /** Group Id */
-            group_id: number;
-            /** Latitude */
-            latitude: number;
-            /** Longitude */
-            longitude: number;
-            /** Name */
-            name: string;
-            /**
-             * Notes
-             * @default
-             */
-            notes?: string;
-            /** Rating */
-            rating?: number | null;
-            /**
-             * Status
-             * @default saved
-             * @enum {string}
-             */
-            status?: "saved" | "want_to_go" | "visited";
-            /** Visited On */
-            visited_on?: string | null;
-        };
-        /** PlaceOut */
-        MapPlaceOut: {
-            /** Address */
-            address: string | null;
-            /** Altitude */
-            altitude: number | null;
-            /** Category */
-            category: string;
-            /** Description */
-            description: string;
-            /** Group Id */
-            group_id: number;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Latitude */
-            latitude: number;
-            /** Longitude */
-            longitude: number;
-            /** Name */
-            name: string;
-            /** Notes */
-            notes: string;
-            /** Rating */
-            rating: number | null;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "saved" | "want_to_go" | "visited";
-            /**
-             * Updated On
-             * Format: date-time
-             */
-            updated_on: string;
-            /** Visited On */
-            visited_on: string | null;
-        };
-        /** StatsOut */
-        MapStatsOut: {
-            /** By Category */
-            by_category: components["schemas"]["CategoryCount"][];
-            /** By Status */
-            by_status: {
-                [key: string]: number;
-            };
-            /** Most Visited */
-            most_visited: components["schemas"]["VisitedPlace"][];
-            /** Total */
-            total: number;
-        };
         /** Md5In */
         Md5In: {
             /** Md5 */
@@ -6945,6 +6842,124 @@ export interface components {
             /** Visits */
             visits: number;
         };
+        /** GroupOut */
+        PlacesGroupOut: {
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+            /** Count */
+            count: number;
+            /** Description */
+            description: string;
+            /** Id */
+            id: number;
+            /** Is Public */
+            is_public: boolean;
+            /** Mine */
+            mine: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Visible
+             * @default false
+             */
+            visible: boolean;
+        };
+        /** PlaceIn */
+        PlacesPlaceIn: {
+            /** Address */
+            address?: string | null;
+            /** Altitude */
+            altitude?: number | null;
+            /**
+             * Category
+             * @default other
+             */
+            category?: string;
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            /** Group Id */
+            group_id: number;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Name */
+            name: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes?: string;
+            /** Rating */
+            rating?: number | null;
+            /**
+             * Status
+             * @default saved
+             * @enum {string}
+             */
+            status?: "saved" | "want_to_go" | "visited";
+            /** Visited On */
+            visited_on?: string | null;
+        };
+        /** PlaceOut */
+        PlacesPlaceOut: {
+            /** Address */
+            address: string | null;
+            /** Altitude */
+            altitude: number | null;
+            /** Category */
+            category: string;
+            /** Description */
+            description: string;
+            /** Group Id */
+            group_id: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string;
+            /** Rating */
+            rating: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "saved" | "want_to_go" | "visited";
+            /**
+             * Updated On
+             * Format: date-time
+             */
+            updated_on: string;
+            /** Visited On */
+            visited_on: string | null;
+        };
+        /** StatsOut */
+        PlacesStatsOut: {
+            /** By Category */
+            by_category: components["schemas"]["CategoryCount"][];
+            /** By Status */
+            by_status: {
+                [key: string]: number;
+            };
+            /** Most Visited */
+            most_visited: components["schemas"]["VisitedPlace"][];
+            /** Total */
+            total: number;
+        };
         /** Preferences */
         Preferences: {
             /**
@@ -7638,21 +7653,6 @@ export interface components {
             b: number;
             /** Similarity */
             similarity: number;
-        };
-        /** PlaceOut */
-        SchedulerPlaceOut: {
-            /** Id */
-            id: string;
-            /** Lat */
-            lat: number;
-            /** Latitude */
-            latitude: number;
-            /** Lon */
-            lon: number;
-            /** Longitude */
-            longitude: number;
-            /** Name */
-            name: string;
         };
         /** ScorePoint */
         ScorePoint: {
@@ -13534,7 +13534,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapPlaceOut"][];
+                    "application/json": components["schemas"]["PlacesPlaceOut"][];
                 };
             };
         };
@@ -13548,7 +13548,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MapPlaceIn"];
+                "application/json": components["schemas"]["PlacesPlaceIn"];
             };
         };
         responses: {
@@ -13558,7 +13558,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapPlaceOut"];
+                    "application/json": components["schemas"]["PlacesPlaceOut"];
                 };
             };
         };
@@ -13580,7 +13580,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapPlaceOut"];
+                    "application/json": components["schemas"]["PlacesPlaceOut"];
                 };
             };
         };
@@ -13626,7 +13626,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapPlaceOut"];
+                    "application/json": components["schemas"]["PlacesPlaceOut"];
                 };
             };
         };
@@ -13712,7 +13712,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapGroupOut"][];
+                    "application/json": components["schemas"]["PlacesGroupOut"][];
                 };
             };
         };
@@ -13736,7 +13736,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapGroupOut"];
+                    "application/json": components["schemas"]["PlacesGroupOut"];
                 };
             };
         };
@@ -13782,7 +13782,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapGroupOut"];
+                    "application/json": components["schemas"]["PlacesGroupOut"];
                 };
             };
         };
@@ -14035,7 +14035,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapStatsOut"];
+                    "application/json": components["schemas"]["PlacesStatsOut"];
                 };
             };
         };

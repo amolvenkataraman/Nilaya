@@ -80,7 +80,7 @@ class Label(models.Model):
 
 class Reminder(models.Model):
     """Absolute (at) or relative to the task's due/start date (relative_to + offset seconds, negative = before)."""
-    todo = models.ForeignKey("scheduler.Todo", on_delete=models.CASCADE, related_name="reminders")
+    todo = models.ForeignKey("calendar.Todo", on_delete=models.CASCADE, related_name="reminders")
     at = models.DateTimeField(null=True, blank=True)
     relative_to = models.CharField(max_length=8, blank=True, default="")  # "" | due | start
     offset = models.IntegerField(default=0)
@@ -99,7 +99,7 @@ class Reminder(models.Model):
 
 class Comment(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    todo = models.ForeignKey("scheduler.Todo", on_delete=models.CASCADE, related_name="comments")
+    todo = models.ForeignKey("calendar.Todo", on_delete=models.CASCADE, related_name="comments")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="task_comments")
     body = models.TextField()
     created_on = models.DateTimeField(default=timezone.now)
@@ -115,8 +115,8 @@ class Relation(models.Model):
              "duplicate_of": "duplicated_by", "duplicated_by": "duplicate_of",
              "precedes": "follows", "follows": "precedes"}
 
-    todo = models.ForeignKey("scheduler.Todo", on_delete=models.CASCADE, related_name="relations")
-    other = models.ForeignKey("scheduler.Todo", on_delete=models.CASCADE, related_name="+")
+    todo = models.ForeignKey("calendar.Todo", on_delete=models.CASCADE, related_name="relations")
+    other = models.ForeignKey("calendar.Todo", on_delete=models.CASCADE, related_name="+")
     kind = models.CharField(max_length=16)
 
     class Meta:

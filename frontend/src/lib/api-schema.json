@@ -1821,6 +1821,44 @@
         "title": "CalendarPatch",
         "type": "object"
       },
+      "CalendarPlaceOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "lon": {
+            "title": "Lon",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "lat",
+          "lon",
+          "latitude",
+          "longitude"
+        ],
+        "title": "PlaceOut",
+        "type": "object"
+      },
       "CandidateOut": {
         "properties": {
           "album_id": {
@@ -3465,7 +3503,7 @@
           "place": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SchedulerPlaceOut"
+                "$ref": "#/components/schemas/CalendarPlaceOut"
               },
               {
                 "type": "null"
@@ -4129,7 +4167,7 @@
           "place": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/SchedulerPlaceOut"
+                "$ref": "#/components/schemas/CalendarPlaceOut"
               },
               {
                 "type": "null"
@@ -7025,315 +7063,6 @@
         "title": "ManagedLibraryOut",
         "type": "object"
       },
-      "MapGroupOut": {
-        "properties": {
-          "archived": {
-            "default": false,
-            "title": "Archived",
-            "type": "boolean"
-          },
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "is_public": {
-            "title": "Is Public",
-            "type": "boolean"
-          },
-          "mine": {
-            "title": "Mine",
-            "type": "boolean"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "visible": {
-            "default": false,
-            "title": "Visible",
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "is_public",
-          "mine",
-          "count",
-          "visible",
-          "archived"
-        ],
-        "title": "GroupOut",
-        "type": "object"
-      },
-      "MapPlaceIn": {
-        "properties": {
-          "address": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Address"
-          },
-          "altitude": {
-            "anyOf": [
-              {
-                "maximum": 999.999999,
-                "minimum": -999.999999,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Altitude"
-          },
-          "category": {
-            "default": "other",
-            "title": "Category",
-            "type": "string"
-          },
-          "description": {
-            "default": "",
-            "title": "Description",
-            "type": "string"
-          },
-          "group_id": {
-            "title": "Group Id",
-            "type": "integer"
-          },
-          "latitude": {
-            "maximum": 90,
-            "minimum": -90,
-            "title": "Latitude",
-            "type": "number"
-          },
-          "longitude": {
-            "maximum": 180,
-            "minimum": -180,
-            "title": "Longitude",
-            "type": "number"
-          },
-          "name": {
-            "maxLength": 200,
-            "minLength": 1,
-            "title": "Name",
-            "type": "string"
-          },
-          "notes": {
-            "default": "",
-            "title": "Notes",
-            "type": "string"
-          },
-          "rating": {
-            "anyOf": [
-              {
-                "maximum": 5,
-                "minimum": 1,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rating"
-          },
-          "status": {
-            "default": "saved",
-            "enum": [
-              "saved",
-              "want_to_go",
-              "visited"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "visited_on": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Visited On"
-          }
-        },
-        "required": [
-          "group_id",
-          "name",
-          "latitude",
-          "longitude"
-        ],
-        "title": "PlaceIn",
-        "type": "object"
-      },
-      "MapPlaceOut": {
-        "properties": {
-          "address": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Address"
-          },
-          "altitude": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Altitude"
-          },
-          "category": {
-            "title": "Category",
-            "type": "string"
-          },
-          "description": {
-            "title": "Description",
-            "type": "string"
-          },
-          "group_id": {
-            "title": "Group Id",
-            "type": "integer"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "latitude": {
-            "title": "Latitude",
-            "type": "number"
-          },
-          "longitude": {
-            "title": "Longitude",
-            "type": "number"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "notes": {
-            "title": "Notes",
-            "type": "string"
-          },
-          "rating": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rating"
-          },
-          "status": {
-            "enum": [
-              "saved",
-              "want_to_go",
-              "visited"
-            ],
-            "title": "Status",
-            "type": "string"
-          },
-          "updated_on": {
-            "format": "date-time",
-            "title": "Updated On",
-            "type": "string"
-          },
-          "visited_on": {
-            "anyOf": [
-              {
-                "format": "date",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Visited On"
-          }
-        },
-        "required": [
-          "id",
-          "group_id",
-          "name",
-          "description",
-          "latitude",
-          "longitude",
-          "altitude",
-          "category",
-          "address",
-          "rating",
-          "notes",
-          "status",
-          "visited_on",
-          "updated_on"
-        ],
-        "title": "PlaceOut",
-        "type": "object"
-      },
-      "MapStatsOut": {
-        "properties": {
-          "by_category": {
-            "items": {
-              "$ref": "#/components/schemas/CategoryCount"
-            },
-            "title": "By Category",
-            "type": "array"
-          },
-          "by_status": {
-            "additionalProperties": {
-              "type": "integer"
-            },
-            "title": "By Status",
-            "type": "object"
-          },
-          "most_visited": {
-            "items": {
-              "$ref": "#/components/schemas/VisitedPlace"
-            },
-            "title": "Most Visited",
-            "type": "array"
-          },
-          "total": {
-            "title": "Total",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "total",
-          "by_status",
-          "by_category",
-          "most_visited"
-        ],
-        "title": "StatsOut",
-        "type": "object"
-      },
       "Md5In": {
         "properties": {
           "md5": {
@@ -9837,6 +9566,315 @@
         "title": "PlacedOut",
         "type": "object"
       },
+      "PlacesGroupOut": {
+        "properties": {
+          "archived": {
+            "default": false,
+            "title": "Archived",
+            "type": "boolean"
+          },
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_public": {
+            "title": "Is Public",
+            "type": "boolean"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "visible": {
+            "default": false,
+            "title": "Visible",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "is_public",
+          "mine",
+          "count",
+          "visible",
+          "archived"
+        ],
+        "title": "GroupOut",
+        "type": "object"
+      },
+      "PlacesPlaceIn": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "altitude": {
+            "anyOf": [
+              {
+                "maximum": 999.999999,
+                "minimum": -999.999999,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altitude"
+          },
+          "category": {
+            "default": "other",
+            "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "title": "Description",
+            "type": "string"
+          },
+          "group_id": {
+            "title": "Group Id",
+            "type": "integer"
+          },
+          "latitude": {
+            "maximum": 90,
+            "minimum": -90,
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "maximum": 180,
+            "minimum": -180,
+            "title": "Longitude",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "default": "",
+            "title": "Notes",
+            "type": "string"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "maximum": 5,
+                "minimum": 1,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "status": {
+            "default": "saved",
+            "enum": [
+              "saved",
+              "want_to_go",
+              "visited"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "visited_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visited On"
+          }
+        },
+        "required": [
+          "group_id",
+          "name",
+          "latitude",
+          "longitude"
+        ],
+        "title": "PlaceIn",
+        "type": "object"
+      },
+      "PlacesPlaceOut": {
+        "properties": {
+          "address": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address"
+          },
+          "altitude": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Altitude"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "group_id": {
+            "title": "Group Id",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "latitude": {
+            "title": "Latitude",
+            "type": "number"
+          },
+          "longitude": {
+            "title": "Longitude",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "notes": {
+            "title": "Notes",
+            "type": "string"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "status": {
+            "enum": [
+              "saved",
+              "want_to_go",
+              "visited"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "updated_on": {
+            "format": "date-time",
+            "title": "Updated On",
+            "type": "string"
+          },
+          "visited_on": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visited On"
+          }
+        },
+        "required": [
+          "id",
+          "group_id",
+          "name",
+          "description",
+          "latitude",
+          "longitude",
+          "altitude",
+          "category",
+          "address",
+          "rating",
+          "notes",
+          "status",
+          "visited_on",
+          "updated_on"
+        ],
+        "title": "PlaceOut",
+        "type": "object"
+      },
+      "PlacesStatsOut": {
+        "properties": {
+          "by_category": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryCount"
+            },
+            "title": "By Category",
+            "type": "array"
+          },
+          "by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Status",
+            "type": "object"
+          },
+          "most_visited": {
+            "items": {
+              "$ref": "#/components/schemas/VisitedPlace"
+            },
+            "title": "Most Visited",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "by_status",
+          "by_category",
+          "most_visited"
+        ],
+        "title": "StatsOut",
+        "type": "object"
+      },
       "Preferences": {
         "properties": {
           "date_format": {
@@ -11743,44 +11781,6 @@
           "similarity"
         ],
         "title": "SamePersonOut",
-        "type": "object"
-      },
-      "SchedulerPlaceOut": {
-        "properties": {
-          "id": {
-            "title": "Id",
-            "type": "string"
-          },
-          "lat": {
-            "title": "Lat",
-            "type": "number"
-          },
-          "latitude": {
-            "title": "Latitude",
-            "type": "number"
-          },
-          "lon": {
-            "title": "Lon",
-            "type": "number"
-          },
-          "longitude": {
-            "title": "Longitude",
-            "type": "number"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "lat",
-          "lon",
-          "latitude",
-          "longitude"
-        ],
-        "title": "PlaceOut",
         "type": "object"
       },
       "ScorePoint": {
@@ -24779,7 +24779,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/MapPlaceOut"
+                    "$ref": "#/components/schemas/PlacesPlaceOut"
                   },
                   "title": "Response",
                   "type": "array"
@@ -24812,7 +24812,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/MapPlaceIn"
+                "$ref": "#/components/schemas/PlacesPlaceIn"
               }
             }
           },
@@ -24823,7 +24823,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MapPlaceOut"
+                  "$ref": "#/components/schemas/PlacesPlaceOut"
                 }
               }
             },
@@ -24967,7 +24967,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/MapGroupOut"
+                    "$ref": "#/components/schemas/PlacesGroupOut"
                   },
                   "title": "Response",
                   "type": "array"
@@ -25011,7 +25011,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MapGroupOut"
+                  "$ref": "#/components/schemas/PlacesGroupOut"
                 }
               }
             },
@@ -25098,7 +25098,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MapGroupOut"
+                  "$ref": "#/components/schemas/PlacesGroupOut"
                 }
               }
             },
@@ -25712,7 +25712,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MapStatsOut"
+                  "$ref": "#/components/schemas/PlacesStatsOut"
                 }
               }
             },
@@ -25853,7 +25853,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MapPlaceOut"
+                  "$ref": "#/components/schemas/PlacesPlaceOut"
                 }
               }
             },
@@ -25905,7 +25905,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MapPlaceOut"
+                  "$ref": "#/components/schemas/PlacesPlaceOut"
                 }
               }
             },

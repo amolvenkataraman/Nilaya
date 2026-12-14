@@ -2,7 +2,6 @@
 copies of their source (any kind), generated calendars list computed events by id only. HTTP is mocked."""
 
 import datetime as dt
-import importlib
 from pathlib import Path
 from unittest import mock
 from zoneinfo import ZoneInfo
@@ -193,21 +192,3 @@ class KindTests(TestCase):
         self.assertIn("colour", kinds["synced_editable"])
         self.assertEqual(kinds["providers"][0]["key"], "weekdays")
 
-    def test_migration_turns_only_pure_copies_into_subscriptions(self):
-        mig = importlib.import_module("apps.calendar.migrations.0041_calendar_kinds")
-        pure = self.calendar(calendar_type=1, calendar_url="https://x/f.ics", auto_sync=True)
-        touched = self.calendar(calendar_type=1, calendar_url="https://x/f.ics", auto_sync=True)
-        added = self.calendar(calendar_type=1, calendar_url="https://x/f.ics", auto_sync=True)
-        for cal in (pure, touched, added):
-            self.sync(cal)
-        Event.objects.filter(calendar=touched, sync_id="single-1@example.org").update(tags=["mine"])
-        Event.objects.create(calendar=added, name="Mine", startdate=dt.datetime(2026, 11, 6, 9, tzinfo=TZ))
-        self.assertEqual(mig.why_own(pure, Event), "")
-        self.assertIn("own", mig.why_own(touched, Event))
-        self.assertIn("own", mig.why_own(added, Event))
-        Calendar.objects.filter(pk=pure.pk).update(auto_sync=False)
-        pure.refresh_from_db()
-        self.assertIn("import", mig.why_own(pure, Event))
-        google = self.calendar(calendar_type=2, calendar_url="a@b", auto_sync=True)  # any kind of source
-        Event.objects.create(calendar=google, name="Holiday", sync_id="g1", startdate=dt.datetime(2026, 12, 25, tzinfo=TZ))
-        self.assertEqual(mig.why_own(google, Event), "")

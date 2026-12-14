@@ -140,7 +140,7 @@ export const userQuery = (username: string) =>
     retry: false,
   })
 
-export type PlaceOption = Pick<Schemas['MapPlaceOut'], 'id' | 'name' | 'address'>
+export type PlaceOption = Pick<Schemas['PlacesPlaceOut'], 'id' | 'name' | 'address'>
 export const usePlaces = (enabled: boolean) =>
   useQuery({
     queryKey: ck.places,
