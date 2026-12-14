@@ -67,11 +67,18 @@ def availability(request, username: str, date: datetime.date):
 
     from users.models import ComptechUser
 
-    user = ComptechUser.objects.filter(username=username, is_active=True).first()
-    subs = list(Subscriber.objects.filter(user=user, calendar__active=True, display_busy__in=[1, 2])) if user else []
-    if user is None or not (subs or request.user.is_authenticated):
-        # Signed out, only people who publish their availability exist (the same 404 as a made-up username), so
-        # no one outside can collect the others' usernames and names. Signed in, everyone's profile is visible anyway.
+    subs = list(Subscriber.objects.filter(user__username=username, user__is_active=True, calendar__active=True,
+                                          display_busy__in=[1, 2]).select_related("user"))
+    if subs:
+        user = subs[0].user
+    elif request.user.is_authenticated:
+        user = ComptechUser.objects.filter(username=username, is_active=True).first()
+    else:
+        user = None
+    if user is None:
+        # Signed out, only people who publish their availability exist (the same 404 as a made-up username, after
+        # the same single query, so not even the timing tells them apart), so no one outside can collect the
+        # others' usernames and names. Signed in, everyone's profile is visible anyway.
         raise Http404("No such person")
     tz = preferences.zone(user)
     some = [s.calendar_id for s in subs if s.display_busy == 1]  # only "busy" kinds of events

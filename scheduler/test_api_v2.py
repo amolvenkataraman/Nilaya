@@ -132,6 +132,9 @@ class AvailabilityTests(TestCase):
         # endpoint can't be used to collect usernames and names; signed in, her hours stay private too.
         self.assertEqual(self.client.get("/api/v2/calendar/availability/gwen?date=2026-11-03").status_code, 404)
         self.assertEqual(self.client.get("/api/v2/calendar/availability/nobody?date=2026-11-03").status_code, 404)
+        for name in ("gwen", "nobody"):  # one query either way: the response time doesn't tell them apart
+            with self.assertNumQueries(1):
+                self.client.get(f"/api/v2/calendar/availability/{name}?date=2026-11-03")
         self.client.force_login(ComptechUser.objects.create_user("hana", password="pw"))
         self.assertIsNone(get("2026-11-03"))
         self.client.logout()
