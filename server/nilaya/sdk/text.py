@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Text people type, and text from other sources, made safe to store.
 
 Every field is plain text: the web app, feeds and exports escape it where they show it, so it's stored exactly as

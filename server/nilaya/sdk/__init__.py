@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """What apps build on, and all an installed app may import from Nilaya (docs/APPS.md):
 
     nilaya.sdk.ids        uuid7(): a time-ordered UUID, for a row's id

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """What apps offer each other (docs/APPS.md, "Services").
 
 An app registers what other apps may call with ctx.service("photos", PhotosService()) in its register(ctx)

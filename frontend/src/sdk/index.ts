@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // @nilaya/sdk: everything an app may use from the platform, and the only thing it imports besides its own folder and
 // its npm packages (React, React Router, React Query). Four entry points, so a page pulls in only what it uses:
 //   '@nilaya/sdk'         defineApp and its types, useExport, what's on, the API client and types, account, dates,

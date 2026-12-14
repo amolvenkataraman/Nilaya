@@ -9,7 +9,7 @@ database. Going back is stopping 3.0 and starting v2 again, until you decide to 
 | Settings | `Comptech/site.json`, `Comptech/apps.json`, settings.py | `nilaya.toml` (deploy/nilaya.example.toml) |
 | Secrets | `Comptech/*.txt` | `[paths] secrets` folder, same files |
 | Database | `comptech` (or yours) | a new one, e.g. `nilaya` |
-| API | `/api/v2` | `/api/v3` (the phone app needs its 3.0 update) |
+| API | `/api/v2` | `/api/v3` (the phone app needs its 3.0 update, which works with both) |
 | Start | `Comptech.sh` | `deploy/nilaya.sh` |
 
 ## Before the day: two clean rehearsals
@@ -69,5 +69,5 @@ Allow an hour. Tell people beforehand; uploads and edits made during it would be
 
 - Keep `/opt/Comptech`, the v2 database and the backup until you're sure; then drop the v2 database to retire
   the way back.
-- Update the phone app: until then it can't sign in or load photos. Its 3.0 changes are two: `ServerAddress.apiUrl` ends in `/api/v3`, and a video's length is `duration_s` (was `length`) in `Photo` (twice in `NilayaApi.kt`). Every other endpoint and field it uses is unchanged (checked against the 3.0 schema). Build the APK before the day and install it right after the switch.
+- Update the phone app before the switch: an older build can't sign in or load photos on 3.0. The update works with both servers, so it can go on phones days ahead. It asks each server once which API it speaks (an unsigned `GET /api/v3/me`: 401 on 3.0, 404 before) and uses `/api/v3` or `/api/v2`, and it reads a video's length as `duration_s` or, from an older server, `length`. Every other endpoint and field it uses is unchanged (checked against the 3.0 schema). A phone that had the app open during the switch picks up the new API when the app restarts.
 - Calendar subscriptions and feed links keep working (same tokens). API keys keep working (same keys).

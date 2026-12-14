@@ -133,4 +133,6 @@ Nilaya is dual-licensed:
 - **[GNU AGPL-3.0 or later](LICENSE):** use, change and self-host it freely. If you distribute it, or run a modified version as a service for others, publish your source under the same licence.
 - **A commercial licence**, for use outside the AGPL's terms. Ask by opening an issue titled "Commercial licence" in the [GitHub repository](https://github.com/amolvenkataraman/Nilaya/issues).
 
+The app SDK, [`server/nilaya/sdk/`](server/nilaya/sdk) and [`frontend/src/sdk/`](frontend/src/sdk), and the example app, [`examples/bookmarks/`](examples/bookmarks), are under the [MIT licence](server/nilaya/sdk/LICENSE): build on them under any licence you like.
+
 <!-- TODO(owner): add a preferred contact method for commercial licence enquiries (GitHub Discussions is off for this repo). -->

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Row ids: time-ordered UUIDs (version 7, RFC 9562) for every row that can be shared or sent to another server.
 
 New rows sort by creation time and index well; ids copied from v2 (version 4) stay as they were. Python 3.14 has

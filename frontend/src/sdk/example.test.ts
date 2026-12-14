@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // The example app, Bookmarks (examples/bookmarks/web/, MIT), is built against this SDK, and its build (index.js,
 // index.css) is committed, as a downloaded app ships it. These check that it still compiles against the SDK, and that
 // the committed files are what its sources build to now (after a change there: `npm run build` in that folder).

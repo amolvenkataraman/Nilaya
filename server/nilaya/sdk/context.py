@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """register(ctx): how an app plugs into the platform at run time (docs/APPS.md, "register(ctx)").
 
 What the server needs before Django is ready (API prefixes, task modules, beat entries, scopes, routes, menu entries,

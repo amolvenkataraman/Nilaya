@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // @nilaya/sdk/ui: the page chrome (AppPage) and the UI kit. See sdk/index.ts.
 export { AppPage, type AppPageProps } from '../shell/AppPage'
 export * from '../components/ui'

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Model bases shared by every app."""
 
 from django.conf import settings

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // What apps offer each other. An app never imports another app's files: it asks for a piece by name,
 //   const TaskDrawer = useExport('tasks', 'TaskDrawer')
 // and gets nothing while that app is off, so the feature just isn't there (the integration that uses it is off too).

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 """Signals apps send each other instead of foreign keys across apps.
 
 An app that points at another app's rows (`place_ref`, `contact_ref`) connects to that app's signal and clears or

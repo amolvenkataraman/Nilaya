@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // What an app hands the shell: defineApp({ id, routes, palette, home, … }) in apps/<id>/app.ts. The shell builds its
 // routes, command palette, Home, Settings, shortcuts, reminders and feeds from these (shell/registry.ts) for the apps
 // that are on; the app's menu entry (label, icon, colour, launcher group, g-key) comes from its manifest
