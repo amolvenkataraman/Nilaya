@@ -24,18 +24,13 @@ WINDOW = dt.timedelta(hours=2)
 URL = "/habits"
 
 
-def _local_moment(now, tz, local_date, at):
-    naive = dt.datetime.combine(local_date, at)
-    return tz.localize(naive) if hasattr(tz, "localize") else naive.replace(tzinfo=tz)
-
-
 def _in_window(now, user, at):
     """(the user's day, True) when `now` is within WINDOW after `at` o'clock in the user's zone. The reminder
     keeps its clock time; the day it is about is the user's (a 1 am reminder, before a 5 am day start, is
     about the day before)."""
-    tz = service.user_tz(user)
+    tz = preferences.zone(user)
     local = timezone.localtime(now, tz)
-    start = _local_moment(now, tz, local.date(), at)
+    start = preferences.localize(tz, dt.datetime.combine(local.date(), at))
     return preferences.local_day(user, start, tz), start <= now < start + WINDOW
 
 

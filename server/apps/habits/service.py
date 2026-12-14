@@ -52,13 +52,12 @@ class RuleError(ValueError):
 
 # ------------------------------------------------------------------ days
 
-user_tz = preferences.zone
 
 
 def local_today(user, now=None):
     """The user's day right now (habits never use the server's date): their time zone, and their day start, so a
     1 am check-in counts for the evening before."""
-    return preferences.today(user, user_tz(user), now)
+    return preferences.today(user, preferences.zone(user), now)
 
 
 def week_start(h):

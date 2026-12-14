@@ -4,7 +4,6 @@ import datetime
 import uuid
 from typing import Optional
 
-import pytz
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
@@ -66,7 +65,7 @@ def me(request):
 def update_me(request, payload: MePatch):
     user = request.user
     data = {k: v for k, v in payload.dict(exclude_unset=True).items() if v is not None or k == "birthday"}
-    if "time_zone" in data and data["time_zone"] not in pytz.all_timezones_set:
+    if "time_zone" in data and not prefs.valid_zone(data["time_zone"]):
         raise HttpError(400, "Unknown time zone")
     if "username" in data:
         from django.core.exceptions import ValidationError

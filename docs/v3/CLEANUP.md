@@ -5,18 +5,18 @@ Tick items off as they land. Phase letters follow the 3.0 plan.
 
 ## Bugs the duplicates cause (fix in 3.0, phase B, after the model work)
 
-- [ ] **Plain text is HTML-escaped.** bleach on plain-text fields stores `Tom & Jerry <3` as `Tom &amp; Jerry &lt;3`
+- [x] **Plain text is HTML-escaped.** bleach on plain-text fields stores `Tom & Jerry <3` as `Tom &amp; Jerry &lt;3`
   and the UI shows the entities: tasks/schemas.py, habits/api.py (strip all tags), calendar api_calendars.py,
   api_events.py, sync.py, photos/api_albums.py (bleach defaults). Keep contacts/records.text (control characters
   out, line ends normalised) as `nilaya/text.py: plain(text, limit)`; no bleach on plain text. The copy unescapes
   the affected v2 columns (tasks title/description, habit names/notes, calendar and event names/descriptions,
   album names/descriptions). sync.py's "the UI renders descriptions as HTML" is out of date: it doesn't.
-- [ ] **The server's day where the user's is meant.** `timezone.localdate()` in contacts/api.py (overdue and
+- [x] **The server's day where the user's is meant.** `timezone.localdate()` in contacts/api.py (overdue and
   four more), contacts/models.py `next_due`, places/api_v2.py. One home: `nilaya/users/preferences.py` with
   `local_date(user)` and ZoneInfo zones (calendar's `recurrence.zone`/`valid_zone` move there; pytz goes). The
   hand-written copies (contacts/reminders, tasks auto_reminders, api_helpers, api_projects, calendar
   api_insights, photos api_insights, habits `_local_moment`) and the aliases (`user_tz`, `_tz`) use it.
-- [ ] **Agenda and insights see a different task list than Tasks.** calendar api_insights and the daily agenda
+- [x] **Agenda and insights see a different task list than Tasks.** calendar api_insights and the daily agenda
   filter tasks by owner; tasks `visible_tasks` (projects you can open, your loose tasks, tasks assigned to you)
   is right. Tasks offers it as a service; calendar uses that.
 - [ ] **Reminder texts ignore the time/date format preferences** (tasks/tasks.py, auto_reminders, contacts
@@ -25,7 +25,8 @@ Tick items off as they land. Phase letters follow the 3.0 plan.
   clean_url is the strict one: it moves to nilaya and both use it (notifications' safe_url too, if it fits).
 - [ ] **Sharing finds inactive accounts** (photos api_albums, tasks api_projects, api_helpers don't filter
   is_active; calendar does). One `users.find_for_sharing(username)`.
-- [ ] **Zoneless datetimes** mean the calendar's zone in calendar, the server's in tasks: the user's zone in both.
+- [x] **Zoneless datetimes** meant the server's zone in tasks: now the user's (`preferences.aware`). Calendar keeps
+  the calendar's zone on purpose: an event belongs to its calendar, and the public API has no user.
 
 ## One copy, one home (phase B, after the model work)
 
@@ -37,7 +38,7 @@ Tick items off as they land. Phase letters follow the 3.0 plan.
 - [ ] iCalendar/vCard text: escape and fold once (feeds/ics.esc is the correct one: vCard's misses `\r`);
   ics.calendar built on calendar_text.
 - [ ] Per-user settings rows: an abstract `UserSettings` in the SDK (get-or-default).
-- [ ] Roles: every member table on sdk `Member` with text roles (the model work does this); photos'
+- [x] Roles: every member table on sdk `Member` with text roles (the model work does this); photos'
   `subscribe_type__in=(0, 1)` ×7 becomes one `can_edit` query.
 - [ ] uuid7 for every new shared row (calendar, photos, tasks, platform still default to uuid4).
 - [ ] Bounding box around a point ×4 (none handles the antimeridian; photos' timeline filter does).

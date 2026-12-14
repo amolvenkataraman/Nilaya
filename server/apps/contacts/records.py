@@ -8,6 +8,8 @@ that doesn't validate is dropped (or kept as a custom field) rather than failing
 import datetime
 import re
 
+from nilaya.text import plain
+
 from . import profiles
 
 TEXT_MAX = 200
@@ -31,8 +33,8 @@ def new():
 
 
 def text(v, limit=TEXT_MAX):
-    v = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]", "", str(v or "")).replace("\r\n", "\n").replace("\r", "\n")
-    return v.strip()[:limit]
+    """nilaya.text.plain with contacts' usual field length."""
+    return plain(v, limit)
 
 
 def split(v, *seps):

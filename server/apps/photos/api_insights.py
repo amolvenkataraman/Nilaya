@@ -20,7 +20,7 @@ from nilaya.users import preferences as prefs
 from . import browse, signed
 from . import cache as photo_cache
 from .api_common import PhotoOut, daily, library
-from .days import photo_day, user_tz
+from .days import photo_day
 from .models import LibraryMember, Photo
 
 router = Router()  # tags come from photos.api_v2.router
@@ -153,7 +153,7 @@ def browse_category(request, category: str):
 
 
 def _local_now(request):
-    tz = user_tz(request.user)
+    tz = prefs.zone(request.user)
     return tz, timezone.localtime(timezone.now(), tz)
 
 
@@ -194,12 +194,11 @@ def _stats(request):
     for key, days in (("week", 7), ("month", 30), ("year", 365)):
         cut = now - datetime.timedelta(days=days)
         spans[key] = ((cut, None), (now - datetime.timedelta(days=2 * days), cut))
-    # Year to date from the user's first day of the year, against the same stretch last year. Localized, not
-    # now.replace(): a pytz time keeps its own UTC offset, so in summer 1 January began an hour early.
+    # Year to date from the user's first day of the year, against the same stretch last year.
     year_start = lambda year: prefs.day_bounds(request.user, datetime.date(year, 1, 1), tz)[0]  # noqa: E731
     wall = now.replace(tzinfo=None)
-    year_ago = tz.localize(wall.replace(year=now.year - 1, day=28) if (now.month, now.day) == (2, 29)
-                           else wall.replace(year=now.year - 1))
+    year_ago = prefs.localize(tz, wall.replace(year=now.year - 1, day=28) if (now.month, now.day) == (2, 29)
+                             else wall.replace(year=now.year - 1))
     spans["ytd"] = ((year_start(now.year), None), (year_start(now.year - 1), year_ago))
 
     def between(lo, hi):

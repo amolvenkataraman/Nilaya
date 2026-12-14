@@ -15,10 +15,11 @@ from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
 from nilaya.apikeys.models import ApiKey
+from nilaya.users import preferences
 from apps.photos import hidden as hidden_mode
 from apps.photos import indeximg, models, signed
 from apps.photos.api_common import IdsIn, PhotoOut, _page
-from apps.photos.days import day_range, user_tz
+from apps.photos.days import day_range
 
 from . import screens
 from .models import Screenshot
@@ -173,7 +174,7 @@ def summary(request):
     agg = qs.aggregate(n=Count("id"), videos=Count("id", filter=Q(video=True)), size=Sum("size_total_kb"),
                        first=Min("date_taken"), last=Max("date_taken"))
     months = [{"name": r["m"].strftime("%Y-%m"), "count": r["c"]} for r in
-              qs.exclude(date_taken=None).annotate(m=TruncMonth("date_taken", tzinfo=user_tz(request.user)))
+              qs.exclude(date_taken=None).annotate(m=TruncMonth("date_taken", tzinfo=preferences.zone(request.user)))
               .values("m").annotate(c=Count("id")).order_by("-m") if r["m"]]
     apps = [{"name": r["app"], "count": r["c"], "last": r["last"]} for r in
             qs.exclude(app="").values("app").annotate(c=Count("id"), last=Max("date_taken")).order_by("-c", "app")]

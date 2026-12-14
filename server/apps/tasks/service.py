@@ -9,7 +9,7 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Max, Q
 from django.utils import timezone
 
-from nilaya.users.preferences import zone as user_tz  # the user's pytz zone: quick add and repeats localize with it
+from nilaya.users import preferences
 
 from .models import Bucket, Label, Member, Project, Reminder, Task
 
@@ -128,10 +128,6 @@ def _shift_dates(task, shift):
         task.start_at += shift
 
 
-def _localize(tz, naive):
-    return tz.normalize(tz.localize(naive)) if hasattr(tz, "localize") else naive.replace(tzinfo=tz)
-
-
 def _next_anchor(task, anchor, now, tz):
     """The repeat's next date after `anchor`. Whole-day intervals and monthly repeats step in the owner's
     wall-clock time (9:00 stays 9:00 across DST); monthly repeats keep their day of the month
@@ -145,10 +141,10 @@ def _next_anchor(task, anchor, now, tz):
             day = local.day  # first repeat, or the due date was moved since: anchor on its day
         task.repeat_state = {**state, "repeat_day": day}
         months = 1
-        if _localize(tz, _add_months(local, months, day)) < now:  # catch up in one jump, then step
+        if preferences.localize(tz, _add_months(local, months, day)) < now:  # catch up in one jump, then step
             n_local = now.astimezone(tz)
             months = max(1, (n_local.year - local.year) * 12 + n_local.month - local.month - 1)
-        while (new := _localize(tz, _add_months(local, months, day))) < now:
+        while (new := preferences.localize(tz, _add_months(local, months, day))) < now:
             months += 1
         return new
     if not task.repeat_every_s:
@@ -157,7 +153,7 @@ def _next_anchor(task, anchor, now, tz):
     base = now if task.repeat == "after_done" else anchor
     if every % DAY_S == 0:
         base_local = base.astimezone(tz).replace(tzinfo=None)
-        step = lambda k: _localize(tz, base_local + datetime.timedelta(days=k * every // DAY_S))
+        step = lambda k: preferences.localize(tz, base_local + datetime.timedelta(days=k * every // DAY_S))
     else:
         step = lambda k: base + datetime.timedelta(seconds=k * every)
     k, new = 1, step(1)
@@ -199,7 +195,7 @@ def set_done(task, done):
             return False
     if done and task.repeat and (task.due_at or task.start_at):
         anchor = task.due_at or task.start_at
-        shift = _next_anchor(task, anchor, now, user_tz(task.owner)) - anchor
+        shift = _next_anchor(task, anchor, now, preferences.zone(task.owner)) - anchor
         _shift_dates(task, shift)
         task.done_at = now
         task.repeat_state = {**task.repeat_state, "last_done": now.isoformat(), "last_shift_s": shift.total_seconds(),
@@ -435,9 +431,9 @@ def parse_quick_add(text, tz, now=None):
         day = today if clock > (now.hour, now.minute) else today + datetime.timedelta(days=1)
     if day is not None:
         h, mnt = clock if clock else ((20, 0) if tonight else (23, 59))
-        out["due"] = _localize(tz, datetime.datetime.combine(day, datetime.time(h, mnt)))
+        out["due"] = preferences.localize(tz, datetime.datetime.combine(day, datetime.time(h, mnt)))
     if out["repeat"] and out["due"] is None:
-        out["due"] = _localize(tz, datetime.datetime.combine(today, datetime.time(23, 59)))
+        out["due"] = preferences.localize(tz, datetime.datetime.combine(today, datetime.time(23, 59)))
 
     out["title"] = re.sub(r"\s{2,}", " ", text).strip() or "Untitled"
     return out

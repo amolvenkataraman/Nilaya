@@ -25,11 +25,6 @@ DIGEST_OVER = 3
 DEFAULTS = ContactSettings()
 
 
-def _today(user):
-    """The calendar date in the user's zone (midnight to midnight: birthdays don't follow the day start)."""
-    return timezone.localtime(timezone.now(), preferences.zone(user)).date()
-
-
 def _md(d):
     q = Q(birthday_month=d.month, birthday_day=d.day)
     if d.month == 2 and d.day == 28:
@@ -95,7 +90,7 @@ def keep_in_touch_reminders(today, settings, local):
 
 def run(today=None):
     """Send due reminders. `today` pins everyone's local date (tests)."""
-    local = (lambda user: today) if today else _today
+    local = (lambda user: today) if today else preferences.local_date
     today = today or timezone.localdate()
     cache = {}
 

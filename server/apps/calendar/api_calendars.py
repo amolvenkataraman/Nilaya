@@ -15,9 +15,11 @@ from ninja.errors import HttpError
 from nilaya.colours import HexColourOrEmpty
 from nilaya.text import plain
 from nilaya.notifications.service import notify
+from nilaya.users import preferences
+from nilaya.users.preferences import valid_zone, zone_named
+from nilaya.users.preferences import aware
 
 from . import generators
-from . import recurrence as rec
 from . import service as svc
 from .api_common import (
     EDITOR_FIELDS,
@@ -30,7 +32,6 @@ from .api_common import (
     CalendarPatch,
     PreviewIn,
     SyncIn,
-    _aware,
     _calendar_out,
     _check_source,
     _sub,
@@ -100,7 +101,7 @@ def list_calendars(request, include_inactive: bool = False, generated: bool = Fa
 def create_calendar(request, payload: CalendarIn):
     if payload.icon and payload.icon not in ICONS:
         raise HttpError(400, "Unknown icon")
-    if payload.time_zone and not rec.valid_zone(payload.time_zone):
+    if payload.time_zone and not valid_zone(payload.time_zone):
         raise HttpError(400, "Unknown time zone")
     kind = payload.kind
     source = "ics" if kind == "subscribed" and not payload.source else payload.source
@@ -146,7 +147,7 @@ def update_calendar(request, calendar_id: uuid.UUID, payload: CalendarPatch):
             continue
         if k == "icon" and v and v not in ICONS:
             raise HttpError(400, "Unknown icon")
-        if k == "time_zone" and v and not rec.valid_zone(v):
+        if k == "time_zone" and v and not valid_zone(v):
             raise HttpError(400, "Unknown time zone")
         if k == "kind" and c.kind == "generated":
             raise HttpError(400, "A generated calendar stays generated")
@@ -169,7 +170,7 @@ def update_calendar(request, calendar_id: uuid.UUID, payload: CalendarPatch):
     if c.kind != "own":  # a subscription keeps its link, a generated calendar has none
         _check_source(c.source, c.calendar_url, c.kind)
     if changed:
-        old_tz = rec.zone(Calendar.objects.filter(pk=c.pk).values_list("time_zone", flat=True).first())
+        old_tz = zone_named(Calendar.objects.filter(pk=c.pk).values_list("time_zone", flat=True).first())
         with transaction.atomic():
             c.save(update_fields=changed)
             if "time_zone" in changed:
@@ -193,7 +194,7 @@ def preview_source(request, payload: PreviewIn):
         raise HttpError(503, "The server is in offline mode")
     _check_source(payload.source, payload.url)
     try:
-        tz = rec.zone(request.user.time_zone if rec.valid_zone(request.user.time_zone) else "")
+        tz = preferences.zone(request.user)
         return preview(payload.source, payload.url, tz)
     except ValueError as ex:
         raise HttpError(422, str(ex))
@@ -371,7 +372,7 @@ def create_invite(request, calendar_id: uuid.UUID, payload: InviteIn):
         raise HttpError(409, "That invite code is already in use")
     while not code or Invite.objects.filter(code=code).exists():
         code = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(8))
-    expires = _aware(payload.expires_at, me.calendar.tz)
+    expires = aware(payload.expires_at, me.calendar.tz)
     if payload.expires_in_days:
         from django.utils import timezone
         expires = timezone.now() + datetime.timedelta(days=payload.expires_in_days)
@@ -387,7 +388,7 @@ def update_invite(request, calendar_id: uuid.UUID, invite_id: int, payload: Invi
     data = {k: v for k, v in payload.dict(exclude_unset=True).items() if v is not None or k in ("expires_at", "max_uses")}
     days = data.pop("expires_in_days", None)
     if data.get("expires_at") is not None:
-        data["expires_at"] = _aware(data["expires_at"], me.calendar.tz)
+        data["expires_at"] = aware(data["expires_at"], me.calendar.tz)
     if days:
         from django.utils import timezone
         data["expires_at"] = timezone.now() + datetime.timedelta(days=days)

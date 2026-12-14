@@ -65,7 +65,7 @@ def overview(request, include: str = ""):
     open_ = base.filter(done=False)
     count = lambda view: _filter(base, user, view=view).count()
     week_ago = timezone.now() - datetime.timedelta(days=7)
-    tz = svc.user_tz(user)
+    tz = preferences.zone(user)
     midnight = preferences.midnight_bounds(timezone.localtime(timezone.now(), tz).date(), tz)[0]
     out = {"inbox": open_.filter(project=inbox).count(), "today": count("today"), "overdue": count("overdue"),
            "upcoming": count("upcoming"), "no_date": count("nodate"), "favorites": count("favorites"),

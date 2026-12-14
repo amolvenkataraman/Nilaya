@@ -53,13 +53,6 @@ def _schemas():
     return SearchOut
 
 
-def _tz(user):
-    """The user's zone (users.preferences.zone) as a ZoneInfo: search builds dates with tzinfo=, which a pytz
-    zone gets wrong (its first, local-mean-time offset)."""
-    from zoneinfo import ZoneInfo
-    return ZoneInfo(preferences.zone(user).zone)
-
-
 def vocab(request):
     """The library's places and cameras, from the cached browse lists (no extra scans when they're warm)."""
     from . import browse
@@ -105,7 +98,7 @@ def base_queryset(request, terms):
 def search_photos(request, q: str = "", before: Optional[datetime.datetime] = None,
                   before_id: Optional[uuid.UUID] = None, limit: int = 120):
     from .api_v2 import _page, library
-    tz = _tz(request.user)
+    tz = preferences.zone(request.user)
     v = vocab(request)
     from nilaya.geo.places import resolve, term_box
 

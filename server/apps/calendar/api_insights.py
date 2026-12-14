@@ -54,8 +54,8 @@ def _working(user, date: datetime.date, tz) -> list[dict]:
     p = preferences.of(user)
     if (date.weekday() + 1) % 7 not in p.work_days:  # Python's Monday = 0; the preference's Sunday = 0
         return []
-    return [{"start": tz.localize(datetime.datetime.combine(date, p.work_start)),
-             "end": tz.localize(datetime.datetime.combine(date, p.work_end))}]
+    return [{"start": datetime.datetime.combine(date, p.work_start, tzinfo=tz),
+             "end": datetime.datetime.combine(date, p.work_end, tzinfo=tz)}]
 
 
 @router.get("/availability/{username}", auth=None, response=AvailabilityOut,

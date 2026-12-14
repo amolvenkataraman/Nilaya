@@ -18,9 +18,9 @@ from ninja import Router, Schema
 from ninja.errors import HttpError
 
 from nilaya.notifications.service import notify
+from nilaya.users.preferences import aware
 
 from . import service as svc
-from .api_common import _aware
 from .models import Calendar, Member
 
 router = Router(tags=["calendar"])
@@ -82,7 +82,7 @@ def public_calendar(request, calendar_id: str):
             summary="A public calendar's events overlapping [start, end) (at most 100 days; private ones as Busy)")
 def public_events(request, calendar_id: str, start: datetime.datetime, end: datetime.datetime):
     cal = _public_calendar(calendar_id)
-    start, end = _aware(start, cal.tz), _aware(end, cal.tz)  # no zone: the calendar's local time
+    start, end = aware(start, cal.tz), aware(end, cal.tz)  # no zone: the calendar's local time
     if end <= start or end - start > datetime.timedelta(days=100):
         raise HttpError(400, "Pick a range of up to 100 days")
     role = _role(request, cal)

@@ -76,12 +76,11 @@ def _assignees(t, usernames):
     return users
 
 
-def _history_time(value, what):
-    """Imported timestamps: real moments in the past (a day of clock skew allowed)."""
+def _history_time(user, value, what):
+    """Imported timestamps: real moments in the past (a day of clock skew allowed); zoneless ones in the user's zone."""
     if value is None:
         return None
-    if timezone.is_naive(value):
-        value = timezone.make_aware(value)
+    value = preferences.aware(value, preferences.zone(user))
     if value > timezone.now() + datetime.timedelta(days=1) or value.year < 1990:
         raise HttpError(400, f"{what} must be a past date")
     return value
@@ -89,20 +88,22 @@ def _history_time(value, what):
 
 def _apply_task(user, t, data):
     if data.get("created_at"):
-        t.created_at = _history_time(data["created_at"], "created_at")
+        t.created_at = _history_time(user, data["created_at"], "created_at")
     if data.get("import_ref") is not None:
         t.import_ref = _clean(data["import_ref"])[:64]
     if data.get("done"):  # create, already completed (no repeat step: it's history)
         t.done = True
-        t.done_at = _history_time(data.get("done_at"), "done_at") or timezone.now()
+        t.done_at = _history_time(user, data.get("done_at"), "done_at") or timezone.now()
     elif data.get("done_at") and t.done:  # backfill on an existing completed task
-        t.done_at = _history_time(data["done_at"], "done_at")
+        t.done_at = _history_time(user, data["done_at"], "done_at")
     simple = {"title": "title", "due": "due_at", "start": "start_at", "end": "end_at", "priority": "priority",
               "percent": "percent_complete", "time_spent_min": "time_spent_min", "repeat": "repeat",
               "repeat_every_s": "repeat_every_s", "favorite": "favorite", "colour": "colour"}
+    tz = preferences.zone(user)
     for key, field in simple.items():
         if key in data:
-            setattr(t, field, _clean(data[key]) if key == "title" else data[key])
+            value = data[key]
+            setattr(t, field, _clean(value) if key == "title" else preferences.aware(value, tz))
     if "description" in data:
         t.description = _clean(data["description"])  # plain text; the UIs render it as text
     if "parent_id" in data and data["parent_id"] != t.parent_id:  # re-checked only when it changes
@@ -159,7 +160,7 @@ def _uuids(text):
 def _filter(qs, user, *, view="", project=None, label="", priority_min=None, q="", done=None,
             due_before=None, due_after=None, parent=None, top_level=False, assignee="", done_after=None):
     now = timezone.now()
-    tz = svc.user_tz(user)
+    tz = preferences.zone(user)
     # Local midnights: replace(hour=…) on today's time keeps today's UTC offset, an hour off across a DST change.
     start_today, end_today = preferences.midnight_bounds(timezone.localtime(now, tz).date(), tz)
     if view == "today":

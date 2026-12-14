@@ -6,7 +6,9 @@ reminders in each app's Settings, which the reminder workers query). Looks-only 
 one browser (theme, density, sidebar state) stay in that browser."""
 
 import datetime
+from functools import lru_cache
 from typing import Literal, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from ninja import Field, Schema
 from pydantic import field_validator
@@ -99,14 +101,44 @@ def update(user, patch: PreferencesPatch) -> Preferences:
 
 # ---------------------------------------------------------------- the user's day
 
-def zone(user):
-    """The user's time zone as a pytz zone (callers localize with it); the server's when theirs is blank or unknown."""
-    import pytz
+# Every time zone in Nilaya is a ZoneInfo from here: a person's (zone), a calendar's or an event's (zone_named).
+
+def valid_zone(name) -> bool:
+    try:
+        ZoneInfo(name)
+        return True
+    except (ZoneInfoNotFoundError, ValueError, TypeError):
+        return False
+
+
+@lru_cache(maxsize=256)
+def zone_named(name=None) -> ZoneInfo:
+    """The zone with this IANA name; the server's (settings.TIME_ZONE) when it's blank or unknown, else UTC."""
     from django.conf import settings
-    name = getattr(user, "time_zone", "") or ""
-    if name not in pytz.all_timezones_set:
-        name = settings.TIME_ZONE if settings.TIME_ZONE in pytz.all_timezones_set else "UTC"
-    return pytz.timezone(name)
+    for n in (name, settings.TIME_ZONE):
+        if n and valid_zone(n):
+            return ZoneInfo(n)
+    return ZoneInfo("UTC")
+
+
+def zone(user) -> ZoneInfo:
+    """The user's time zone; the server's when theirs is blank or unknown."""
+    return zone_named(getattr(user, "time_zone", "") or None)
+
+
+def aware(value, tz):
+    """A datetime sent without a zone, as local time in `tz` (comparing a zoneless one with stored times would
+    fail); anything else as it is. Tasks read zoneless times in the person's zone, events in their calendar's."""
+    if isinstance(value, datetime.datetime) and value.tzinfo is None:
+        return value.replace(tzinfo=tz)
+    return value
+
+
+def local_date(user, now: Optional[datetime.datetime] = None) -> datetime.date:
+    """Today's date where the user is, midnight to midnight: for dates people pick (a visit, a call, a birthday,
+    keep-in-touch due dates). today() is their *day* instead, which begins at their day start (habits, photos)."""
+    from django.utils import timezone
+    return timezone.localtime(now or timezone.now(), zone(user)).date()
 
 
 def day_offset(user) -> datetime.timedelta:
@@ -126,8 +158,10 @@ def today(user, tz, now: Optional[datetime.datetime] = None) -> datetime.date:
 
 
 def localize(tz, naive: datetime.datetime) -> datetime.datetime:
-    """A local wall-clock time in `tz` (pytz or zoneinfo) as an aware datetime."""
-    return tz.localize(naive) if hasattr(tz, "localize") else naive.replace(tzinfo=tz)
+    """A local wall-clock time in `tz` as an aware datetime. A time a DST change skips or repeats takes the offset
+    before the change (fold 0). Aware datetimes in one ZoneInfo subtract and compare by wall clock: convert to UTC
+    before measuring a span."""
+    return naive.replace(tzinfo=tz)
 
 
 def day_bounds(user, day: datetime.date, tz, days: int = 1) -> tuple[datetime.datetime, datetime.datetime]:

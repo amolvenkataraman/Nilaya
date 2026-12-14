@@ -35,7 +35,7 @@ from .api_common import (
     daily,
     library,
 )
-from .days import day_range, photo_day, user_tz
+from .days import day_range, photo_day
 from .models import BROKEN_GPS, Album, LibraryMember, Photo
 
 router = Router(tags=["photos"])
@@ -100,7 +100,7 @@ def timeline(request, before: Optional[datetime.datetime] = None, limit: int = 1
 
 @router.get("/on-this-day", response=list[YearGroup], summary="Photos from today's date in earlier years")
 def on_this_day(request, per_year: int = 12):
-    tz = user_tz(request.user)
+    tz = prefs.zone(request.user)
     today = prefs.today(request.user, tz)  # the user's day (their time zone and day start), not the server's
     per_year = max(1, min(per_year, 50))
     lib = library(request.user, request, listing=True).select_related("library")
@@ -154,7 +154,7 @@ def _check_range(start, end):
 
 def _day_rows(request, start, end):
     """The user's days start..end from the live table, grouped by day (when the per-day view can't be used)."""
-    tz = user_tz(request.user)
+    tz = prefs.zone(request.user)
     lo, hi = day_range(request.user, start, end, tz)
     return (library(request.user, request, listing=True).filter(date_taken__gte=lo, date_taken__lt=hi)
             .annotate(day=photo_day(request.user, tz)).values("day"))

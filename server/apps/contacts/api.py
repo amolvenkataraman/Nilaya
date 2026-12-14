@@ -13,6 +13,8 @@ from ninja import Field, File, Form, Router, Schema
 from ninja.errors import HttpError
 from ninja.files import UploadedFile
 
+from nilaya.users import preferences
+
 from . import importers, profiles
 from . import service as svc
 from .models import Contact, ContactSettings, Interaction, Relationship, Tag
@@ -131,7 +133,7 @@ class ContactBrief(Schema):
     @staticmethod
     def resolve_groups(o): return [t.name for t in o.tags.all() if t.kind == Tag.GROUP]
     @staticmethod
-    def resolve_overdue(o): return bool(o.next_due and o.next_due <= timezone.localdate())
+    def resolve_overdue(o, context): return bool(o.next_due and o.next_due <= preferences.local_date(context["request"].user))
 
 
 class ContactOut(ContactBrief):
@@ -419,7 +421,7 @@ def birthdays(request, start: datetime.date, end: datetime.date):
 
 @router.get("/stats", response=StatsOut, summary="Counts, upcoming birthdays, overdue keep-in-touch, tags")
 def stats(request):
-    today = timezone.localdate()
+    today = preferences.local_date(request.user)
     qs = _people(request.user)
     upcoming = []
     for p in qs.filter(birthday_month__isnull=False).only(*svc.NAME_FIELDS, *svc.BIRTHDAY_FIELDS):
@@ -449,7 +451,7 @@ def stats(request):
 def list_contacts(request, q: str = "", filter: Literal["", "all", "favorites", "overdue", "kit", "recent", "birthdays"] = "",
                 tag: str = "", group: str = "", sort: Literal["name", "recent", "last_contacted", "due"] = "name",
                 limit: int = 200, offset: int = 0):
-    today = timezone.localdate()
+    today = preferences.local_date(request.user)
     limit, offset = min(max(limit, 1), 5000), min(max(offset, 0), 10 ** 9)  # bigint OFFSET on Postgres
     qs = _brief_qs(request.user)
     q = q.strip().lower()[:100]
@@ -556,7 +558,7 @@ def list_interactions(request, contact_id: uuid.UUID):
 @router.post("/{uuid:contact_id}/interactions", response={201: InteractionOut}, summary="Log a call, meeting, message, email or note")
 def add_interaction(request, contact_id: uuid.UUID, payload: InteractionIn):
     p = _contact(request.user, contact_id)
-    i = Interaction.objects.create(contact=p, kind=payload.kind, date=payload.date or timezone.localdate(),
+    i = Interaction.objects.create(contact=p, kind=payload.kind, date=payload.date or preferences.local_date(request.user),
                                    summary=payload.summary.strip(), notes=payload.notes.strip())
     p.refresh_last_contacted()
     return 201, i
@@ -696,7 +698,7 @@ def export(request, format: Literal["vcf", "csv"] = "vcf", ids: str = ""):
     else:
         body, ctype = "﻿" + svc.export_csv(request.user, id_list), "text/csv; charset=utf-8"
     r = HttpResponse(body, content_type=ctype)
-    r["Content-Disposition"] = f'attachment; filename="contacts-{timezone.localdate():%Y-%m-%d}.{format}"'
+    r["Content-Disposition"] = f'attachment; filename="contacts-{preferences.local_date(request.user):%Y-%m-%d}.{format}"'
     r["X-Content-Type-Options"] = "nosniff"
     return r
 

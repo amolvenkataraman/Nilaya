@@ -209,10 +209,3 @@ def _sub(user, calendar_id, editor=False, owner=False):
     if editor and sub.role not in EDITORS:
         raise HttpError(403, "Read-only calendar")
     return sub
-
-
-def _aware(value, tz):
-    """A datetime sent without a zone is local time in ``tz`` (comparing it with stored times would 500)."""
-    if isinstance(value, datetime.datetime) and value.tzinfo is None:
-        return value.replace(tzinfo=tz)
-    return value

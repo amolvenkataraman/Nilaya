@@ -22,7 +22,6 @@ placewise==0.1.0a2  # nilaya/geo/: offline place names, place search, geo helper
 PyExifTool
 
 tzdata           # zoneinfo data incl. legacy aliases like Canada/Eastern (TIME_ZONE), even without the OS tzdata-legacy package
-pytz             # used directly in scheduler/photos (no longer pulled in by Django)
 python-dateutil  # scheduler: RRULE expansion (recurrence.py) and sync date parsing
 
 # Photo object detection is optional: requirements-ai.txt (onnxruntime)

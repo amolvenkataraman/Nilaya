@@ -9,6 +9,8 @@ from typing import Optional
 from django.db.models import Q
 from ninja import Field, Schema
 
+from nilaya.users import preferences
+
 from . import hidden as hidden_mode
 from . import signed
 from .models import LibraryMember, Photo
@@ -161,9 +163,9 @@ def daily(request):
 
     from nilaya.users.preferences import day_offset
 
-    from .days import same_zone, user_tz
+    from .days import same_zone
     from .models import PhotoDaily
-    if hidden_mode.show_hidden(request) or not same_zone(user_tz(request.user).zone, settings.TIME_ZONE):
+    if hidden_mode.show_hidden(request) or not same_zone(preferences.zone(request.user).key, settings.TIME_ZONE):
         return None
     if day_offset(request.user) != PhotoDaily.DAY_OFFSET:
         return None

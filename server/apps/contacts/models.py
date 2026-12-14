@@ -9,10 +9,10 @@ contacts.profiles. Tags and groups share one per-owner Tag table (kind tag|group
 import datetime
 
 from django.db import models
-from django.utils import timezone
 
 from nilaya.sdk.models import uuid_pk
 from nilaya.users.models import User
+from nilaya.users import preferences
 
 from . import profiles as profile_mod
 
@@ -116,7 +116,7 @@ class Contact(models.Model):
         return None
 
     def refresh_derived(self):
-        today = timezone.localdate()
+        today = preferences.local_date(self.owner)
         if self.keep_in_touch_days:
             self.kit_start = self.kit_start or today
             self.next_due = (self.last_contacted or self.kit_start) + datetime.timedelta(days=self.keep_in_touch_days)

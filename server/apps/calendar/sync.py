@@ -21,7 +21,6 @@ import copy
 import datetime
 import icalendar
 import requests
-import pytz
 import time
 from urllib.parse import urlsplit
 
@@ -30,6 +29,7 @@ from nilaya import netguard
 from nilaya.text import html_to_text, plain
 from nilaya.colours import to_hex
 from nilaya.utils import cache_lock as _cache_lock
+from nilaya.users.preferences import valid_zone, zone_named
 from django.utils import timezone
 from apps.calendar import recurrence as rec
 
@@ -186,9 +186,9 @@ def _zone_name(value):
     name = getattr(tzinfo, "key", None) or getattr(tzinfo, "zone", None) or str(tzinfo)
     if name in ("UTC", "Z", "utc") or tzinfo is datetime.timezone.utc:
         return "UTC"
-    if not rec.valid_zone(name):
+    if not valid_zone(name):
         name = WINDOWS_ZONES.get(name.strip().strip('"'), "")
-    return name if name and rec.valid_zone(name) else ""
+    return name if name and valid_zone(name) else ""
 
 
 def _moment(value, tz):
@@ -218,7 +218,7 @@ def _fill(e, it, tz_cal):
     ci.pop("removed_from_source", None)
     ci.pop("unsupported_rrule", None)
     if it.recurrence_id is None:
-        zone = rec.zone(e.time_zone) if e.time_zone else tz_cal
+        zone = zone_named(e.time_zone) if e.time_zone else tz_cal
         rule = ""
         if it.rrule:
             try:
@@ -401,7 +401,7 @@ def parse_ics(text, tz_cal):
         start = comp.decoded("DTSTART")
         all_day = not isinstance(start, datetime.datetime)
         tzname = "" if all_day else _zone_name(start)
-        tz = rec.zone(tzname) if tzname else tz_cal
+        tz = zone_named(tzname) if tzname else tz_cal
         if comp.get("DTEND") is not None:
             end = comp.decoded("DTEND")
         elif comp.get("DURATION") is not None:
@@ -458,7 +458,7 @@ def _google_time(t, tz_cal):
     if "date" in t and "dateTime" not in t:
         return None, datetime.date.fromisoformat(t["date"]), ""
     name = t.get("timeZone") or ""
-    name = name if rec.valid_zone(name) else ""
+    name = name if valid_zone(name) else ""
     return rec.parse_moment(t["dateTime"]), None, name
 
 
@@ -475,7 +475,7 @@ def _recurrence_lines(lines, tz):
         if prop not in ("EXDATE", "RDATE"):
             continue
         p = dict(x.split("=", 1) for x in params if "=" in x)
-        ztz = rec.zone(p["TZID"]) if p.get("TZID") and rec.valid_zone(p["TZID"]) else tz
+        ztz = zone_named(p["TZID"]) if p.get("TZID") and valid_zone(p["TZID"]) else tz
         for v in value.split(","):
             v = v.strip()
             if not v or "/" in v:  # PERIOD values aren't supported
@@ -512,7 +512,7 @@ def parse_google(res_items, tz_cal):
             elif status == "cancelled":
                 items.append(Item(uid=uid, recurrence_id=None, status="cancelled", all_day=False, start=None, end=None))
             continue
-        tz = rec.zone(s_tz) if s_tz else tz_cal
+        tz = zone_named(s_tz) if s_tz else tz_cal
         rule, ex, rd = _recurrence_lines(i.get("recurrence"), tz)
         it = Item(uid=uid, recurrence_id=original, status=status, name=i.get("summary") or "",
                   description=i.get("description"), location=i.get("location"), all_day=s_day is not None,
@@ -566,9 +566,9 @@ def sync_uwaterloo(calendar, start, end):
         keys = set()
         for i in res:
             keys.add(i['uniqueKey'])
-            toronto = pytz.timezone('America/Toronto')
-            sd = toronto.localize(parser.parse(i['eventStartDate']))
-            ed = toronto.localize(parser.parse(i['eventEndDate']))
+            toronto = zone_named("America/Toronto")
+            sd = parser.parse(i['eventStartDate']).replace(tzinfo=toronto)
+            ed = parser.parse(i['eventEndDate']).replace(tzinfo=toronto)
 
             if (sd >= parser.parse(start) and ed <= parser.parse(end)):
                 try:

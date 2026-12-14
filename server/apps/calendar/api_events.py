@@ -14,11 +14,14 @@ from ninja.errors import HttpError
 from nilaya import registry
 from nilaya.text import plain
 from nilaya.colours import HexColourOrEmpty
+from nilaya.users import preferences
+from nilaya.users.preferences import valid_zone
+from nilaya.users.preferences import aware
 
 from . import generators
 from . import recurrence as rec
 from . import service as svc
-from .api_common import ICON, Scope, _aware, _bad, _sub
+from .api_common import ICON, Scope, _bad, _sub
 from .models import SYNCED_EDITABLE, Attendee, Category, Event, EventReminder, Member
 
 router = Router()  # tags come from calendar.api_v2.router
@@ -218,7 +221,7 @@ def _out_for(user, e, detail=False):
 def _aware_times(data, tz):
     for k in ("start_at", "end_at"):
         if data.get(k) is not None:
-            data[k] = _aware(data[k], tz)
+            data[k] = aware(data[k], tz)
     return data
 
 
@@ -340,7 +343,7 @@ def _apply(e, data, user):
             raise HttpError(400, "end_on is exclusive and must be after start_on")
 
         if data.get("time_zone") is not None:
-            if data["time_zone"] and not rec.valid_zone(data["time_zone"]):
+            if data["time_zone"] and not valid_zone(data["time_zone"]):
                 raise HttpError(400, "Unknown time zone")
             e.time_zone = data["time_zone"]
         if "rrule" in data and data["rrule"] is not None and not e.recurrence_parent_id:
@@ -376,8 +379,8 @@ def _save(e):
 def list_events(request, start: datetime.datetime, end: datetime.datetime,
                 calendar: list[uuid.UUID] = Query([]), include_hidden: bool = False, q: str = "", tag: str = "",
                 include_cancelled: bool = False, include_inactive: bool = False):
-    tz = rec.zone(request.user.time_zone if rec.valid_zone(request.user.time_zone) else "")
-    start, end = _aware(start, tz), _aware(end, tz)
+    tz = preferences.zone(request.user)
+    start, end = aware(start, tz), aware(end, tz)
     if end <= start or end - start > datetime.timedelta(days=400):
         raise HttpError(400, "Pick a range of up to 400 days")
     # Inactive (disabled) calendars stay out of the normal view, but asking for one by id, or with

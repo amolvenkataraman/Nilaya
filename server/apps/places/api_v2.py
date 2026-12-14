@@ -17,7 +17,6 @@ from django.db import transaction
 from django.db.models import Count, Q
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404
-from django.utils import timezone
 from django.utils.text import slugify
 from ninja import Field, File, Form, Query, Router, Schema
 from ninja.errors import HttpError
@@ -27,6 +26,7 @@ from placewise.geo import distance as _distance
 from nilaya import registry
 from nilaya.apikeys.auth import allows_also
 from nilaya.sdk.signals import place_deleted
+from nilaya.users import preferences
 
 from .importers import ALTITUDE_LIMIT, CATEGORIES, STATUSES, _parse_geojson, _parse_kml
 from .models import Group, Place
@@ -398,7 +398,7 @@ def create_place(request, payload: PlaceIn):
     data = _clean(payload.dict())
     data["group"] = _own_group(request.user, data.pop("group_id"))
     if data["status"] == "visited" and not data["visited_on"]:
-        data["visited_on"] = timezone.localdate()
+        data["visited_on"] = preferences.local_date(request.user)
     return 201, Place.objects.create(**data)
 
 
@@ -419,7 +419,7 @@ def update_place(request, place_id: uuid.UUID, payload: PlacePatch):
     if data.get("status") is None:
         data.pop("status", None)  # status can't be cleared, only changed
     elif data["status"] == "visited" and "visited_on" not in data and not place.visited_on:
-        data["visited_on"] = timezone.localdate()
+        data["visited_on"] = preferences.local_date(request.user)
     for key, value in data.items():
         setattr(place, key, value)
     place.save()

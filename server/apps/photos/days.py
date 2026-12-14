@@ -10,7 +10,6 @@ from django.db.models import DateField, F, Func
 from nilaya.users import preferences
 
 
-user_tz = preferences.zone
 
 
 class LocalDay(Func):
@@ -39,23 +38,25 @@ class LocalDay(Func):
 
 def photo_day(user, tz=None, field="date_taken"):
     """SQL expression: the user's day each photo belongs to."""
-    return LocalDay(field, tz or user_tz(user), preferences.day_offset(user))
+    return LocalDay(field, tz or preferences.zone(user), preferences.day_offset(user))
 
 
 def day_range(user, start: datetime.date, end: datetime.date, tz=None):
     """[from, to) covering the user's days start..end (inclusive), for an indexed date_taken filter."""
-    return preferences.day_bounds(user, start, tz or user_tz(user), days=(end - start).days + 1)
+    return preferences.day_bounds(user, start, tz or preferences.zone(user), days=(end - start).days + 1)
 
 
 @functools.lru_cache(maxsize=64)
 def same_zone(a: str, b: str) -> bool:
     """Whether two zone names keep the same clock: one zone under two names (Canada/Eastern is a link to
     America/Toronto) has the same tz data. Unknown names are only the same as themselves."""
-    import pytz
+    from importlib.resources import files
     if a == b:
         return True
+    if not (preferences.valid_zone(a) and preferences.valid_zone(b)):  # also keeps the names inside the data
+        return False
+    data = files("tzdata").joinpath("zoneinfo")
     try:
-        with pytz.open_resource(a) as fa, pytz.open_resource(b) as fb:
-            return fa.read() == fb.read()
+        return data.joinpath(*a.split("/")).read_bytes() == data.joinpath(*b.split("/")).read_bytes()
     except (OSError, ValueError):
         return False

@@ -12,6 +12,7 @@ from nilaya.colours import validate_hex
 from nilaya.sdk.models import Member as SdkMember
 from nilaya.sdk.models import uuid_pk
 from nilaya.users.models import User
+from nilaya.users.preferences import zone_named
 
 from . import recurrence as rec
 
@@ -119,7 +120,7 @@ class Calendar(models.Model):
 
     @property
     def tz(self):
-        return rec.zone(self.time_zone)
+        return zone_named(self.time_zone)
 
     def role_of(self, user, member=None):
         """'owner', 'admin', 'viewer' (from the user's member row; the owner always has the owner role), or None."""

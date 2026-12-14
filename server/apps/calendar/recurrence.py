@@ -15,10 +15,10 @@ import datetime as dt
 import logging
 import re
 from functools import lru_cache
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dateutil.rrule import rrulestr
-from django.conf import settings
+
+from nilaya.users.preferences import zone_named
 
 log = logging.getLogger(__name__)
 
@@ -52,26 +52,9 @@ _MONTH_DAYS = (31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31)  # Feb 29 happens
 _PROBE_YEAR = 9943  # "does it ever happen" probes run from here to year 9999: two 28-year calendar cycles
 
 
-@lru_cache(maxsize=128)
-def zone(name=None):
-    """ZoneInfo for an IANA name; blank/unknown → settings.TIME_ZONE."""
-    try:
-        return ZoneInfo(name or settings.TIME_ZONE)
-    except (ZoneInfoNotFoundError, ValueError, TypeError):
-        return ZoneInfo(settings.TIME_ZONE)
-
-
 def event_zone(ev):
     """The zone a series repeats in: the event's own (kept from imports), else its calendar's."""
-    return zone(ev.time_zone) if getattr(ev, "time_zone", "") else ev.calendar.tz
-
-
-def valid_zone(name):
-    try:
-        ZoneInfo(name)
-        return True
-    except (ZoneInfoNotFoundError, ValueError, TypeError):
-        return False
+    return zone_named(ev.time_zone) if getattr(ev, "time_zone", "") else ev.calendar.tz
 
 
 def local_midnight(day, tz):
@@ -88,11 +71,11 @@ def parse_moment(value, tz=None):
     if isinstance(value, dt.datetime):
         d = value
     elif isinstance(value, dt.date):
-        return local_midnight(value, tz or zone())
+        return local_midnight(value, tz or zone_named())
     else:
         s = str(value).strip()
         if len(s) == 10:
-            return local_midnight(dt.date.fromisoformat(s), tz or zone())
+            return local_midnight(dt.date.fromisoformat(s), tz or zone_named())
         d = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
     if d.tzinfo is None:
         d = d.replace(tzinfo=tz or UTC)
@@ -449,7 +432,7 @@ def _describe(rule, tz):
         text += f", {p['COUNT']} times"
     if "UNTIL" in p:
         try:
-            u = dt.datetime.strptime(p["UNTIL"], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC).astimezone(tz or zone())
+            u = dt.datetime.strptime(p["UNTIL"], "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC).astimezone(tz or zone_named())
             text += f" until {u:%b} {u.day}, {u.year}"
         except ValueError:
             pass

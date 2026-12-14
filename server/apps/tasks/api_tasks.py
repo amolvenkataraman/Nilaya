@@ -14,6 +14,7 @@ from ninja.errors import HttpError
 from nilaya import registry
 from nilaya.ids import uuid7
 from nilaya.users.models import User
+from nilaya.users import preferences
 
 from . import service as svc
 from .api_helpers import (
@@ -110,7 +111,7 @@ def create_task(request, payload: TaskIn):
 @router.post("/quick", response={201: TaskOut}, summary="Quick add: 'Pay rent tomorrow 5pm *bills +Home !3 every month'")
 def quick_add(request, payload: QuickIn):
     user = request.user
-    p = svc.parse_quick_add(payload.text, svc.user_tz(user))
+    p = svc.parse_quick_add(payload.text, preferences.zone(user))
     project_id = payload.project_id
     if p["project"]:
         match = svc.accessible_projects(user).filter(name__iexact=p["project"], archived=False).first()
@@ -209,7 +210,7 @@ def _bulk_update(user, ids, payload, now):
         raise HttpError(400, "Unknown label")
     if payload.due is not None or payload.clear_due:
         fields["due_at"] = payload.due
-    tz = svc.user_tz(user)
+    tz = preferences.zone(user)
     through = Task.labels.through
     for chunk in _chunks(ids):
         Task.objects.filter(id__in=chunk).update(**fields, updated_at=now)
@@ -218,7 +219,7 @@ def _bulk_update(user, ids, payload, now):
             for t in rows:
                 local = t.due_at.astimezone(tz) if t.due_at else None
                 hm = (local.hour, local.minute) if local and (local.hour, local.minute) != (23, 59) else (23, 59)
-                t.due_at = svc._localize(tz, datetime.datetime.combine(payload.due_day, datetime.time(*hm)))
+                t.due_at = preferences.localize(tz, datetime.datetime.combine(payload.due_day, datetime.time(*hm)))
             Task.objects.bulk_update(rows, ["due_at"])
         if "due_at" in fields or payload.due_day is not None:
             for t in Task.objects.filter(id__in=chunk, reminders__isnull=False).distinct().prefetch_related("reminders"):
