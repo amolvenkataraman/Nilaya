@@ -17,7 +17,7 @@ Calendar, tasks, habits, contacts, photos, places and notifications for a family
 
 <p align="center"><img alt="Nilaya home dashboard: today's agenda, tasks, a weekly time chart, habits and quick links" src="docs/screenshots/home-light-desktop.png" width="900"></p>
 
-**Nilaya** (निलय, *ni-LAI-yuh*) is Sanskrit for "home" or "abode". In the code it's still **Comptech**, the name I picked at 12: it runs through the Django project, the database and every module, so only the visible product is Nilaya.
+**Nilaya** (निलय, *ni-LAI-yuh*) is Sanskrit for "home" or "abode". Until 3.0 the code was called **Comptech**, the name I picked at 12; 3.0 renamed it throughout.
 
 ## What it is
 
@@ -55,9 +55,9 @@ That history is the point. Think of it as proof of age on an art piece: here's [
 
 <sub>Fictional data. [More screenshots](docs/SCREENSHOTS.md) · [every app through the years](docs/SCREENSHOTS-HISTORY.md).</sub>
 
-Everything works on a phone too, and every app has a typed API (`/api/v2/`) with per-app keys and guides written for developers and AI agents.
+Everything works on a phone too, and every app has a typed API (`/api/v3/`) with per-app keys and guides written for developers and AI agents.
 
-**Pick your apps:** run only the apps you want, for example just Calendar or just Photos, with `manage.py app disable photos`. A switched-off app's pages, API, feeds, reminders and background jobs aren't there, and its data stays for when it's back. See [docs/APPS.md](docs/APPS.md).
+**Pick your apps:** run only the apps you want, for example just Calendar or just Photos, with `manage.py app disable photos`. A switched-off app's pages, API, feeds, reminders and background jobs aren't there, and its data stays for when it's back. Apps you write install the same way (`manage.py app install`), on an MIT-licensed SDK; [examples/bookmarks](examples/bookmarks) is a complete one. See [docs/APPS.md](docs/APPS.md).
 
 ## What it stands for
 
@@ -81,8 +81,8 @@ This is an **opinionated** project. It was shaped around how one family actually
 
 ## Hardware
 
-- **Storage can be tiered.** Put the database and thumbnails on an SSD and the original photos on a large HDD (`PRIVATE_ROOT` and `PHOTOS_ROOT` in `Comptech/settings.py`).
-- **Compute is flexible**, from a small single-board computer to a big server. Heavy features are optional: object detection (PyTorch) is switched off with `PHOTOS_AI_INDEX_ON_INGEST = False`. The offline place-name service uses about 2 GB of RAM with the full data packs.
+- **Storage can be tiered.** Put the database and thumbnails on an SSD and the original photos on a large HDD (`[paths] private` and `photos` in `nilaya.toml`).
+- **Compute is flexible**, from a small single-board computer to a big server. Heavy features are optional: object detection (PyTorch) is switched off with `[photos] index_on_ingest = false`. The offline place-name service uses about 2 GB of RAM with the full data packs.
 
 ## Try it locally
 
@@ -96,23 +96,23 @@ localdev/run.sh                   # http://127.0.0.1:8000  (login: amol / locald
 
 ## Self-hosting
 
-Production runs on one Linux server: Postgres 14+, Redis, Django under Daphne, a Celery worker and beat, and the placewise place-name service, behind nginx. Site-specific values and secrets live in untracked files.
+Production runs on one Linux server: Postgres 14+, Redis, Django under Daphne, a Celery worker and beat, and the placewise place-name service, behind nginx. Site-specific values live in one `nilaya.toml`, secrets in a folder of files next to it.
 
 - [docs/UPGRADING.md](docs/UPGRADING.md): server files and settings, the upgrade routine, and one-time steps by version.
-- [`nginx.conf`](nginx.conf): a template with the caching, HTTP/2 and signed-URL rules.
+- [docs/v3/CUTOVER.md](docs/v3/CUTOVER.md): moving a v2 server to 3.0.
+- [`deploy/`](deploy): the start script, a config template, and an nginx template with the caching, HTTP/2 and signed-URL rules.
 
 ## Roadmap
 
 Planned, not built:
 
 - **Structured photo search:** objects, places, people and dates together. No whole-photo embeddings; text in photos (OCR) may come later as an option, never a default.
-- **Extensions:** git-ignored folders for your own code (calendar sources, parsers), loaded at start-up and untouched by updates.
 - **Phone apps**, location history (OwnTracks), a journal, finances and health, and a local copy of the map tiles.
-- **Nilaya 3:** this app upgraded into a complete platform: plugins, apps and integrations built on an MIT-licensed SDK, federation between paired servers (off by default), container images and one config file. See [What's next](docs/HISTORY.md#whats-next).
+- **After 3.0:** federation between paired servers (off by default), container images, and more of the SDK for apps you write. See [What's next](docs/HISTORY.md#whats-next).
 
 ## Documentation
 
-[docs/README.md](docs/README.md) is the index: architecture, data models, upgrading, screenshots, [history](docs/HISTORY.md) and [screenshots through the years](docs/SCREENSHOTS-HISTORY.md). On a running server, the API reference is at `/api/v2/docs` and each app's guide at `/api/v2/<app>/guide.md`.
+[docs/README.md](docs/README.md) is the index: architecture, data models, upgrading, screenshots, [history](docs/HISTORY.md) and [screenshots through the years](docs/SCREENSHOTS-HISTORY.md). On a running server, the API reference is at `/api/v3/docs` and each app's guide at `/api/v3/<app>/guide.md`.
 
 ## How AI was (and wasn't) used
 
