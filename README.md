@@ -108,7 +108,7 @@ Planned, not built:
 - **Structured photo search:** objects, places, people and dates together. No whole-photo embeddings; text in photos (OCR) may come later as an option, never a default.
 - **Extensions:** git-ignored folders for your own code (calendar sources, parsers), loaded at start-up and untouched by updates.
 - **Phone apps**, location history (OwnTracks), a journal, finances and health, and a local copy of the map tiles.
-- **V2, "Memex":** a modular rewrite, planned separately.
+- **Nilaya 3:** this app upgraded into a complete platform: plugins, apps and integrations built on an MIT-licensed SDK, federation between paired servers (off by default), container images and one config file. See [What's next](docs/HISTORY.md#whats-next).
 
 ## Documentation
 

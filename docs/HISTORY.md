@@ -65,7 +65,7 @@ Every major version, rendered from its own commit: **[Screenshots through the ye
 | 2026-12-03 | HEIF photos from iPhones and Sony and Canon cameras (`a8acd42`) |
 | 2026-12-09 | Object tags from D-FINE-N on ONNX Runtime replace ultralytics YOLO (`0210d53`); **pick your apps** (`6fc5a36`); usernames ready to be `username@domain` addresses (`4909657`) |
 | 2026-12-09 → 14 | **Faces** grouped into people and linked to contacts; **Screenshots** as their own part of Photos |
-| Next | **Memex**, a modular V2, planned separately |
+| Next | **Nilaya 3**: this app upgraded into a complete platform for a family's own apps |
 
 ```mermaid
 gantt
@@ -261,7 +261,7 @@ Then nine months of quiet.
 
 ### June to September: polish and superlatives
 
-- **2026-06-03**, PR #8: a "Codebase Inventory & Rewrite Brief", a full feature inventory meant as the spec for a from-scratch rewrite. An early step towards Memex.
+- **2026-06-03**, PR #8: a "Codebase Inventory & Rewrite Brief", a full feature inventory meant as the spec for a from-scratch rewrite. There was never a rewrite: what the brief taught went into upgrading this codebase instead.
 - **2026-06-28**, **blur scores** and perceptual hashes for quality and duplicate detection, and an `index_photos` command.
 - **2026-07-14**, PR #9: the original per-photo "dot" heat map returns beside the blob heat map, with a single-day filter.
 - **2026-07-31**, the **Superlatives** page: biggest, furthest, busiest days and more.
@@ -345,9 +345,15 @@ Going public raised the bar: every dependency's licence checked, every outbound 
 
 ## What's next
 
-V1 is being kept fast, safe and pleasant until its successor, **Memex**, is ready: a modular platform with a lean core, apps you install separately, and search across apps. The June 2026 rewrite brief and the V2 API's agent guides make V1's data easy to carry forward.
+There won't be a separate successor. For a while the plan was a from-scratch rewrite, called Memex; instead, this app is being upgraded into the complete platform. **Nilaya 3**, planned for 2027, keeps everything here and every family's data, and adds:
 
-If V1's story has a moral, it's that the ship of Theseus does sail. Docket's `calendar.js` became a calendar with shared roles, sync and insights, and the calendar's todos grew into a Tasks app. A hackathon photo indexer became a library you can search for "dog" across fifteen years of videos. Whatever Memex turns out to be, it will probably have a little Docket in it too.
+- **A platform to build on.** Three kinds of add-on, by how much they own: *plugins* (logic only, using an app's own plugin SDK), *apps* (their own tables and pages, lightly sandboxed, and the bigger ones installable on their own too) and *integrations* (separate programs that sign in through Nilaya and exchange data with it). The SDK is MIT-licensed, so anyone can build on it under any licence, paid ones included.
+- **Federation.** Paired Nilaya servers, paired only by their admins, share calendars, tasks and then photos between families and friends. It's off unless you switch it on.
+- **Easier to run.** Container images as the main way to install, settings in one config file, real version numbers with breaking changes only in major versions, each with an upgrade script.
+
+The hard parts, sign-in, sharing, a family's data and imports from everywhere, are already done; Nilaya 3 opens them up for others to build on.
+
+If this story has a moral, it's that the ship of Theseus does sail. Docket's `calendar.js` became a calendar with shared roles, sync and insights, and the calendar's todos grew into a Tasks app. A hackathon photo indexer became a library you can search for "dog" across fifteen years of videos. Nilaya 3 will be the same ship again, plank by plank, and it will still have a little Docket in it.
 
 ## The apps that didn't make it
 
