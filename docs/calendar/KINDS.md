@@ -19,13 +19,13 @@ location, status, show-as (transparency), time zone, kind, times and dates, repe
 (for changed occurrences) which occurrence it replaces. People may change only what a sync never writes,
 `synced_editable` in `calendar_kinds.json`:
 
-`category_id`/`category`, `colour`, `icon`, `tags`, `visibility`, `meeting_url`, `place_id`, `reminders`,
-`completed`, `priority`, and its attendees.
+`category_id`, `colour`, `icon`, `tags`, `visibility`, `meeting_url`, `place_ref`, `reminders`, `priority`, and its
+attendees.
 
-The server enforces this on every write path (`scheduler/api_events.py`): `PATCH` with any other field is 403 (so is
+The server enforces this on every write path (`apps/calendar/api_events.py`): `PATCH` with any other field is 403 (so is
 drag/resize, which sends times), `DELETE` is 403, a synced series changes only as a whole (`scope=all`) or where the
 source itself changed an occurrence, and events can't be moved into or created in a subscribed or generated calendar.
-Duplicating a synced event makes an ordinary event of your own. Disconnecting a calendar (`calendar_type: 0`) makes
+Duplicating a synced event makes an ordinary event of your own. Disconnecting a calendar (`source: ""`) makes
 its events fully yours.
 
 Every event in a list or detail carries `access` for the caller: `full`, `limited` (synced) or `none` (no edit rights,

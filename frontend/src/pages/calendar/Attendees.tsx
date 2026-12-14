@@ -9,7 +9,7 @@ import { useAttendeeMutations, useContactSearch } from './api'
 import { pillSm } from './chips'
 import { WITH } from './layers'
 
-export type AttendeeDraft = { contact_id?: string; name: string; email: string; rsvp?: Attendee['rsvp'] }
+export type AttendeeDraft = { contact_ref?: string; name: string; email: string; rsvp?: Attendee['rsvp'] }
 const RSVP: [Attendee['rsvp'], string][] = [
   ['needs_action', 'Invited'],
   ['accepted', 'Going'],
@@ -78,7 +78,7 @@ export function Attendees({
           </li>
         ))}
         {pending.map((a) => (
-          <li key={`p${a.contact_id ?? ''}${a.email}${a.name}`} className={row}>
+          <li key={`p${a.contact_ref ?? ''}${a.email}${a.name}`} className={row}>
             <span className="min-w-0 flex-auto truncate">
               {a.name || a.email}
               <span className="text-xs text-muted"> · added when saved</span>
@@ -122,7 +122,7 @@ export function Attendees({
                 role="option"
                 aria-selected="false"
                 className="flex w-full items-center gap-2 rounded-sm border-0 bg-transparent px-2 py-1.5 text-left text-sm text-fg hover:bg-hover"
-                onClick={() => pick({ contact_id: c.id, name: c.name, email: c.email })}
+                onClick={() => pick({ contact_ref: c.id, name: c.name, email: c.email })}
               >
                 <Icon name="user" size={13} />
                 <span className="min-w-0 truncate">{c.name}</span>

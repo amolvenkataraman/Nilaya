@@ -1,4 +1,3 @@
-import datetime
 import uuid
 
 from django.db import IntegrityError, models
@@ -68,24 +67,6 @@ class NotificationChannel(models.Model):
 
     def __str__(self):
         return f"{self.get_kind_display()} '{self.name}' for {self.user.username}"
-
-
-class ReminderSettings(models.Model):
-    """Automatic reminders (sent through the notifications above). 0 minutes = off."""
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="reminder_settings")
-    event_minutes = models.PositiveIntegerField(default=15)      # before timed events start
-    deadline_minutes = models.PositiveIntegerField(default=1440)  # before calendar deadlines/assignments
-    todo_minutes = models.PositiveIntegerField(default=60)       # before todos are due (if they have no own reminders)
-    daily_agenda = models.BooleanField(default=False)            # a morning summary of the day
-    agenda_time = models.TimeField(default=datetime.time(7, 30))
-    deadlines_to_todos = models.BooleanField(default=False)      # copy upcoming calendar deadlines into the Inbox
-
-    def __str__(self):
-        return f"Reminder settings for {self.user.username}"
-
-    @classmethod
-    def for_user(cls, user):
-        return cls.objects.get_or_create(user=user)[0]
 
 
 class SentReminder(models.Model):

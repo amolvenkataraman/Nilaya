@@ -24,7 +24,7 @@ export interface SidebarProps {
   mini: { date: Date; today: Date; onDate: (d: Date) => void }
   calendars?: Calendar[]
   /** Disabled calendars whose events are shown anyway. */
-  peek: { ids: number[]; toggle: (id: number) => void }
+  peek: { ids: string[]; toggle: (id: string) => void }
   show: {
     tasks: boolean
     setTasks: (v: boolean) => void
@@ -48,8 +48,8 @@ const act = (close: () => void, fn: () => void) => () => {
 export function CalendarSidebar({ mini, calendars, peek, show, view, open, refresh }: SidebarProps) {
   const toggle = useSetVisible()
   const mark = useReadable()
-  const mine = (calendars ?? []).filter((c) => c.role !== 'subscriber')
-  const other = (calendars ?? []).filter((c) => c.role === 'subscriber')
+  const mine = (calendars ?? []).filter((c) => c.role !== 'viewer')
+  const other = (calendars ?? []).filter((c) => c.role === 'viewer')
   const list = (cals: Calendar[]) =>
     cals.map((c) => (
       <div key={c.id} className="group relative flex items-center">

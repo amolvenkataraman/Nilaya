@@ -63,29 +63,29 @@ export function rangeTitle(view: CalView, date: Date, days = 7, weekStart: WeekS
   return `${fmtDate(start, { month: 'short', year: 'numeric' })} – ${fmtDate(last, { month: 'short', year: 'numeric' })}`
 }
 
-/** An all-day event's local days from its date-only fields ([start_date, end_date), end exclusive).
+/** An all-day event's local days from its date-only fields ([start_on, end_on), end exclusive).
  *  These are calendar dates, never converted from instants: in a browser outside the calendar's
  *  zone the instants fall on other days. Null when the event isn't all-day or has no dates. */
-export function allDayRange(e: Pick<CalEvent, 'all_day' | 'start_date' | 'end_date'>): { first: Date; last: Date } | null {
-  if (!e.all_day || !e.start_date) return null
-  const first = parseDayKey(e.start_date)
-  return { first, last: e.end_date && e.end_date > e.start_date ? addDays(parseDayKey(e.end_date), -1) : first }
+export function allDayRange(e: Pick<CalEvent, 'kind' | 'start_on' | 'end_on'>): { first: Date; last: Date } | null {
+  if (e.kind !== 'all_day' || !e.start_on) return null
+  const first = parseDayKey(e.start_on)
+  return { first, last: e.end_on && e.end_on > e.start_on ? addDays(parseDayKey(e.end_on), -1) : first }
 }
 
 /** The day key an event is filed under (its first day; timed events by the display zone's date). */
 export const eventDayKey = (e: CalEvent, tz?: Zone) =>
-  e.all_day && e.start_date ? e.start_date : zoneDayKey(new Date(e.start).getTime(), tz)
+  e.kind === 'all_day' && e.start_on ? e.start_on : zoneDayKey(new Date(e.start_at).getTime(), tz)
 
 /** All-day events and multi-day timed events cover every day they touch; [start, end) with end exclusive.
  *  Timed events by their dates in the display zone; all-day events by their own dates, in any zone. */
 export function eventDays(e: CalEvent, tz?: Zone): { first: Date; last: Date } {
   const dates = allDayRange(e)
   if (dates) return dates
-  const s = new Date(e.start).getTime()
+  const s = new Date(e.start_at).getTime()
   const first = zoneDay(s, tz)
-  if (!e.end) return { first, last: first }
+  if (!e.end_at) return { first, last: first }
   // Exclusive end: an event ending exactly at midnight doesn't touch the next day.
-  return { first, last: zoneDay(Math.max(s, new Date(e.end).getTime() - 1), tz) }
+  return { first, last: zoneDay(Math.max(s, new Date(e.end_at).getTime() - 1), tz) }
 }
 
 /** Events per day key (in the display zone), sorted: all-day first, then by start time. */
@@ -103,9 +103,9 @@ export function eventsByDay(events: CalEvent[], tz?: Zone): Map<string, CalEvent
   for (const list of map.values()) {
     list.sort(
       (a, b) =>
-        Number(b.all_day) - Number(a.all_day) ||
-        (a.all_day ? (a.start_date ?? '').localeCompare(b.start_date ?? '') : 0) ||
-        a.start.localeCompare(b.start) ||
+        Number(b.kind === 'all_day') - Number(a.kind === 'all_day') ||
+        (a.kind === 'all_day' ? (a.start_on ?? '').localeCompare(b.start_on ?? '') : 0) ||
+        a.start_at.localeCompare(b.start_at) ||
         a.name.localeCompare(b.name),
     )
   }

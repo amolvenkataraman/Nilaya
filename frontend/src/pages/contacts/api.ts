@@ -10,13 +10,13 @@ export type Address = Schemas['Address-Output']
 export type ProfileLink = Schemas['ProfileLink']
 export type Link = Schemas['Link-Output']
 export type CustomField = Schemas['CustomField-Output']
-export type PersonBrief = Schemas['PersonBrief']
+export type ContactBrief = Schemas['ContactBrief']
 export type Interaction = Schemas['InteractionOut']
 export type Relationship = Schemas['RelationshipOut']
 /** The full record without history (also what GET duplicates returns per side). */
-export type PersonFull = Schemas['ContactsPersonOut']
-export type PersonDetail = Schemas['PersonDetail']
-export type PersonIn = Schemas['PersonIn']
+export type ContactFull = Schemas['ContactOut']
+export type ContactDetail = Schemas['ContactDetail']
+export type ContactIn = Schemas['ContactIn']
 export type Tag = Schemas['TagOut']
 export type ContactStats = Schemas['ContactsStatsOut']
 // GET /contacts/meta: untyped on the server.
@@ -77,19 +77,19 @@ export const usePeople = (params: { q?: string; filter?: Filter; tag?: string; g
   useQuery({
     // `limit` is part of the key so the calendar's 8-result attendee search never fills this list.
     queryKey: contactKeys.list({ ...params, limit: 500 }),
-    queryFn: ({ signal }) => get<{ items: PersonBrief[]; total: number }>('contacts/', { ...params, limit: 500 }, signal),
+    queryFn: ({ signal }) => get<{ items: ContactBrief[]; total: number }>('contacts/', { ...params, limit: 500 }, signal),
     placeholderData: keepPreviousData,
   })
 /** Small name search (relationship picker); same key and size as the calendar's attendee search. */
 export const usePeopleSearch = (q: string) =>
   useQuery({
     queryKey: contactKeys.list({ q, filter: undefined, tag: undefined, sort: 'name' }),
-    queryFn: ({ signal }) => get<{ items: PersonBrief[] }>('contacts/', { q, sort: 'name', limit: 8 }, signal),
+    queryFn: ({ signal }) => get<{ items: ContactBrief[] }>('contacts/', { q, sort: 'name', limit: 8 }, signal),
     enabled: q.length >= 2,
     staleTime: 60_000,
   })
 export const personQuery = (id: string) =>
-  queryOptions({ queryKey: contactKeys.person(id), queryFn: ({ signal }) => get<PersonDetail>(`contacts/${id}`, undefined, signal) })
+  queryOptions({ queryKey: contactKeys.person(id), queryFn: ({ signal }) => get<ContactDetail>(`contacts/${id}`, undefined, signal) })
 export const usePerson = (id: string | null) => useQuery({ ...personQuery(id ?? ''), enabled: !!id })
 // Meta, tags and stats: fetched together (first load, or invalidating ['contacts']) they cost one
 // GET /contacts/overview; refetched alone, each uses its own endpoint.
@@ -112,8 +112,8 @@ export const useDuplicates = () =>
 export function useSavePerson(toastErrors = true) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, body }: { id?: string; body: PersonIn }) =>
-      id ? patch<PersonDetail>(`contacts/${id}`, body) : post<PersonDetail>('contacts/', body),
+    mutationFn: ({ id, body }: { id?: string; body: ContactIn }) =>
+      id ? patch<ContactDetail>(`contacts/${id}`, body) : post<ContactDetail>('contacts/', body),
     onSuccess: (p) => {
       qc.setQueryData(contactKeys.person(p.id), p)
       refresh(qc, p.id)
@@ -146,7 +146,7 @@ export function useBulkDelete() {
 
 export function useAvatar(personId: string) {
   const qc = useQueryClient()
-  const done = (p: PersonDetail) => {
+  const done = (p: ContactDetail) => {
     avatarVersion.set(p.id, Date.now())
     qc.setQueryData(contactKeys.person(p.id), p)
     refresh(qc, p.id)
@@ -155,12 +155,12 @@ export function useAvatar(personId: string) {
     mutationFn: (file: File) => {
       const fd = new FormData()
       fd.append('file', file)
-      return upload<PersonDetail>(`contacts/${personId}/avatar`, fd)
+      return upload<ContactDetail>(`contacts/${personId}/avatar`, fd)
     },
     onSuccess: done,
   })
   const remove = useMutation({
-    mutationFn: () => api<PersonDetail>(`contacts/${personId}/avatar`, { method: 'DELETE' }),
+    mutationFn: () => api<ContactDetail>(`contacts/${personId}/avatar`, { method: 'DELETE' }),
     onSuccess: done,
   })
   return { set, remove }
@@ -226,7 +226,7 @@ export function useMerge() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: { keep_id: string; other_id: string; fields: Record<string, 'keep' | 'other'> }) =>
-      post<PersonDetail>('contacts/merge', body),
+      post<ContactDetail>('contacts/merge', body),
     onSuccess: (p, v) => {
       qc.removeQueries({ queryKey: contactKeys.person(v.other_id) })
       qc.setQueryData(contactKeys.person(p.id), p)
@@ -251,14 +251,14 @@ export function useRenameTag() {
   const qc = useQueryClient()
   return useMutation({
     meta: { errorMessage: () => null }, // shown in the form
-    mutationFn: ({ id, name }: { id: number; name: string }) => patch<Tag>(`contacts/tags/${id}`, { name }),
+    mutationFn: ({ id, name }: { id: string; name: string }) => patch<Tag>(`contacts/tags/${id}`, { name }),
     onSuccess: () => refresh(qc), // contacts show tag names, so every list and open person refreshes
   })
 }
 
 export function useDeleteTag() {
   const qc = useQueryClient()
-  return useMutation({ mutationFn: (id: number) => del(`contacts/tags/${id}`), onSuccess: () => refresh(qc) })
+  return useMutation({ mutationFn: (id: string) => del(`contacts/tags/${id}`), onSuccess: () => refresh(qc) })
 }
 
 // ---------------------------------------------------------------- merge several into one
@@ -267,8 +267,8 @@ export function useMergeMany() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ keep, others }: { keep: string; others: string[] }) => {
-      let out: PersonDetail | null = null
-      for (const other of others) out = await post<PersonDetail>('contacts/merge', { keep_id: keep, other_id: other, fields: {} })
+      let out: ContactDetail | null = null
+      for (const other of others) out = await post<ContactDetail>('contacts/merge', { keep_id: keep, other_id: other, fields: {} })
       return out!
     },
     onSuccess: (p, v) => {

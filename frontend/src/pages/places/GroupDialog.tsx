@@ -12,22 +12,21 @@ export function GroupDialog({
 }: {
   group: Partial<Group>
   onClose: () => void
-  onDeleted: (id: number) => void
+  onDeleted: (id: string) => void
   onCreated: (g: Group) => void
 }) {
   const [name, setName] = useState(group.name ?? '')
   const [description, setDescription] = useState(group.description ?? '')
-  const [isPublic, setPublic] = useState(!!group.is_public)
+  const [isPublic, setPublic] = useState(!!group.public)
   const [confirm, setConfirm] = useState(false)
   const save = useSaveGroup()
   const remove = useDeleteGroup()
   const editing = group.id != null
-  const dirty =
-    !save.isPending && (name !== (group.name ?? '') || description !== (group.description ?? '') || isPublic !== !!group.is_public)
+  const dirty = !save.isPending && (name !== (group.name ?? '') || description !== (group.description ?? '') || isPublic !== !!group.public)
   const submit = () => {
     if (!name.trim()) return
     save.mutate(
-      { id: group.id, body: { name: name.trim(), description: description.trim(), is_public: isPublic } },
+      { id: group.id, body: { name: name.trim(), description: description.trim(), public: isPublic } },
       {
         onSuccess: (g) => {
           onClose()

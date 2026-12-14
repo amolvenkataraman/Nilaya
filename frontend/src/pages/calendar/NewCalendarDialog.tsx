@@ -29,7 +29,7 @@ export default function NewCalendarDialog({ onClose, onCreated }: { onClose: () 
   const [name, setName] = useState('')
   const [colour, setColour] = useState(CAL_COLOURS[0])
   const [icon, setIcon] = useState('calendar')
-  const [type, setType] = useState<SourceType>(1)
+  const [type, setType] = useState<SourceType>('ics')
   const [url, setUrl] = useState('')
   const [auto, setAuto] = useState(true)
   const [back, setBack] = useState(1)
@@ -48,7 +48,7 @@ export default function NewCalendarDialog({ onClose, onCreated }: { onClose: () 
         kind,
         sync: linked
           ? {
-              calendar_type: type,
+              source: type,
               calendar_url: url.trim(),
               auto_sync: auto,
               ...(subscribing ? {} : { sync_past_months: back, sync_future_months: ahead }),

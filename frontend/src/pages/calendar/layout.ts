@@ -40,13 +40,13 @@ export function layoutDay(events: CalEvent[], day: Date, tz?: Zone): Placed[] {
   const dayStart = dayStartIn(day, tz)
   const dayEnd = dayStartIn(addDays(day, 1), tz)
   const items = events
-    .filter((e) => !e.all_day)
+    .filter((e) => e.kind !== 'all_day')
     .map((e) => {
-      const s = new Date(e.start).getTime()
-      const en = e.end ? new Date(e.end).getTime() : s
+      const s = new Date(e.start_at).getTime()
+      const en = e.end_at ? new Date(e.end_at).getTime() : s
       const startMin = wallMin(s, dayStart, dayEnd, tz)
       const endMin = wallMin(Math.max(en, s), dayStart, dayEnd, tz)
-      return { event: e, startMin, endMin: Math.max(endMin, startMin + (e.end ? 20 : 30)), raw: [s, en] as const }
+      return { event: e, startMin, endMin: Math.max(endMin, startMin + (e.end_at ? 20 : 30)), raw: [s, en] as const }
     })
     .filter((x) => x.raw[0] < dayEnd && (x.raw[1] > dayStart || x.raw[0] >= dayStart))
     .sort((a, b) => a.startMin - b.startMin || b.endMin - a.endMin)

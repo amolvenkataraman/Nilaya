@@ -6,7 +6,7 @@ import { toast } from '../../components/toast'
 import { Avatar, Button, Chip, QueryView, SkeletonRows } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { plural } from '../../lib/format'
-import { avatarSrc, useDismissDuplicate, useDuplicates, type DuplicatePair, type PersonFull } from './api'
+import { avatarSrc, useDismissDuplicate, useDuplicates, type DuplicatePair, type ContactFull } from './api'
 import { detailPane } from './detailPane'
 import { MergeDialog, MergeManyDialog } from './MergeDialogs'
 
@@ -29,8 +29,8 @@ function groupPairs(pairs: DuplicatePair[]): DuplicatePair[][] {
 }
 
 /** Everyone in a connected group, once each. */
-function groupPeople(g: DuplicatePair[]): PersonFull[] {
-  const seen = new Map<string, PersonFull>()
+function groupPeople(g: DuplicatePair[]): ContactFull[] {
+  const seen = new Map<string, ContactFull>()
   for (const p of g) for (const x of [p.a, p.b]) if (!seen.has(x.id)) seen.set(x.id, x)
   return [...seen.values()]
 }
@@ -41,7 +41,7 @@ export function DuplicatesPane({ onOpen, onBack }: { onOpen: (id: string) => voi
   const dupes = useDuplicates()
   const dismiss = useDismissDuplicate()
   const [merging, setMerging] = useState<DuplicatePair | null>(null)
-  const [mergingGroup, setMergingGroup] = useState<PersonFull[] | null>(null)
+  const [mergingGroup, setMergingGroup] = useState<ContactFull[] | null>(null)
   const groups = useMemo(() => groupPairs(dupes.data ?? []), [dupes.data])
   return (
     <section className={detailPane()} aria-label="Merge duplicates">
@@ -132,7 +132,7 @@ export function DuplicatesPane({ onOpen, onBack }: { onOpen: (id: string) => voi
   )
 }
 
-function PersonCell({ p, onOpen }: { p: PersonFull; onOpen: (id: string) => void }) {
+function PersonCell({ p, onOpen }: { p: ContactFull; onOpen: (id: string) => void }) {
   return (
     <button
       type="button"

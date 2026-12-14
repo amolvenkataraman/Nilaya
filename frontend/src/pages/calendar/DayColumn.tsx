@@ -118,13 +118,12 @@ function TimedEvent({
   dragging: boolean
 }) {
   const dur = endMin - startMin
-  const s = new Date(e.start)
+  const s = new Date(e.start_at)
   const deadline = e.kind === 'deadline'
   const short = dur < 45
-  const label = `${e.name}, ${deadline ? 'due ' : ''}${fmtTimeIn(s, tz)}${e.end ? ` to ${fmtTimeIn(new Date(e.end), tz)}` : ''}${e.location ? `, ${e.location}` : ''}`
+  const label = `${e.name}, ${deadline ? 'due ' : ''}${fmtTimeIn(s, tz)}${e.end_at ? ` to ${fmtTimeIn(new Date(e.end_at), tz)}` : ''}${e.location ? `, ${e.location}` : ''}`
   const icon = eventIcon(e)
   const cat = categoryName(e)
-  const done = e.completed && 'line-through'
   return (
     <button
       type="button"
@@ -136,7 +135,7 @@ function TimedEvent({
           ? 'h-5 justify-center bg-surface py-0 font-medium shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--c)_55%,var(--app-border))]'
           : 'bg-[color-mix(in_srgb,var(--c)_16%,var(--app-surface))] shadow-[inset_3px_0_0_var(--c),0_0_0_1px_var(--app-surface)] hover:bg-[color-mix(in_srgb,var(--c)_26%,var(--app-surface))]',
         !deadline && (short ? 'justify-center pt-px pb-0' : 'py-0.75'),
-        dragging ? 'opacity-35' : e.completed && 'opacity-60',
+        dragging && 'opacity-35',
         movable && 'cursor-grab',
         e.ghost && GHOST,
       )}
@@ -158,11 +157,11 @@ function TimedEvent({
     >
       {deadline ? (
         <span className="flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap">
-          <Icon name="flag" size={11} className="flex-none text-(--c)" /> <span className={cn('min-w-0 truncate', done)}>{e.name}</span>
+          <Icon name="flag" size={11} className="flex-none text-(--c)" /> <span className="min-w-0 truncate">{e.name}</span>
         </span>
       ) : short ? (
         <span className="flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap">
-          <span className={cn('min-w-0 truncate', done)}>
+          <span className="min-w-0 truncate">
             <strong>{e.name}</strong> <span className="text-muted">{fmtTimeIn(s, tz)}</span>
           </span>
         </span>
@@ -172,20 +171,19 @@ function TimedEvent({
             className={cn(
               'overflow-hidden font-semibold wrap-break-word [&_svg]:inline [&_svg]:align-[-1px]',
               dur < 80 ? 'line-clamp-1' : 'line-clamp-2',
-              done,
             )}
           >
             {icon && <Icon name={icon} size={11} />} {e.name}
             {e.recurring && <Icon name="repeat" size={10} />}
           </strong>
           <span className="max-w-full truncate font-normal text-muted tabular-nums">
-            {fmtTimeIn(s, tz)} – {e.end ? fmtTimeIn(new Date(e.end), tz) : ''}
+            {fmtTimeIn(s, tz)} – {e.end_at ? fmtTimeIn(new Date(e.end_at), tz) : ''}
           </span>
           {e.location && dur >= 75 && <span className="max-w-full truncate text-muted">{e.location}</span>}
           {cat && dur >= 100 && <span className="max-w-full truncate text-muted">{cat}</span>}
         </>
       )}
-      {!deadline && e.end && movable && zoneDayKey(s.getTime(), tz) === zoneDayKey(new Date(e.end).getTime() - 1, tz) && (
+      {!deadline && e.end_at && movable && zoneDayKey(s.getTime(), tz) === zoneDayKey(new Date(e.end_at).getTime() - 1, tz) && (
         <span
           data-resize
           className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize after:absolute after:bottom-0.5 after:left-1/2 after:-ml-2.5 after:h-0.5 after:w-5 after:rounded-[1px] after:bg-(--c) after:opacity-0 group-hover/ev:after:opacity-70"

@@ -39,7 +39,7 @@ export default function Dashboard() {
   const { openQuickAdd } = useGlobals()
 
   const summary: string[] = []
-  if (split?.soon) summary.push(`${split.soon.title} ${relTime(new Date(split.soon.start as string), now)}`)
+  if (split?.soon) summary.push(`${split.soon.title} ${relTime(new Date(split.soon.start_at as string), now)}`)
   if (split) summary.push(split.left ? `${plural(split.left, 'item')} left today` : 'Nothing else scheduled today')
   if (overview) {
     if (overview.today) summary.push(`${plural(overview.today, 'task')} due`)

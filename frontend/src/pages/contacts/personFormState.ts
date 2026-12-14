@@ -1,7 +1,7 @@
 // The contact form's state and how it becomes a request: every field the API stores, repeatable rows with a
 // stable key each (so React keeps focus while rows are added and removed), and the checks that run before
 // saving. Pure, so the conversion is tested without rendering the form.
-import type { Address, PersonDetail, PersonIn } from './api'
+import type { Address, ContactDetail, ContactIn } from './api'
 import { buildBirthday, parseBirthday } from './personFields'
 
 export type Row<T> = T & { _k: number }
@@ -33,7 +33,7 @@ export interface FormState {
   bYear: string
   bMonth: string
   bDay: string
-  anniversary: string
+  anniversary_on: string
   tags: string[]
   groups: string[]
   kit: number
@@ -46,7 +46,7 @@ export interface FormState {
 /** The form's content without row keys, for the unsaved-changes check. */
 export const snapshot = (f: FormState) => JSON.stringify(f, (k, v) => (k === '_k' ? undefined : v))
 
-export function initialForm(p: PersonDetail | null): FormState {
+export function initialForm(p: ContactDetail | null): FormState {
   const b = parseBirthday(p?.birthday)
   return {
     prefix: p?.prefix ?? '',
@@ -68,12 +68,12 @@ export function initialForm(p: PersonDetail | null): FormState {
     bYear: b?.year ?? '',
     bMonth: b?.month ?? '',
     bDay: b?.day ?? '',
-    anniversary: p?.anniversary ?? '',
+    anniversary_on: p?.anniversary_on ?? '',
     tags: p?.tags ?? [],
     groups: p?.groups ?? [],
     kit: p?.keep_in_touch_days ?? 0,
     favorite: p?.favorite ?? false,
-    username: p?.linked_user?.username ?? '',
+    username: p?.account?.username ?? '',
     how_met: p?.how_met ?? '',
     notes: p?.notes ?? '',
   }
@@ -87,7 +87,7 @@ export function formToPersonIn(
   f: FormState,
   linkedUsername: string,
   networkLabel: (key: string) => string,
-): { body: PersonIn } | { error: string } {
+): { body: ContactIn } | { error: string } {
   const t = (s: string) => s.trim()
   const strip = <T extends { _k: number }>(list: T[]) => list.map(({ _k, ...rest }) => rest)
   const birthday = buildBirthday(t(f.bYear), f.bMonth, t(f.bDay))
@@ -104,7 +104,7 @@ export function formToPersonIn(
     if (profiles[r.network]) return { error: `Only one ${networkLabel(r.network)} profile per contact.` }
     profiles[r.network] = t(r.handle)
   }
-  const body: PersonIn = {
+  const body: ContactIn = {
     prefix: t(f.prefix),
     first_name: t(f.first_name),
     middle_name: t(f.middle_name),
@@ -135,7 +135,7 @@ export function formToPersonIn(
       .map((c) => ({ key: t(c.key), value: t(c.value) }))
       .filter((c) => c.key),
     birthday,
-    anniversary: f.anniversary || null,
+    anniversary_on: f.anniversary_on || null,
     tags: f.tags,
     groups: f.groups,
     keep_in_touch_days: f.kit || null,

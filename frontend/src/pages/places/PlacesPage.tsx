@@ -42,7 +42,7 @@ import { usePlaceFilters } from './usePlaceFilters'
 import { WITH_PHOTOS } from './placeText'
 
 let focusSeq = 0
-const NEW_GROUP: Partial<Group> = { name: '', description: '', is_public: false }
+const NEW_GROUP: Partial<Group> = { name: '', description: '', public: false }
 /** A top-bar button whose label gives way to its icon on phones. */
 const label = 'max-md:hidden'
 const iconOnPhone = 'max-md:w-8 max-md:gap-0 max-md:px-0'
@@ -73,8 +73,8 @@ export default function PlacesPage() {
   const [groupDraft, setGroupDraft] = useState<Partial<Group> | null>(null)
   const [importing, setImporting] = useState(false)
 
-  const groupById = (id: number) => groups.data?.find((g) => g.id === id)
-  const turnOn = (id: number) => {
+  const groupById = (id: string) => groups.data?.find((g) => g.id === id)
+  const turnOn = (id: string) => {
     const g = groupById(id)
     if (g && !g.visible && !g.archived) setVisible.mutate({ id, visible: true })
   }
@@ -83,7 +83,7 @@ export default function PlacesPage() {
     const m = new Map((cats.data ?? []).map((c) => [c.key, c.label]))
     return (k: string) => m.get(k) ?? k
   }, [cats.data])
-  const groupName = (id: number) => groupById(id)?.name ?? ''
+  const groupName = (id: string) => groupById(id)?.name ?? ''
   const canEdit = (p: Pin) => !!groups.data?.some((g) => g.id === p.group_id && g.mine)
 
   const newPlace = (lat?: number, lon?: number, extra: Partial<Draft> = {}) => {
@@ -133,7 +133,7 @@ export default function PlacesPage() {
   const pinSel = everything.find((p) => p.id === selected) ?? null
   const oneSel = usePlace(selected)
   const sel: Place | null =
-    oneSel.data?.id === selected ? oneSel.data : pinSel ? { description: '', notes: '', altitude: null, updated_on: '', ...pinSel } : null
+    oneSel.data?.id === selected ? oneSel.data : pinSel ? { description: '', notes: '', altitude: null, updated_at: '', ...pinSel } : null
   /** Edit with every field: fetch the full place first (cached for a minute). */
   const editPlace = (p: Pin) => {
     if (p.description !== undefined && p.notes !== undefined) return setDraft({ ...p })

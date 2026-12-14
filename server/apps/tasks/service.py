@@ -9,10 +9,9 @@ from django.db import IntegrityError, transaction
 from django.db.models import F, Max, Q
 from django.utils import timezone
 
-from apps.calendar.models import Todo
 from nilaya.users.preferences import zone as user_tz  # the user's pytz zone: quick add and repeats localize with it
 
-from .models import Bucket, Label, Project, ProjectMember, Reminder
+from .models import Bucket, Label, Member, Project, Reminder, Task
 
 PRIORITIES = [(0, "None"), (5, "Low"), (10, "Medium"), (15, "High"), (20, "Urgent")]
 DEFAULT_BUCKETS = [("To do", False), ("Doing", False), ("Done", True)]
@@ -29,7 +28,7 @@ def priority_label(value):
 
 def _project_ids(user):
     """Ids of projects the user owns or is a member of, as a subquery (no join, no DISTINCT)."""
-    return Project.objects.filter(Q(owner=user) | Q(id__in=ProjectMember.objects.filter(user=user).values("project_id"))
+    return Project.objects.filter(Q(owner=user) | Q(id__in=Member.objects.filter(user=user).values("project_id"))
                                   ).values("id")
 
 
@@ -38,44 +37,48 @@ def accessible_projects(user):
 
 
 def project_role(user, project, members=None):
-    """2 = admin (owner), 1 = can edit, 0 = can view, None = no access. `members`: the project's members when
-    already loaded (a list's prefetch), read instead of querying."""
+    """"admin" (also the owner), "write", "read", or None = no access (Member.ROLES; compare with has_role).
+    `members`: the project's members when already loaded (a list's prefetch), read instead of querying."""
     if project.owner_id == user.id:
-        return ProjectMember.Role.ADMIN
+        return "admin"
     if members is not None:
         return next((m.role for m in members if m.user_id == user.id), None)
-    m = ProjectMember.objects.filter(project=project, user=user).first()
+    m = Member.objects.filter(project=project, user=user).first()
     return m.role if m else None
+
+
+def has_role(role, at_least):
+    """Whether a project role (or None) is at least `at_least` ("read" < "write" < "admin")."""
+    return Member.rank(role) >= Member.rank(at_least)
 
 
 def visible_tasks(user):
     """Tasks in projects you can open, your own loose tasks, and tasks assigned to you. A member removed
     from a project stops seeing the tasks they created there. Subqueries only, so no DISTINCT is needed."""
-    assigned = Todo.assignees.through.objects.filter(user_id=user.id).values("todo_id")
-    return Todo.objects.filter(Q(project_id__in=_project_ids(user)) | Q(user=user, project__isnull=True)
+    assigned = Task.assignees.through.objects.filter(user_id=user.id).values("task_id")
+    return Task.objects.filter(Q(project_id__in=_project_ids(user)) | Q(owner=user, project__isnull=True)
                                | Q(id__in=assigned))
 
 
-def can_view_task(user, todo):
-    if todo.project_id is None:
-        return todo.user_id == user.id or todo.assignees.filter(id=user.id).exists()
-    return project_role(user, todo.project) is not None or todo.assignees.filter(id=user.id).exists()
+def can_view_task(user, task):
+    if task.project_id is None:
+        return task.owner_id == user.id or task.assignees.filter(id=user.id).exists()
+    return project_role(user, task.project) is not None or task.assignees.filter(id=user.id).exists()
 
 
-def assignable_user_ids(todo):
+def assignable_user_ids(task):
     """Who a task can be assigned to: the project's owner and members (only the owner for a loose task)."""
-    if todo.project_id is None:
-        return {todo.user_id}
-    return {todo.project.owner_id, *ProjectMember.objects.filter(project_id=todo.project_id).values_list("user_id", flat=True)}
+    if task.project_id is None:
+        return {task.owner_id}
+    return {task.project.owner_id, *Member.objects.filter(project_id=task.project_id).values_list("user_id", flat=True)}
 
 
-def can_edit_task(user, todo):
+def can_edit_task(user, task):
     """Your own loose tasks; in a project, only while you can edit there (a creator who was made
     read-only or removed keeps no edit rights on what they created)."""
-    if todo.project_id is None:
-        return todo.user_id == user.id
-    role = project_role(user, todo.project)
-    return role is not None and role >= ProjectMember.Role.WRITE
+    if task.project_id is None:
+        return task.owner_id == user.id
+    return has_role(project_role(user, task.project), "write")
 
 
 # ---------------------------------------------------------------- projects
@@ -89,19 +92,19 @@ def create_project(owner, name, **fields):
 
 
 def ensure_inbox(user):
-    """Every user has one Inbox; todos made elsewhere (calendar, old API) land in it."""
+    """Every user has one Inbox; tasks made without a project (from the calendar, say) land in it."""
     inbox = Project.objects.filter(owner=user, is_inbox=True).first()
     if inbox is None:
         try:
             inbox = create_project(user, "Inbox", is_inbox=True, position=-1)
         except IntegrityError:  # a concurrent first request made it (tasks_one_inbox_per_user)
             inbox = Project.objects.get(owner=user, is_inbox=True)
-    orphans = Todo.objects.filter(user=user, project__isnull=True)
+    orphans = Task.objects.filter(owner=user, project__isnull=True)
     if orphans.exists():
         first = inbox.buckets.filter(is_done=False).first()
         done = inbox.buckets.filter(is_done=True).first()
-        orphans.filter(completed=False).update(project=inbox, bucket=first)
-        orphans.filter(completed=True).update(project=inbox, bucket=done)
+        orphans.filter(done=False).update(project=inbox, bucket=first)
+        orphans.filter(done=True).update(project=inbox, bucket=done)
     return inbox
 
 
@@ -118,29 +121,29 @@ UNDO_REPEAT_WINDOW = datetime.timedelta(hours=1)
 DAY_S = 86400
 
 
-def _shift_dates(todo, shift):
-    if todo.complete_by:
-        todo.complete_by += shift
-    if todo.start_on:
-        todo.start_on += shift
+def _shift_dates(task, shift):
+    if task.due_at:
+        task.due_at += shift
+    if task.start_at:
+        task.start_at += shift
 
 
 def _localize(tz, naive):
     return tz.normalize(tz.localize(naive)) if hasattr(tz, "localize") else naive.replace(tzinfo=tz)
 
 
-def _next_anchor(todo, anchor, now, tz):
+def _next_anchor(task, anchor, now, tz):
     """The repeat's next date after `anchor`. Whole-day intervals and monthly repeats step in the owner's
     wall-clock time (9:00 stays 9:00 across DST); monthly repeats keep their day of the month
-    (custom_info repeat_day: Jan 31 -> Feb 28 -> Mar 31). Shorter intervals step in absolute time."""
-    info = todo.custom_info or {}
+    (repeat_state repeat_day: Jan 31 -> Feb 28 -> Mar 31). Shorter intervals step in absolute time."""
+    state = task.repeat_state
     local = anchor.astimezone(tz).replace(tzinfo=None)
-    if todo.repeat_mode == 2:
-        day = info.get("repeat_day")
+    if task.repeat == "monthly":
+        day = state.get("repeat_day")
         if not (isinstance(day, int) and 1 <= day <= 31
                 and local.day == min(day, calendar.monthrange(local.year, local.month)[1])):
             day = local.day  # first repeat, or the due date was moved since: anchor on its day
-        todo.custom_info = {**info, "repeat_day": day}
+        task.repeat_state = {**state, "repeat_day": day}
         months = 1
         if _localize(tz, _add_months(local, months, day)) < now:  # catch up in one jump, then step
             n_local = now.astimezone(tz)
@@ -148,25 +151,25 @@ def _next_anchor(todo, anchor, now, tz):
         while (new := _localize(tz, _add_months(local, months, day))) < now:
             months += 1
         return new
-    if not todo.repeat_every:
+    if not task.repeat_every_s:
         return anchor
-    every = todo.repeat_every
-    base = now if todo.repeat_mode == 3 else anchor
+    every = task.repeat_every_s
+    base = now if task.repeat == "after_done" else anchor
     if every % DAY_S == 0:
         base_local = base.astimezone(tz).replace(tzinfo=None)
         step = lambda k: _localize(tz, base_local + datetime.timedelta(days=k * every // DAY_S))
     else:
         step = lambda k: base + datetime.timedelta(seconds=k * every)
     k, new = 1, step(1)
-    if todo.repeat_mode == 1 and new < now:  # overdue: skip the missed occurrences
+    if task.repeat == "after_due" and new < now:  # overdue: skip the missed occurrences
         k = max(1, math.floor((now - base).total_seconds() / every))
         while (new := step(k)) < now:
             k += 1
     return new
 
 
-def _shift_reminders(todo, shift):
-    for r in todo.reminders.all():
+def _shift_reminders(task, shift):
+    for r in task.reminders.all():
         if r.at:
             r.at += shift
         r.sent_at = None
@@ -174,63 +177,62 @@ def _shift_reminders(todo, shift):
         r.save()
 
 
-def set_done(todo, done):
+def set_done(task, done):
     """Complete or reopen. A repeating task moves its dates forward and stays open.
     Reopening a repeating task within an hour of completing it undoes that step (dates and
     reminders move back). Returns True if the task repeated."""
     now = timezone.now()
-    info = todo.custom_info or {}
-    if not done and todo.repeat_mode and not todo.completed and info.get("last_shift_s") is not None:
+    state = task.repeat_state
+    if not done and task.repeat and not task.done and state.get("last_shift_s") is not None:
         try:
-            recent = now - datetime.datetime.fromisoformat(info["last_done"]) <= UNDO_REPEAT_WINDOW
+            recent = now - datetime.datetime.fromisoformat(state["last_done"]) <= UNDO_REPEAT_WINDOW
         except (KeyError, TypeError, ValueError):
             recent = False
         if recent:
-            shift = -datetime.timedelta(seconds=info["last_shift_s"])
-            _shift_dates(todo, shift)
-            todo.completed_on = None
-            todo.custom_info = {k: v for k, v in info.items() if k not in ("last_shift_s", "last_done")}
-            todo.custom_info["times_done"] = max(0, info.get("times_done", 1) - 1)
-            todo.save()
-            _shift_reminders(todo, shift)
+            shift = -datetime.timedelta(seconds=state["last_shift_s"])
+            _shift_dates(task, shift)
+            task.done_at = None
+            task.repeat_state = {k: v for k, v in state.items() if k not in ("last_shift_s", "last_done")}
+            task.repeat_state["times_done"] = max(0, state.get("times_done", 1) - 1)
+            task.save()
+            _shift_reminders(task, shift)
             return False
-    if done and todo.repeat_mode and (todo.complete_by or todo.start_on):
-        anchor = todo.complete_by or todo.start_on
-        shift = _next_anchor(todo, anchor, now, user_tz(todo.user)) - anchor
-        _shift_dates(todo, shift)
-        todo.completed_on = now
-        todo.custom_info = {**(todo.custom_info or {}), "last_done": now.isoformat(), "last_shift_s": shift.total_seconds(),
-                            "times_done": (todo.custom_info or {}).get("times_done", 0) + 1}
-        todo.save()
-        _shift_reminders(todo, shift)
+    if done and task.repeat and (task.due_at or task.start_at):
+        anchor = task.due_at or task.start_at
+        shift = _next_anchor(task, anchor, now, user_tz(task.owner)) - anchor
+        _shift_dates(task, shift)
+        task.done_at = now
+        task.repeat_state = {**task.repeat_state, "last_done": now.isoformat(), "last_shift_s": shift.total_seconds(),
+                             "times_done": task.repeat_state.get("times_done", 0) + 1}
+        task.save()
+        _shift_reminders(task, shift)
         return True
 
-    todo.completed = done
-    todo.completed_on = now if done else None
-    todo.status = 100 if done else (todo.status if todo.status != 100 else 0)
-    if todo.project_id:
-        current_done = todo.bucket.is_done if todo.bucket_id else False
+    task.done = done
+    task.done_at = now if done else None
+    if task.project_id:
+        current_done = task.bucket.is_done if task.bucket_id else False
         if done and not current_done:
-            todo.bucket = todo.project.buckets.filter(is_done=True).first() or todo.bucket
+            task.bucket = task.project.buckets.filter(is_done=True).first() or task.bucket
         elif not done and current_done:
-            todo.bucket = todo.project.buckets.filter(is_done=False).first()
-    todo.save()
+            task.bucket = task.project.buckets.filter(is_done=False).first()
+    task.save()
     return False
 
 
-def move(todo, *, project=None, bucket=None, position=None):
-    if project is not None and project.id != todo.project_id:
-        todo.project = project
-        todo.bucket = bucket if bucket and bucket.project_id == project.id else \
-            project.buckets.filter(is_done=todo.completed).first()
-    if bucket is not None and bucket.project_id == todo.project_id and bucket.id != todo.bucket_id:
-        todo.bucket = bucket
-        if bucket.is_done != todo.completed and set_done(todo, bucket.is_done):
+def move(task, *, project=None, bucket=None, position=None):
+    if project is not None and project.id != task.project_id:
+        task.project = project
+        task.bucket = bucket if bucket and bucket.project_id == project.id else \
+            project.buckets.filter(is_done=task.done).first()
+    if bucket is not None and bucket.project_id == task.project_id and bucket.id != task.bucket_id:
+        task.bucket = bucket
+        if bucket.is_done != task.done and set_done(task, bucket.is_done):
             # A repeating task dropped in Done moved to its next date and stays open: back to the first open column.
-            todo.bucket = todo.project.buckets.filter(is_done=False).first() or bucket
+            task.bucket = task.project.buckets.filter(is_done=False).first() or bucket
     if position is not None:
-        todo.position = position
-    todo.save()
+        task.position = position
+    task.save()
 
 
 # ---------------------------------------------------------------- ordering / keyset paging
@@ -262,18 +264,18 @@ def keyset_after(keys, values):
     return cond if cond is not None else Q(pk__in=[])
 
 
-POSITION_KEYS = [("position", False, False), ("created_on", False, False), ("id", False, False)]
+POSITION_KEYS = [("position", False, False), ("created_at", False, False), ("id", False, False)]
 
 
-def place(project_id, todos, after=None, before=None):
-    """Give `todos` consecutive positions right after the task `after` (or right before `before`) in the
-    project's manual order (position, created_on, id), so a drop needs no full renumber and works when the
+def place(project_id, tasks, after=None, before=None):
+    """Give `tasks` consecutive positions right after the task `after` (or right before `before`) in the
+    project's manual order (position, created_at, id), so a drop needs no full renumber and works when the
     client has loaded only part of a long list. Renumbers the project (0..n) only when the gap between
-    the neighbours is too small. Saves the todos; returns True if it renumbered."""
-    moving = [t.id for t in todos]
-    rest = Todo.objects.filter(project_id=project_id).exclude(id__in=moving)
+    the neighbours is too small. Saves the tasks; returns True if it renumbered."""
+    moving = [t.id for t in tasks]
+    rest = Task.objects.filter(project_id=project_id).exclude(id__in=moving)
     anchor = after or before
-    vals = lambda t: [t.position, t.created_on, t.id]
+    vals = lambda t: [t.position, t.created_at, t.id]
     if after is not None:
         lo = after.position
         hi = rest.filter(keyset_after(POSITION_KEYS, vals(after))).order_by(*keyset_order(POSITION_KEYS)) \
@@ -285,7 +287,7 @@ def place(project_id, todos, after=None, before=None):
     else:
         lo = rest.aggregate(m=Max("position"))["m"]
         hi = None
-    n = len(todos)
+    n = len(tasks)
     if lo is None and hi is None:
         new = [float(i + 1) for i in range(n)]
     elif hi is None:
@@ -298,19 +300,19 @@ def place(project_id, todos, after=None, before=None):
     else:  # neighbours tie or are too close: renumber the project with the block in place
         ordered = list(rest.order_by(*keyset_order(POSITION_KEYS)).only("id", "position"))
         at = next(i for i, t in enumerate(ordered) if t.id == anchor.id) + (1 if after is not None else 0)
-        ordered[at:at] = todos
+        ordered[at:at] = tasks
         for i, t in enumerate(ordered):
             t.position = float(i)
-        Todo.objects.bulk_update(ordered, ["position"], batch_size=500)
+        Task.objects.bulk_update(ordered, ["position"], batch_size=500)
         return True
-    for t, pos in zip(todos, new):
+    for t, pos in zip(tasks, new):
         t.position = pos
-    Todo.objects.bulk_update(todos, ["position"])
+    Task.objects.bulk_update(tasks, ["position"])
     return False
 
 
-def sync_reminders(todo):
-    for r in todo.reminders.all():
+def sync_reminders(task):
+    for r in task.reminders.all():
         old = r.fire_at
         if r.resolve() != old:
             r.sent_at = None
@@ -327,9 +329,9 @@ _word = r'(?:"([^"]+)"|(\S+))'
 
 def parse_quick_add(text, tz, now=None):
     """'Pay rent tomorrow 5pm *bills +Home !3 every month' ->
-    {title, labels, project, priority, due, repeat_mode, repeat_every}. Unrecognised text stays in the title."""
+    {title, labels, project, priority, due, repeat, repeat_every_s}. Unrecognised text stays in the title."""
     now = (now or timezone.now()).astimezone(tz)
-    out = {"labels": [], "project": None, "priority": None, "due": None, "repeat_mode": 0, "repeat_every": None}
+    out = {"labels": [], "project": None, "priority": None, "due": None, "repeat": "", "repeat_every_s": None}
 
     def take(pattern, fn):
         nonlocal text
@@ -348,15 +350,15 @@ def parse_quick_add(text, tz, now=None):
         if m.group(1):
             n, unit = int(m.group(2) or 1), m.group(3).lower().rstrip("s")
             if unit == "month" and n == 1:
-                out["repeat_mode"] = 2
+                out["repeat"] = "monthly"
             else:
-                out["repeat_mode"], out["repeat_every"] = 1, n * UNITS[unit]
+                out["repeat"], out["repeat_every_s"] = "after_due", n * UNITS[unit]
         else:
             word = m.group(4).lower()
             if word == "monthly":
-                out["repeat_mode"] = 2
+                out["repeat"] = "monthly"
             else:
-                out["repeat_mode"], out["repeat_every"] = 1, {"daily": 86400, "weekly": 604800, "yearly": 31536000}[word]
+                out["repeat"], out["repeat_every_s"] = "after_due", {"daily": 86400, "weekly": 604800, "yearly": 31536000}[word]
     take(r'\b(?:(every)\s+(\d+\s+)?(min(?:ute)?s?|hours?|days?|weeks?|months?|years?)|(daily|weekly|monthly|yearly))\b', repeat)
 
     day, clock = None, None
@@ -434,7 +436,7 @@ def parse_quick_add(text, tz, now=None):
     if day is not None:
         h, mnt = clock if clock else ((20, 0) if tonight else (23, 59))
         out["due"] = _localize(tz, datetime.datetime.combine(day, datetime.time(h, mnt)))
-    if out["repeat_mode"] and out["due"] is None:
+    if out["repeat"] and out["due"] is None:
         out["due"] = _localize(tz, datetime.datetime.combine(today, datetime.time(23, 59)))
 
     out["title"] = re.sub(r"\s{2,}", " ", text).strip() or "Untitled"
@@ -461,31 +463,31 @@ def clean_leads(minutes):
     return sorted({int(m) for m in minutes or [] if 0 < int(m) <= MAX_LEAD_MINUTES})[:5]
 
 
-def reminder_recipients(todo):
+def reminder_recipients(task):
     """Who a task's reminders go to: its creator and/or its assignees, as its list's `remind` setting says (both by
     default; "assignees" on a task nobody is assigned falls back to the creator), once each, and only those who can
     still open the task (a creator removed from the list gets nothing). Nobody for a task in an archived list."""
-    project = todo.project if todo.project_id else None
+    project = task.project if task.project_id else None
     if project is not None and project.archived:
         return []
     who = project.remind if project is not None else "both"
-    assignees = list(todo.assignees.all()) if who != "creator" else []
-    people = ([todo.user] if who != "assignees" or not assignees else []) + assignees
+    assignees = list(task.assignees.all()) if who != "creator" else []
+    people = ([task.owner] if who != "assignees" or not assignees else []) + assignees
     out, seen = [], set()
     for u in people:
-        if u.id not in seen and u.is_active and can_view_task(u, todo):
+        if u.id not in seen and u.is_active and can_view_task(u, task):
             seen.add(u.id)
             out.append(u)
     return out
 
 
-def reminder_leads(todo):
+def reminder_leads(task):
     """The task list's lead times for a task without reminders of its own; [] = each person's own setting."""
-    return list(todo.project.reminder_minutes or []) if todo.project_id else []
+    return list(task.project.reminder_minutes or []) if task.project_id else []
 
 
 def due_reminders(now=None):
     now = now or timezone.now()
-    return (Reminder.objects.select_related("todo__user", "todo__project")
+    return (Reminder.objects.select_related("task__owner", "task__project")
             .filter(sent_at__isnull=True, fire_at__isnull=False, fire_at__lte=now,
-                    fire_at__gte=now - datetime.timedelta(days=1), todo__completed=False))
+                    fire_at__gte=now - datetime.timedelta(days=1), task__done=False))

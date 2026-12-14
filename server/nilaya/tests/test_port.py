@@ -6,7 +6,6 @@ import gzip
 import io
 import sqlite3
 import tempfile
-import unittest
 from pathlib import Path
 
 from django.core.management import call_command
@@ -46,7 +45,6 @@ class PortFromV2Tests(TestCase):
         self.assertIn("Copied.", self.out.getvalue())
         self.assertNotIn("**no**", self.out.getvalue())
 
-    @unittest.expectedFailure  # until calendar.Todo becomes tasks.Task (its view_task permission)
     def test_accounts(self):
         amol = User.objects.get(username="amol")
         self.assertTrue(amol.is_superuser)

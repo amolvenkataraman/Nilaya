@@ -7,16 +7,16 @@ import { Button, fieldClass, MenuItem, MenuLabel, MenuSeparator, Popover } from 
 import { cn } from '../../lib/cn'
 import type { TaskDetail } from '../../lib/types'
 import { popForm, popRow, popSelect, propBtn, type Save } from './propField'
-import { REPEAT_PRESETS, REPEAT_UNITS, repeatParts, repeatText } from './recurrence'
+import { REPEAT_PRESETS, REPEAT_UNITS, type RepeatMode, repeatParts, repeatText } from './recurrence'
 
 export function RepeatField({ task, save }: { task: TaskDetail; save: Save }) {
   const [n, setN] = useState(1)
   const [unit, setUnit] = useState(86400)
   const [after, setAfter] = useState(false)
-  const text = repeatText(task.repeat_mode, task.repeat_every)
-  const set = (mode: number, every: number | null) => {
+  const text = repeatText(task.repeat, task.repeat_every_s)
+  const set = (mode: RepeatMode, every: number | null) => {
     if (mode && !task.due && !task.start) toast.show('Repeats count from the due date: set one so the task can move forward.')
-    save({ repeat_mode: mode, repeat_every: every })
+    save({ repeat: mode, repeat_every_s: every })
   }
   return (
     <Popover
@@ -26,16 +26,16 @@ export function RepeatField({ task, save }: { task: TaskDetail; save: Save }) {
         <button
           {...p}
           type="button"
-          className={cn(propBtn, task.repeat_mode ? 'text-fg' : 'text-muted')}
+          className={cn(propBtn, task.repeat ? 'text-fg' : 'text-muted')}
           onClick={(e) => {
-            const [c, u] = repeatParts(task.repeat_every)
+            const [c, u] = repeatParts(task.repeat_every_s)
             setN(c)
             setUnit(u)
-            setAfter(task.repeat_mode === 3)
+            setAfter(task.repeat === 'after_done')
             p.onClick?.(e)
           }}
         >
-          {task.repeat_mode ? (
+          {task.repeat ? (
             <>
               <Icon name="repeat" size={12} />
               {text}
@@ -49,7 +49,7 @@ export function RepeatField({ task, save }: { task: TaskDetail; save: Save }) {
       {(close) => (
         <>
           {REPEAT_PRESETS.map((p) => {
-            const on = p.mode ? text === p.label : !task.repeat_mode
+            const on = p.mode ? text === p.label : !task.repeat
             return (
               <MenuItem
                 key={p.label}
@@ -71,7 +71,7 @@ export function RepeatField({ task, save }: { task: TaskDetail; save: Save }) {
             onSubmit={(e) => {
               e.preventDefault()
               close()
-              set(after ? 3 : 1, Math.max(1, n || 1) * unit)
+              set(after ? 'after_done' : 'after_due', Math.max(1, n || 1) * unit)
             }}
           >
             <MenuLabel className="p-0">Custom</MenuLabel>

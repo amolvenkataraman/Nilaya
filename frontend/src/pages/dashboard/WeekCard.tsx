@@ -76,9 +76,9 @@ export function WeekCard({ now }: { now: Date }) {
               <span>
                 <strong>{hours(d.totals.focus_hours)}</strong> focus
               </span>
-              {d.todos && (
+              {d.tasks && (
                 <span>
-                  <strong>{d.todos.completed}</strong> todos done
+                  <strong>{d.tasks.done}</strong> tasks done
                 </span>
               )}
             </div>

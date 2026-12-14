@@ -118,20 +118,19 @@ function Row({ item: i, tz, onOpen, showDate }: { item: AgendaItem; tz: Zone; on
   const zone = dateOnly(i) ? undefined : tz
   let time = ''
   if (i.kind === 'all_day') time = 'All day'
-  else if (s) time = (i.kind === 'deadline' || i.kind === 'todo') && isEndOfDay(s) ? 'Due' : fmtTimeIn(s, zone)
+  else if (s) time = (i.kind === 'deadline' || i.kind === 'task') && isEndOfDay(s) ? 'Due' : fmtTimeIn(s, zone)
   if (showDate && s)
     time = i.kind === 'all_day' ? fmtDate(s, { month: 'short', day: 'numeric' }) : fmtDateIn(s, { month: 'short', day: 'numeric' }, zone)
   const body = (
     <AgendaLine
       colour={i.colour}
       time={time}
-      icon={i.kind === 'deadline' ? 'flag' : i.kind === 'todo' ? 'tasks' : undefined}
+      icon={i.kind === 'deadline' ? 'flag' : i.kind === 'task' ? 'tasks' : undefined}
       title={i.title}
-      done={i.done}
       sub={
         <>
           {i.calendar}
-          {i.end && s && i.kind === 'event' ? ` · until ${fmtTimeIn(new Date(i.end), tz)}` : ''}
+          {i.end_at && s && i.kind === 'event' ? ` · until ${fmtTimeIn(new Date(i.end_at), tz)}` : ''}
           {i.location ? ` · ${i.location}` : ''}
         </>
       }
@@ -139,7 +138,7 @@ function Row({ item: i, tz, onOpen, showDate }: { item: AgendaItem; tz: Zone; on
   )
   return (
     <li>
-      {i.kind === 'todo' ? (
+      {i.kind === 'task' ? (
         <Link className={agendaItem} to={`/tasks?view=all&task=${encodeURIComponent(i.id)}`}>
           {body}
         </Link>

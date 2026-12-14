@@ -1,6 +1,6 @@
 """Fill a LOCAL test instance with dummy data (refuses to run anywhere else).
 
-    manage.py seed_local                 # users, groups, calendars, events, todos, places
+    manage.py seed_local                 # users, groups, calendars, events, tasks, places
     manage.py seed_local --photos        # + albums ingested from the photo sources (hardlinked)
     manage.py seed_local --photos --limit 100   # at most 100 files per album (quick runs)
     manage.py seed_local --fresh ...     # wipe the local DB + library first
@@ -23,7 +23,8 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.places.models import Group, Place
 from apps.photos.models import Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo, ShareAlbum_Subscriber
-from apps.calendar.models import Calendar, Event, Invite, Subscriber, Todo
+from apps.calendar.models import Calendar, Category, Event, Invite, Member
+from apps.tasks.models import Task
 from nilaya.users.models import User, UserGroup
 
 # Any folders of JPEGs/videos. Defaults live in the gitignored localdev/data/sources/ (a symlink to
@@ -38,21 +39,21 @@ TZ = ZoneInfo("America/Toronto")
 
 EVENT_TEMPLATES = [
     # (name, category, minutes, location)
-    ("Team standup", 1, 30, "Zoom"),
-    ("1:1 with manager", 1, 45, "Office 3B"),
-    ("Deep work: platform loader", 2, 120, None),
-    ("Lunch", 3, 60, "Kitchen"),
-    ("CS 341 lecture", 9, 80, "MC 2066"),
-    ("STAT 230 tutorial", 4, 50, "DC 1350"),
-    ("Gym", 6, 75, "PAC"),
-    ("Grocery run", 6, 40, "Farm Boy"),
-    ("Code review", 5, 60, None),
-    ("Tech break", 7, 15, None),
-    ("Dinner with family", 6, 90, "Home"),
-    ("Dentist", 6, 60, "123 King St W"),
+    ("Team standup", "Meeting", 30, "Zoom"),
+    ("1:1 with manager", "Meeting", 45, "Office 3B"),
+    ("Deep work: platform loader", "Focus Time", 120, None),
+    ("Lunch", "Break Time", 60, "Kitchen"),
+    ("CS 341 lecture", "Lecture", 80, "MC 2066"),
+    ("STAT 230 tutorial", "Study", 50, "DC 1350"),
+    ("Gym", "Personal", 75, "PAC"),
+    ("Grocery run", "Personal", 40, "Farm Boy"),
+    ("Code review", "Work", 60, None),
+    ("Tech break", "Break Time", 15, None),
+    ("Dinner with family", "Personal", 90, "Home"),
+    ("Dentist", "Personal", 60, "123 King St W"),
 ]
 DESCRIPTIONS = [
-    None,
+    "",
     "Agenda: https://example.com/agenda",
     "Bring laptop + charger.\nNotes in the shared doc.",
     "Room changed — check https://portal.example.edu/rooms",
@@ -85,7 +86,7 @@ class Command(BaseCommand):
         else:
             users = self._users()
             self._calendars(users, rng)
-            self._todos(users["amol"], rng)
+            self._tasks(users["amol"], rng)
             self._places(users)
             self.stdout.write(self.style.SUCCESS(f"Users: amol (admin), alex, sam — password '{PASSWORD}'"))
 
@@ -129,7 +130,7 @@ class Command(BaseCommand):
     # ------------------------------------------------------------------ calendar
     def _calendar(self, owner, name, colour, **fields):
         cal = Calendar.objects.create(owner=owner, name=name, colour=colour, **fields)
-        Subscriber.objects.create(calendar=cal, user=owner, subscribe_type=0, colour=colour)
+        Member.objects.create(calendar=cal, user=owner, role="owner", colour=colour)
         return cal
 
     def _calendars(self, users, rng):
@@ -140,14 +141,21 @@ class Command(BaseCommand):
         family = self._calendar(alex, "Family", "#f59e0b")
         self._calendar(amol, "Old term (inactive)", "#6b7280", active=False)
         self._calendar(
-            amol, "Holidays (ICS, offline)", "#8b5cf6", calendar_type=1,
+            amol, "Holidays (ICS, offline)", "#8b5cf6", source="ics",
             calendar_url="https://example.com/holidays.ics",
         )
-        Subscriber.objects.create(calendar=family, user=amol, subscribe_type=2, colour="#f59e0b")
-        Subscriber.objects.create(calendar=personal, user=alex, subscribe_type=2, display_busy=1)
-        Subscriber.objects.create(calendar=school, user=sam, subscribe_type=1)
+        Member.objects.create(calendar=family, user=amol, role="viewer", colour="#f59e0b")
+        Member.objects.create(calendar=personal, user=alex, role="viewer", busy_detail="type")
+        Member.objects.create(calendar=school, user=sam, role="admin")
         Invite.objects.create(calendar=school, code="SCHOOL01", uses=3)
         Invite.objects.create(calendar=work, code="WORKTEAM", active=False)
+
+        for u in (amol, alex):
+            Category.ensure_defaults(u.id)
+        cats = {(c.owner_id, c.name): c for c in Category.objects.filter(owner__in=(amol, alex))}
+
+        def cat(cal, name):
+            return cats[(cal.owner_id, name)]
 
         today = dt.datetime.now(TZ).replace(hour=0, minute=0, second=0, microsecond=0)
         cals = [personal, work, school, work, school, personal]
@@ -158,58 +166,58 @@ class Command(BaseCommand):
             for _ in range(rng.randint(0, 2 if weekend else 4)):
                 name, category, minutes, location = rng.choice(EVENT_TEMPLATES)
                 start = day + dt.timedelta(hours=rng.randint(8, 19), minutes=rng.choice([0, 15, 30, 45]))
+                cal = rng.choice(cals)
                 events.append(Event(
-                    calendar=rng.choice(cals), name=name, category=category, location=location,
-                    startdate=start, enddate=start + dt.timedelta(minutes=minutes),
+                    calendar=cal, name=name, category=cat(cal, category), location=location,
+                    start_at=start, end_at=start + dt.timedelta(minutes=minutes),
                     description=rng.choice(DESCRIPTIONS), priority=rng.randint(0, 20),
-                    completed=offset < 0 and rng.random() < 0.4, public=rng.random() < 0.2,
+                    visibility="public" if rng.random() < 0.2 else "default",
                 ))
             if offset % 9 == 0:  # an assignment (no end) every ~9 days
                 due = day + dt.timedelta(hours=23, minutes=59)
-                events.append(Event(calendar=school, name=f"Assignment {offset // 9 + 6} due", category=8,
-                                    startdate=due, enddate=None, completed=offset < 0))
+                events.append(Event(calendar=school, name=f"Assignment {offset // 9 + 6} due",
+                                    category=cat(school, "Test / Exam"), start_at=due, end_at=None))
         for start, days, name in [(-20, 3, "Cottage trip"), (5, 1, "Reading day"), (30, 5, "Conference")]:
-            s = today + dt.timedelta(days=start)
-            events.append(Event(calendar=personal, name=name, allday=True, category=6,
-                                startdate=s, enddate=s + dt.timedelta(days=days)))
+            s = (today + dt.timedelta(days=start)).date()
+            events.append(Event(calendar=personal, name=name, kind="all_day", category=cat(personal, "Personal"),
+                                start_on=s, end_on=s + dt.timedelta(days=days)))
         for offset, name in [(2, "Mom's birthday dinner"), (12, "Family BBQ")]:
             s = today + dt.timedelta(days=offset, hours=18)
-            events.append(Event(calendar=family, name=name, category=6, location="Home",
-                                startdate=s, enddate=s + dt.timedelta(hours=3)))
+            events.append(Event(calendar=family, name=name, category=cat(family, "Personal"), location="Home",
+                                start_at=s, end_at=s + dt.timedelta(hours=3)))
         Event.objects.bulk_create(events)
         self.stdout.write(f"Calendars: 7, events: {len(events)}")
 
-    # ------------------------------------------------------------------ todos
-    def _todos(self, amol, rng):
+    # ------------------------------------------------------------------ tasks
+    def _tasks(self, amol, rng):
         now = dt.datetime.now(TZ)
         spec = [
-            ("Finish V1 security pass", 12, -1, None),
-            ("Pay rent", 3, 0, None),
-            ("Reply to recruiter", 2, 2, None),
-            ("Plan platform loader", 11, 5, None),
-            ("Read OSTEP ch. 26", 3, 9, None),
-            ("Renew passport", 1, None, None),
-            ("Backup NAS", 100, -3, -2),
-            ("Submit A3", 100, -6, -6),
-            ("Write tests for sync", 13, 3, None),
+            ("Finish V1 security pass", -1, None),
+            ("Pay rent", 0, None),
+            ("Reply to recruiter", 2, None),
+            ("Plan platform loader", 5, None),
+            ("Read OSTEP ch. 26", 9, None),
+            ("Renew passport", None, None),
+            ("Backup NAS", -3, -2),
+            ("Submit A3", -6, -6),
+            ("Write tests for sync", 3, None),
         ]
         parent = None
-        for name, status, due_days, done_days in spec:
-            t = Todo.objects.create(
-                user=amol, name=name, status=status, priority=rng.randint(0, 20),
-                description=rng.choice([None, "Some details\nhttps://example.com/ticket/42"]),
-                complete_by=None if due_days is None else (now + dt.timedelta(days=due_days)).replace(hour=23, minute=59),
-                completed=done_days is not None,
-                completed_on=None if done_days is None else now + dt.timedelta(days=done_days),
+        for name, due_days, done_days in spec:
+            t = Task.objects.create(
+                owner=amol, title=name, priority=rng.randint(0, 20),
+                description=rng.choice(["", "Some details\nhttps://example.com/ticket/42"]),
+                due_at=None if due_days is None else (now + dt.timedelta(days=due_days)).replace(hour=23, minute=59),
+                done=done_days is not None,
+                done_at=None if done_days is None else now + dt.timedelta(days=done_days),
                 percent_complete=rng.choice([None, 25, 50, 80]),
-                time_spent=rng.choice([None, 30, 90]),
+                time_spent_min=rng.choice([None, 30, 90]),
             )
             if name == "Plan platform loader":
                 parent = t
         for sub in ("Lock file format", "Dependency ordering", "Failure modes"):
-            Todo.objects.create(user=amol, parent=parent, name=sub, status=3,
-                                complete_by=now + dt.timedelta(days=4))
-        self.stdout.write("Todos: 12 (incl. overdue, due today, subtasks, completed)")
+            Task.objects.create(owner=amol, parent=parent, title=sub, due_at=now + dt.timedelta(days=4))
+        self.stdout.write("Tasks: 12 (incl. overdue, due today, subtasks, done)")
 
     # ------------------------------------------------------------------ places
     def _places(self, users):

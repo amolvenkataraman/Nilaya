@@ -1,28 +1,29 @@
 // Home's view of the 7-day agenda: what's on today (events covering today, all-day items, ongoing multi-day
 // events), how many timed items are left, the next start within two hours, and what comes after today.
-// Tasks (kind 'todo') are left out: the Tasks card shows them.
+// Tasks (kind 'task') are left out: the Tasks card shows them.
 import { useMemo } from 'react'
 import { addDays, coversDay, isSameDay, placedStart, startOfDay } from '../../lib/dates'
 import { DASH_AGENDA_DAYS, useAgenda } from '../../lib/queries'
 import type { AgendaItem } from '../../lib/types'
 
 export function splitAgenda(items: AgendaItem[], now: Date) {
-  const notTodo = items.filter((i) => i.kind !== 'todo')
-  const today = notTodo.filter((i) =>
-    i.kind === 'all_day' && i.start_date
+  const notTask = items.filter((i) => i.kind !== 'task')
+  const today = notTask.filter((i) =>
+    i.kind === 'all_day' && i.start_on
       ? coversDay(i, now)
-      : !i.start || isSameDay(new Date(i.start), now) || (!!i.end && new Date(i.end) > now && new Date(i.start) < now),
+      : !i.start_at || isSameDay(new Date(i.start_at), now) || (!!i.end_at && new Date(i.end_at) > now && new Date(i.start_at) < now),
   )
   const tomorrow = startOfDay(addDays(now, 1))
   return {
     today,
     /** Timed items today that haven't ended. */
-    left: today.filter((i) => i.kind !== 'all_day' && i.start && new Date(i.end ?? i.start) > now).length,
+    left: today.filter((i) => i.kind !== 'all_day' && i.start_at && new Date(i.end_at ?? i.start_at) > now).length,
     /** The next timed start within two hours. */
-    soon: notTodo.find(
-      (i) => i.kind !== 'all_day' && i.start && new Date(i.start) > now && new Date(i.start).getTime() - now.getTime() < 2 * 3600_000,
+    soon: notTask.find(
+      (i) =>
+        i.kind !== 'all_day' && i.start_at && new Date(i.start_at) > now && new Date(i.start_at).getTime() - now.getTime() < 2 * 3600_000,
     ),
-    later: notTodo.filter((i) => i.start && new Date(placedStart(i) as string) >= tomorrow),
+    later: notTask.filter((i) => i.start_at && new Date(placedStart(i) as string) >= tomorrow),
   }
 }
 

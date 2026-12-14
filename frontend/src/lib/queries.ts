@@ -291,7 +291,7 @@ export function useUpdateTask() {
 export type MoveVars = {
   id: string
   project_id?: string | null
-  bucket_id?: number | null
+  bucket_id?: string | null
   position?: number | null
   after?: string
   before?: string
@@ -356,16 +356,16 @@ export function useCreateTask() {
         labels: [],
         assignees: [],
         percent: 0,
-        time_spent: 0,
-        repeat_mode: 0,
-        repeat_every: null,
+        time_spent_min: 0,
+        repeat: '',
+        repeat_every_s: null,
         favorite: false,
         colour: '',
         reminders: [],
-        event_id: null,
+        event_ref: '',
         owner: { id: '', username: '', name: '' },
-        created_on: now,
-        updated_on: now,
+        created_at: now,
+        updated_at: now,
         ...v.optimistic,
       } as Task
       const prev = qc.getQueryData<TaskList>(v.listKey)

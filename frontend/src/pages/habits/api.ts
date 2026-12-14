@@ -18,8 +18,8 @@ export interface Habit {
   position: number
   archived: boolean
   paused: boolean
-  start_date: string
-  end_date: string | null
+  start_on: string
+  end_on: string | null
   kind: Kind
   unit: string
   goal: Goal
@@ -30,11 +30,11 @@ export interface Habit {
   interval: number
   reminder_time: string | null
   reminder_days: number
-  created_on: string
+  created_at: string
 }
-export type HabitInput = Partial<Omit<Habit, 'id' | 'position' | 'created_on' | 'start_date'>> & {
+export type HabitInput = Partial<Omit<Habit, 'id' | 'position' | 'created_at' | 'start_on'>> & {
   name?: string
-  start_date?: string | null
+  start_on?: string | null
 }
 export interface TodayRow {
   habit: Habit

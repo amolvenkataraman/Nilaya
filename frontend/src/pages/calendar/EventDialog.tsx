@@ -125,7 +125,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
     if (typeof b === 'string') return setError(b)
     writePref(LAST_CAL, b.calendar_id)
     if (editing) {
-      const body = { ...b, completed: f.kind === 'deadline' ? f.completed : undefined }
+      const body = b
       if (locked && !kinds) return setError('Still loading what this event accepts. Try again.')
       const ok = new Set(kinds?.synced_editable)
       update.mutate(
@@ -227,7 +227,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
                 options={KINDS}
               />
 
-              <EventWhen f={f} setF={setF} tz={tz} editing={!!editing} />
+              <EventWhen f={f} setF={setF} tz={tz} />
             </fieldset>
 
             <FieldRow>
@@ -235,7 +235,7 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
                 <Field label="Calendar">
                   <span className="flex items-center gap-2">
                     <span className="size-2.5 flex-none rounded-full" style={{ background: f.colour || cal?.colour }} />
-                    <Select value={calendarId ?? ''} onChange={(e) => set('calendar', Number(e.target.value))}>
+                    <Select value={calendarId ?? ''} onChange={(e) => set('calendar', e.target.value)}>
                       {((readOnly || locked) && cal ? [cal] : editable).map((c: Calendar) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
@@ -246,13 +246,13 @@ export function EventDialog({ draft, onClose }: { draft: EventDraft; onClose: ()
                 </Field>
               </fieldset>
               <Field label="Category">
-                <Select value={f.category} onChange={(e) => set('category', e.target.value === '' ? '' : Number(e.target.value))}>
+                <Select value={f.category} onChange={(e) => set('category', e.target.value)}>
                   <option value="">None</option>
                   {cats
                     .filter((c) => !isUncategorized(c))
                     .map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.label}
+                        {c.name}
                       </option>
                     ))}
                 </Select>

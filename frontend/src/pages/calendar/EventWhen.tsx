@@ -2,23 +2,12 @@
 // one, a due time (and Done) for a deadline. Typed on the display zone's clock, with a note when that isn't yours.
 import type { Dispatch, SetStateAction } from 'react'
 import { Icon } from '../../components/Icon'
-import { Field, FieldRow, Input, Switch } from '../../components/ui'
+import { Field, FieldRow, Input } from '../../components/ui'
 import { HOME_ZONE, type Zone } from '../../lib/zones'
 import { type EventForm, movedEnd } from './eventForm'
 import { fromZoneInput, gmtLabel, zoneCity } from './zone'
 
-export function EventWhen({
-  f,
-  setF,
-  tz,
-  editing,
-}: {
-  f: EventForm
-  setF: Dispatch<SetStateAction<EventForm>>
-  tz: Zone
-  /** An existing event: a deadline can be marked done. */
-  editing: boolean
-}) {
+export function EventWhen({ f, setF, tz }: { f: EventForm; setF: Dispatch<SetStateAction<EventForm>>; tz: Zone }) {
   const set = <K extends keyof EventForm>(k: K, v: EventForm[K]) => setF((x) => ({ ...x, [k]: v }))
   return (
     <>
@@ -72,11 +61,6 @@ export function EventWhen({
           <Field label="Due">
             <Input type="datetime-local" value={f.start} onChange={(e) => set('start', e.target.value)} required />
           </Field>
-          {editing && (
-            <div className="flex h-8 items-center self-end">
-              <Switch checked={f.completed} onChange={(v) => set('completed', v)} label="Done" />
-            </div>
-          )}
         </FieldRow>
       )}
     </>

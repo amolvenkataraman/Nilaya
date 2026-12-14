@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { PersonBrief } from './api'
+import type { ContactBrief } from './api'
 import { letterGroups } from './contactGroups'
 import { formToPersonIn, initialForm } from './personFormState'
 
 describe('contacts', () => {
   it('groups the list by first letter, with # for names that start with anything else', () => {
-    const p = (name: string) => ({ name }) as PersonBrief
+    const p = (name: string) => ({ name }) as ContactBrief
     const groups = letterGroups([p('anna'), p('Ali'), p('Émile'), p('9 Lives'), p('Bo')], false)
     expect(groups.map((g) => [g.letter, g.items.length])).toEqual([
       ['A', 2],

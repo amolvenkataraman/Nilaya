@@ -37,8 +37,8 @@ export function useCalendarData({
   const events = useQuery(eventsQuery(span.start, span.end))
 
   // Disabled calendars whose events someone asked to see ("Show events"): one request each, only then.
-  const [peekCals, setPeekCals] = useState<number[]>([])
-  const togglePeek = useCallback((id: number) => setPeekCals((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])), [])
+  const [peekCals, setPeekCals] = useState<string[]>([])
+  const togglePeek = useCallback((id: string) => setPeekCals((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])), [])
   const peeked = useQueries({ queries: peekCals.map((id) => calendarEventsQuery(span.start, span.end, [id])), combine: ghosts })
 
   const allEvents = useMemo(() => {

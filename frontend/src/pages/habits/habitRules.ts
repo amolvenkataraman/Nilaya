@@ -38,10 +38,10 @@ export function streakText(n: number, unit: Period): string {
 
 /** Same rule as habits/service.py is_scheduled (start/end dates + weekdays/interval). */
 export function isScheduled(h: Habit, day: string): boolean {
-  if (day < h.start_date || (h.end_date && day > h.end_date)) return false
+  if (day < h.start_on || (h.end_on && day > h.end_on)) return false
   const d = parseDayKey(day)
   if (h.schedule === 'weekdays') return !!((h.weekdays >> ((d.getDay() + 6) % 7)) & 1)
-  if (h.schedule === 'interval') return dayDiff(parseDayKey(h.start_date), d) % Math.max(1, h.interval) === 0
+  if (h.schedule === 'interval') return dayDiff(parseDayKey(h.start_on), d) % Math.max(1, h.interval) === 0
   return true
 }
 

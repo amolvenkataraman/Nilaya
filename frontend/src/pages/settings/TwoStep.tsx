@@ -75,7 +75,7 @@ function OnRows({ s, open }: { s: TwoFactor; open: (o: Open) => void }) {
             Authenticator app <Chip tone="success">On</Chip>
           </span>
         }
-        hint={`On since ${s.enabled_on ? day(s.enabled_on) : '…'}. Browsers you tell to remember you skip the code for ${s.trust_days} days, until your password changes.`}
+        hint={`On since ${s.enabled_at ? day(s.enabled_at) : '…'}. Browsers you tell to remember you skip the code for ${s.trust_days} days, until your password changes.`}
       >
         <Button onClick={() => open('disable')}>Turn off</Button>
       </SettingRow>

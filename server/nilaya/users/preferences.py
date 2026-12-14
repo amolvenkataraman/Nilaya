@@ -2,7 +2,7 @@
 setting its type and default, so adding one is a line here and a control in Settings (no migration).
 
 A setting that has to be filtered across users in SQL gets its own column instead (the time zone; the automatic
-reminders in notifications.ReminderSettings, which the reminder worker queries). Looks-only choices that belong to
+reminders in each app's Settings, which the reminder workers query). Looks-only choices that belong to
 one browser (theme, density, sidebar state) stay in that browser."""
 
 import datetime

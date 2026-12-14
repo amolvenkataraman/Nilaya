@@ -1,8 +1,9 @@
-"""/api/v3/calendar/: calendars, subscribing, subscribers, invites and categories."""
+"""/api/v3/calendar/: calendars, subscribing, members, invites, categories and your calendar settings."""
 
 import datetime
 import secrets
 import string
+import uuid
 from typing import Literal, Optional
 
 import bleach
@@ -21,6 +22,8 @@ from . import service as svc
 from .api_common import (
     EDITOR_FIELDS,
     ICON,
+    BusyDetail,
+    Role,
     CalendarDetailOut,
     CalendarIn,
     CalendarOut,
@@ -34,16 +37,18 @@ from .api_common import (
 )
 from .models import (
     ICONS,
+    ROLES,
     SYNCED_EDITABLE,
     Calendar,
+    Category,
     Event,
-    EventCategory,
     Invite,
-    Subscriber,
+    Member,
+    Settings,
     user_brief,
 )
 
-router = Router()  # tags come from scheduler.api_v2.router
+router = Router()  # tags come from calendar.api_v2.router
 
 
 # ---------------------------------------------------------------- calendars
@@ -84,12 +89,11 @@ def _clean_generator(value):
 @router.get("/calendars", response=list[CalendarOut],
             summary="Your calendars (generated=true: your generated calendars instead, which aren't in the list)")
 def list_calendars(request, include_inactive: bool = False, generated: bool = False):
-    subs = Subscriber.objects.filter(user=request.user).select_related("calendar").order_by("calendar__name", "subscribe_type", "id")
+    subs = Member.objects.filter(user=request.user).select_related("calendar").order_by("calendar__name", "id")
     subs = subs.filter(calendar__kind="generated") if generated else subs.exclude(calendar__kind="generated")
     if not include_inactive:
         subs = subs.filter(calendar__active=True)
-    seen = set()  # old data can hold duplicate rows for one user and calendar: list it once
-    return [_calendar_out(s) for s in subs if not (s.calendar_id in seen or seen.add(s.calendar_id))]
+    return [_calendar_out(s) for s in subs]
 
 
 @router.post("/calendars", response={201: CalendarOut})
@@ -99,7 +103,7 @@ def create_calendar(request, payload: CalendarIn):
     if payload.time_zone and not rec.valid_zone(payload.time_zone):
         raise HttpError(400, "Unknown time zone")
     kind = payload.kind
-    source = 1 if kind == "subscribed" and not payload.calendar_type else payload.calendar_type
+    source = "ics" if kind == "subscribed" and not payload.source else payload.source
     url = _check_source(source, payload.calendar_url, kind)
     if (kind == "generated") != (payload.generator is not None):
         raise HttpError(400, "A generated calendar needs a generator, and only it has one")
@@ -108,35 +112,30 @@ def create_calendar(request, payload: CalendarIn):
         c = Calendar.objects.create(name=bleach.clean(payload.name), colour=payload.colour, owner=request.user,
                                     icon=payload.icon, description=bleach.clean(payload.description),
                                     time_zone=payload.time_zone, tags=svc.clean_tags(payload.tags),
-                                    calendar_type=source, calendar_url=url, kind=kind, generator=generator,
-                                    auto_sync=payload.auto_sync and source != 0,
+                                    source=source, calendar_url=url, kind=kind, generator=generator,
+                                    auto_sync=payload.auto_sync and bool(source),
                                     sync_past_months=payload.sync_past_months, sync_future_months=payload.sync_future_months)
-        sub = Subscriber.objects.create(user=request.user, calendar=c, subscribe_type=0, colour=payload.colour)
+        sub = Member.objects.create(user=request.user, calendar=c, role="owner", colour=payload.colour)
     return 201, _calendar_out(sub)
 
 
-@router.get("/calendars/{int:calendar_id}", response=CalendarDetailOut)
-def get_calendar(request, calendar_id: int):
+@router.get("/calendars/{uuid:calendar_id}", response=CalendarDetailOut)
+def get_calendar(request, calendar_id: uuid.UUID):
     return _calendar_out(_sub(request.user, calendar_id), detail=True)
 
 
-@router.patch("/calendars/{int:calendar_id}", response=CalendarDetailOut)
-def update_calendar(request, calendar_id: int, payload: CalendarPatch):
+@router.patch("/calendars/{uuid:calendar_id}", response=CalendarDetailOut)
+def update_calendar(request, calendar_id: uuid.UUID, payload: CalendarPatch):
     data = payload.dict(exclude_unset=True)
     nested = data.pop("sync", None) or {}
     for k, flat in (("url", "calendar_url"), ("auto_sync", "auto_sync"), ("past_months", "sync_past_months"),
                     ("future_months", "sync_future_months")):
         if nested.get(k) is not None:
             data[flat] = nested[k]
-    if "my_colour" in data:
-        data["colour"] = data.pop("my_colour") or None
-        if data["colour"] is None:
-            sub_ = _sub(request.user, calendar_id)
-            sub_.colour = None
-            sub_.save(update_fields=["colour"])
-            data.pop("colour")
     sub = _sub(request.user, calendar_id, editor=bool(EDITOR_FIELDS & set(data)))
-    for k in ("colour", "visible", "notify", "display_busy"):
+    if data.get("my_colour") is not None:
+        sub.colour = data["my_colour"]
+    for k in ("visible", "notify", "busy_detail"):
         if k in data and data[k] is not None:
             setattr(sub, k, data[k])
     sub.save()
@@ -156,7 +155,7 @@ def update_calendar(request, calendar_id: int, payload: CalendarPatch):
                 raise HttpError(400, "Only generated calendars have a generator")
             v = _clean_generator(v)
         if k == "calendar_url":
-            v = _check_source(data.get("calendar_type", c.calendar_type), v) if v.strip() else None
+            v = _check_source(data.get("source", c.source), v) if v.strip() else ""
             if v != c.calendar_url:
                 c.sync_etag, c.sync_last_modified = "", ""
                 changed += ["sync_etag", "sync_last_modified"]
@@ -168,7 +167,7 @@ def update_calendar(request, calendar_id: int, payload: CalendarPatch):
         setattr(c, field, v)
         changed.append(field)
     if c.kind != "own":  # a subscription keeps its link, a generated calendar has none
-        _check_source(c.calendar_type, c.calendar_url, c.kind)
+        _check_source(c.source, c.calendar_url, c.kind)
     if changed:
         old_tz = rec.zone(Calendar.objects.filter(pk=c.pk).values_list("time_zone", flat=True).first())
         with transaction.atomic():
@@ -178,8 +177,8 @@ def update_calendar(request, calendar_id: int, payload: CalendarPatch):
     return _calendar_out(sub, detail=True)
 
 
-@router.delete("/calendars/{int:calendar_id}", response={204: None}, summary="Delete a calendar and all its events")
-def delete_calendar(request, calendar_id: int, confirm: str):
+@router.delete("/calendars/{uuid:calendar_id}", response={204: None}, summary="Delete a calendar and all its events")
+def delete_calendar(request, calendar_id: uuid.UUID, confirm: str):
     sub = _sub(request.user, calendar_id, owner=True)
     if confirm != sub.calendar.name:
         raise HttpError(400, "Type the calendar's name in `confirm` to delete it")
@@ -192,16 +191,16 @@ def preview_source(request, payload: PreviewIn):
     from .sync import preview_source as preview
     if not settings.ONLINE_MODE:
         raise HttpError(503, "The server is in offline mode")
-    _check_source(payload.calendar_type, payload.url)
+    _check_source(payload.source, payload.url)
     try:
         tz = rec.zone(request.user.time_zone if rec.valid_zone(request.user.time_zone) else "")
-        return preview(payload.calendar_type, payload.url, tz)
+        return preview(payload.source, payload.url, tz)
     except ValueError as ex:
         raise HttpError(422, str(ex))
 
 
-@router.post("/calendars/{int:calendar_id}/sync", summary="Sync a calendar from its source now (its window, or a chosen range of months)")
-def sync_now(request, calendar_id: int):
+@router.post("/calendars/{uuid:calendar_id}/sync", summary="Sync a calendar from its source now (its window, or a chosen range of months)")
+def sync_now(request, calendar_id: uuid.UUID):
     """Body optional: {start, end, token} (SyncIn). Without one, the calendar's own window."""
     from pydantic import ValidationError
 
@@ -214,7 +213,7 @@ def sync_now(request, calendar_id: int):
         raise HttpError(422, ex.errors(include_url=False, include_context=False)[0]["msg"])
 
     c = _sub(request.user, calendar_id, editor=True).calendar
-    if c.calendar_type == 0:
+    if not c.source:
         raise HttpError(400, "This calendar has no source")
     if not c.calendar_url:
         raise HttpError(400, "Add the calendar's link first")
@@ -243,18 +242,18 @@ def subscribe(request, code: str):
     invite = Invite.objects.select_related("calendar").filter(code=code).first()
     if invite is None:
         raise HttpError(404, "Invalid invite code")
-    existed = Subscriber.objects.filter(user=request.user, calendar=invite.calendar).exists()
+    existed = Member.objects.filter(user=request.user, calendar=invite.calendar).exists()
     sub, err = svc.join(request.user, invite)
     if err:
         raise HttpError(404 if err == "Invite code is not active" else 410, err)
     if not existed and invite.calendar.owner_id != request.user.id:
         notify(invite.calendar.owner, f"{request.user.get_full_name() or request.user.username} "
                f"subscribed to {invite.calendar.name}", source="Calendar", url="/calendar")
-    return _calendar_out(Subscriber.objects.select_related("calendar").get(pk=sub.pk))
+    return _calendar_out(Member.objects.select_related("calendar").get(pk=sub.pk))
 
 
-@router.delete("/calendars/{int:calendar_id}/subscription", response={204: None}, summary="Unsubscribe")
-def unsubscribe(request, calendar_id: int):
+@router.delete("/calendars/{uuid:calendar_id}/subscription", response={204: None}, summary="Unsubscribe")
+def unsubscribe(request, calendar_id: uuid.UUID):
     sub = _sub(request.user, calendar_id)
     if sub.role == "owner":
         raise HttpError(400, "Owners can't unsubscribe from their own calendar")
@@ -262,42 +261,39 @@ def unsubscribe(request, calendar_id: int):
     return 204, None
 
 
-# ---------------------------------------------------------------- subscribers
+# ---------------------------------------------------------------- members
 
-class SubscriberOut(Schema):
+class MemberOut(Schema):
     id: int
     user: dict
-    role: Literal["owner", "admin", "subscriber"]
-    display_busy: int
+    role: Role
+    busy_detail: BusyDetail
 
 
-class SubscriberPatch(Schema):
-    role: Optional[Literal["admin", "subscriber"]] = None
-    display_busy: Optional[int] = Field(None, ge=0, le=2)  # only for your own row (it's your privacy setting)
+class MemberPatch(Schema):
+    role: Optional[Literal["admin", "viewer"]] = None
+    busy_detail: Optional[BusyDetail] = None  # only for your own row (it's your privacy setting)
 
 
-def _subscriber_out(s):
-    return {"id": s.id, "user": user_brief(s.user), "role": s.role, "display_busy": s.display_busy}
+def _member_out(s):
+    return {"id": s.id, "user": user_brief(s.user), "role": s.role, "busy_detail": s.busy_detail}
 
 
-@router.get("/calendars/{int:calendar_id}/subscribers", response=list[SubscriberOut])
-def list_subscribers(request, calendar_id: int):
+@router.get("/calendars/{uuid:calendar_id}/members", response=list[MemberOut])
+def list_members(request, calendar_id: uuid.UUID):
     _sub(request.user, calendar_id, editor=True)
-    subs = Subscriber.objects.filter(calendar_id=calendar_id).select_related("user", "calendar")
-    return sorted((_subscriber_out(s) for s in subs), key=lambda s: (ROLE_ORDER[s["role"]], s["user"]["username"]))
-
-
-ROLE_ORDER = {"owner": 0, "admin": 1, "subscriber": 2}
+    subs = Member.objects.filter(calendar_id=calendar_id).select_related("user", "calendar")
+    return sorted((_member_out(s) for s in subs), key=lambda s: (ROLES.index(s["role"]), s["user"]["username"]))
 
 
 def _target_sub(request, calendar_id, sub_id):
     me = _sub(request.user, calendar_id, editor=True)
-    s = get_object_or_404(Subscriber.objects.select_related("user", "calendar"), id=sub_id, calendar_id=calendar_id)
+    s = get_object_or_404(Member.objects.select_related("user", "calendar"), id=sub_id, calendar_id=calendar_id)
     return me, s
 
 
-@router.patch("/calendars/{int:calendar_id}/subscribers/{int:sub_id}", response=SubscriberOut)
-def update_subscriber(request, calendar_id: int, sub_id: int, payload: SubscriberPatch):
+@router.patch("/calendars/{uuid:calendar_id}/members/{int:sub_id}", response=MemberOut)
+def update_member(request, calendar_id: uuid.UUID, sub_id: int, payload: MemberPatch):
     me, s = _target_sub(request, calendar_id, sub_id)
     data = payload.dict(exclude_unset=True)
     if data.get("role"):
@@ -305,17 +301,17 @@ def update_subscriber(request, calendar_id: int, sub_id: int, payload: Subscribe
             raise HttpError(400, "The owner's role can't change")
         if me.role != "owner" and (s.role == "admin" or data["role"] == "admin"):
             raise HttpError(403, "Only the owner can add or remove admins")
-        s.subscribe_type = 1 if data["role"] == "admin" else 2
-    if data.get("display_busy") is not None:
+        s.role = data["role"]
+    if data.get("busy_detail") is not None:
         if s.user_id != request.user.id:
             raise HttpError(403, "Busy sharing is each person's own setting")
-        s.display_busy = data["display_busy"]
+        s.busy_detail = data["busy_detail"]
     s.save()
-    return _subscriber_out(s)
+    return _member_out(s)
 
 
-@router.delete("/calendars/{int:calendar_id}/subscribers/{int:sub_id}", response={204: None})
-def remove_subscriber(request, calendar_id: int, sub_id: int):
+@router.delete("/calendars/{uuid:calendar_id}/members/{int:sub_id}", response={204: None})
+def remove_member(request, calendar_id: uuid.UUID, sub_id: int):
     me, s = _target_sub(request, calendar_id, sub_id)
     if s.role == "owner":
         raise HttpError(400, "The owner can't be removed")
@@ -332,41 +328,41 @@ class InviteOut(Schema):
     code: str
     uses: int
     active: bool
-    expires_on: Optional[datetime.datetime]
+    expires_at: Optional[datetime.datetime]
     max_uses: Optional[int]
-    role: Literal["admin", "subscriber"]
+    role: Literal["admin", "viewer"]
     usable: bool
 
 
 class InviteIn(Schema):
     code: Optional[str] = Field(None, min_length=4, max_length=8, pattern=r"^[A-Za-z0-9_-]+$")  # none = random
-    expires_in_days: Optional[int] = Field(None, ge=1, le=3650)  # or expires_on
-    expires_on: Optional[datetime.datetime] = None
+    expires_in_days: Optional[int] = Field(None, ge=1, le=3650)  # or expires_at
+    expires_at: Optional[datetime.datetime] = None
     max_uses: Optional[int] = Field(None, ge=1)
-    role: Literal["admin", "subscriber"] = "subscriber"
+    role: Literal["admin", "viewer"] = "viewer"
 
 
 class InvitePatch(Schema):
     active: Optional[bool] = None
     expires_in_days: Optional[int] = Field(None, ge=1, le=3650)
-    expires_on: Optional[datetime.datetime] = None  # null = never
+    expires_at: Optional[datetime.datetime] = None  # null = never
     max_uses: Optional[int] = Field(None, ge=1)
-    role: Optional[Literal["admin", "subscriber"]] = None
+    role: Optional[Literal["admin", "viewer"]] = None
 
 
 def _invite_out(i):
-    return {"id": i.id, "code": i.code, "uses": i.uses, "active": i.active, "expires_on": i.expires_on,
-            "max_uses": i.max_uses, "role": "admin" if i.role == 1 else "subscriber", "usable": i.problem() is None}
+    return {"id": i.id, "code": i.code, "uses": i.uses, "active": i.active, "expires_at": i.expires_at,
+            "max_uses": i.max_uses, "role": i.role, "usable": i.problem() is None}
 
 
-@router.get("/calendars/{int:calendar_id}/invites", response=list[InviteOut])
-def list_invites(request, calendar_id: int):
+@router.get("/calendars/{uuid:calendar_id}/invites", response=list[InviteOut])
+def list_invites(request, calendar_id: uuid.UUID):
     _sub(request.user, calendar_id, editor=True)
     return [_invite_out(i) for i in Invite.objects.filter(calendar_id=calendar_id).order_by("-id")]
 
 
-@router.post("/calendars/{int:calendar_id}/invites", response={201: InviteOut})
-def create_invite(request, calendar_id: int, payload: InviteIn):
+@router.post("/calendars/{uuid:calendar_id}/invites", response={201: InviteOut})
+def create_invite(request, calendar_id: uuid.UUID, payload: InviteIn):
     me = _sub(request.user, calendar_id, editor=True)
     if payload.role == "admin" and me.role != "owner":
         raise HttpError(403, "Only the owner can create admin invites")
@@ -375,40 +371,40 @@ def create_invite(request, calendar_id: int, payload: InviteIn):
         raise HttpError(409, "That invite code is already in use")
     while not code or Invite.objects.filter(code=code).exists():
         code = "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(8))
-    expires = _aware(payload.expires_on, me.calendar.tz)
+    expires = _aware(payload.expires_at, me.calendar.tz)
     if payload.expires_in_days:
         from django.utils import timezone
         expires = timezone.now() + datetime.timedelta(days=payload.expires_in_days)
-    i = Invite.objects.create(calendar_id=calendar_id, code=code, expires_on=expires,
-                              max_uses=payload.max_uses, role=1 if payload.role == "admin" else 2)
+    i = Invite.objects.create(calendar_id=calendar_id, code=code, expires_at=expires,
+                              max_uses=payload.max_uses, role=payload.role)
     return 201, _invite_out(i)
 
 
-@router.patch("/calendars/{int:calendar_id}/invites/{int:invite_id}", response=InviteOut)
-def update_invite(request, calendar_id: int, invite_id: int, payload: InvitePatch):
+@router.patch("/calendars/{uuid:calendar_id}/invites/{int:invite_id}", response=InviteOut)
+def update_invite(request, calendar_id: uuid.UUID, invite_id: int, payload: InvitePatch):
     me = _sub(request.user, calendar_id, editor=True)
     i = get_object_or_404(Invite, id=invite_id, calendar_id=calendar_id)
-    data = {k: v for k, v in payload.dict(exclude_unset=True).items() if v is not None or k in ("expires_on", "max_uses")}
+    data = {k: v for k, v in payload.dict(exclude_unset=True).items() if v is not None or k in ("expires_at", "max_uses")}
     days = data.pop("expires_in_days", None)
-    if data.get("expires_on") is not None:
-        data["expires_on"] = _aware(data["expires_on"], me.calendar.tz)
+    if data.get("expires_at") is not None:
+        data["expires_at"] = _aware(data["expires_at"], me.calendar.tz)
     if days:
         from django.utils import timezone
-        data["expires_on"] = timezone.now() + datetime.timedelta(days=days)
+        data["expires_at"] = timezone.now() + datetime.timedelta(days=days)
     # Admin invites grant admin: only the owner may change them in any way (or make one).
-    if (data.get("role") == "admin" or i.role == 1) and me.role != "owner":
+    if (data.get("role") == "admin" or i.role == "admin") and me.role != "owner":
         raise HttpError(403, "Only the owner can change admin invites")
     for k, v in data.items():
-        setattr(i, k, (1 if v == "admin" else 2) if k == "role" else v)
+        setattr(i, k, v)
     i.save()
     return _invite_out(i)
 
 
-@router.delete("/calendars/{int:calendar_id}/invites/{int:invite_id}", response={204: None})
-def delete_invite(request, calendar_id: int, invite_id: int):
+@router.delete("/calendars/{uuid:calendar_id}/invites/{int:invite_id}", response={204: None})
+def delete_invite(request, calendar_id: uuid.UUID, invite_id: int):
     me = _sub(request.user, calendar_id, editor=True)
     i = get_object_or_404(Invite, id=invite_id, calendar_id=calendar_id)
-    if i.role == 1 and me.role != "owner":
+    if i.role == "admin" and me.role != "owner":
         raise HttpError(403, "Only the owner can delete admin invites")
     i.delete()
     return 204, None
@@ -417,13 +413,12 @@ def delete_invite(request, calendar_id: int, invite_id: int):
 # ---------------------------------------------------------------- categories
 
 class CategoryOut(Schema):
-    id: int
+    id: uuid.UUID
     name: str
-    label: str  # = name (the old /categories key)
     colour: str
     icon: str
     position: int
-    legacy_id: Optional[int]
+    default: bool  # the owner's "Uncategorized": events without a category get it; it can't be deleted
 
 
 class CategoryIn(Schema):
@@ -441,34 +436,34 @@ class CategoryPatch(Schema):
 
 
 def _category_out(c):
-    return {"id": c.id, "name": c.name, "label": c.name, "colour": c.colour, "icon": c.icon, "position": c.position,
-            "legacy_id": c.legacy_id}
+    return {"id": c.id, "name": c.name, "colour": c.colour, "icon": c.icon, "position": c.position,
+            "default": c.default}
 
 
 @router.get("/categories", response=list[CategoryOut], summary="Event categories (yours, or a calendar owner's)")
-def categories(request, calendar: Optional[int] = None):
+def categories(request, calendar: Optional[uuid.UUID] = None):
     owner_id = _sub(request.user, calendar).calendar.owner_id if calendar is not None else request.user.id
-    EventCategory.ensure_defaults(owner_id)
-    return [_category_out(c) for c in EventCategory.objects.filter(owner_id=owner_id)]
+    Category.ensure_defaults(owner_id)
+    return [_category_out(c) for c in Category.objects.filter(owner_id=owner_id)]
 
 
 @router.post("/categories", response={201: CategoryOut})
 def create_category(request, payload: CategoryIn):
     if payload.icon and payload.icon not in ICONS:
         raise HttpError(400, "Unknown icon")
-    EventCategory.ensure_defaults(request.user.id)
+    Category.ensure_defaults(request.user.id)
     pos = payload.position
     if pos is None:
-        pos = (EventCategory.objects.filter(owner=request.user).order_by("-position").values_list("position", flat=True)
+        pos = (Category.objects.filter(owner=request.user).order_by("-position").values_list("position", flat=True)
                .first() or 0) + 1
-    c = EventCategory.objects.create(owner=request.user, name=bleach.clean(payload.name), colour=payload.colour,
-                                     icon=payload.icon, position=pos)
+    c = Category.objects.create(owner=request.user, name=bleach.clean(payload.name), colour=payload.colour,
+                                icon=payload.icon, position=pos)
     return 201, _category_out(c)
 
 
-@router.patch("/categories/{int:category_id}", response=CategoryOut)
-def update_category(request, category_id: int, payload: CategoryPatch):
-    c = get_object_or_404(EventCategory, id=category_id, owner=request.user)
+@router.patch("/categories/{uuid:category_id}", response=CategoryOut)
+def update_category(request, category_id: uuid.UUID, payload: CategoryPatch):
+    c = get_object_or_404(Category, id=category_id, owner=request.user)
     for k, v in payload.dict(exclude_unset=True).items():
         if v is None:
             continue
@@ -479,13 +474,46 @@ def update_category(request, category_id: int, payload: CategoryPatch):
     return _category_out(c)
 
 
-@router.delete("/categories/{int:category_id}", response={204: None}, summary="Delete; its events become Uncategorized")
-def delete_category(request, category_id: int):
-    c = get_object_or_404(EventCategory, id=category_id, owner=request.user)
-    if c.legacy_id == 0:
-        raise HttpError(400, "Uncategorized can't be deleted")
+@router.delete("/categories/{uuid:category_id}", response={204: None},
+               summary="Delete; its events get your default category (which can't be deleted)")
+def delete_category(request, category_id: uuid.UUID):
+    c = get_object_or_404(Category, id=category_id, owner=request.user)
+    if c.default:
+        raise HttpError(400, "The default category can't be deleted")
     with transaction.atomic():
-        fallback = EventCategory.for_legacy(request.user.id, 0)
-        Event.objects.filter(event_category=c).update(event_category=fallback, category=0)
+        Event.objects.filter(category=c).update(category=Category.default_for(request.user.id))
         c.delete()
     return 204, None
+
+
+# ---------------------------------------------------------------- settings
+
+class SettingsOut(Schema):
+    event_minutes: int         # remind this long before events without their own reminders (0 = off)
+    deadline_minutes: int      # … and before deadlines
+    daily_agenda: bool         # a morning notification with the day's events
+    agenda_time: datetime.time
+    deadlines_to_tasks: bool   # copy upcoming deadlines into Tasks (calendar.tasks)
+
+
+class SettingsPatch(Schema):
+    event_minutes: Optional[int] = Field(None, ge=0, le=10080)
+    deadline_minutes: Optional[int] = Field(None, ge=0, le=10080)
+    daily_agenda: Optional[bool] = None
+    agenda_time: Optional[datetime.time] = None
+    deadlines_to_tasks: Optional[bool] = None
+
+
+@router.get("/settings", response=SettingsOut, summary="Your automatic calendar reminder settings (0 minutes = off)")
+def get_settings(request):
+    return Settings.for_user(request.user)
+
+
+@router.patch("/settings", response=SettingsOut)
+def update_settings(request, payload: SettingsPatch):
+    st = Settings.for_user(request.user)
+    for key, value in payload.dict(exclude_unset=True).items():
+        if value is not None:
+            setattr(st, key, value)
+    st.save()
+    return st

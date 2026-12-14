@@ -270,9 +270,9 @@ def until_rule(rule, before):
 # ---------------------------------------------------------------- expansion
 
 def _dtstart(ev, tz):
-    if ev.kind == "all_day" and ev.start_date:
-        return dt.datetime.combine(ev.start_date, dt.time(), tzinfo=tz)
-    return ev.startdate.astimezone(tz)
+    if ev.kind == "all_day" and ev.start_on:
+        return dt.datetime.combine(ev.start_on, dt.time(), tzinfo=tz)
+    return ev.start_at.astimezone(tz)
 
 
 def _rule(ev, tz):
@@ -288,11 +288,11 @@ def _rule(ev, tz):
 
 def duration(ev):
     """(timedelta or None, days or None): a timed length, or an all-day length in days."""
-    if ev.kind == "all_day" and ev.start_date and ev.end_date:
-        return None, max(1, (ev.end_date - ev.start_date).days)
-    if ev.enddate is None:
+    if ev.kind == "all_day" and ev.start_on and ev.end_on:
+        return None, max(1, (ev.end_on - ev.start_on).days)
+    if ev.end_at is None:
         return None, None
-    return ev.enddate - ev.startdate, None
+    return ev.end_at - ev.start_at, None
 
 
 def recurrence_end(ev, tz):
@@ -361,13 +361,13 @@ def occurrence(ev, start_local, tz):
     td, days = duration(ev)
     if days:
         day = start_local.date()
-        o.start_date, o.end_date = day, day + dt.timedelta(days=days)
-        o.startdate, o.enddate = local_midnight(day, tz), local_midnight(o.end_date, tz)
+        o.start_on, o.end_on = day, day + dt.timedelta(days=days)
+        o.start_at, o.end_at = local_midnight(day, tz), local_midnight(o.end_on, tz)
     else:
-        o.startdate = start_local.astimezone(UTC)
-        o.enddate = (start_local + td).astimezone(UTC) if td is not None else None  # wall-clock length
-    k = key(o.startdate)
-    o.original_start = o.startdate
+        o.start_at = start_local.astimezone(UTC)
+        o.end_at = (start_local + td).astimezone(UTC) if td is not None else None  # wall-clock length
+    k = key(o.start_at)
+    o.original_start = o.start_at
     o.series_id, o.override_id, o.occurrence_id, o.is_occurrence = ev.id, None, f"{ev.id}:{k}", True
     return o
 
@@ -382,8 +382,8 @@ def expand(ev, start, end, tz, skip=()):
         o = occurrence(ev, s, tz)
         if key(o.original_start) in excluded:
             continue
-        if o.startdate < end and ((o.enddate is not None and o.enddate > start)
-                                  or (o.enddate is None and o.startdate >= start)):
+        if o.start_at < end and ((o.end_at is not None and o.end_at > start)
+                                  or (o.end_at is None and o.start_at >= start)):
             out.append(o)
     return out
 
@@ -409,7 +409,7 @@ def occurrence_at(ev, original, tz):
         return None
     for s in starts:
         o = occurrence(ev, s, tz)
-        if o.startdate == original:
+        if o.start_at == original:
             return o
     return None
 

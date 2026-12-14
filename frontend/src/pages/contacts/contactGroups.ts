@@ -1,13 +1,13 @@
 // The people list in runs that share a heading: the first letter of the name (A, B, … and # for anything
 // else), or one "Due" run for the reach-out list, which is ordered by due date instead of name.
-import type { PersonBrief } from './api'
+import type { ContactBrief } from './api'
 
 export interface LetterGroup {
   letter: string
-  items: PersonBrief[]
+  items: ContactBrief[]
 }
 
-export function letterGroups(people: readonly PersonBrief[], byDue: boolean): LetterGroup[] {
+export function letterGroups(people: readonly ContactBrief[], byDue: boolean): LetterGroup[] {
   const out: LetterGroup[] = []
   for (const p of people) {
     const letter = byDue

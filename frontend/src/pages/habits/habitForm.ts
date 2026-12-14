@@ -15,8 +15,8 @@ export interface HabitForm {
   schedule: Schedule
   weekdays: number
   interval: string
-  start_date: string
-  end_date: string
+  start_on: string
+  end_on: string
   reminder: boolean
   reminder_time: string
   reminder_days: number
@@ -35,8 +35,8 @@ export const blankHabit = (startDate: string): HabitForm => ({
   schedule: 'daily',
   weekdays: 127,
   interval: '2',
-  start_date: startDate,
-  end_date: '',
+  start_on: startDate,
+  end_on: '',
   reminder: false,
   reminder_time: '20:00',
   reminder_days: 127,
@@ -55,8 +55,8 @@ export const fromHabit = (h: Habit): HabitForm => ({
   schedule: h.schedule,
   weekdays: h.weekdays,
   interval: String(h.interval),
-  start_date: h.start_date,
-  end_date: h.end_date ?? '',
+  start_on: h.start_on,
+  end_on: h.end_on ?? '',
   reminder: !!h.reminder_time,
   reminder_time: h.reminder_time?.slice(0, 5) ?? '20:00',
   reminder_days: h.reminder_days,
@@ -78,7 +78,7 @@ export const TEMPLATES: HabitTemplate[] = [
 
 /** A template over a blank form (keeping its start date). */
 export const fromTemplate = (f: HabitForm, { target, ...t }: HabitTemplate): HabitForm => ({
-  ...blankHabit(f.start_date),
+  ...blankHabit(f.start_on),
   ...t,
   target: String(target ?? 1),
 })
@@ -109,8 +109,8 @@ export function habitBody(f: HabitForm): HabitInput | string {
     schedule: f.schedule,
     weekdays: f.weekdays,
     interval: Math.max(1, Number(f.interval) || 1),
-    start_date: f.start_date || null,
-    end_date: f.end_date || null,
+    start_on: f.start_on || null,
+    end_on: f.end_on || null,
     reminder_time: f.reminder ? f.reminder_time + ':00' : null,
     reminder_days: f.reminder_days,
   }

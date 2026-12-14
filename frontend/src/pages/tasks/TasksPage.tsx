@@ -169,10 +169,10 @@ export default function TasksPage() {
 
   // ---------------------------------------------------------------- quick add: context and "Added to …"
   const quickCreated = (t: Task) => {
-    const body: { favorite?: boolean; assignees?: string[]; labels?: number[] } = {}
+    const body: { favorite?: boolean; assignees?: string[]; labels?: string[] } = {}
     if (state.view === 'favorites') body.favorite = true
     if (state.view === 'assigned' && me) body.assignees = [me.username]
-    const extraLabels = url.labelIds.map(Number).filter((id) => !t.labels.includes(id))
+    const extraLabels = url.labelIds.filter((id) => !t.labels.includes(id))
     if (extraLabels.length) body.labels = [...t.labels, ...extraLabels]
     if (Object.keys(body).length) updateTask.mutate({ id: t.id, body })
     const after = applyPatch(t, body, me ? [meAsUser(me)] : [])
@@ -195,7 +195,7 @@ export default function TasksPage() {
     !url.labelFilter &&
     !url.prioMin &&
     !url.assignee &&
-    (project?.role ?? 2) >= 1
+    (!project || canEditIn(project))
   const drop = useListDrop({
     reorderProject: state.project ?? (state.view === 'inbox' ? (overview?.inbox_id ?? '') : ''),
     canReorder,

@@ -95,8 +95,8 @@ export function HabitDetail({ id, onEdit }: { id: string; onEdit: (h: Habit) => 
             {goalText(habit)}
             {habit.period !== 'day' || habit.kind === 'measurable' ? ` · ${scheduleText(habit)}` : ''}
             {habit.reminder_time && ` · Reminder ${clock(habit.reminder_time)}`}
-            {` · Since ${longDate(habit.start_date)}`}
-            {habit.end_date && ` until ${longDate(habit.end_date)}`}
+            {` · Since ${longDate(habit.start_on)}`}
+            {habit.end_on && ` until ${longDate(habit.end_on)}`}
             {habit.paused && ' · Paused'}
             {habit.archived && ' · Archived'}
           </p>

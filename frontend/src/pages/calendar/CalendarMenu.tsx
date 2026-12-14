@@ -8,7 +8,7 @@ import type { Calendar } from '../../lib/types'
 import { useLeaveCalendar, useSyncCalendar } from './calendarsApi'
 
 /** The public page (read-only month view, anyone with the link, signed in or not). */
-export const publicUrl = (id: number) => `${window.location.origin}/calendar/public/${id}`
+export const publicUrl = (id: string) => `${window.location.origin}/calendar/public/${id}`
 
 export function CalendarMenu({
   calendar,

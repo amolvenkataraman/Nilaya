@@ -52,9 +52,9 @@ describe('task helpers', () => {
       parseMinutes(''),
       parseMinutes('soon'),
     ]).toEqual([45, 90, 90, 90, 90, 0, null])
-    expect(repeatText(1, 604800)).toBe('Every week')
-    expect(repeatText(3, 259200)).toBe('Every 3 days after completion')
-    expect(repeatText(2, null, true)).toBe('Monthly')
+    expect(repeatText('after_due', 604800)).toBe('Every week')
+    expect(repeatText('after_done', 259200)).toBe('Every 3 days after completion')
+    expect(repeatText('monthly', null, true)).toBe('Monthly')
   })
   it('knows whether a new task belongs to the list on screen', () => {
     const t = {
@@ -66,12 +66,12 @@ describe('task helpers', () => {
       due: null,
       done: false,
       favorite: false,
-      labels: [3],
+      labels: ['l3'],
       priority: 10,
       assignees: [],
     } as unknown as Task
     expect(fitsList(t, { project: 'p2' })).toBe(false)
-    expect(fitsList(t, { project: 'p1', label: '3' })).toBe(true)
+    expect(fitsList(t, { project: 'p1', label: 'l3' })).toBe(true)
     expect(fitsList(t, { view: 'today' })).toBe(false)
     expect(fitsList(t, { view: 'nodate', priority_min: 15 })).toBe(false)
     // Server rules: views and loose lists hold open tasks; date windows are [due_after, due_before).
@@ -99,10 +99,10 @@ describe('task helpers', () => {
         priority: 10,
         assignees: [],
         position,
-        created_on: at(1, 9),
-        updated_on: at(1, 9),
+        created_at: at(1, 9),
+        updated_at: at(1, 9),
       }) as unknown as Task
-    const cursor = (t: Task) => btoa(JSON.stringify(['position', [t.position, t.created_on, t.id]])).replace(/=+$/, '')
+    const cursor = (t: Task) => btoa(JSON.stringify(['position', [t.position, t.created_at, t.id]])).replace(/=+$/, '')
     const openKey = ['tasks', 'list', { project: 'p1', done: false, sort: 'position' }, 'pages']
     const doneKey = ['tasks', 'list', { project: 'p1', done: true, sort: 'done' }]
     const [a, b] = [mk('a', 1), mk('b', 3)]

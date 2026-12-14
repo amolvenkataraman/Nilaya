@@ -250,10 +250,10 @@ function HabitFormDialog({ open, habit, onClose, onSaved }: Props) {
 
         <FieldRow>
           <Field label="Start">
-            <Input type="date" value={f.start_date} onChange={(e) => set('start_date', e.target.value)} />
+            <Input type="date" value={f.start_on} onChange={(e) => set('start_on', e.target.value)} />
           </Field>
           <Field label="End (optional)">
-            <Input type="date" value={f.end_date} onChange={(e) => set('end_date', e.target.value)} />
+            <Input type="date" value={f.end_on} onChange={(e) => set('end_on', e.target.value)} />
           </Field>
         </FieldRow>
 

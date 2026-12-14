@@ -25,8 +25,8 @@ export function AgendaCard({
 }) {
   const allDay = items.filter((i) => i.kind === 'all_day')
   const timed = items.filter((i) => i.kind !== 'all_day')
-  const current = timed.filter((i) => i.start && i.end && new Date(i.start) <= now && new Date(i.end) > now)
-  const next = timed.find((i) => i.start && new Date(i.start) > now)
+  const current = timed.filter((i) => i.start_at && i.end_at && new Date(i.start_at) <= now && new Date(i.end_at) > now)
+  const next = timed.find((i) => i.start_at && new Date(i.start_at) > now)
   return (
     <DashCard title="Today" icon="calendar" titleId="dash-agenda-h" actions={<Actions />}>
       {loading ? (
@@ -51,8 +51,8 @@ export function AgendaCard({
           {timed.length === 0 && <div className="p-4 text-sm text-muted">No events today.</div>}
           <ol className="m-0 grid list-none gap-px p-0">
             {timed.map((i) => {
-              const start = i.start ? new Date(i.start) : null
-              const end = i.end ? new Date(i.end) : null
+              const start = i.start_at ? new Date(i.start_at) : null
+              const end = i.end_at ? new Date(i.end_at) : null
               const isNow = current.includes(i)
               const isNext = next === i
               const last = end ?? start
@@ -122,7 +122,7 @@ function Later({ items, now }: { items: AgendaItem[]; now: Date }) {
               {newDay ? (isSameDay(d, addDays(now, 1)) ? 'Tomorrow' : fmtDate(d, { weekday: 'short', day: 'numeric' })) : ''}
             </span>
             <span className="size-2 shrink-0 rounded-full" style={{ background: i.colour }} />
-            <span className="text-muted tabular-nums">{i.kind === 'all_day' || !i.start ? 'All day' : fmtTime(d)}</span>
+            <span className="text-muted tabular-nums">{i.kind === 'all_day' || !i.start_at ? 'All day' : fmtTime(d)}</span>
             <span className="truncate">
               {i.kind === 'deadline' ? 'Due: ' : ''}
               {i.title}

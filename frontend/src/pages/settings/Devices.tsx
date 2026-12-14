@@ -40,8 +40,8 @@ function DeviceRow({ d, label }: { d: Device; label: (app: string) => string }) 
       title={<span className="truncate">{d.name}</span>}
       meta={
         <>
-          <span>Signed in {day(d.created_on)}</span>
-          <span>{d.last_used_on ? `Last used ${shortStamp(d.last_used_on)}` : 'Never used'}</span>
+          <span>Signed in {day(d.created_at)}</span>
+          <span>{d.last_used_at ? `Last used ${shortStamp(d.last_used_at)}` : 'Never used'}</span>
         </>
       }
       actions={

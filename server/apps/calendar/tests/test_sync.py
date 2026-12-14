@@ -13,7 +13,7 @@ from nilaya import netguard
 
 from nilaya.users.models import User
 
-from apps.calendar.models import Calendar, Event, Subscriber
+from apps.calendar.models import Calendar, Event, Member
 from apps.calendar.sync import sync_google, sync_ical
 
 DATA = Path(__file__).resolve().parent / "testdata"
@@ -34,8 +34,8 @@ def response(body, status=200, headers=None):
 class SyncTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("syn", password="pw")
-        self.cal = Calendar.objects.create(name="Feed", owner=self.user, calendar_type=1, calendar_url="https://x/f.ics")
-        Subscriber.objects.create(calendar=self.cal, user=self.user, subscribe_type=0)
+        self.cal = Calendar.objects.create(name="Feed", owner=self.user, source="ics", calendar_url="https://x/f.ics")
+        Member.objects.create(calendar=self.cal, user=self.user, role="owner")
         self.client.force_login(self.user)
         self.guard = mock.patch("nilaya.netguard.resolve")  # test hosts like "x" don't resolve
         self.guard.start()
@@ -44,7 +44,7 @@ class SyncTests(TestCase):
     def local(self, start, end):
         r = self.client.get("/api/v3/calendar/events", {"start": start.isoformat(), "end": end.isoformat()})
         self.assertEqual(r.status_code, 200, r.content)
-        return [(e["name"], dt.datetime.fromisoformat(e["start"]).astimezone(TZ).strftime("%m-%d %H:%M"))
+        return [(e["name"], dt.datetime.fromisoformat(e["start_at"]).astimezone(TZ).strftime("%m-%d %H:%M"))
                 for e in r.json()]
 
     def ics(self, name, **headers):
@@ -64,7 +64,7 @@ class SyncTests(TestCase):
                                ("Dentist", "11-05 10:00"), ("Standup (moved)", "11-17 11:00")])
         bday = self.client.get("/api/v3/calendar/events", {"start": "2027-03-01T00:00:00-05:00",
                                                            "end": "2027-04-01T00:00:00-04:00"}).json()
-        self.assertEqual([(b["name"], b["start_date"], b["transparency"]) for b in bday],
+        self.assertEqual([(b["name"], b["start_on"], b["transparency"]) for b in bday],
                          [("Sam's birthday", "2027-03-15", "free")])
         self.assertEqual(self.cal.sync_etag, '"v1"')
 
@@ -80,9 +80,9 @@ class SyncTests(TestCase):
 
     def test_resyncing_an_unchanged_feed_writes_nothing(self):
         self.ics("feed.ics")
-        stamps = dict(Event.objects.filter(calendar=self.cal).values_list("id", "updated_on"))
+        stamps = dict(Event.objects.filter(calendar=self.cal).values_list("id", "updated_at"))
         self.ics("feed.ics")  # e.g. a feed without ETags: same content again
-        self.assertEqual(dict(Event.objects.filter(calendar=self.cal).values_list("id", "updated_on")), stamps)
+        self.assertEqual(dict(Event.objects.filter(calendar=self.cal).values_list("id", "updated_at")), stamps)
 
     @override_settings(ONLINE_MODE=True)
     def test_create_from_a_webcal_link_preview_and_sync_a_chosen_range(self):
@@ -93,10 +93,10 @@ class SyncTests(TestCase):
         self.assertEqual(pv.status_code, 200, pv.content)
         self.assertEqual(g.call_args.args[0], "https://x/f.ics")  # webcal is fetched over https
         self.assertEqual((pv.json()["series"], pv.json()["events"] >= 2), (2, True))
-        bad = self.client.post("/api/v3/calendar/calendars", {"name": "X", "calendar_type": 1, "calendar_url": "ftp://x"},
+        bad = self.client.post("/api/v3/calendar/calendars", {"name": "X", "source": "ics", "calendar_url": "ftp://x"},
                                content_type="application/json")
         self.assertEqual(bad.status_code, 400)
-        cal = self.client.post("/api/v3/calendar/calendars", {"name": "Uni", "calendar_type": 1, "calendar_url": "webcal://x/f.ics",
+        cal = self.client.post("/api/v3/calendar/calendars", {"name": "Uni", "source": "ics", "calendar_url": "webcal://x/f.ics",
                                                               "auto_sync": True}, content_type="application/json").json()
         with mock.patch("apps.calendar.sync.requests.get", side_effect=stream) as g:
             r = self.client.post(f"/api/v3/calendar/calendars/{cal['id']}/sync",
@@ -134,10 +134,10 @@ class SyncTests(TestCase):
         self.assertFalse(Event.objects.exists())
 
     def test_google_recurring_master_exceptions_and_cancellations(self):
-        self.cal.calendar_type = 2
+        self.cal.source = "google"
         body = (DATA / "google_events.json").read_text()
-        Event.objects.create(calendar=self.cal, name="Old", sync_id="g3", startdate=dt.datetime(2026, 11, 2, 9, tzinfo=TZ),
-                             enddate=dt.datetime(2026, 11, 2, 10, tzinfo=TZ))
+        Event.objects.create(calendar=self.cal, name="Old", sync_id="g3", start_at=dt.datetime(2026, 11, 2, 9, tzinfo=TZ),
+                             end_at=dt.datetime(2026, 11, 2, 10, tzinfo=TZ))
         with mock.patch("apps.calendar.sync.requests.get", return_value=response(body)) as g:
             self.assertTrue(sync_google(self.cal, *WINDOW, None))
         self.assertEqual(g.call_args.kwargs["params"]["singleEvents"], "false")
@@ -148,7 +148,7 @@ class SyncTests(TestCase):
         self.assertEqual(nov, [("Gym", "10-27 18:00"), ("Gym", "11-03 18:00"), ("Gym (late)", "11-17 20:00")])
         xmas = self.client.get("/api/v3/calendar/events", {"start": "2026-12-25T00:00:00-05:00",
                                                            "end": "2026-12-26T00:00:00-05:00"}).json()
-        self.assertEqual([(x["name"], x["kind"], x["start_date"], x["transparency"]) for x in xmas],
+        self.assertEqual([(x["name"], x["kind"], x["start_on"], x["transparency"]) for x in xmas],
                          [("Holiday", "all_day", "2026-12-25", "free")])
 
     def test_a_uid_listed_twice_does_not_drop_the_rest_of_the_feed(self):
@@ -164,7 +164,7 @@ class SyncTests(TestCase):
 class FeedSafetyTests(TestCase):
     def setUp(self):
         user = User.objects.create_user("saf", password="pw")
-        self.cal = Calendar.objects.create(name="Feed", owner=user, calendar_type=1, calendar_url="https://x/f.ics")
+        self.cal = Calendar.objects.create(name="Feed", owner=user, source="ics", calendar_url="https://x/f.ics")
 
     def test_this_hosts_lan_address_is_blocked_and_big_feeds_are_cut_off(self):
         import ipaddress
@@ -208,7 +208,7 @@ class FeedSafetyTests(TestCase):
     def test_auto_sync_runs_one_task_per_calendar(self):
         from apps.calendar import tasks
         Calendar.objects.filter(id=self.cal.id).update(auto_sync=True)
-        other = Calendar.objects.create(name="Other", owner=self.cal.owner, calendar_type=1, calendar_url="https://y/",
+        other = Calendar.objects.create(name="Other", owner=self.cal.owner, source="ics", calendar_url="https://y/",
                                         auto_sync=True)
         with mock.patch.object(tasks.autosync_calendar, "delay") as delay:
             self.assertEqual(tasks.autosync_calendars(), 2)
@@ -221,10 +221,10 @@ class FeedSafetyTests(TestCase):
     def test_series_outside_the_window_are_not_cancelled_when_missing(self):
         from apps.calendar.sync import _ingest
         lo, hi = (dt.datetime.fromisoformat(x) for x in WINDOW)
-        old = Event.objects.create(calendar=self.cal, name="Old term", sync_id="old", startdate=lo - dt.timedelta(days=200),
-                                   enddate=lo - dt.timedelta(days=200, hours=-1), rrule="FREQ=WEEKLY;COUNT=5")
-        live = Event.objects.create(calendar=self.cal, name="This term", sync_id="live", startdate=lo - dt.timedelta(days=7),
-                                    enddate=lo - dt.timedelta(days=7, hours=-1), rrule="FREQ=WEEKLY")
+        old = Event.objects.create(calendar=self.cal, name="Old term", sync_id="old", start_at=lo - dt.timedelta(days=200),
+                                   end_at=lo - dt.timedelta(days=200, hours=-1), rrule="FREQ=WEEKLY;COUNT=5")
+        live = Event.objects.create(calendar=self.cal, name="This term", sync_id="live", start_at=lo - dt.timedelta(days=7),
+                                    end_at=lo - dt.timedelta(days=7, hours=-1), rrule="FREQ=WEEKLY")
         _ingest(self.cal, [], lo, hi)
         self.assertEqual(Event.objects.get(id=old.id).status, "confirmed")
         self.assertEqual(Event.objects.get(id=live.id).status, "cancelled")

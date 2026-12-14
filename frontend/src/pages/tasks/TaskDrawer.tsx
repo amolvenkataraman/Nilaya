@@ -239,7 +239,7 @@ function Detail({ task, onClose, onOpen }: { task: TaskDetail; onClose: () => vo
               <Icon name="check" size={11} /> Completed {shortStamp(task.done_at)}
             </span>
           ) : null}
-          {!task.done && task.repeat_mode > 0 && task.done_at ? (
+          {!task.done && task.repeat !== '' && task.done_at ? (
             <span className={fact} title={fmtStamp(task.done_at)}>
               <Icon name="repeat" size={11} /> Last done {relTime(new Date(task.done_at))}
             </span>
@@ -249,8 +249,8 @@ function Detail({ task, onClose, onOpen }: { task: TaskDetail; onClose: () => vo
               <Icon name="alert" size={11} /> Overdue since {shortStamp(task.due)}
             </span>
           ) : null}
-          {task.event_id && enabled('calendar.tasks') ? (
-            <Link to={`/calendar?event=${task.event_id}`} className={fact}>
+          {task.event_ref && enabled('calendar.tasks') ? (
+            <Link to={`/calendar?event=${task.event_ref}`} className={fact}>
               <Icon name="calendar" size={11} /> From a calendar event
             </Link>
           ) : null}
@@ -305,7 +305,7 @@ function Detail({ task, onClose, onOpen }: { task: TaskDetail; onClose: () => vo
         <Comments taskId={task.id} canComment={canEdit || assignedToMe} />
 
         <p className="border-t border-border pt-3 text-xs text-muted">
-          Created {shortStamp(task.created_on)} by {task.owner.name || task.owner.username} · updated {shortStamp(task.updated_on)}
+          Created {shortStamp(task.created_at)} by {task.owner.name || task.owner.username} · updated {shortStamp(task.updated_at)}
         </p>
       </DrawerBody>
     </>

@@ -3,7 +3,7 @@ import type { AgendaItem } from '../../lib/types'
 import { agendaSections } from './agendaDays'
 
 const item = (id: string, kind: AgendaItem['kind'], start: string, end: string | null = null) =>
-  ({ id, kind, start, end, done: false, start_date: null, end_date: null }) as unknown as AgendaItem
+  ({ id, kind, start_at: start, end_at: end, start_on: null, end_on: null }) as unknown as AgendaItem
 
 describe('agenda sections', () => {
   it('puts only deadlines and tasks under Overdue; an event still on from yesterday is today', () => {

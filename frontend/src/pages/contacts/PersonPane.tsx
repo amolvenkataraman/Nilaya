@@ -30,7 +30,7 @@ import {
   useDeletePerson,
   usePerson,
   useSavePerson,
-  type PersonDetail,
+  type ContactDetail,
 } from './api'
 import { detailPane } from './detailPane'
 import { ContactPhotos } from './ContactPhotos'
@@ -51,7 +51,7 @@ export function PersonPane({
 }: {
   id: string
   onClose: () => void
-  onEdit: (p: PersonDetail) => void
+  onEdit: (p: ContactDetail) => void
   onOpen: (id: string) => void
 }) {
   const person = usePerson(id)
@@ -75,9 +75,9 @@ function Person({
   onEdit,
   onOpen,
 }: {
-  p: PersonDetail
+  p: ContactDetail
   onClose: () => void
-  onEdit: (p: PersonDetail) => void
+  onEdit: (p: ContactDetail) => void
   onOpen: (id: string) => void
 }) {
   const save = useSavePerson()
@@ -245,9 +245,9 @@ function Person({
                 {fmtBirthday(p.birthday)}
               </Info>
             )}
-            {p.anniversary && (
+            {p.anniversary_on && (
               <Info icon="heart" label="Anniversary">
-                {fmtBirthday(p.anniversary)}
+                {fmtBirthday(p.anniversary_on)}
               </Info>
             )}
             {p.links.map((l, i) => {
@@ -303,9 +303,9 @@ function Person({
                 {p.how_met}
               </Info>
             )}
-            {p.linked_user && (
+            {p.account && (
               <Info icon="user" label="Account">
-                {p.linked_user.name} <span className="text-muted">@{p.linked_user.username}</span>
+                {p.account.name} <span className="text-muted">@{p.account.username}</span>
               </Info>
             )}
             {profiles.length > 0 && (
@@ -346,7 +346,7 @@ function Person({
         </div>
       </div>
       <p className="border-t border-border pt-2 text-xs text-muted">
-        Added {shortStamp(p.created_on)} · updated {shortStamp(p.updated_on)}
+        Added {shortStamp(p.created_at)} · updated {shortStamp(p.updated_at)}
         {importedFrom.length ? ` · imported from ${importedFrom.join(', ')}` : ''}
       </p>
       <Confirm

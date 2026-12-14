@@ -29,7 +29,7 @@ function PlaceRow({
   active: boolean
   onSelect: () => void
   catLabel: (k: string) => string
-  groupName: (id: number) => string
+  groupName: (id: string) => string
   pos: Pos
 }) {
   const st = STATUSES.find((s) => s.key === p.status)
@@ -88,7 +88,7 @@ export function PlacesList({
   selected: string | null
   pos: Pos
   catLabel: (k: string) => string
-  groupName: (id: number) => string
+  groupName: (id: string) => string
   canEdit: (p: Pin) => boolean
   onSelect: (id: string) => void
   onEdit: (p: Pin) => void

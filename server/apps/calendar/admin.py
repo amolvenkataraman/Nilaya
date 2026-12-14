@@ -1,19 +1,20 @@
 from django.contrib import admin
-from .models import *
 
-# Register your models here.
+from .models import Attendee, Calendar, Category, Event, EventReminder, Invite, Member, Settings
+
+
 class EventAdmin(admin.ModelAdmin):
-    ordering = ('-startdate',)
-    list_display = ('name', 'calendar', 'kind', 'startdate', 'status', 'event_category')
+    ordering = ('-start_at',)
+    list_display = ('name', 'calendar', 'kind', 'start_at', 'status', 'category')
     list_filter = ('kind', 'status')
-    raw_id_fields = ('recurrence_parent', 'place', 'created_by', 'event_category')
+    raw_id_fields = ('recurrence_parent', 'created_by', 'category')
+
 
 admin.site.register(Calendar)
-admin.site.register(Subscriber)
+admin.site.register(Member)
 admin.site.register(Event, EventAdmin)
-admin.site.register(Todo)
 admin.site.register(Invite)
-admin.site.register(EventCategory)
+admin.site.register(Category)
 admin.site.register(EventReminder)
-admin.site.register(EventAttendee)
-admin.site.register(CalendarMigrationLog)
+admin.site.register(Attendee)
+admin.site.register(Settings)

@@ -193,7 +193,7 @@ export function PlaceDetail({
         ) : null}
         {group && (
           <span className={chipClass()}>
-            <Icon name={group.is_public ? 'users' : 'folder'} size={11} />
+            <Icon name={group.public ? 'users' : 'folder'} size={11} />
             {group.name}
           </span>
         )}
@@ -218,9 +218,9 @@ export function PlaceDetail({
         )}
         <CoordsRow lat={p.latitude} lng={p.longitude} altitude={p.altitude} />
         <DirectionsLinks lat={p.latitude} lng={p.longitude} />
-        {p.updated_on && (
+        {p.updated_at && (
           <p className="text-xs text-muted">
-            {group && !group.mine ? `${group.name} (shared, read-only) · ` : ''}Updated {shortStamp(p.updated_on)}
+            {group && !group.mine ? `${group.name} (shared, read-only) · ` : ''}Updated {shortStamp(p.updated_at)}
           </p>
         )}
       </div>

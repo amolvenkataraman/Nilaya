@@ -17,7 +17,7 @@ def autosync_calendars():
     if not _settings.ONLINE_MODE:
         print("Calendar sync task has been cancelled because the server is in offline mode.")
         return
-    ids = list(Calendar.objects.filter(calendar_type__gt=0, auto_sync=True, active=True).values_list("id", flat=True))
+    ids = list(Calendar.objects.exclude(source="").filter(auto_sync=True, active=True).values_list("id", flat=True))
     for cal_id in ids:
         autosync_calendar.delay(cal_id)
     return len(ids)
@@ -27,7 +27,7 @@ def autosync_calendars():
 def autosync_calendar(calendar_id):
     """Sync one calendar; each outcome is recorded on it (last_synced_at / last_sync_error) and the owner is
     notified when a sync starts failing. ICS feeds use a conditional GET."""
-    cal = Calendar.objects.filter(id=calendar_id, calendar_type__gt=0, auto_sync=True, active=True) \
+    cal = Calendar.objects.exclude(source="").filter(id=calendar_id, auto_sync=True, active=True) \
         .select_related("owner").first()
     if cal is None or not _settings.ONLINE_MODE:
         return None
@@ -44,3 +44,11 @@ def autosync_calendar(calendar_id):
                    "The calendar's source didn't respond or returned an error. Its events weren't updated.",
                    source="Calendar", url="/calendar", priority=Priority.HIGH)
     return status
+
+
+@shared_task
+def send_calendar_reminders():
+    """Every minute (beat): event and deadline reminders, morning agendas, deadline->task copies (reminders.py)."""
+    from .reminders import run
+
+    return run()

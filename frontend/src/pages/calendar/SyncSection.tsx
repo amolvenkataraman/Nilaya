@@ -27,7 +27,7 @@ export function SyncSection({ cal, canSync }: { cal: CalendarDetail; canSync: bo
   const subscribed = cal.kind === 'subscribed'
   const s = cal.sync
   const err = s?.last_sync_error || s?.last_error
-  const type = (cal.calendar_type === 2 || cal.calendar_type === 50 ? cal.calendar_type : 1) as SourceType
+  const type: SourceType = cal.source || 'ics'
   if (!cal.synced && canSync) return <SetupSync cal={cal} />
   const months = (label: string, value: number, key: 'past_months' | 'future_months') => (
     <Field label={label}>
@@ -57,7 +57,7 @@ export function SyncSection({ cal, canSync }: { cal: CalendarDetail; canSync: bo
           <SourceTypes
             type={type}
             disabled={save.isPending}
-            onType={(t) => t !== type && save.mutate({ calendar_type: t, ...(s?.url ? { calendar_url: s.url } : {}) })}
+            onType={(t) => t !== type && save.mutate({ source: t, ...(s?.url ? { calendar_url: s.url } : {}) })}
           />
         </div>
       )}
@@ -105,7 +105,7 @@ export function SyncSection({ cal, canSync }: { cal: CalendarDetail; canSync: bo
           </Button>
         </div>
       )}
-      {ranging && <RangeSyncDialog id={cal.id} name={cal.name} google={type === 2} onClose={() => setRanging(false)} />}
+      {ranging && <RangeSyncDialog id={cal.id} name={cal.name} google={type === 'google'} onClose={() => setRanging(false)} />}
       <Confirm
         open={disconnecting}
         onClose={() => setDisconnecting(false)}
@@ -122,7 +122,7 @@ export function SyncSection({ cal, canSync }: { cal: CalendarDetail; canSync: bo
               title: `Disconnect "${cal.name}"?`,
               body: 'It becomes a local calendar: the events already synced stay and become fully yours to change, and syncing stops. You can connect it again later.',
               confirmLabel: 'Disconnect',
-              onConfirm: () => save.mutate({ calendar_type: 0 }, { onSuccess: () => toast.show(`"${cal.name}" is a local calendar now`) }),
+              onConfirm: () => save.mutate({ source: '' }, { onSuccess: () => toast.show(`"${cal.name}" is a local calendar now`) }),
             })}
       />
     </PanelSection>
@@ -134,11 +134,10 @@ function SetupSync({ cal }: { cal: CalendarDetail }) {
   const save = useSaveCalendar(cal.id)
   const run = useSyncCalendar(cal.id, cal.name)
   const [open, setOpen] = useState(false)
-  const [type, setType] = useState<SourceType>(1)
+  const [type, setType] = useState<SourceType>('ics')
   const [url, setUrl] = useState('')
   const [auto, setAuto] = useState(true)
-  const connect = () =>
-    save.mutate({ calendar_type: type, calendar_url: url.trim(), auto_sync: auto }, { onSuccess: () => run.mutate(undefined) })
+  const connect = () => save.mutate({ source: type, calendar_url: url.trim(), auto_sync: auto }, { onSuccess: () => run.mutate(undefined) })
   return (
     <PanelSection id="cs-sync" title="Sync">
       {!open ? (

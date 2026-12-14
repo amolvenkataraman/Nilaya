@@ -79,7 +79,7 @@ export function WeekView({ days, byDay, colour, now, layers, onCreate, onEvent, 
   const stop = useRef<() => void>(() => {})
   useEffect(() => () => stop.current(), [])
 
-  const allDay = useMemo(() => days.map((d) => (byDay.get(dayKey(d)) ?? []).filter((e) => e.all_day)), [days, byDay])
+  const allDay = useMemo(() => days.map((d) => (byDay.get(dayKey(d)) ?? []).filter((e) => e.kind === 'all_day')), [days, byDay])
   const placed = useMemo(() => days.map((d) => layoutDay(byDay.get(dayKey(d)) ?? [], d, tz)), [days, byDay, tz])
   const dayTasks = useMemo(() => days.map((d) => layers.tasks.get(dayKey(d)) ?? []), [days, layers.tasks])
   const dayBdays = useMemo(() => days.map((d) => layers.birthdays.get(dayKey(d)) ?? []), [days, layers.birthdays])
@@ -159,11 +159,11 @@ export function WeekView({ days, byDay, colour, now, layers, onCreate, onEvent, 
       const day = ds[c.day]
       if (c.mode === 'create') return create(atWallMin(day, c.a, zone), atWallMin(day, c.b, zone))
       const ev = c.ev!
-      const s = new Date(ev.start)
+      const s = new Date(ev.start_at)
       if (c.mode === 'resize') return moved?.(ev, s, atWallMin(day, c.b, zone))
       const ns = shiftWall(s.getTime(), c.day - c.origDay, c.a - c.origStart, zone)
       if (ns.getTime() === s.getTime()) return
-      moved?.(ev, ns, ev.end ? new Date(ns.getTime() + (new Date(ev.end).getTime() - s.getTime())) : null)
+      moved?.(ev, ns, ev.end_at ? new Date(ns.getTime() + (new Date(ev.end_at).getTime() - s.getTime())) : null)
     }
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {

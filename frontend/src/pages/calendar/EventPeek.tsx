@@ -10,12 +10,11 @@ import { useQuery } from '@tanstack/react-query'
 import { Icon, type IconName } from '../../components/Icon'
 import { useLayer } from '../../components/layers'
 import { Button, buttonClass, Menu, MenuItem, useIsPhone } from '../../components/ui'
-import { toast } from '../../components/toast'
 import { safeHref } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { relTime } from '../../lib/dates'
 import type { CalEvent, Calendar, EventOrDetail } from '../../lib/types'
-import { eventDetailQuery, useDeleteEvent, useTaskFromEvent, useUpdateEvent, type Scope } from './api'
+import { eventDetailQuery, useDeleteEvent, useTaskFromEvent, type Scope } from './api'
 import { dot, pill } from './chips'
 import { FALLBACK_COLOUR } from './colours'
 import { minutesText } from '../../lib/format'
@@ -182,11 +181,9 @@ function PeekBody({
   const { tz } = useCalPrefs()
   const navigate = useNavigate()
   const toTask = useTaskFromEvent()
-  const update = useUpdateEvent()
   const recurring = !!(e.recurring || e.series_id)
   const full = event.access === 'full'
   // A synced series' occurrence changes alone only where its source changed it.
-  const canMarkDone = e.kind === 'deadline' && canEdit && (full || !recurring || !!event.override_id)
   const note = accessNote(event, calendar)
   const meeting = safeHref(e.meeting_url || null) ?? (e.location?.match(MEETING_RE)?.[0] || e.description?.match(MEETING_RE)?.[0] || null)
   const place = e.place?.name ?? ''
@@ -198,9 +195,9 @@ function PeekBody({
     (a) => `${a.name || a.email}${a.is_organizer ? ' (organizer)' : RSVP[a.rsvp] ? ` (${RSVP[a.rsvp]})` : ''}`,
   )
   const reminders = (e.reminders ?? []).map(minutesText).join(', ')
-  const upcoming = new Date(e.start) > new Date() ? relTime(new Date(e.start)) : null
+  const upcoming = new Date(e.start_at) > new Date() ? relTime(new Date(e.start_at)) : null
   // Photos taken during the event (all-day events: their whole days).
-  const photosHref = `/photos?${new URLSearchParams({ after: new Date(e.start).toISOString(), before: new Date(e.end ? e.end : new Date(e.start).getTime() + 3600_000).toISOString(), title: e.name })}`
+  const photosHref = `/photos?${new URLSearchParams({ after: new Date(e.start_at).toISOString(), before: new Date(e.end_at ? e.end_at : new Date(e.start_at).getTime() + 3600_000).toISOString(), title: e.name })}`
   const dayHref = `/photos?date=${eventDayKey(e)}`
   // The countdown page (/calendar/countdown/<id>/start|end, works signed out) opens for editors and public calendars.
   const countdown = canEdit || calendar?.public ? `/calendar/countdown/${encodeURIComponent(event.id)}/` : null
@@ -288,16 +285,12 @@ function PeekBody({
           {icon && <Icon name={icon} size={11} />}
         </span>
         <div className="min-w-0 flex-auto">
-          <h2
-            className={cn('text-lg leading-[1.3] font-semibold tracking-[-0.01em] wrap-anywhere', e.completed && 'text-muted line-through')}
-          >
-            {e.name}
-          </h2>
+          <h2 className="text-lg leading-[1.3] font-semibold tracking-[-0.01em] wrap-anywhere">{e.name}</h2>
           <p className="mt-0.5 text-sm">
             {whenLine(e, tz)}
             {upcoming && <span className="text-muted"> · {upcoming}</span>}
           </p>
-          {tz && !e.all_day && (
+          {tz && e.kind !== 'all_day' && (
             <p className={sub}>
               <Icon name="globe" size={12} /> {homeWhen(e)}
             </p>
@@ -382,7 +375,7 @@ function PeekBody({
                 <Icon name="clock" size={13} />
                 {e.kind === 'deadline' ? 'Countdown' : 'Countdown to start'}
               </a>
-              {e.kind === 'event' && e.end && (
+              {e.kind === 'event' && e.end_at && (
                 <a className={link} href={`${countdown}end`} target="_blank" rel="noopener noreferrer">
                   To end
                 </a>
@@ -390,40 +383,24 @@ function PeekBody({
             </>
           )}
         </div>
-        {(canMarkDone || WITH.tasks) && (
+        {WITH.tasks && (
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {canMarkDone && (
+            {e.task_id ? (
+              <Button size="sm" onClick={() => navigate(`/tasks?view=all&task=${e.task_id}`)}>
+                <Icon name="tasks" size={14} />
+                In Tasks · Open
+              </Button>
+            ) : (
               <Button
                 size="sm"
-                onClick={() =>
-                  update.mutate(
-                    { id: event.id, scope: recurring ? 'this' : undefined, body: { completed: !e.completed } },
-                    { onSuccess: () => toast.show(e.completed ? 'Marked not done' : `Done: "${e.name}"`) },
-                  )
-                }
-                disabled={update.isPending}
+                variant={e.kind === 'deadline' ? 'primary' : 'default'}
+                onClick={() => toTask.mutate(event.id)}
+                disabled={toTask.isPending}
               >
-                <Icon name="check" size={14} />
-                {e.completed ? 'Mark not done' : 'Mark done'}
+                <Icon name="tasks" size={14} />
+                Add to tasks
               </Button>
             )}
-            {WITH.tasks &&
-              (e.task_id ? (
-                <Button size="sm" onClick={() => navigate(`/tasks?view=all&task=${e.task_id}`)}>
-                  <Icon name="tasks" size={14} />
-                  In Tasks · Open
-                </Button>
-              ) : (
-                <Button
-                  size="sm"
-                  variant={e.kind === 'deadline' ? 'primary' : 'default'}
-                  onClick={() => toTask.mutate(event.id)}
-                  disabled={toTask.isPending}
-                >
-                  <Icon name="tasks" size={14} />
-                  Add to tasks
-                </Button>
-              ))}
           </div>
         )}
       </div>

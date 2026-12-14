@@ -6,13 +6,13 @@ import { Icon } from '../../components/Icon'
 import { Avatar, Button, buttonClass, Chip, ErrorBox, Menu, MenuItem, MenuSeparator, SkeletonRows } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { fmtDate, parseDayKey } from '../../lib/dates'
-import { avatarSrc, exportHref, type Filter, type PersonBrief, type Tag } from './api'
+import { avatarSrc, exportHref, type Filter, type ContactBrief, type Tag } from './api'
 import { letterGroups } from './contactGroups'
 import { fmtBirthday } from './personFields'
 
 export interface ContactListProps {
   title: ReactNode
-  items: PersonBrief[] | undefined
+  items: ContactBrief[] | undefined
   total: number | undefined
   pending: boolean
   error: unknown
@@ -28,7 +28,7 @@ export interface ContactListProps {
   onOpen: (id: string) => void
   onNew: () => void
   onImport: () => void
-  onMerge: (people: PersonBrief[]) => void
+  onMerge: (people: ContactBrief[]) => void
   onDeleteSelected: () => void
   onRenameLabel: (t: Tag) => void
   onDeleteLabel: (t: Tag) => void
@@ -218,7 +218,7 @@ function Row({
   onToggle,
   onOpen,
 }: {
-  p: PersonBrief
+  p: ContactBrief
   filter: Filter
   active: boolean
   on: boolean

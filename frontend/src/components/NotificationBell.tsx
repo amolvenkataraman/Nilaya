@@ -103,8 +103,8 @@ export function NotificationRow({
               </Chip>
             )}
           </span>
-          <time className="flex-none text-xs text-muted tabular-nums" dateTime={n.created_on} title={fmtStamp(n.created_on)}>
-            {ago(n.created_on)}
+          <time className="flex-none text-xs text-muted tabular-nums" dateTime={n.created_at} title={fmtStamp(n.created_at)}>
+            {ago(n.created_at)}
           </time>
         </span>
         {n.body && <span className="line-clamp-2 text-xs whitespace-pre-line text-muted [overflow-wrap:anywhere]">{n.body}</span>}

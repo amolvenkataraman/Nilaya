@@ -8,7 +8,9 @@ export const personName = (u: Person) => u.name || [u.first_name, u.last_name].f
 /** owner and user: the server types them as plain dicts. */
 export type CalendarDetail = Omit<Schemas['CalendarDetailOut'], 'owner'> & { owner: Person }
 export type CalendarPatchBody = Schemas['CalendarPatch']
-export type Subscriber = Omit<Schemas['SubscriberOut'], 'user'> & { user: Person }
+export type CalendarMember = Omit<Schemas['CalendarMemberOut'], 'user'> & { user: Person }
+/** What a member's availability page shows from a calendar. */
+export type BusyDetail = CalendarMember['busy_detail']
 export type Invite = Schemas['InviteOut']
 export type Birthday = Schemas['BirthdayOut']
 

@@ -12,7 +12,7 @@ from nilaya.users.models import User
 
 from apps.calendar import generators
 from apps.calendar.generators import Occurrence
-from apps.calendar.models import Calendar, Event, EventReminder, Subscriber
+from apps.calendar.models import Calendar, Event, EventReminder, Member
 from apps.calendar.sync import sync_ical
 from .test_sync import WINDOW, response
 
@@ -51,7 +51,7 @@ class KindTests(TestCase):
 
     def calendar(self, **fields):
         c = Calendar.objects.create(name=fields.pop("name", "Cal"), owner=self.user, time_zone="America/Toronto", **fields)
-        Subscriber.objects.create(calendar=c, user=self.user, subscribe_type=0)
+        Member.objects.create(calendar=c, user=self.user, role="owner")
         return c
 
     def sync(self, cal, name="feed.ics"):
@@ -63,15 +63,15 @@ class KindTests(TestCase):
         return getattr(self.client, method)(url, body, content_type="application/json")
 
     def test_a_synced_event_takes_only_what_a_sync_never_writes(self):
-        cal = self.calendar(calendar_type=1, calendar_url="https://x/f.ics")
+        cal = self.calendar(source="ics", calendar_url="https://x/f.ics")
         self.sync(cal)
-        mine = Event.objects.create(calendar=cal, name="Mine", startdate=dt.datetime(2026, 11, 6, 9, tzinfo=TZ))
+        mine = Event.objects.create(calendar=cal, name="Mine", start_at=dt.datetime(2026, 11, 6, 9, tzinfo=TZ))
         dentist = Event.objects.get(sync_id="single-1@example.org")
         listed = {e["name"]: e["access"] for e in self.client.get(f"{API}/events", NOV).json()}
         self.assertEqual((listed["Dentist"], listed["Mine"]), ("limited", "full"))
         path = f"/events/{dentist.id}"
         self.assertEqual(self.call("patch", path, {"name": "Renamed"}).status_code, 403)
-        self.assertEqual(self.call("patch", path, {"start": "2026-11-05T12:00:00-05:00"}).status_code, 403)  # no drag
+        self.assertEqual(self.call("patch", path, {"start_at": "2026-11-05T12:00:00-05:00"}).status_code, 403)  # no drag
         self.assertEqual(self.call("delete", path).status_code, 403)
         r = self.call("patch", path, {"colour": "#AA0000", "tags": ["teeth"], "reminders": [30], "calendar_id": cal.id})
         self.assertEqual(r.status_code, 200, r.content)
@@ -95,14 +95,14 @@ class KindTests(TestCase):
         self.assertEqual(moved.colour, "#00aa00")  # reached the source's changed occurrence too
         self.assertEqual(self.call("patch", f"/events/{moved.id}", {"icon": "star"}).status_code, 200)
         # Disconnected, nothing overwrites them: they're fully yours.
-        self.call("patch", f"/calendars/{cal.id}", {"calendar_type": 0})
+        self.call("patch", f"/calendars/{cal.id}", {"source": ""})
         self.assertEqual(self.call("patch", path, {"name": "Renamed"}).status_code, 200)
 
     @override_settings(ONLINE_MODE=True)
     def test_a_subscribed_calendar_is_a_read_only_copy_of_its_whole_feed(self):
         made = self.call("post", "/calendars", {"name": "Uni", "kind": "subscribed", "calendar_url": "webcal://x/f.ics",
                                                 "auto_sync": True}).json()
-        self.assertEqual((made["kind"], made["calendar_type"], made["synced"]), ("subscribed", 1, True))
+        self.assertEqual((made["kind"], made["source"], made["synced"]), ("subscribed", "ics", True))
         cal = Calendar.objects.get(id=made["id"])
         own = self.calendar(name="Own")
         with mock.patch("apps.calendar.sync.requests.get", side_effect=lambda *a, **k: response((DATA / "feed.ics").read_bytes())):
@@ -112,14 +112,14 @@ class KindTests(TestCase):
         self.assertTrue(Event.objects.filter(calendar=cal, sync_id="bday-1@example.org").exists())  # 2027: outside any window
         dentist = Event.objects.get(calendar=cal, sync_id="single-1@example.org")
         self.assertEqual(self.client.get(f"{API}/events", NOV).json()[0]["access"], "none")
-        new = {"calendar_id": cal.id, "name": "x", "start": "2026-11-05T09:00:00-05:00"}
+        new = {"calendar_id": cal.id, "name": "x", "start_at": "2026-11-05T09:00:00-05:00"}
         self.assertEqual(self.call("post", "/events", new).status_code, 403)
         self.assertEqual(self.call("patch", f"/events/{dentist.id}", {"colour": "#aa0000"}).status_code, 403)
         self.assertEqual(self.call("delete", f"/events/{dentist.id}").status_code, 403)
         self.assertEqual(self.call("post", f"/events/{dentist.id}/duplicate").status_code, 403)
         mine = self.call("post", "/events", {**new, "calendar_id": own.id}).json()
         self.assertEqual(self.call("patch", f"/events/{mine['id']}", {"calendar_id": cal.id}).status_code, 403)
-        self.assertEqual(self.call("patch", f"/calendars/{cal.id}", {"calendar_type": 0}).status_code, 400)
+        self.assertEqual(self.call("patch", f"/calendars/{cal.id}", {"source": ""}).status_code, 400)
         self.assertEqual(self.call("patch", f"/calendars/{cal.id}", {"name": "Uni (fall)"}).status_code, 200)
         self.sync(cal, "feed_later.ics")  # the dentist left the feed: an exact copy drops it
         self.assertFalse(Event.objects.filter(pk=dentist.pk).exists())
@@ -130,25 +130,25 @@ class KindTests(TestCase):
 
     @override_settings(ONLINE_MODE=True)
     def test_a_subscription_can_follow_any_online_source(self):
-        made = self.call("post", "/calendars", {"name": "Holidays", "kind": "subscribed", "calendar_type": 2,
+        made = self.call("post", "/calendars", {"name": "Holidays", "kind": "subscribed", "source": "google",
                                                 "calendar_url": "a@b"})
         self.assertEqual(made.status_code, 201, made.content)
-        self.assertEqual((made.json()["kind"], made.json()["calendar_type"]), ("subscribed", 2))
+        self.assertEqual((made.json()["kind"], made.json()["source"]), ("subscribed", "google"))
         cal = Calendar.objects.get(id=made.json()["id"])
         gone = Event.objects.create(calendar=cal, name="Gone", sync_id="gone",
-                                    startdate=dt.datetime(2026, 11, 2, 9, tzinfo=TZ))
+                                    start_at=dt.datetime(2026, 11, 2, 9, tzinfo=TZ))
         body = (DATA / "google_events.json").read_text()
         with mock.patch("apps.calendar.sync.requests.get", return_value=response(body)) as get:
             self.assertEqual(self.call("post", f"/calendars/{cal.id}/sync").json()["ok"], True)
         self.assertNotIn("timeMin", get.call_args.kwargs["params"])  # all of it, no window
         self.assertTrue(Event.objects.filter(calendar=cal, sync_id="g1").exists())
         self.assertFalse(Event.objects.filter(pk=gone.pk).exists())  # an exact copy: what left the source goes
-        self.assertEqual(self.call("patch", f"/calendars/{cal.id}", {"calendar_type": 1, "calendar_url": "https://x/f.ics"})
+        self.assertEqual(self.call("patch", f"/calendars/{cal.id}", {"source": "ics", "calendar_url": "https://x/f.ics"})
                          .status_code, 200)  # another kind of source
-        self.assertEqual(self.call("patch", f"/calendars/{cal.id}", {"calendar_type": 0}).status_code, 400)
+        self.assertEqual(self.call("patch", f"/calendars/{cal.id}", {"source": ""}).status_code, 400)
 
-        wcms = self.calendar(name="Campus", calendar_type=50, calendar_url="site", kind="subscribed")
-        Event.objects.create(calendar=wcms, name="Gone", sync_id="old", startdate=dt.datetime(2026, 11, 2, 9, tzinfo=TZ))
+        wcms = self.calendar(name="Campus", source="wcms", calendar_url="site", kind="subscribed")
+        Event.objects.create(calendar=wcms, name="Gone", sync_id="old", start_at=dt.datetime(2026, 11, 2, 9, tzinfo=TZ))
         feed = [{"uniqueKey": "new", "title": "Open house", "content": "", "eventStartDate": "2026-11-10T10:00:00",
                  "eventEndDate": "2026-11-10T12:00:00"}]
         with mock.patch("apps.calendar.sync.requests.get", return_value=mock.Mock(json=lambda: feed)):
@@ -179,13 +179,13 @@ class KindTests(TestCase):
             days = self.client.get(f"{API}/events", {**week, "calendar": gen["id"]}).json()
             self.client.get(f"{API}/events", {**week, "calendar": gen["id"]})
         made.assert_called_once()  # the second came from the cache
-        self.assertEqual([(d["start_date"], d["name"], d["access"]) for d in days],
+        self.assertEqual([(d["start_on"], d["name"], d["access"]) for d in days],
                          [(f"2026-11-0{d}", "School", "none") for d in (3, 4, 5, 6)])  # from the 3rd, weekdays
         one = self.client.get(f"{API}/events/{days[1]['id']}")
-        self.assertEqual((one.status_code, one.json()["start_date"]), (200, "2026-11-04"))
+        self.assertEqual((one.status_code, one.json()["start_on"]), (200, "2026-11-04"))
         self.assertEqual(self.call("patch", f"/events/{days[1]['id']}", {"colour": "#aa0000"}).status_code, 403)
         self.assertEqual(self.call("delete", f"/events/{days[1]['id']}").status_code, 403)
-        new = {"calendar_id": gen["id"], "name": "x", "start": "2026-11-05T09:00:00-05:00"}
+        new = {"calendar_id": gen["id"], "name": "x", "start_at": "2026-11-05T09:00:00-05:00"}
         self.assertEqual(self.call("post", "/events", new).status_code, 403)
         self.assertFalse(Event.objects.exists())
         kinds = self.client.get(f"{API}/kinds").json()

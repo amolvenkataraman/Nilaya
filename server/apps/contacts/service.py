@@ -478,16 +478,6 @@ def dismiss(a, b):
     DismissedDuplicate.objects.get_or_create(a=a, b=b)
 
 
-def _move_attendance(other, keep):
-    """Calendar events `other` attended now list `keep` (deleting `other` would otherwise just unlink them). Where
-    both attended the same event, `keep`'s row stays and `other`'s goes."""
-    from apps.calendar.models import EventAttendee
-
-    both = EventAttendee.objects.filter(contact=keep).values("event_id")
-    EventAttendee.objects.filter(contact=other, event_id__in=both).delete()
-    EventAttendee.objects.filter(contact=other).update(contact=keep)
-
-
 @transaction.atomic
 def merge(keep, other, choices):
     """Merge `other` into `keep`. choices maps a field (see MERGE_FIELDS, or 'profile:<network>') to 'keep'|'other';
@@ -523,7 +513,6 @@ def merge(keep, other, choices):
     Interaction.objects.filter(contact=other).update(contact=keep)
     for r in Relationship.objects.filter(contact=other).exclude(other=keep):
         relate(keep, r.other, r.kind)
-    _move_attendance(other, keep)
     other_id = other.id
     other.delete()
     contacts_merged.send(sender=Contact, owner=keep.owner, ids=[other_id], into=keep.id)

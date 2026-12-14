@@ -131,8 +131,8 @@ class RegistryTests(SimpleTestCase):
         self.assertIn("me", s.scopes)
         self.assertNotIn("photos", s.task_packages)
         reminders = ["calendar.reminders", "tasks.reminders"]
-        self.assertNotIn("auto-reminders", registry.Switches([*reminders, "calendar.tasks"]).beat)
-        self.assertIn("auto-reminders", registry.Switches(reminders).beat)  # deadlines still become tasks
+        self.assertNotIn("calendar-reminders", registry.Switches([*reminders, "calendar.tasks"]).beat)
+        self.assertIn("calendar-reminders", registry.Switches(reminders).beat)  # deadlines still become tasks
         self.assertTrue(s.off_route.match("/photos"))
         self.assertTrue(s.off_route.match("/shared/album/x"))
         self.assertFalse(s.off_route.match("/photosynthesis"))
@@ -166,12 +166,13 @@ class RegistryTests(SimpleTestCase):
 
     def test_admin_owners(self):
         from apps.habits.models import Habit
-        from apps.calendar.models import Event, Todo
+        from apps.calendar.models import Event
+        from apps.tasks.models import Task
         tasks_off = registry.Switches(["tasks"])
-        self.assertTrue(tasks_off.admin_hidden(Todo))
+        self.assertTrue(tasks_off.admin_hidden(Task))
         self.assertFalse(tasks_off.admin_hidden(Event))
         self.assertTrue(registry.Switches(["calendar"]).admin_hidden(Event))
-        self.assertFalse(registry.Switches(["calendar"]).admin_hidden(Todo))
+        self.assertFalse(registry.Switches(["calendar"]).admin_hidden(Task))
         self.assertFalse(tasks_off.admin_hidden(Habit))
         self.assertFalse(tasks_off.admin_hidden(User))
 
@@ -354,20 +355,20 @@ class IntegrationTests(SignedIn):
         super().setUp()
         self.cal = self.post("/api/v3/calendar/calendars", {"name": "Home"}).json()["id"]
         start = timezone.now() + datetime.timedelta(hours=2)
-        self.event_body = {"calendar_id": self.cal, "name": "Dentist", "start": start.isoformat(),
-                           "end": (start + datetime.timedelta(hours=1)).isoformat()}
+        self.event_body = {"calendar_id": self.cal, "name": "Dentist", "start_at": start.isoformat(),
+                           "end_at": (start + datetime.timedelta(hours=1)).isoformat()}
 
     def test_calendar_tasks(self):
-        from apps.calendar.models import Todo
-        Todo.objects.create(user=self.user, name="Pay rent", complete_by=timezone.now() + datetime.timedelta(hours=3))
+        from apps.tasks.models import Task
+        Task.objects.create(owner=self.user, title="Pay rent", due_at=timezone.now() + datetime.timedelta(hours=3))
         event = self.post("/api/v3/calendar/events", self.event_body).json()
         kinds = {i["kind"] for i in self.get("/api/v3/calendar/agenda?include_overdue=true").json()}
-        self.assertIn("todo", kinds)
-        self.assertIsNotNone(self.get("/api/v3/calendar/insights").json()["todos"])
+        self.assertIn("task", kinds)
+        self.assertIsNotNone(self.get("/api/v3/calendar/insights").json()["tasks"])
         with switched("calendar.tasks"):
             kinds = {i["kind"] for i in self.get("/api/v3/calendar/agenda?include_overdue=true").json()}
-            self.assertNotIn("todo", kinds)
-            self.assertIsNone(self.get("/api/v3/calendar/insights").json()["todos"])
+            self.assertNotIn("task", kinds)
+            self.assertIsNone(self.get("/api/v3/calendar/insights").json()["tasks"])
             self.assertEqual(self.client.post(f"/api/v3/tasks/from-event/{event['id']}").status_code, 404)
         self.assertEqual(self.client.post(f"/api/v3/tasks/from-event/{event['id']}").status_code, 201)
 
@@ -382,12 +383,12 @@ class IntegrationTests(SignedIn):
         group = self.post("/api/v3/places/groups", {"name": "Mine"}).json()["id"]
         place = self.post("/api/v3/places/", {"group_id": group, "name": "Clinic", "latitude": 43.4,
                                              "longitude": -80.5}).json()["id"]
-        made = self.post("/api/v3/calendar/events", {**self.event_body, "place_id": place}).json()
+        made = self.post("/api/v3/calendar/events", {**self.event_body, "place_ref": place}).json()
         self.assertEqual(made["place"]["name"], "Clinic")
         with switched("places"):
             shown = self.get(f"/api/v3/calendar/events/{made['id']}").json()
             self.assertIsNone(shown["place"])
-            other = self.post("/api/v3/calendar/events", {**self.event_body, "place_id": place})
+            other = self.post("/api/v3/calendar/events", {**self.event_body, "place_ref": place})
             self.assertEqual(other.status_code, 201)
             self.assertIsNone(other.json()["place"])
 
@@ -396,9 +397,9 @@ class IntegrationTests(SignedIn):
         person = Contact.objects.create(owner=self.user, first_name="Ana")
         event = self.post("/api/v3/calendar/events", self.event_body).json()
         url = f"/api/v3/calendar/events/{event['id']}/attendees"
-        self.assertEqual(self.post(url, {"contact_id": str(person.id)}).status_code, 201)
+        self.assertEqual(self.post(url, {"contact_ref": str(person.id)}).status_code, 201)
         with switched("calendar.contacts"):
-            self.assertEqual(self.post(url, {"contact_id": str(person.id)}).status_code, 400)
+            self.assertEqual(self.post(url, {"contact_ref": str(person.id)}).status_code, 400)
             self.assertEqual(self.post(url, {"name": "Bo", "email": "bo@example.com"}).status_code, 201)
 
     def test_photos_contacts(self):
@@ -436,17 +437,19 @@ class IntegrationTests(SignedIn):
             self.assertEqual(self.get("/api/v3/places/stats", **auth).status_code, 200)
 
     def test_automatic_reminders_run_only_their_parts(self):
-        from apps.tasks import auto_reminders
+        from apps.calendar import reminders
+        from apps.tasks import tasks
         at = timezone.now().replace(minute=10)
-        self.assertEqual(set(auto_reminders.run(at)), {"events", "agendas", "todos", "deadline_todos"})
-        with switched("calendar.reminders", "tasks.reminders"):
-            self.assertEqual(set(auto_reminders.run(at)), {"deadline_todos"})
+        self.assertEqual(set(reminders.run(at)), {"events", "agendas", "deadline_tasks"})
+        with switched("calendar.reminders"):
+            self.assertEqual(set(reminders.run(at)), {"deadline_tasks"})
         with switched("tasks"):
-            self.assertEqual(set(auto_reminders.run(at)), {"events", "agendas"})
-        with switched("calendar"):
-            self.assertEqual(set(auto_reminders.run(at)), {"todos"})
+            self.assertEqual(set(reminders.run(at)), {"events", "agendas"})
+        self.assertEqual(tasks.send_auto_reminders(), 0)
+        with switched("tasks.reminders"):
+            self.assertIsNone(tasks.send_auto_reminders())
 
-    def test_todos_keep_working_without_calendar(self):
+    def test_tasks_keep_working_without_calendar(self):
         with switched("calendar"):
             r = self.post("/api/v3/tasks/quick", {"text": "Buy milk tomorrow"})
             self.assertEqual(r.status_code, 201, r.content)

@@ -1,13 +1,17 @@
 import datetime as _dt
 import json
-import re
+import uuid
 from pathlib import Path
 
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import IntegrityError, models, transaction
 from django.db.models import Q
 from django.utils import timezone
+
 from nilaya.colours import validate_hex
-from nilaya.users.models import *
+from nilaya.sdk.models import Member as SdkMember
+from nilaya.sdk.models import uuid_pk
+from nilaya.users.models import User
 
 from . import recurrence as rec
 
@@ -20,14 +24,18 @@ ICONS = (
     "run", "bike", "dumbbell", "pill", "stethoscope", "bed", "moon", "sun", "leaf", "tree", "drop", "paw",
     "baby", "plane", "car", "train", "map-pin", "globe", "wrench", "sparkles", "ban",
 )
-# The fixed categories of the old schema: id → (name, icon). Colour "" = use the calendar colour.
-LEGACY_CATEGORIES = {
-    0: ("Uncategorized", ""), 1: ("Meeting", "users"), 2: ("Focus Time", "target"), 3: ("Break Time", "coffee"),
-    4: ("Study", "book"), 5: ("Work", "briefcase"), 6: ("Personal", "smile"), 7: ("Tech Break", "laptop"),
-    8: ("Test / Exam", "alert"), 9: ("Lecture", "school"), 100: ("Other", "dots"),
-}
-DEFAULT_CATEGORIES = (0, 1, 2, 3, 4, 5, 6, 8, 9, 100)  # for new users (no "Tech Break")
-ROLES = ("owner", "admin", "subscriber")
+# The categories a new person starts with: (name, icon); colour "" = use the calendar colour. The first is their
+# default ("Uncategorized": can't be deleted, events without a category get it).
+STARTER_CATEGORIES = (
+    ("Uncategorized", ""), ("Meeting", "users"), ("Focus Time", "target"), ("Break Time", "coffee"), ("Study", "book"),
+    ("Work", "briefcase"), ("Personal", "smile"), ("Test / Exam", "alert"), ("Lecture", "school"), ("Other", "dots"),
+)
+# Categories known by their (starter) names: whose events someone sharing only event types as busy shares
+# (Member.busy_detail "type"; "Tech Break" was a v2 category), and the ones Insights counts as meeting and focus hours.
+TYPE_BUSY_CATEGORIES = ("Meeting", "Focus Time", "Study", "Work", "Personal", "Tech Break", "Lecture")
+MEETING_CATEGORY, FOCUS_CATEGORY = "Meeting", "Focus Time"
+ROLES = ("owner", "admin", "viewer")
+EDITORS = ("owner", "admin")
 # Calendar kinds, the fields of a synced event people may change, and the registry of generated calendars'
 # providers (docs/calendar/KINDS.md).
 KINDS_CONFIG = json.loads(Path(__file__).with_name("calendar_kinds.json").read_text())
@@ -35,13 +43,14 @@ SYNCED_EDITABLE = frozenset(KINDS_CONFIG["synced_editable"])
 
 
 class Invite(models.Model):
+    ROLES = (("admin", "Admin"), ("viewer", "Viewer"))
     calendar = models.ForeignKey('Calendar', on_delete=models.CASCADE)
     code = models.CharField(max_length=8, unique=True)
     uses = models.IntegerField(default=0)
     active = models.BooleanField(default=True)
-    expires_on = models.DateTimeField(null=True, blank=True)       # null = never
+    expires_at = models.DateTimeField(null=True, blank=True)       # null = never
     max_uses = models.PositiveIntegerField(null=True, blank=True)   # null = unlimited
-    role = models.PositiveSmallIntegerField(choices=((1, 'Admin'), (2, 'Subscriber')), default=2)  # granted on join
+    role = models.CharField(max_length=12, choices=ROLES, default="viewer")  # granted on join
 
     def __str__(self):
         return f"{self.code}, for {self.calendar.name}"
@@ -50,7 +59,7 @@ class Invite(models.Model):
         """Why this invite can't be used right now, or None."""
         if not self.active:
             return "Invite code is not active"
-        if self.expires_on and self.expires_on <= (now or timezone.now()):
+        if self.expires_at and self.expires_at <= (now or timezone.now()):
             return "Invite code has expired"
         if self.max_uses is not None and self.uses >= self.max_uses:
             return "Invite code has been used up"
@@ -70,22 +79,21 @@ def user_brief(user):
             "first_name": user.first_name, "last_name": user.last_name}
 
 class Calendar(models.Model):
+    SOURCES = (('', 'None'), ('ics', 'iCalendar'), ('google', 'Google Calendar'), ('wcms', 'UWaterloo WCMS'))
+
+    id = uuid_pk()
+    legacy_id = models.PositiveIntegerField(null=True, blank=True, unique=True)  # v2's id: old public links use it
     name = models.CharField(max_length=64)
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='calendar_owner')
-    colour = models.CharField(max_length=7, default='#000000', validators=[validate_hex])
+    colour = models.CharField(max_length=7, blank=True, default='', validators=[validate_hex])
     icon = models.CharField(max_length=24, blank=True, default='')
     description = models.TextField(blank=True, default='')
     public = models.BooleanField(default=False)
     active = models.BooleanField(default=True)
-    calendar_type = models.PositiveSmallIntegerField(choices=(
-        (0, 'Local Calendar'),
-        (1, 'ICalendar'),
-        (2, 'Google Calendar'),
-        (50, 'UWaterloo WCMS'),
-    ), default=0)
-    calendar_url = models.CharField(max_length=256, null=True, blank=True)
+    source = models.CharField(max_length=8, choices=SOURCES, blank=True, default='')  # where its events sync from
+    calendar_url = models.CharField(max_length=256, blank=True, default='')
     # own: yours, and it may also import events from its source (those keep the source's times and text);
-    # subscribed: a read-only copy of one online source (any calendar_type); generated: events a provider computes on request,
+    # subscribed: a read-only copy of one online source (any source); generated: events a provider computes on request,
     # none stored (generator = {"provider": key, "spec": {...}}).
     kind = models.CharField(max_length=10, choices=(('own', 'Own'), ('subscribed', 'Subscribed'),
                                                     ('generated', 'Generated')), default='own')
@@ -100,6 +108,8 @@ class Calendar(models.Model):
     last_sync_error = models.TextField(blank=True, default='')
     sync_etag = models.CharField(max_length=256, blank=True, default='')
     sync_last_modified = models.CharField(max_length=64, blank=True, default='')
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
 
     def  __str__(self):
         return f"{self.name}, Owner: {self.owner.username}"
@@ -108,101 +118,107 @@ class Calendar(models.Model):
     def tz(self):
         return rec.zone(self.time_zone)
 
-    def role_of(self, user, sub=None):
-        """'owner' (from Calendar.owner), 'admin', 'subscriber', or None."""
+    def role_of(self, user, member=None):
+        """'owner', 'admin', 'viewer' (from the user's member row; the owner always has the owner role), or None."""
         if user is None or not user.is_authenticated:
             return None
         if self.owner_id == user.id:
             return "owner"
-        if sub is None:
-            sub = self.users_subscribed.filter(user=user).first()
-        if sub is None:
-            return None
-        return "admin" if sub.subscribe_type in (0, 1) else "subscriber"
+        if member is None:
+            member = self.members.filter(user=user).first()
+        return member.role if member is not None else None
 
     def can_edit(self, user):
-        return self.role_of(user) in ("owner", "admin")
+        return self.role_of(user) in EDITORS
 
-class Subscriber(models.Model):
-    calendar = models.ForeignKey(Calendar, on_delete=models.CASCADE, related_name='users_subscribed')
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='calendar_subscribed')
-    subscribe_type = models.PositiveSmallIntegerField(choices=(
-        (0, 'Owner'),
-        (1, 'Admin'),
-        (2, 'Subscriber'),
-    ), default=2)
-    display_busy = models.PositiveSmallIntegerField(choices=(
-        (0, 'None'),
-        (1, 'Event Type Only'),
-        (2, 'All'),
-    ), default=0)
-    colour = models.CharField(max_length=7, null=True, blank=True, default=None, validators=[validate_hex])
-    visible = models.BooleanField(default=True)
+    @classmethod
+    def by_link(cls, ident):
+        """The calendar a link names: its UUID, or v2's integer id (legacy_id) in links made before 3.0. None if
+        neither."""
+        ident = str(ident)
+        if ident.isdigit():
+            return cls.objects.filter(legacy_id=int(ident)).first()
+        try:
+            return cls.objects.filter(id=uuid.UUID(ident)).first()
+        except ValueError:
+            return None
+
+class Member(SdkMember):
+    """Someone's access to a calendar: the owner (who keeps a row: it holds their colour, visibility and reminder
+    switch), admins, who edit, and viewers."""
+    ROLES = tuple((r, r.capitalize()) for r in ROLES)
+    # What the member shares as their availability (/calendar/availability): nothing, the busy times of the
+    # starter categories that are work ("type"), or every busy time.
+    BUSY = (('none', 'None'), ('type', 'Event type only'), ('all', 'All'))
+    calendar = models.ForeignKey(Calendar, on_delete=models.CASCADE, related_name='members')
+    role = models.CharField(max_length=12, choices=ROLES, default='viewer')
+    busy_detail = models.CharField(max_length=4, choices=BUSY, default='none')
+    colour = models.CharField(max_length=7, blank=True, default='', validators=[validate_hex])  # '' = the calendar's
     notify = models.BooleanField(default=True)  # False = no automatic reminders from this calendar
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['calendar', 'user'], name='calendar_member_uniq')]
 
     def __str__(self):
         return f"{self.user.username} subscribed to {self.calendar.name}"
 
-    @property
-    def role(self):
-        """Ownership comes from Calendar.owner; subscribe_type only separates admins from subscribers."""
-        if self.user_id == self.calendar.owner_id:
-            return "owner"
-        return "admin" if self.subscribe_type in (0, 1) else "subscriber"
-
-class EventCategory(models.Model):
-    """A user's own event categories. Events use their calendar owner's categories.
-    legacy_id links the categories made from the old fixed list (0–9, 100)."""
+class Category(models.Model):
+    """A user's own event categories. Events use their calendar owner's categories. Each owner has one default
+    (their "Uncategorized"): it can't be deleted and isn't exported as a category."""
+    id = uuid_pk()
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='event_categories')
     name = models.CharField(max_length=64)
     # "" = use the calendar colour
     colour = models.CharField(max_length=7, blank=True, default='', validators=[validate_hex])
     icon = models.CharField(max_length=24, blank=True, default='')
     position = models.IntegerField(default=0)
-    legacy_id = models.PositiveSmallIntegerField(null=True, blank=True)
+    default = models.BooleanField(default=False)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
+        verbose_name_plural = 'categories'
         ordering = ['position', 'name']
-        constraints = [models.UniqueConstraint(fields=['owner', 'legacy_id'], condition=Q(legacy_id__isnull=False),
-                                               name='calendar_category_owner_legacy_uniq')]
+        constraints = [models.UniqueConstraint(fields=['owner'], condition=Q(default=True),
+                                               name='calendar_category_one_default')]
 
     def __str__(self):
         return f"{self.name} ({self.owner_id})"
 
     @classmethod
     def ensure_defaults(cls, owner_id):
-        """Give a user the default categories the first time they need any."""
-        if not cls.objects.filter(owner_id=owner_id).exists():
-            for pos, lid in enumerate(DEFAULT_CATEGORIES):
-                cls._make(owner_id, lid, pos)
-
-    @classmethod
-    def _make(cls, owner_id, legacy_id, position=None):
-        name, icon = LEGACY_CATEGORIES.get(legacy_id, (f"Category {legacy_id}", ""))
+        """Give a user the starter categories the first time they need any."""
+        if cls.objects.filter(owner_id=owner_id).exists():
+            return
         try:
             with transaction.atomic():
-                return cls.objects.get_or_create(owner_id=owner_id, legacy_id=legacy_id, defaults={
-                    "name": name, "icon": icon,
-                    "position": position if position is not None else (legacy_id if legacy_id < 100 else 100)})[0]
-        except IntegrityError:  # created concurrently
-            return cls.objects.get(owner_id=owner_id, legacy_id=legacy_id)
+                cls.objects.bulk_create([cls(owner_id=owner_id, name=name, icon=icon, position=pos, default=pos == 0)
+                                         for pos, (name, icon) in enumerate(STARTER_CATEGORIES)])
+        except IntegrityError:  # made concurrently
+            pass
 
     @classmethod
-    def for_legacy(cls, owner_id, legacy_id, cache=None):
-        """The owner's category for an old category number (created on demand)."""
-        k = (owner_id, legacy_id or 0)
-        if cache is not None and k in cache:
-            return cache[k]
-        cat = cls.objects.filter(owner_id=owner_id, legacy_id=legacy_id or 0).first()
+    def default_for(cls, owner_id, cache=None):
+        """The owner's default category (made, with the starter set, on first use)."""
+        if cache is not None and owner_id in cache:
+            return cache[owner_id]
+        cat = cls.objects.filter(owner_id=owner_id, default=True).first()
         if cat is None:
             cls.ensure_defaults(owner_id)
-            cat = cls._make(owner_id, legacy_id or 0)
+            cat = cls.objects.filter(owner_id=owner_id, default=True).first()
+        if cat is None:  # they had categories but lost the default somehow
+            name, icon = STARTER_CATEGORIES[0]
+            try:
+                with transaction.atomic():
+                    cat = cls.objects.create(owner_id=owner_id, name=name, icon=icon, position=-1, default=True)
+            except IntegrityError:
+                cat = cls.objects.get(owner_id=owner_id, default=True)
         if cache is not None:
-            cache[k] = cat
+            cache[owner_id] = cat
         return cat
 
     def brief(self):
-        return {"id": self.id, "name": self.name, "colour": self.colour, "icon": self.icon}
+        return {"id": str(self.id), "name": self.name, "colour": self.colour, "icon": self.icon}
 
 
 class EventManager(models.Manager):
@@ -214,7 +230,7 @@ class EventManager(models.Manager):
         return super().bulk_create(objs, *args, **kwargs)
 
 
-_SNAPSHOT = ("kind", "allday", "startdate", "enddate", "start_date", "end_date", "calendar_id")
+_SNAPSHOT = ("kind", "start_at", "end_at", "start_on", "end_on", "calendar_id")
 
 
 class Event(models.Model):
@@ -223,32 +239,29 @@ class Event(models.Model):
     TRANSPARENCIES = (('busy', 'Busy'), ('free', 'Free'))
     VISIBILITIES = (('default', 'Default'), ('public', 'Public'), ('private', 'Private'))
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, verbose_name='ID')
+    id = uuid_pk()
     calendar = models.ForeignKey(Calendar, on_delete=models.CASCADE)
     name = models.CharField(max_length=256, null=False, blank=False)
     kind = models.CharField(max_length=8, choices=KINDS, default='event')
-    # Timed events: UTC instants. All-day events: start_date/end_date (end exclusive) are the
-    # truth and startdate/enddate are derived at local midnight. Deadlines: no end.
-    startdate = models.DateTimeField(auto_now=False)
-    enddate = models.DateTimeField(auto_now=False, null=True, blank=True)
-    allday = models.BooleanField(default=False)  # derived from kind, kept for old clients
-    start_date = models.DateField(null=True, blank=True)
-    end_date = models.DateField(null=True, blank=True)
-    # Old fixed category number, kept in sync with event_category (the legacy UI shows its icons).
-    category = models.PositiveSmallIntegerField(choices=tuple((k, v[0]) for k, v in LEGACY_CATEGORIES.items()),
-                                                default=0)
-    event_category = models.ForeignKey(EventCategory, on_delete=models.SET_NULL, null=True, blank=True,
-                                       related_name='events')
+    # Timed events: UTC instants. All-day events: start_on/end_on (end exclusive) are the
+    # truth and start_at/end_at are derived at local midnight. Deadlines: no end.
+    start_at = models.DateTimeField()
+    end_at = models.DateTimeField(null=True, blank=True)
+    start_on = models.DateField(null=True, blank=True)
+    end_on = models.DateField(null=True, blank=True)
+    category = models.ForeignKey(Category, on_delete=models.SET_NULL, null=True, blank=True, related_name='events')
+    # The reminder urgency, as a task's: 15 and up remind as high priority.
+    priority = models.SmallIntegerField(default=10, validators=[MinValueValidator(0), MaxValueValidator(20)])
     location = models.CharField(max_length=256, null=True, blank=True)
-    place = models.ForeignKey('places.Place', on_delete=models.SET_NULL, null=True, blank=True, related_name='events')
+    place_ref = models.UUIDField(null=True, blank=True, db_index=True)  # a Places place (no foreign key: see receivers)
     meeting_url = models.URLField(max_length=500, blank=True, default='')
-    description = models.TextField(null=True, blank=True)
+    description = models.TextField(blank=True, default='')
     status = models.CharField(max_length=10, choices=STATUSES, default='confirmed')
     transparency = models.CharField(max_length=4, choices=TRANSPARENCIES, default='busy')
     visibility = models.CharField(max_length=8, choices=VISIBILITIES, default='default')
-    # overrides category/calendar colour
-    colour = models.CharField(max_length=7, null=True, blank=True, validators=[validate_hex])
-    icon = models.CharField(max_length=24, null=True, blank=True)
+    # overrides category/calendar colour; '' = none
+    colour = models.CharField(max_length=7, blank=True, default='', validators=[validate_hex])
+    icon = models.CharField(max_length=24, blank=True, default='')
     tags = models.JSONField(default=list, blank=True)
     time_zone = models.CharField(max_length=64, blank=True, default='')  # repeats in this zone; "" = the calendar's
     # Recurrence (RFC 5545). Override rows point at their series with original_start.
@@ -260,17 +273,17 @@ class Event(models.Model):
                                           related_name='overrides')
     original_start = models.DateTimeField(null=True, blank=True)
     sync_id = models.CharField(max_length=256, null=True, blank=True)
-    custom_info = models.JSONField(default=dict, null=True, blank=True)
-    created_on = models.DateTimeField(default=timezone.now)
-    updated_on = models.DateTimeField(auto_now=True)
+    custom_info = models.JSONField(default=dict, blank=True)  # what a sync keeps about the source's copy
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
 
     objects = EventManager()
 
     class Meta:
         indexes = [
-            models.Index(fields=['calendar', 'startdate'], name='calendar_event_cal_start'),
-            models.Index(fields=['calendar', 'enddate'], name='calendar_event_cal_end'),
+            models.Index(fields=['calendar', 'start_at'], name='calendar_event_cal_start'),
+            models.Index(fields=['calendar', 'end_at'], name='calendar_event_cal_end'),
         ]
         constraints = [
             models.UniqueConstraint(fields=['calendar', 'sync_id'], condition=Q(sync_id__isnull=False),
@@ -281,58 +294,11 @@ class Event(models.Model):
         ]
 
     def __str__(self):
-        return f"{self.name} for {self.calendar.name}. From {str(self.startdate)} to {str(self.enddate)}"
-
-    # ------------------------------------------------ retired columns, kept as properties
-    # priority/completed live in custom_info now (legacy_priority/legacy_completed) and
-    # public became visibility; old code and the legacy UI keep reading/writing these.
-
-    def _ci_get(self, key, default):
-        ci = self.custom_info
-        return ci.get(key, default) if isinstance(ci, dict) else default
-
-    def _ci_set(self, key, value, default):
-        ci = self.custom_info
-        ci = dict(ci) if isinstance(ci, dict) else ({} if ci is None else {"legacy_custom_info": ci})
-        if value == default:
-            ci.pop(key, None)
-        else:
-            ci[key] = value
-        self.custom_info = ci
-
-    @property
-    def priority(self):
-        try:
-            return int(self._ci_get("legacy_priority", 10))
-        except (TypeError, ValueError):
-            return 10
-
-    @priority.setter
-    def priority(self, value):
-        try:
-            value = int(value)
-        except (TypeError, ValueError):
-            value = 10
-        self._ci_set("legacy_priority", value, 10)
-
-    @property
-    def completed(self):
-        return bool(self._ci_get("legacy_completed", False))
-
-    @completed.setter
-    def completed(self, value):
-        self._ci_set("legacy_completed", bool(value), False)
+        return f"{self.name} for {self.calendar.name}. From {str(self.start_at)} to {str(self.end_at)}"
 
     @property
     def public(self):
         return self.visibility == "public"
-
-    @public.setter
-    def public(self, value):
-        if value:
-            self.visibility = "public"
-        elif self.visibility == "public":
-            self.visibility = "default"
 
     # ------------------------------------------------ identity in expanded lists
 
@@ -371,70 +337,63 @@ class Event(models.Model):
         return value
 
     def normalize(self, category_cache=None):
-        """Keep the derived columns consistent: kind ↔ allday, all-day dates ↔ datetimes,
-        deadline transparency, recurrence_end and the category FK."""
+        """Keep the derived columns consistent: all-day dates ↔ datetimes, a timed event's kind ↔ its end,
+        deadline transparency, recurrence_end and the category."""
         cal = self.calendar
         tz = cal.tz
         loaded = getattr(self, "_loaded", None)
-        self.startdate = self._coerce(self.startdate, tz)
-        self.enddate = self._coerce(self.enddate, tz)
-        for f in ("start_date", "end_date"):
+        self.start_at = self._coerce(self.start_at, tz)
+        self.end_at = self._coerce(self.end_at, tz)
+        for f in ("start_on", "end_on"):
             v = getattr(self, f)
             if isinstance(v, str):
                 setattr(self, f, _dt.date.fromisoformat(v[:10]) if v else None)
             elif isinstance(v, _dt.datetime):
                 setattr(self, f, v.date())
 
-        # kind: an explicit change of kind wins; otherwise it follows allday/enddate (old clients)
-        implied = "all_day" if self.allday else ("deadline" if self.enddate is None else "event")
+        # A timed event's kind follows its end (none = a deadline) unless the kind itself was changed.
         explicit = (self.kind != loaded["kind"]) if loaded else (self.kind != "event")
-        if not explicit:
-            self.kind = implied
-        self.allday = self.kind == "all_day"
+        if not explicit and self.kind != "all_day":
+            self.kind = "deadline" if self.end_at is None else "event"
 
         if self.kind == "all_day":
-            dt_changed = loaded is None or (self.startdate, self.enddate) != (loaded["startdate"], loaded["enddate"])
-            d_changed = loaded is None or (self.start_date, self.end_date) != (loaded["start_date"], loaded["end_date"])
-            if not (self.start_date and (d_changed or not dt_changed or self.startdate is None)):
-                if self.startdate is None:
+            dt_changed = loaded is None or (self.start_at, self.end_at) != (loaded["start_at"], loaded["end_at"])
+            d_changed = loaded is None or (self.start_on, self.end_on) != (loaded["start_on"], loaded["end_on"])
+            if not (self.start_on and (d_changed or not dt_changed or self.start_at is None)):
+                if self.start_at is None:
                     raise ValueError("An all-day event needs a start")
-                self.start_date = self.startdate.astimezone(tz).date()
-                if self.enddate is not None:
-                    el = self.enddate.astimezone(tz)
-                    self.end_date = el.date() if el.time() == _dt.time() else el.date() + _dt.timedelta(days=1)
+                self.start_on = self.start_at.astimezone(tz).date()
+                if self.end_at is not None:
+                    el = self.end_at.astimezone(tz)
+                    self.end_on = el.date() if el.time() == _dt.time() else el.date() + _dt.timedelta(days=1)
                 else:
-                    self.end_date = None
-            if not self.end_date or self.end_date <= self.start_date:
-                self.end_date = self.start_date + _dt.timedelta(days=1)
-            self.startdate = rec.local_midnight(self.start_date, tz)
-            self.enddate = rec.local_midnight(self.end_date, tz)
+                    self.end_on = None
+            if not self.end_on or self.end_on <= self.start_on:
+                self.end_on = self.start_on + _dt.timedelta(days=1)
+            self.start_at = rec.local_midnight(self.start_on, tz)
+            self.end_at = rec.local_midnight(self.end_on, tz)
         else:
-            self.start_date = self.end_date = None
+            self.start_on = self.end_on = None
             if self.kind == "deadline":
-                self.enddate = None
+                self.end_at = None
                 if self._state.adding and self.transparency == "busy":
                     self.transparency = "free"  # deadlines never block availability by default
-            elif self.enddate is None:
-                self.enddate = self.startdate + _dt.timedelta(hours=1)
+            elif self.end_at is None:
+                self.end_at = self.start_at + _dt.timedelta(hours=1)
 
         if self.recurrence_parent_id:
             self.rrule = ""
         self.recurrence_end = rec.recurrence_end(self, rec.event_zone(self)) if self.rrule else None
 
-        if self.event_category_id is None:
-            self.event_category = EventCategory.for_legacy(cal.owner_id, self.category or 0, category_cache)
-
-    def set_category(self, cat):
-        """Point at a category (one of the calendar owner's) and keep the old number in sync."""
-        self.event_category = cat
-        self.category = cat.legacy_id if cat.legacy_id in LEGACY_CATEGORIES else 100
+        if self.category_id is None:
+            self.category = Category.default_for(cal.owner_id, category_cache)
 
     def save(self, *args, **kwargs):
         self.normalize()
         if kwargs.get("update_fields") is not None:
             kwargs["update_fields"] = set(kwargs["update_fields"]) | {
-                "updated_on", "kind", "allday", "startdate", "enddate", "start_date", "end_date",
-                "recurrence_end", "event_category", "transparency", "rrule"}
+                "updated_at", "kind", "start_at", "end_at", "start_on", "end_on", "recurrence_end", "category",
+                "transparency", "rrule"}
         loaded = getattr(self, "_loaded", None)
         moved_from = loaded.get("calendar_id") if loaded else None
         if kwargs.get("update_fields") is not None and not {"calendar", "calendar_id"} & set(kwargs["update_fields"]):
@@ -445,22 +404,22 @@ class Event(models.Model):
             # listed with the series, and roles/colours come from their own calendar.
             ow = Event.objects.filter(recurrence_parent=self)
             if Calendar.objects.filter(id=moved_from).values_list("owner_id", flat=True).first() != self.calendar.owner_id:
-                ow.update(calendar_id=self.calendar_id, event_category_id=self.event_category_id, category=self.category)
+                ow.update(calendar_id=self.calendar_id, category_id=self.category_id)
             else:
                 ow.update(calendar_id=self.calendar_id)
         self._loaded = {f: self.__dict__.get(f) for f in _SNAPSHOT}
 
-    def display_colour(self, sub_colour=None, masked=False):
+    def display_colour(self, member_colour='', masked=False):
         """event colour → category colour → your colour for the calendar → calendar colour. A private event
         shown only as busy (masked) takes the calendar's: its own or its category's colour could tell what it is."""
         if masked:
-            return sub_colour or self.calendar.colour
-        cat = self.event_category if self.event_category_id else None
-        return self.colour or (cat.colour if cat else "") or sub_colour or self.calendar.colour
+            return member_colour or self.calendar.colour
+        cat = self.category if self.category_id else None
+        return self.colour or (cat.colour if cat else "") or member_colour or self.calendar.colour
 
 class EventReminder(models.Model):
     """Per-event reminder leads; when an event has any, they replace the global
-    ReminderSettings lead for it (for every subscriber who hasn't muted the calendar)."""
+    Settings lead for it (for every member who hasn't muted the calendar)."""
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='reminders')
     minutes_before = models.PositiveIntegerField()
 
@@ -469,11 +428,11 @@ class EventReminder(models.Model):
         ordering = ['-minutes_before']
 
 
-class EventAttendee(models.Model):
+class Attendee(models.Model):
     RSVP = (('needs_action', 'Needs action'), ('accepted', 'Accepted'), ('declined', 'Declined'),
             ('tentative', 'Tentative'))
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='attendees')
-    contact = models.ForeignKey('contacts.Contact', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    contact_ref = models.UUIDField(null=True, blank=True, db_index=True)  # a Contacts contact (see receivers)
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     name = models.CharField(max_length=200, blank=True, default='')
     email = models.EmailField(max_length=254, blank=True, default='')
@@ -484,69 +443,21 @@ class EventAttendee(models.Model):
         ordering = ['-is_organizer', 'name', 'id']
 
 
-class CalendarMigrationLog(models.Model):
-    """What the calendar schema data migration converted (read by calendar_migration_report)."""
-    step = models.CharField(max_length=64)
-    ran_on = models.DateTimeField(default=timezone.now)
-    counts = models.JSONField(default=dict, blank=True)
-    details = models.JSONField(default=list, blank=True)
+class Settings(models.Model):
+    """A person's automatic calendar reminders (apps.calendar.reminders). 0 minutes = off."""
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='calendar_settings')
+    event_minutes = models.PositiveIntegerField(default=15)       # before timed events start
+    deadline_minutes = models.PositiveIntegerField(default=1440)  # before deadlines
+    daily_agenda = models.BooleanField(default=False)             # a morning summary of the day
+    agenda_time = models.TimeField(default=_dt.time(7, 30))
+    deadlines_to_tasks = models.BooleanField(default=False)       # copy upcoming deadlines into the Tasks Inbox
 
     class Meta:
-        ordering = ['ran_on', 'id']
-
-
-class Todo(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, verbose_name='ID')
-    parent = models.ForeignKey("self", on_delete=models.CASCADE, null=True, blank=True)
-    user = models.ForeignKey(User, on_delete=models.CASCADE)
-    name = models.CharField(max_length=256)
-    status = models.PositiveSmallIntegerField(choices=(
-        (0, 'Uncategorized'),
-        (1, 'Backlog'),
-        (2, 'Waiting'),
-        (3, 'To-do'),
-        (11, 'Design'),
-        (12, 'In-Progress'),
-        (13, 'Testing'),
-        (100, 'Completed'),
-    ), default=0)
-    description = models.TextField(null=True, blank=True)
-    priority = models.SmallIntegerField(default=10)
-    completed = models.BooleanField(default=False)
-    complete_by = models.DateTimeField(auto_now=False, null=True, blank=True)
-    completed_on = models.DateTimeField(auto_now=False, null=True, blank=True)
-    percent_complete = models.PositiveSmallIntegerField(null=True, blank=True)
-    time_spent = models.PositiveSmallIntegerField(null=True, blank=True)
-    custom_info = models.JSONField(default=dict, null=True, blank=True)
-
-    # Tasks app (Vikunja-style). complete_by = due date, completed/completed_on = done.
-    project = models.ForeignKey('tasks.Project', on_delete=models.CASCADE, null=True, blank=True, related_name='tasks')
-    bucket = models.ForeignKey('tasks.Bucket', on_delete=models.SET_NULL, null=True, blank=True, related_name='tasks')
-    position = models.FloatField(default=0)
-    labels = models.ManyToManyField('tasks.Label', blank=True, related_name='tasks')
-    assignees = models.ManyToManyField(User, blank=True, related_name='assigned_todos')
-    start_on = models.DateTimeField(null=True, blank=True)
-    repeat_mode = models.PositiveSmallIntegerField(choices=(
-        (0, 'Does not repeat'),
-        (1, 'Every interval after the due date'),
-        (2, 'Monthly'),
-        (3, 'Every interval after completion'),
-    ), default=0)
-    repeat_every = models.PositiveIntegerField(null=True, blank=True)  # seconds, for modes 1 and 3
-    favorite = models.BooleanField(default=False)
-    colour = models.CharField(max_length=7, blank=True, default='', validators=[validate_hex])
-    created_on = models.DateTimeField(default=timezone.now)
-    updated_on = models.DateTimeField(auto_now=True)
-
-    class Meta:
-        # The Tasks lists' filters and sorts (manual order in a project, open/done, due, done date, recent).
-        indexes = [
-            models.Index(fields=["project", "completed", "position"], name="todo_project_open_pos"),
-            models.Index(fields=["user", "completed"], name="todo_user_done"),
-            models.Index(fields=["completed", "complete_by"], name="todo_done_due"),
-            models.Index(fields=["completed", "completed_on"], name="todo_done_on"),
-            models.Index(fields=["updated_on"], name="todo_updated"),
-        ]
+        verbose_name_plural = 'settings'
 
     def __str__(self):
-        return f"{self.name} for {self.user.username}."
+        return f"Calendar settings for {self.user.username}"
+
+    @classmethod
+    def for_user(cls, user):
+        return cls.objects.get_or_create(user=user)[0]

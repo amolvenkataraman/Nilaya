@@ -6,10 +6,10 @@ import { toast } from '../../components/toast'
 import { Button, Dialog, Field, Input, Select } from '../../components/ui'
 import { type Group, type ImportResult, importPlaces } from './api'
 
-export function ImportDialog({ groups, onClose, onDone }: { groups: Group[]; onClose: () => void; onDone: (groupId: number) => void }) {
+export function ImportDialog({ groups, onClose, onDone }: { groups: Group[]; onClose: () => void; onDone: (groupId: string) => void }) {
   const qc = useQueryClient()
   const [file, setFile] = useState<File | null>(null)
-  const [group, setGroup] = useState(groups[0]?.id ?? 0)
+  const [group, setGroup] = useState(groups[0]?.id ?? '')
   const [preview, setPreview] = useState<ImportResult | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -35,7 +35,7 @@ export function ImportDialog({ groups, onClose, onDone }: { groups: Group[]; onC
   }
   // Preview as soon as a file and a group are picked (a dry run: nothing is saved). Run from the change handlers
   // with the new values, so there's no effect racing the state it reads.
-  const pick = (f: File | null, g: number) => {
+  const pick = (f: File | null, g: string) => {
     setPreview(null)
     setError('')
     void run(true, f, g)
@@ -72,7 +72,7 @@ export function ImportDialog({ groups, onClose, onDone }: { groups: Group[]; onC
         <Select
           value={group}
           onChange={(e) => {
-            const g = Number(e.target.value)
+            const g = e.target.value
             setGroup(g)
             pick(file, g)
           }}

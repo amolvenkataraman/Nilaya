@@ -21,8 +21,8 @@ import {
   usePeople,
   type ContactStats,
   type Filter,
-  type PersonBrief,
-  type PersonDetail,
+  type ContactBrief,
+  type ContactDetail,
   type Tag,
 } from './api'
 import { ContactList } from './ContactList'
@@ -63,7 +63,7 @@ export default function ContactsPage() {
   })
   const stats = useContactStats().data
   const tags = useContactTags().data
-  const [editing, setEditing] = useState<PersonDetail | 'new' | null>(null)
+  const [editing, setEditing] = useState<ContactDetail | 'new' | null>(null)
   const [importing, setImporting] = useState(false)
   const [selected, setSelected] = useState<Set<string>>(() => new Set())
   const [confirmBulk, setConfirmBulk] = useState(false)
@@ -72,9 +72,9 @@ export default function ContactsPage() {
   const phone = useIsPhone()
   const qc = useQueryClient()
   const searchRef = useRef<HTMLInputElement>(null)
-  const [labels, setLabels] = useState<{ edit: number | null } | null>(null)
+  const [labels, setLabels] = useState<{ edit: string | null } | null>(null)
   const [remindersOpen, setRemindersOpen] = useState(false)
-  const [mergingSel, setMergingSel] = useState<PersonBrief[] | null>(null)
+  const [mergingSel, setMergingSel] = useState<ContactBrief[] | null>(null)
   const [confirmTag, setConfirmTag] = useState<Tag | null>(null)
 
   useEffect(() => {

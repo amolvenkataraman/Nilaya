@@ -5,14 +5,14 @@ import { Icon } from '../../components/Icon'
 import { toast } from '../../components/toast'
 import { Button, Confirm, Input, Select, Textarea } from '../../components/ui'
 import { dayKey, fmtDate, parseDayKey } from '../../lib/dates'
-import { useContactMeta, useDeleteInteraction, useLogInteraction, useUpdateInteraction, type Interaction, type PersonDetail } from './api'
+import { useContactMeta, useDeleteInteraction, useLogInteraction, useUpdateInteraction, type Interaction, type ContactDetail } from './api'
 import { LinkButton } from './LinkButton'
 import { cap } from './personFields'
 import { SectionLabel } from './SectionLabel'
 
 const rowAction = 'self-center opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
 
-export function Interactions({ person }: { person: PersonDetail }) {
+export function Interactions({ person }: { person: ContactDetail }) {
   const kinds = useContactMeta().data?.interaction_kinds ?? ['call', 'meeting', 'message', 'email', 'note']
   const log = useLogInteraction(person.id)
   const update = useUpdateInteraction()

@@ -51,17 +51,17 @@ export const lockedClass =
 
 /** The calendar a new event goes in: the last one used, else the first local one, else any editable one. */
 export const LAST_CAL = 'app.cal.last'
-export function defaultCalendar(cals: Calendar[]): number | undefined {
+export function defaultCalendar(cals: Calendar[]): string | undefined {
   const editable = cals.filter(takesEvents)
-  const last = readPref<number>(LAST_CAL, 0) || null
+  const last = readPref<string>(LAST_CAL, '') || null
   return (editable.find((c) => c.id === last) ?? editable.find((c) => !c.synced) ?? editable[0])?.id
 }
 
 /** Form values. Times are wall-clock times in the display zone `tz` (the inputs show that clock). */
 export function initialForm(draft: EventDraft, tz: Zone) {
   const blank = {
-    calendar: undefined as number | undefined,
-    category: '' as number | '',
+    calendar: undefined as string | undefined,
+    category: '',
     location: '',
     description: '',
     colour: '',
@@ -75,12 +75,11 @@ export function initialForm(draft: EventDraft, tz: Zone) {
     status: 'confirmed' as NonNullable<CalEvent['status']>,
     busy: true,
     visibility: 'default' as NonNullable<CalEvent['visibility']>,
-    completed: false,
   }
   if ('event' in draft) {
     const e = draft.event
-    const s = new Date(e.start)
-    // All-day events keep their calendar dates as sent (start_date/end_date): converting the
+    const s = new Date(e.start_at)
+    // All-day events keep their calendar dates as sent (start_on/end_on): converting the
     // instants would shift them in a browser outside the calendar's zone.
     const sDay = zoneDay(s.getTime(), tz)
     const days = allDayRange(e) ?? { first: sDay, last: sDay }
@@ -88,12 +87,12 @@ export function initialForm(draft: EventDraft, tz: Zone) {
       ...blank,
       kind: e.kind as Kind,
       name: e.name,
-      calendar: e.calendar_id as number | undefined,
-      category: e.category_id ?? ('' as number | ''),
+      calendar: e.calendar_id as string | undefined,
+      category: e.category_id ?? '',
       location: e.location ?? '',
-      description: e.description ?? '',
-      colour: e.colour ?? '',
-      icon: e.icon ?? '',
+      description: e.description,
+      colour: e.colour,
+      icon: e.icon,
       tags: (e.tags ?? []).join(', '),
       repeat: repeatPreset(e.rrule),
       rrule: e.rrule ?? '',
@@ -102,11 +101,10 @@ export function initialForm(draft: EventDraft, tz: Zone) {
       status: e.status ?? 'confirmed',
       busy: e.transparency !== 'free',
       visibility: e.visibility ?? 'default',
-      start: toZoneInput(e.start, tz),
-      end: toZoneInput(e.end ?? new Date(s.getTime() + HOUR_MS).toISOString(), tz),
+      start: toZoneInput(e.start_at, tz),
+      end: toZoneInput(e.end_at ?? new Date(s.getTime() + HOUR_MS).toISOString(), tz),
       startDate: dayKey(days.first),
       endDate: dayKey(days.last),
-      completed: e.completed,
     }
   }
   const s = draft.start
@@ -125,17 +123,17 @@ export function initialForm(draft: EventDraft, tz: Zone) {
 export type EventForm = ReturnType<typeof initialForm>
 
 /** The request body, or the problem that stops it. */
-export function formBody(f: EventForm, calendarId: number | undefined, tz: Zone): EventIn | string {
+export function formBody(f: EventForm, calendarId: string | undefined, tz: Zone): EventIn | string {
   if (!f.name.trim()) return 'Give the event a title.'
   if (!calendarId) return 'Pick a calendar you can edit.'
   let start: string | null = null
   let end: string | null = null
-  let dates: Pick<EventIn, 'start_date' | 'end_date'> | null = null
+  let dates: Pick<EventIn, 'start_on' | 'end_on'> | null = null
   if (f.kind === 'all_day') {
     if (!f.startDate) return 'Pick a date.'
     const last = f.endDate && f.endDate >= f.startDate ? f.endDate : f.startDate
     // Dates only (end exclusive): the server places them in the calendar's zone.
-    dates = { start_date: f.startDate, end_date: dayKey(addDays(parseDayKey(last), 1)) }
+    dates = { start_on: f.startDate, end_on: dayKey(addDays(parseDayKey(last), 1)) }
   } else {
     start = fromZoneInput(f.start, tz)
     if (!start) return 'Pick a start time.'
@@ -148,13 +146,12 @@ export function formBody(f: EventForm, calendarId: number | undefined, tz: Zone)
     calendar_id: calendarId,
     name: f.name.trim(),
     kind: f.kind,
-    ...(dates ?? { start, end }),
-    all_day: f.kind === 'all_day',
-    category_id: f.category === '' ? null : f.category,
+    ...(dates ?? { start_at: start, end_at: end }),
+    category_id: f.category || null,
     location: f.location.trim() || null,
-    description: f.description.trim() || null,
-    colour: f.colour || null,
-    icon: f.icon || null,
+    description: f.description.trim(),
+    colour: f.colour,
+    icon: f.icon,
     tags: f.tags
       .split(',')
       .map((t) => t.trim())
@@ -162,7 +159,7 @@ export function formBody(f: EventForm, calendarId: number | undefined, tz: Zone)
     rrule: repeatRule(f),
     ...(f.reminders !== null ? { reminders: f.reminders } : {}),
     meeting_url: f.meeting.trim(),
-    place_id: f.place || null,
+    place_ref: f.place || null,
     status: f.status,
     transparency: f.busy ? 'busy' : 'free',
     visibility: f.visibility,

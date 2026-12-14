@@ -7,7 +7,8 @@ from django.test import TestCase
 
 from nilaya.users.models import User
 
-from apps.calendar.models import Calendar, Event, Subscriber, Todo
+from apps.calendar.models import Calendar, Category, Event, Member
+from apps.tasks.models import Task
 
 TZ = pytz.timezone("America/Toronto")
 
@@ -20,14 +21,14 @@ class CalendarApiTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("dee", password="pw", time_zone="America/Toronto")
         self.cal = Calendar.objects.create(name="Mine", owner=self.user, colour="#123456")
-        Subscriber.objects.create(calendar=self.cal, user=self.user, subscribe_type=0)
+        Member.objects.create(calendar=self.cal, user=self.user, role="owner")
         shared_owner = User.objects.create_user("eve", password="pw")
         self.shared = Calendar.objects.create(name="Shared", owner=shared_owner)
-        Subscriber.objects.create(calendar=self.shared, user=self.user, subscribe_type=2)
+        Member.objects.create(calendar=self.shared, user=self.user, role="viewer")
         self.client.force_login(self.user)
 
     def test_inactive_calendars_are_hidden_unless_asked_for(self):
-        Event.objects.create(calendar=self.cal, name="Old plan", startdate=at(5, 9), enddate=at(5, 10))
+        Event.objects.create(calendar=self.cal, name="Old plan", start_at=at(5, 9), end_at=at(5, 10))
         Calendar.objects.filter(id=self.cal.id).update(active=False)
         rng = {"start": at(1, 0).isoformat(), "end": at(30, 0).isoformat()}
         names = lambda **q: [e["name"] for e in self.client.get("/api/v3/calendar/events", {**rng, **q}).json()]
@@ -38,27 +39,31 @@ class CalendarApiTests(TestCase):
     def test_only_the_owner_can_touch_admin_invites(self):
         from apps.calendar.models import Invite
         admin = User.objects.create_user("ada", password="pw")
-        Subscriber.objects.create(calendar=self.cal, user=admin, subscribe_type=1)
-        inv = Invite.objects.create(calendar=self.cal, code="ADMCODE1", role=1)
+        Member.objects.create(calendar=self.cal, user=admin, role="admin")
+        inv = Invite.objects.create(calendar=self.cal, code="ADMCODE1", role="admin")
         self.client.force_login(admin)
         url = f"/api/v3/calendar/calendars/{self.cal.id}/invites/{inv.id}"
         self.assertEqual(self.client.patch(url, {"max_uses": None}, content_type="application/json").status_code, 403)
         self.assertEqual(self.client.delete(url).status_code, 403)
 
-    def test_subscribers_are_read_only_and_bad_ranges_rejected(self):
-        body = {"calendar_id": self.shared.id, "name": "x", "start": at(5, 9).isoformat()}
+    def test_viewers_are_read_only_and_bad_ranges_rejected(self):
+        body = {"calendar_id": self.shared.id, "name": "x", "start_at": at(5, 9).isoformat()}
         self.assertEqual(self.client.post("/api/v3/calendar/events", body, content_type="application/json").status_code, 403)
-        body = {"calendar_id": self.cal.id, "name": "x", "start": at(5, 9).isoformat(), "end": at(5, 8).isoformat()}
+        body = {"calendar_id": self.cal.id, "name": "x", "start_at": at(5, 9).isoformat(), "end_at": at(5, 8).isoformat()}
         self.assertEqual(self.client.post("/api/v3/calendar/events", body, content_type="application/json").status_code, 400)
 
     def test_insights_split_hours_across_days_and_categories(self):
-        Event.objects.create(calendar=self.cal, name="Late meeting", category=1, startdate=at(4, 23), enddate=at(5, 1))
-        Event.objects.create(calendar=self.cal, name="Focus", category=2, startdate=at(5, 9), enddate=at(5, 10, 30))
-        Event.objects.create(calendar=self.cal, name="Essay", startdate=at(6, 23, 59))
+        Category.ensure_defaults(self.user.id)
+        cat = lambda name: Category.objects.get(owner=self.user, name=name)  # noqa: E731
+        Event.objects.create(calendar=self.cal, name="Late meeting", category=cat("Meeting"), start_at=at(4, 23),
+                             end_at=at(5, 1))
+        Event.objects.create(calendar=self.cal, name="Focus", category=cat("Focus Time"), start_at=at(5, 9),
+                             end_at=at(5, 10, 30))
+        Event.objects.create(calendar=self.cal, name="Essay", start_at=at(6, 23, 59))
         r = self.client.get("/api/v3/calendar/insights?period=week&date=2026-11-04").json()
         self.assertEqual(r["totals"]["hours"], 3.5)
         self.assertEqual(r["totals"]["deadlines"], 1)
-        self.assertEqual(r["totals"]["meeting_hours"], 2)
+        self.assertEqual((r["totals"]["meeting_hours"], r["totals"]["focus_hours"]), (2, 1.5))
         self.assertEqual(r["start"], "2026-11-01")  # weeks begin on Sunday by default (Settings › Preferences)
         wed, thu = r["per_day"][3], r["per_day"][4]
         self.assertEqual((wed["hours"], thu["hours"]), (1, 2.5))
@@ -68,42 +73,48 @@ class CalendarApiTests(TestCase):
         r = self.client.get("/api/v3/calendar/insights?period=week&date=2026-11-04").json()
         self.assertEqual((r["start"], r["end"], r["per_day"][2]["hours"]), ("2026-11-02", "2026-11-08", 1))
 
+    def test_reminder_settings(self):
+        url = "/api/v3/calendar/settings"
+        self.assertEqual(self.client.get(url).json()["deadlines_to_tasks"], False)
+        r = self.client.patch(url, {"event_minutes": 5, "deadlines_to_tasks": True}, content_type="application/json")
+        self.assertEqual((r.json()["event_minutes"], r.json()["deadlines_to_tasks"]), (5, True))
+        self.assertEqual(self.client.patch(url, {"event_minutes": -1}, content_type="application/json").status_code, 422)
+
     def test_a_week_across_the_dst_change_has_seven_days(self):
         sat = TZ.localize(datetime.datetime(2026, 3, 14, 22))  # the week of Mar 8 (clocks go forward) is 167 hours
-        Event.objects.create(calendar=self.cal, name="Last", startdate=sat, enddate=sat + datetime.timedelta(hours=1))
+        Event.objects.create(calendar=self.cal, name="Last", start_at=sat, end_at=sat + datetime.timedelta(hours=1))
         r = self.client.get("/api/v3/calendar/insights?period=week&date=2026-03-09").json()
         self.assertEqual((r["start"], len(r["per_day"]), r["per_day"][6]["hours"]), ("2026-03-08", 7, 1))
 
-    def test_agenda_merges_events_and_todos_and_flags_copied_deadlines(self):
+    def test_agenda_merges_events_and_tasks_and_flags_copied_deadlines(self):
         from django.utils import timezone
         soon = timezone.now() + datetime.timedelta(days=1)
-        e = Event.objects.create(calendar=self.cal, name="Essay", startdate=soon)
-        Todo.objects.create(user=self.user, name="Essay", complete_by=soon, custom_info={"event_id": str(e.id)})
-        kinds = {(i["kind"], i["has_todo"]) for i in self.client.get("/api/v3/calendar/agenda?days=3").json()}
-        self.assertEqual(kinds, {("deadline", True), ("todo", False)})
+        e = Event.objects.create(calendar=self.cal, name="Essay", start_at=soon)
+        Task.objects.create(owner=self.user, title="Essay", due_at=soon, event_ref=str(e.id))
+        kinds = {(i["kind"], i["has_task"]) for i in self.client.get("/api/v3/calendar/agenda?days=3").json()}
+        self.assertEqual(kinds, {("deadline", True), ("task", False)})
 
 
 class InsightsMergeTests(TestCase):
     def test_same_named_categories_from_different_owners_merge(self):
-        from apps.calendar.models import EventCategory
         me = User.objects.create_user("mia", password="pw", time_zone="America/Toronto")
         other = User.objects.create_user("ola", password="pw")
         mine = Calendar.objects.create(name="Mine", owner=me)
         family = Calendar.objects.create(name="Family", owner=other)
-        Subscriber.objects.create(calendar=mine, user=me, subscribe_type=0)
-        Subscriber.objects.create(calendar=family, user=me, subscribe_type=2)
-        my_meeting = EventCategory.objects.create(owner=me, name="Meeting", colour="#123456")
-        their_meeting = EventCategory.objects.create(owner=other, name="meeting", colour="#abcdef")
+        Member.objects.create(calendar=mine, user=me, role="owner")
+        Member.objects.create(calendar=family, user=me, role="viewer")
+        my_meeting = Category.objects.create(owner=me, name="Meeting", colour="#123456")
+        their_meeting = Category.objects.create(owner=other, name="meeting", colour="#abcdef")
         for cal, cat, day in ((mine, my_meeting, 4), (family, their_meeting, 5)):
-            e = Event.objects.create(calendar=cal, name="Sync", startdate=at(day, 10), enddate=at(day, 11))
-            e.set_category(cat)
+            e = Event.objects.create(calendar=cal, name="Sync", start_at=at(day, 10), end_at=at(day, 11))
+            e.category = cat
             e.save()
         self.client.force_login(me)
         rows = self.client.get("/api/v3/calendar/insights?period=week&date=2026-11-04").json()["by_category"]
         meeting = [r for r in rows if r["name"].lower() == "meeting"]
         self.assertEqual(len(meeting), 1)
         self.assertEqual((meeting[0]["hours"], meeting[0]["events"], meeting[0]["id"], meeting[0]["colour"]),
-                         (2, 2, my_meeting.id, "#123456"))
+                         (2, 2, str(my_meeting.id), "#123456"))
 
 
 
@@ -113,12 +124,12 @@ class AvailabilityTests(TestCase):
         other = User.objects.create_user("fin", password="pw", time_zone="America/Toronto")
         shared = Calendar.objects.create(name="Work", owner=other)
         private = Calendar.objects.create(name="Private", owner=other)
-        Subscriber.objects.create(calendar=shared, user=other, subscribe_type=0, display_busy=2)
-        Subscriber.objects.create(calendar=private, user=other, subscribe_type=0, display_busy=0)
-        Event.objects.create(calendar=shared, name="Standup", startdate=at(5, 9), enddate=at(5, 10))
-        Event.objects.create(calendar=private, name="Doctor", startdate=at(5, 11), enddate=at(5, 12))
-        Event.objects.create(calendar=shared, name="Conference", kind="all_day", allday=True,  # all-day: not busy
-                             startdate=at(5, 0), enddate=at(6, 0))
+        Member.objects.create(calendar=shared, user=other, role="owner", busy_detail="all")
+        Member.objects.create(calendar=private, user=other, role="owner", busy_detail="none")
+        Event.objects.create(calendar=shared, name="Standup", start_at=at(5, 9), end_at=at(5, 10))
+        Event.objects.create(calendar=private, name="Doctor", start_at=at(5, 11), end_at=at(5, 12))
+        Event.objects.create(calendar=shared, name="Conference", kind="all_day",  # all-day: not busy
+                             start_at=at(5, 0), end_at=at(6, 0))
         self.client.force_login(me)
         busy = self.client.get("/api/v3/calendar/availability/fin?date=2026-11-05").json()["busy"]
         self.assertEqual(len(busy), 1)
@@ -139,7 +150,7 @@ class AvailabilityTests(TestCase):
         self.assertIsNone(get("2026-11-03"))
         self.client.logout()
         cal = Calendar.objects.create(name="Work", owner=User.objects.get(username="gwen"))
-        Subscriber.objects.create(calendar=cal, user=cal.owner, subscribe_type=0, display_busy=2)
+        Member.objects.create(calendar=cal, user=cal.owner, role="owner", busy_detail="all")
         self.assertEqual(get("2026-11-03"), [{"start": "2026-11-03T10:00:00-05:00", "end": "2026-11-03T15:30:00-05:00"}])
         self.assertEqual(get("2026-11-02"), [])  # Monday isn't one of their days
 
@@ -151,19 +162,19 @@ class PrivateAndMovedSeriesTests(TestCase):
         self.a = Calendar.objects.create(name="A", owner=self.owner)
         self.b = Calendar.objects.create(name="B", owner=self.owner)
         for c in (self.a, self.b):
-            Subscriber.objects.create(calendar=c, user=self.owner, subscribe_type=0)
-        Subscriber.objects.create(calendar=self.b, user=self.sub, subscribe_type=2)
+            Member.objects.create(calendar=c, user=self.owner, role="owner")
+        Member.objects.create(calendar=self.b, user=self.sub, role="viewer")
 
     def test_private_events_stay_masked_in_tasks_from_event(self):
-        e = Event.objects.create(calendar=self.b, name="Doctor", startdate=at(20, 9), enddate=at(20, 10),
+        e = Event.objects.create(calendar=self.b, name="Doctor", start_at=at(20, 9), end_at=at(20, 10),
                                  visibility="private", created_by=self.owner)
         self.client.force_login(self.sub)
         self.assertEqual(self.client.post(f"/api/v3/tasks/from-event/{e.id}").status_code, 404)
-        self.assertFalse(Todo.objects.filter(user=self.sub).exists())
+        self.assertFalse(Task.objects.filter(owner=self.sub).exists())
 
     def test_moving_a_series_takes_its_changed_occurrences_along(self):
         self.client.force_login(self.owner)
-        body = {"calendar_id": self.a.id, "name": "Class", "start": at(2, 9).isoformat(), "end": at(2, 10).isoformat(),
+        body = {"calendar_id": self.a.id, "name": "Class", "start_at": at(2, 9).isoformat(), "end_at": at(2, 10).isoformat(),
                 "rrule": "FREQ=WEEKLY;COUNT=4"}
         series = self.client.post("/api/v3/calendar/events", body, content_type="application/json").json()
         occ = f"{series['id']}:{at(9, 9).astimezone(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
@@ -183,31 +194,33 @@ class PrivateAndMovedSeriesTests(TestCase):
         self.client.force_login(self.owner)
         local = lambda m, d: TZ.localize(datetime.datetime(2026, m, d, 9))
         key = lambda m, d: local(m, d).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        body = {"calendar_id": self.a.id, "name": "W", "start": local(10, 26).isoformat(),
-                "end": (local(10, 26) + datetime.timedelta(hours=1)).isoformat(), "rrule": "FREQ=WEEKLY;COUNT=6"}
+        body = {"calendar_id": self.a.id, "name": "W", "start_at": local(10, 26).isoformat(),
+                "end_at": (local(10, 26) + datetime.timedelta(hours=1)).isoformat(), "rrule": "FREQ=WEEKLY;COUNT=6"}
         sid = self.client.post("/api/v3/calendar/events", body, content_type="application/json").json()["id"]
         for d in (9, 16):  # consecutive overrides: moving by one period used to hit the unique constraint (500)
             self.client.patch(f"/api/v3/calendar/events/{sid}:{key(11, d)}?scope=this", {"name": f"W{d}"},
                               content_type="application/json")
         self.client.delete(f"/api/v3/calendar/events/{sid}:{key(11, 23)}?scope=this")
         r = self.client.patch(f"/api/v3/calendar/events/{sid}?scope=all",  # Oct 26 EDT -> Nov 2 EST: 169 hours
-                              {"start": local(11, 2).isoformat(), "end": (local(11, 2) + datetime.timedelta(hours=1)).isoformat()},
+                              {"start_at": local(11, 2).isoformat(),
+                               "end_at": (local(11, 2) + datetime.timedelta(hours=1)).isoformat()},
                               content_type="application/json")
         self.assertEqual(r.status_code, 200, r.content)
         r = self.client.get("/api/v3/calendar/events", {"start": at(1, 0).isoformat(), "end": local(12, 10).isoformat()})
-        got = [(e["name"], datetime.datetime.fromisoformat(e["start"]).astimezone(TZ).strftime("%m-%d %H:%M")) for e in r.json()]
+        got = [(e["name"], datetime.datetime.fromisoformat(e["start_at"]).astimezone(TZ).strftime("%m-%d %H:%M"))
+               for e in r.json()]
         self.assertEqual(got, [("W", "11-02 09:00"), ("W", "11-09 09:00"), ("W9", "11-16 09:00"), ("W16", "11-23 09:00"),
                                ("W", "12-07 09:00")])  # Nov 30 is the deleted one, moved along
 
     def test_occurrences_moved_outside_their_series_are_still_listed(self):
         from apps.calendar import service as svc
-        s = Event.objects.create(calendar=self.a, name="W", startdate=at(2, 9), enddate=at(2, 10),
+        s = Event.objects.create(calendar=self.a, name="W", start_at=at(2, 9), end_at=at(2, 10),
                                  rrule="FREQ=WEEKLY;COUNT=4")  # Nov 2, 9, 16, 23
         oct30 = TZ.localize(datetime.datetime(2026, 10, 30, 9))
 
         def move(day, to, name):
             o = svc.make_override(s, at(day, 9).astimezone(datetime.timezone.utc))
-            o.name, o.startdate, o.enddate = name, to, to + datetime.timedelta(hours=1)
+            o.name, o.start_at, o.end_at = name, to, to + datetime.timedelta(hours=1)
             o.save()
             return o
 
@@ -231,12 +244,12 @@ class ReviewFixTests(TestCase):
         self.owner = User.objects.create_user("ivy", password="pw", time_zone="America/Toronto")
         self.sub = User.objects.create_user("jon", password="pw", time_zone="America/Toronto")
         self.cal = Calendar.objects.create(name="Family", owner=self.owner, public=True)
-        Subscriber.objects.create(calendar=self.cal, user=self.owner, subscribe_type=0)
-        Subscriber.objects.create(calendar=self.cal, user=self.sub, subscribe_type=2)
+        Member.objects.create(calendar=self.cal, user=self.owner, role="owner")
+        Member.objects.create(calendar=self.cal, user=self.sub, role="viewer")
 
     def private(self, **kw):  # no created_by, like synced and pre-migration events
-        return Event.objects.create(calendar=self.cal, name="Doctor", location="Clinic", startdate=at(20, 9),
-                                    enddate=at(20, 10), visibility="private", **kw)
+        return Event.objects.create(calendar=self.cal, name="Doctor", location="Clinic", start_at=at(20, 9),
+                                    end_at=at(20, 10), visibility="private", **kw)
 
     def events(self, **q):
         r = self.client.get("/api/v3/calendar/events", {"start": at(1, 0).isoformat(), "end": at(30, 0).isoformat(), **q})
@@ -257,16 +270,16 @@ class ReviewFixTests(TestCase):
         Calendar.objects.filter(id=self.cal.id).update(public=False)
         self.assertEqual(self.client.get(f"/api/v3/calendar/public/calendars/{self.cal.id}").status_code, 404)
         self.assertEqual(self.client.get(countdown).status_code, 404)  # private event, private calendar
-        self.client.force_login(self.sub)  # a plain subscriber neither
+        self.client.force_login(self.sub)  # a plain viewer neither
         self.assertEqual(self.client.get(countdown).status_code, 404)
 
     def test_busy_events_hide_their_category_colour_icon_and_rule_everywhere(self):
         from django.utils import timezone
-        from apps.calendar.models import EventCategory
-        therapy = EventCategory.objects.create(owner=self.owner, name="Therapy", colour="#ff0000", icon="heart")
+        from apps.calendar.models import Category
+        therapy = Category.objects.create(owner=self.owner, name="Therapy", colour="#ff0000", icon="heart")
         soon = timezone.now() + datetime.timedelta(hours=2)
-        s = Event.objects.create(calendar=self.cal, name="Doctor", visibility="private", event_category=therapy,
-                                 colour="#ab0001", icon="pill", startdate=soon, enddate=soon + datetime.timedelta(hours=1),
+        s = Event.objects.create(calendar=self.cal, name="Doctor", visibility="private", category=therapy,
+                                 colour="#ab0001", icon="pill", start_at=soon, end_at=soon + datetime.timedelta(hours=1),
                                  rrule="FREQ=WEEKLY;COUNT=3")
         s.exdates = [(soon + datetime.timedelta(days=7)).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")]
         s.save()
@@ -278,13 +291,13 @@ class ReviewFixTests(TestCase):
         got = r.json()
         self.assertEqual(len(got), 2)
         for e in got + [self.client.get(f"/api/v3/calendar/events/{got[0]['id']}").json()]:
-            self.assertEqual({k: e[k] for k in ("name", "category_id", "category", "legacy_category", "colour", "icon",
+            self.assertEqual({k: e[k] for k in ("name", "category_id", "category", "colour", "icon",
                                                 "display_colour", "rrule", "recurrence_text", "exdates", "masked")},
-                             {"name": "Busy", "category_id": None, "category": None, "legacy_category": 0, "colour": None,
-                              "icon": None, "display_colour": "#0000aa", "rrule": None, "recurrence_text": "",
+                             {"name": "Busy", "category_id": None, "category": None, "colour": "",
+                              "icon": "", "display_colour": "#0000aa", "rrule": None, "recurrence_text": "",
                               "exdates": [], "masked": True})
             self.assertTrue(e["recurring"])
-        item = next(i for i in self.client.get("/api/v3/calendar/agenda?days=2").json() if i["kind"] != "todo")
+        item = next(i for i in self.client.get("/api/v3/calendar/agenda?days=2").json() if i["kind"] != "task")
         self.assertEqual((item["title"], item["icon"], item["colour"]), ("Busy", None, "#0000aa"))
         cats = self.client.get(f"/api/v3/calendar/insights?period=week&date={day}").json()["by_category"]
         self.assertEqual([(c["name"], c["events"]) for c in cats], [("Busy", 1)])
@@ -293,7 +306,7 @@ class ReviewFixTests(TestCase):
         self.assertEqual([c["name"] for c in cats], ["Therapy"])
 
     def test_public_events_take_times_without_a_zone_as_the_calendars(self):
-        Event.objects.create(calendar=self.cal, name="Picnic", startdate=at(5, 12), enddate=at(5, 14))
+        Event.objects.create(calendar=self.cal, name="Picnic", start_at=at(5, 12), end_at=at(5, 14))
         r = self.client.get(f"/api/v3/calendar/public/calendars/{self.cal.id}/events",
                             {"start": "2026-11-05T13:00:00", "end": "2026-11-06T00:00:00"})
         self.assertEqual((r.status_code, [e["name"] for e in r.json()]), (200, ["Picnic"]))
@@ -304,6 +317,9 @@ class ReviewFixTests(TestCase):
         url = f"/api/v3/calendar/public/calendars/{self.cal.id}/subscribe"
         self.assertEqual(self.client.post(url).status_code, 201)
         self.assertTrue(self.client.get(f"/api/v3/calendar/public/calendars/{self.cal.id}").json()["subscribed"])
+        Calendar.objects.filter(id=self.cal.id).update(legacy_id=42)  # a link made before 3.0 names v2's id
+        self.assertEqual(self.client.get("/api/v3/calendar/public/calendars/42").json()["id"], str(self.cal.id))
+        self.assertEqual(self.client.get("/api/v3/calendar/public/calendars/43").status_code, 404)
         Calendar.objects.filter(id=self.cal.id).update(public=False)
         self.client.force_login(User.objects.create_user("max", password="pw"))
         self.assertEqual(self.client.post(url).status_code, 404)
@@ -318,33 +334,35 @@ class ReviewFixTests(TestCase):
 
     def test_automatic_reminders_mask_private_events_and_never_copy_them_to_others(self):
         from django.utils import timezone
-        from nilaya.notifications.models import Notification, ReminderSettings
-        from apps.tasks import auto_reminders
+        from nilaya.notifications.models import Notification
+
+        from apps.calendar import reminders
+        from apps.calendar.models import Settings
         now = timezone.now().replace(second=0, microsecond=0, minute=0)
         Event.objects.create(calendar=self.cal, name="Doctor", location="Clinic", visibility="private",
-                             startdate=now + datetime.timedelta(minutes=10), enddate=now + datetime.timedelta(minutes=40))
+                             start_at=now + datetime.timedelta(minutes=10), end_at=now + datetime.timedelta(minutes=40))
         Event.objects.create(calendar=self.cal, name="Secret essay", description="notes", visibility="private",
-                             startdate=now + datetime.timedelta(days=3))
+                             start_at=now + datetime.timedelta(days=3))
         for u in (self.owner, self.sub):
-            ReminderSettings.objects.create(user=u, deadlines_to_todos=True)
-        auto_reminders.run(now)
+            Settings.objects.create(user=u, deadlines_to_tasks=True)
+        reminders.run(now)
         mine = Notification.objects.filter(user=self.sub).values_list("title", "description")
         self.assertTrue(mine and all("Doctor" not in t and "Clinic" not in (d or "") for t, d in mine), list(mine))
         self.assertIn("Doctor", Notification.objects.filter(user=self.owner).values_list("title", flat=True)[0])
-        self.assertEqual(list(Todo.objects.values_list("user__username", flat=True)), ["ivy"])
+        self.assertEqual(list(Task.objects.values_list("owner__username", flat=True)), ["ivy"])
 
     def test_rules_with_line_breaks_are_refused_and_a_bad_stored_rule_is_skipped(self):
-        from apps.tasks import auto_reminders
+        from apps.calendar import reminders
         self.client.force_login(self.owner)
-        body = {"calendar_id": self.cal.id, "name": "x", "start": at(5, 9).isoformat(),
+        body = {"calendar_id": self.cal.id, "name": "x", "start_at": at(5, 9).isoformat(),
                 "rrule": "FREQ=DAILY;BYDAY=MO\nRDATE:20261110T090000Z"}
         self.assertEqual(self.client.post("/api/v3/calendar/events", body, content_type="application/json").status_code, 400)
-        Event.objects.create(calendar=self.cal, name="Fine", startdate=at(5, 9), enddate=at(5, 10))
-        bad = Event.objects.create(calendar=self.cal, name="Bad", startdate=at(5, 9), enddate=at(5, 10), rrule="FREQ=DAILY")
+        Event.objects.create(calendar=self.cal, name="Fine", start_at=at(5, 9), end_at=at(5, 10))
+        bad = Event.objects.create(calendar=self.cal, name="Bad", start_at=at(5, 9), end_at=at(5, 10), rrule="FREQ=DAILY")
         Event.objects.filter(id=bad.id).update(rrule="FREQ=DAILY;BYDAY=MO\nRDATE:20261110T090000Z")  # an old row
         with self.assertLogs("apps.calendar.service", "ERROR"):
             self.assertEqual([x["name"] for x in self.events()], ["Fine"])
-            auto_reminders.run()
+            reminders.run()
 
     def test_rules_that_never_match_are_refused_and_cheap_to_list(self):
         import time
@@ -352,9 +370,9 @@ class ReviewFixTests(TestCase):
         with self.assertRaises(ValueError):
             rec.normalize_rrule("FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=30", TZ)
         # a 7-day step from a Thursday never lands on a Monday: stored anyway (e.g. by an old client)
-        Event.objects.create(calendar=self.cal, name="Never", startdate=at(5, 9), enddate=at(5, 10),
+        Event.objects.create(calendar=self.cal, name="Never", start_at=at(5, 9), end_at=at(5, 10),
                              rrule="FREQ=DAILY;INTERVAL=7;BYDAY=MO")
-        Subscriber.objects.filter(calendar=self.cal, user=self.owner).update(display_busy=2)
+        Member.objects.filter(calendar=self.cal, user=self.owner).update(busy_detail="all")
         t = time.monotonic()
         r = self.client.get("/api/v3/calendar/availability/ivy", {"date": "2026-11-09"})  # anyone, signed out too
         self.assertEqual((r.status_code, r.json()["busy"]), (200, []))
@@ -366,14 +384,15 @@ class ReviewFixTests(TestCase):
         self.client.force_login(self.owner)
         r = self.client.get("/api/v3/calendar/events", {"start": "2026-11-01T00:00:00", "end": "2026-11-30T00:00:00"})
         self.assertEqual(r.status_code, 200)
-        body = {"calendar_id": self.cal.id, "name": "Naive", "start": "2026-11-05T09:00:00", "end": "2026-11-05T10:00:00"}
+        body = {"calendar_id": self.cal.id, "name": "Naive", "start_at": "2026-11-05T09:00:00",
+                "end_at": "2026-11-05T10:00:00"}
         r = self.client.post("/api/v3/calendar/events", body, content_type="application/json")
         self.assertEqual(r.status_code, 201, r.content)
-        self.assertEqual(Event.objects.get(name="Naive").startdate, at(5, 9))
+        self.assertEqual(Event.objects.get(name="Naive").start_at, at(5, 9))
 
     def test_a_moved_occurrence_does_not_reappear_at_its_old_time_in_availability_or_search(self):
-        Subscriber.objects.filter(calendar=self.cal, user=self.owner).update(display_busy=2)
-        s = Event.objects.create(calendar=self.cal, name="Gym", startdate=at(2, 9), enddate=at(2, 10), rrule="FREQ=DAILY")
+        Member.objects.filter(calendar=self.cal, user=self.owner).update(busy_detail="all")
+        s = Event.objects.create(calendar=self.cal, name="Gym", start_at=at(2, 9), end_at=at(2, 10), rrule="FREQ=DAILY")
         self.client.force_login(self.owner)
         occ = f"{s.id}:{at(5, 9).astimezone(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}"
         r = self.client.patch(f"/api/v3/calendar/events/{occ}?scope=this", {"name": "Swim", "transparency": "free"},
@@ -386,7 +405,7 @@ class ReviewFixTests(TestCase):
         self.assertEqual((found("Gym"), found("Swim")), ([], ["Swim"]))
 
     def test_this_and_following_keeps_count_with_rdates(self):
-        s = Event.objects.create(calendar=self.cal, name="Class", startdate=at(2, 9), enddate=at(2, 10),
+        s = Event.objects.create(calendar=self.cal, name="Class", start_at=at(2, 9), end_at=at(2, 10),
                                  rrule="FREQ=DAILY;COUNT=5", rdates=["2026-11-01T14:00:00Z"])
         self.client.force_login(self.owner)
         r = self.client.patch(f"/api/v3/calendar/events/{s.id}:2026-11-04T14:00:00Z?scope=following", {"name": "Class 2"},
@@ -397,8 +416,8 @@ class ReviewFixTests(TestCase):
     def test_only_the_owner_can_reactivate_an_admin_invite(self):
         from apps.calendar.models import Invite
         admin = User.objects.create_user("kim", password="pw")
-        Subscriber.objects.create(calendar=self.cal, user=admin, subscribe_type=1)
-        inv = Invite.objects.create(calendar=self.cal, code="ADM00001", role=1, active=False)
+        Member.objects.create(calendar=self.cal, user=admin, role="admin")
+        inv = Invite.objects.create(calendar=self.cal, code="ADM00001", role="admin", active=False)
         self.client.force_login(admin)
         r = self.client.patch(f"/api/v3/calendar/calendars/{self.cal.id}/invites/{inv.id}", {"active": True},
                               content_type="application/json")
@@ -417,7 +436,7 @@ class SeriesExceptionTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_user("una", password="pw", time_zone="America/Toronto")
         self.cal = Calendar.objects.create(name="Mine", owner=self.owner, time_zone="America/Toronto")
-        Subscriber.objects.create(calendar=self.cal, user=self.owner, subscribe_type=0)
+        Member.objects.create(calendar=self.cal, user=self.owner, role="owner")
         self.client.force_login(self.owner)
 
     def api(self, method, path, body=None):
@@ -428,11 +447,11 @@ class SeriesExceptionTests(TestCase):
     def listed(self, start=None, end=None):
         r = self.client.get("/api/v3/calendar/events", {"start": (start or at(1, 0)).isoformat(),
                                                          "end": (end or at(30, 0)).isoformat()})
-        return [(e["name"], int(e["start_date"][8:]) if e["start_date"] else
-                 datetime.datetime.fromisoformat(e["start"]).astimezone(TZ).day) for e in r.json()]
+        return [(e["name"], int(e["start_on"][8:]) if e["start_on"] else
+                 datetime.datetime.fromisoformat(e["start_at"]).astimezone(TZ).day) for e in r.json()]
 
     def series(self, rule="FREQ=DAILY;COUNT=5"):
-        body = {"calendar_id": self.cal.id, "name": "X", "start": at(2, 9).isoformat(), "end": at(2, 10).isoformat(),
+        body = {"calendar_id": self.cal.id, "name": "X", "start_at": at(2, 9).isoformat(), "end_at": at(2, 10).isoformat(),
                 "rrule": rule}
         return self.api("post", "events", body).json()["id"]
 
@@ -463,8 +482,8 @@ class SeriesExceptionTests(TestCase):
         self.assertFalse(Event.objects.filter(recurrence_parent_id=sid).exists())
 
     def test_changing_the_calendars_zone_keeps_deleted_and_changed_occurrences(self):
-        body = {"calendar_id": self.cal.id, "name": "Day", "kind": "all_day", "start_date": "2026-11-02",
-                "end_date": "2026-11-03", "rrule": "FREQ=WEEKLY;COUNT=4"}  # Nov 2, 9, 16, 23
+        body = {"calendar_id": self.cal.id, "name": "Day", "kind": "all_day", "start_on": "2026-11-02",
+                "end_on": "2026-11-03", "rrule": "FREQ=WEEKLY;COUNT=4"}  # Nov 2, 9, 16, 23
         day = self.api("post", "events", body).json()["id"]
         timed = self.series("FREQ=WEEKLY;COUNT=4")
         local = lambda d: rec_key(datetime.date(2026, 11, d))  # noqa: E731
@@ -478,7 +497,7 @@ class SeriesExceptionTests(TestCase):
         self.assertEqual(sorted(n for n in got if n[0].startswith("Day")), [("Day", 2), ("Day", 23), ("Day 16", 16)])
         self.assertEqual(sorted(n for n in got if n[0].startswith("X")), [("X", 2), ("X", 23), ("X 16", 16)])
         e = Event.objects.get(id=day)
-        self.assertEqual(e.startdate, datetime.datetime(2026, 11, 2, tzinfo=tokyo))  # the new zone's midnight
+        self.assertEqual(e.start_at, datetime.datetime(2026, 11, 2, tzinfo=tokyo))  # the new zone's midnight
 
     def test_two_quick_deletes_both_stick(self):
         from apps.calendar import service as svc

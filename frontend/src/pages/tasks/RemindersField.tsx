@@ -88,12 +88,12 @@ export function RemindersField({ task, save }: { task: TaskDetail; save: Save })
               <MenuLabel>{task.due ? 'Relative to the due date' : 'Set a due date for relative reminders'}</MenuLabel>
               {task.due &&
                 REL_PRESETS.map(([off, l]) => (
-                  <MenuItem key={off} icon="bell" onClick={() => add({ at: null, relative_to: 'due', offset: off })}>
+                  <MenuItem key={off} icon="bell" onClick={() => add({ at: null, relative_to: 'due', offset_s: off })}>
                     {l}
                   </MenuItem>
                 ))}
               {task.start && (
-                <MenuItem icon="play" onClick={() => add({ at: null, relative_to: 'start', offset: 0 })}>
+                <MenuItem icon="play" onClick={() => add({ at: null, relative_to: 'start', offset_s: 0 })}>
                   At start time
                 </MenuItem>
               )}
@@ -102,7 +102,7 @@ export function RemindersField({ task, save }: { task: TaskDetail; save: Save })
                   className={popForm}
                   onSubmit={(e) => {
                     e.preventDefault()
-                    add({ at: null, relative_to: rel, offset: dir * Math.max(0, n || 0) * unit })
+                    add({ at: null, relative_to: rel, offset_s: dir * Math.max(0, n || 0) * unit })
                   }}
                 >
                   <div className={popRow}>
@@ -153,7 +153,7 @@ export function RemindersField({ task, save }: { task: TaskDetail; save: Save })
                   e.preventDefault()
                   const d = new Date(at)
                   if (!at || Number.isNaN(d.getTime())) return
-                  add({ at: d.toISOString(), relative_to: '', offset: 0 })
+                  add({ at: d.toISOString(), relative_to: '', offset_s: 0 })
                 }}
               >
                 <MenuLabel className="p-0">At a date and time</MenuLabel>

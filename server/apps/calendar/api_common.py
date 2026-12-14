@@ -2,6 +2,7 @@
 calendar/subscription output used by calendars, events and insights."""
 
 import datetime
+import uuid
 from typing import Literal, Optional
 
 from django.conf import settings
@@ -11,12 +12,15 @@ from ninja.errors import HttpError
 from nilaya.colours import HexColour, HexColourOrEmpty
 
 from . import generators
-from .models import LEGACY_CATEGORIES, Subscriber, user_brief
+from .models import EDITORS, Member, user_brief
 
 ICON = r"^[a-z0-9-]{0,24}$"
-CATEGORIES = {k: v[0] for k, v in LEGACY_CATEGORIES.items()}  # old numbers (still accepted as `category`)
 Scope = Literal["this", "following", "all"]
 Kind = Literal["own", "subscribed", "generated"]
+Role = Literal["owner", "admin", "viewer"]
+BusyDetail = Literal["none", "type", "all"]  # what you share as availability: nothing, work events' times, all times
+# Where a calendar's events sync from: nothing, an iCalendar link, a public Google calendar (its ID), UWaterloo WCMS
+Source = Literal["", "ics", "google", "wcms"]
 
 
 def _bad(ex):
@@ -26,10 +30,10 @@ def _bad(ex):
 # ---------------------------------------------------------------- schemas: calendars
 
 class SubscriptionOut(Schema):
-    colour: Optional[str]
+    colour: str  # "" = the calendar colour
     visible: bool
     notify: bool
-    display_busy: int
+    busy_detail: BusyDetail
 
 
 class SyncOut(Schema):
@@ -60,18 +64,18 @@ class GeneratorOut(GeneratorIn):
 
 
 class CalendarOut(Schema):
-    id: int
+    id: uuid.UUID
     name: str
     colour: str              # your colour for it (falls back to the calendar colour)
     calendar_colour: str
     icon: str
     description: str
-    role: Literal["owner", "admin", "subscriber"]
+    role: Role
     visible: bool
     notify: bool
     active: bool
     public: bool
-    calendar_type: int
+    source: Source
     kind: Kind  # own (yours), subscribed (a read-only copy of an online source), generated (computed on request)
     generator: Optional[GeneratorOut]  # generated calendars
     synced: bool
@@ -82,11 +86,11 @@ class CalendarOut(Schema):
 
 
 class CalendarDetailOut(CalendarOut):
-    my_colour: Optional[str]  # your own colour for it (null = the calendar colour)
+    my_colour: str  # your own colour for it ("" = the calendar colour)
     owner: dict
     subscription: SubscriptionOut
     sync: SyncOut
-    subscriber_count: int
+    member_count: int
 
 
 class CalendarIn(Schema):
@@ -96,35 +100,34 @@ class CalendarIn(Schema):
     description: str = Field("", max_length=2000)
     time_zone: str = ""
     tags: list[str] = []
-    kind: Kind = "own"  # subscribed: a source (calendar_type, default 1) and its link; generated: a generator
+    kind: Kind = "own"  # subscribed: a source (default ics) and its link; generated: a generator
     generator: Optional[GeneratorIn] = None
-    # A synced calendar: 1 iCalendar link, 2 public Google calendar (its ID), 50 UWaterloo WCMS
-    calendar_type: Literal[0, 1, 2, 50] = 0
-    calendar_url: Optional[str] = Field(None, max_length=256)
+    source: Source = ""  # a synced calendar's: its link (or Google calendar ID) is calendar_url
+    calendar_url: str = Field("", max_length=256)
     auto_sync: bool = False
     sync_past_months: int = Field(1, ge=0, le=120)
     sync_future_months: int = Field(6, ge=0, le=120)
 
 
-def _check_source(calendar_type, url, kind="own"):
+def _check_source(source, url, kind="own"):
     """A synced calendar needs a source; links must be http(s) or webcal (Google takes a calendar ID). A subscribed
     calendar follows one source, whichever kind; a generated one has no source."""
     url = (url or "").strip()
-    if kind == "subscribed" and calendar_type == 0:
+    if kind == "subscribed" and not source:
         raise HttpError(400, "A subscribed calendar follows a source: an iCalendar link, a Google calendar, …")
-    if kind == "generated" and (calendar_type or url):
+    if kind == "generated" and (source or url):
         raise HttpError(400, "A generated calendar has no source")
-    if calendar_type == 0:
-        return None
+    if not source:
+        return ""
     if not url:
         raise HttpError(400, "A synced calendar needs a link (or a Google calendar ID)")
-    if calendar_type in (1, 50) and not url.lower().startswith(("http://", "https://", "webcal://", "webcals://")):
+    if source in ("ics", "wcms") and not url.lower().startswith(("http://", "https://", "webcal://", "webcals://")):
         raise HttpError(400, "Use an http(s) or webcal link")
     return url
 
 
 class PreviewIn(Schema):
-    calendar_type: Literal[1, 2] = 1
+    source: Literal["ics", "google"] = "ics"
     url: str = Field(..., min_length=1, max_length=256)
 
 
@@ -138,10 +141,9 @@ class SyncIn(Schema):
 class CalendarPatch(Schema):
     # yours (anyone subscribed)
     my_colour: Optional[HexColourOrEmpty] = None  # "" = back to the calendar colour
-    colour: Optional[HexColour] = None  # = my_colour (older name)
     visible: Optional[bool] = None
     notify: Optional[bool] = None
-    display_busy: Optional[int] = Field(None, ge=0, le=2)
+    busy_detail: Optional[BusyDetail] = None
     # the calendar's (owners/admins)
     name: Optional[str] = Field(None, min_length=1, max_length=64)
     calendar_colour: Optional[HexColour] = None
@@ -151,7 +153,7 @@ class CalendarPatch(Schema):
     public: Optional[bool] = None
     time_zone: Optional[str] = None
     tags: Optional[list[str]] = None
-    calendar_type: Optional[Literal[0, 1, 2, 50]] = None
+    source: Optional[Source] = None
     calendar_url: Optional[str] = Field(None, max_length=256)
     auto_sync: Optional[bool] = None
     sync_past_months: Optional[int] = Field(None, ge=0, le=120)
@@ -162,7 +164,7 @@ class CalendarPatch(Schema):
 
 
 EDITOR_FIELDS = {"name", "calendar_colour", "icon", "description", "active", "public", "time_zone", "tags",
-                 "calendar_type", "calendar_url", "auto_sync", "sync_past_months", "sync_future_months", "kind",
+                 "source", "calendar_url", "auto_sync", "sync_past_months", "sync_future_months", "kind",
                  "generator"}
 
 
@@ -174,38 +176,37 @@ def _generator_out(c):
             "label": generators.providers().get(key, {}).get("label", key)}
 
 
-def _calendar_out(sub, detail=False, subscriber_count=None):
+def _calendar_out(sub, detail=False, member_count=None):
     c = sub.calendar
     role = sub.role
     out = {"id": c.id, "name": c.name, "colour": sub.colour or c.colour, "calendar_colour": c.colour, "icon": c.icon,
            "description": c.description, "role": role, "visible": sub.visible, "notify": sub.notify,
-           "active": c.active, "public": c.public, "calendar_type": c.calendar_type, "kind": c.kind,
-           "generator": _generator_out(c), "synced": c.calendar_type != 0,
-           "can_edit": role in ("owner", "admin"), "owner_id": str(c.owner_id), "time_zone": c.time_zone or settings.TIME_ZONE,
+           "active": c.active, "public": c.public, "source": c.source, "kind": c.kind,
+           "generator": _generator_out(c), "synced": bool(c.source),
+           "can_edit": role in EDITORS, "owner_id": str(c.owner_id), "time_zone": c.time_zone or settings.TIME_ZONE,
            "tags": c.tags or []}
     if detail:
         out.update({
             "my_colour": sub.colour,
             "owner": user_brief(c.owner),
             "subscription": {"colour": sub.colour, "visible": sub.visible, "notify": sub.notify,
-                             "display_busy": sub.display_busy},
-            "sync": {"url": c.calendar_url if role in ("owner", "admin") else None, "auto_sync": c.auto_sync,
+                             "busy_detail": sub.busy_detail},
+            "sync": {"url": c.calendar_url if role in EDITORS else None, "auto_sync": c.auto_sync,
                      "past_months": c.sync_past_months, "future_months": c.sync_future_months,
                      "last_synced_at": c.last_synced_at, "last_error": c.last_sync_error,
                      "last_sync_error": c.last_sync_error},
-            "subscriber_count": subscriber_count if subscriber_count is not None else c.users_subscribed.count(),
+            "member_count": member_count if member_count is not None else c.members.count(),
         })
     return out
 
 
 def _sub(user, calendar_id, editor=False, owner=False):
-    sub = (Subscriber.objects.select_related("calendar", "calendar__owner").filter(user=user, calendar_id=calendar_id)
-           .order_by("subscribe_type", "id").first())
+    sub = Member.objects.select_related("calendar", "calendar__owner").filter(user=user, calendar_id=calendar_id).first()
     if sub is None:
         raise HttpError(404, "Calendar not found")
     if owner and sub.role != "owner":
         raise HttpError(403, "Only the owner can do that")
-    if editor and sub.role not in ("owner", "admin"):
+    if editor and sub.role not in EDITORS:
         raise HttpError(403, "Read-only calendar")
     return sub
 

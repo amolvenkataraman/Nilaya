@@ -58,7 +58,7 @@ export function useSaveProjectReminders() {
 
 export const BOARD_PAGE = 50
 /** One board column's paged list (the board request seeds its first page). */
-export const columnParams = (projectId: string, bucketId: number, q: string) => ({
+export const columnParams = (projectId: string, bucketId: string, q: string) => ({
   project: projectId,
   bucket: bucketId,
   top_level: true,
@@ -143,7 +143,7 @@ export function useDeleteProject() {
 export function useSaveBucket(projectId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, body }: { id?: number; body: Partial<Bucket> }) =>
+    mutationFn: ({ id, body }: { id?: string; body: Partial<Bucket> }) =>
       id ? patch<Bucket>(`tasks/buckets/${id}`, body) : post<Bucket>(`tasks/projects/${projectId}/buckets`, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.buckets(projectId) })
@@ -155,7 +155,7 @@ export function useSaveBucket(projectId: string) {
 export function useDeleteBucket() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => del(`tasks/buckets/${id}`),
+    mutationFn: (id: string) => del(`tasks/buckets/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: taskKeys.all }),
   })
 }
@@ -278,7 +278,7 @@ const setLabels = (qc: QueryClient, fn: (l: Label[]) => Label[]) => {
 export function useSaveLabel() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, body }: { id?: number; body: { name?: string; colour?: string } }) =>
+    mutationFn: ({ id, body }: { id?: string; body: { name?: string; colour?: string } }) =>
       id ? patch<Label>(`tasks/labels/${id}`, body) : post<Label>('tasks/labels', body),
     onSuccess: (l) => setLabels(qc, (list) => (list.some((x) => x.id === l.id) ? list.map((x) => (x.id === l.id ? l : x)) : [...list, l])),
   })
@@ -287,7 +287,7 @@ export function useSaveLabel() {
 export function useDeleteLabel() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (id: number) => del(`tasks/labels/${id}`),
+    mutationFn: (id: string) => del(`tasks/labels/${id}`),
     onSuccess: (_r, id) => {
       setLabels(qc, (list) => list.filter((x) => x.id !== id))
       qc.invalidateQueries({ queryKey: taskKeys.lists }) // tasks lose the label
@@ -306,7 +306,7 @@ const refreshShared = (qc: QueryClient) => {
 export function useSaveMember(projectId: string) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: { username: string; role: number }) => post<Member>(`tasks/projects/${projectId}/members`, body),
+    mutationFn: (body: { username: string; role: Member['role'] }) => post<Member>(`tasks/projects/${projectId}/members`, body),
     onSuccess: (m) => {
       qc.setQueryData<Member[]>(taskKeys.members(projectId), (old) =>
         old?.some((x) => x.id === m.id) ? old.map((x) => (x.id === m.id ? m : x)) : [...(old ?? []), m],

@@ -163,7 +163,7 @@ export function useBulkOps() {
     },
     setPriority: (target: BulkTarget, priority: number) => update(target, { priority, priority_label: prioLabel(priority) }),
     /** Add the label to all, or take it off when every (loaded) selected task has it. */
-    toggleLabel: (target: BulkTarget, tasks: Task[], labelId: number) => {
+    toggleLabel: (target: BulkTarget, tasks: Task[], labelId: string) => {
       const all = tasks.length > 0 && tasks.every((t) => t.labels.includes(labelId))
       bulk.mutate({
         target,

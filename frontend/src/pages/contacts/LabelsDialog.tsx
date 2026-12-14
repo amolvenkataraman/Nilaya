@@ -14,7 +14,7 @@ const labelRow = 'flex min-h-9 flex-wrap items-center gap-1.5 rounded-sm px-1 py
 interface Props {
   open: boolean
   onClose: () => void
-  startEditing?: number | null
+  startEditing?: string | null
   onRenamed: (t: Tag, name: string) => void
   onDeleted: (t: Tag) => void
   onOpen: (t: Tag) => void
@@ -26,8 +26,8 @@ export function LabelsDialog(props: Props) {
 
 function Labels({ open, onClose, startEditing, onRenamed, onDeleted, onOpen }: Props) {
   const tags = useContactTags()
-  const [editing, setEditing] = useState<number | null>(startEditing ?? null)
-  const [deleting, setDeleting] = useState<number | null>(null)
+  const [editing, setEditing] = useState<string | null>(startEditing ?? null)
+  const [deleting, setDeleting] = useState<string | null>(null)
   const section = (list: Tag[], kind: 'group' | 'tag', title: string, icon: IconName) => {
     const items = list.filter((t) => t.kind === kind)
     return (

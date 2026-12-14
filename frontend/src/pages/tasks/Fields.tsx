@@ -32,7 +32,7 @@ export function StatusField({ task }: { task: TaskDetail }) {
           className={ghostSelect}
           aria-label="Status"
           value={cur?.id ?? ''}
-          onChange={(e) => move.mutate({ id: task.id, bucket_id: Number(e.target.value) })}
+          onChange={(e) => move.mutate({ id: task.id, bucket_id: e.target.value })}
         >
           {list.map((b) => (
             <option key={b.id} value={b.id}>
@@ -124,7 +124,7 @@ export function LabelsField({ task, labels, save }: { task: TaskDetail; labels?:
     const n = name.trim()
     if (!n) return setAdding(false)
     const hit = labels?.find((l) => l.name.toLowerCase() === n.toLowerCase())
-    const apply = (id: number) => !task.labels.includes(id) && save({ labels: [...task.labels, id] })
+    const apply = (id: string) => !task.labels.includes(id) && save({ labels: [...task.labels, id] })
     setName('')
     setAdding(false)
     if (hit) return apply(hit.id)
@@ -191,20 +191,20 @@ export function LabelsField({ task, labels, save }: { task: TaskDetail; labels?:
 // ---------------------------------------------------------------- time spent
 export function TimeSpentField({ task, save }: { task: TaskDetail; save: Save }) {
   const shown = (m: number) => (m ? fmtMinutes(m) : '')
-  const [v, setV] = useState(shown(task.time_spent))
-  const [prev, setPrev] = useState(task.time_spent)
-  if (prev !== task.time_spent) {
-    setPrev(task.time_spent)
-    setV(shown(task.time_spent))
+  const [v, setV] = useState(shown(task.time_spent_min))
+  const [prev, setPrev] = useState(task.time_spent_min)
+  if (prev !== task.time_spent_min) {
+    setPrev(task.time_spent_min)
+    setV(shown(task.time_spent_min))
   }
   const commit = () => {
     const m = parseMinutes(v)
     if (m == null) {
       toast.error('Use a time like 45m, 1h 30m or 1:30.')
-      setV(shown(task.time_spent))
+      setV(shown(task.time_spent_min))
       return
     }
-    if (m !== task.time_spent) save({ time_spent: Math.min(m, 32767) })
+    if (m !== task.time_spent_min) save({ time_spent_min: Math.min(m, 32767) })
   }
   return (
     <>
@@ -221,7 +221,7 @@ export function TimeSpentField({ task, save }: { task: TaskDetail; save: Save })
           if (e.key === 'Enter') e.currentTarget.blur()
           if (e.key === 'Escape') {
             e.stopPropagation()
-            setV(shown(task.time_spent))
+            setV(shown(task.time_spent_min))
             e.currentTarget.blur()
           }
         }}
@@ -231,7 +231,7 @@ export function TimeSpentField({ task, save }: { task: TaskDetail; save: Save })
           key={m}
           type="button"
           className={chipClass({ interactive: true })}
-          onClick={() => save({ time_spent: task.time_spent + m })}
+          onClick={() => save({ time_spent_min: task.time_spent_min + m })}
         >
           +{m < 60 ? `${m}m` : '1h'}
         </button>

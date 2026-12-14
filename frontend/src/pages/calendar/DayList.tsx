@@ -64,10 +64,9 @@ export function DayList({
               <button type="button" className={agendaItem} data-ev={e.id} onClick={() => onEvent(e)}>
                 <AgendaLine
                   colour={colour(e)}
-                  time={e.all_day ? 'All day' : fmtTimeIn(new Date(e.start), tz)}
+                  time={e.kind === 'all_day' ? 'All day' : fmtTimeIn(new Date(e.start_at), tz)}
                   icon={e.kind === 'deadline' ? 'flag' : undefined}
                   title={e.name}
-                  done={e.completed}
                   sub={e.location || undefined}
                 />
               </button>

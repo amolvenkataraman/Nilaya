@@ -3,12 +3,12 @@
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Avatar, Button, Input, Select, useDebounced } from '../../components/ui'
-import { avatarSrc, useContactMeta, usePeopleSearch, useRelationships, type PersonDetail } from './api'
+import { avatarSrc, useContactMeta, usePeopleSearch, useRelationships, type ContactDetail } from './api'
 import { LinkButton } from './LinkButton'
 import { relLabel } from './personFields'
 import { SectionLabel } from './SectionLabel'
 
-export function Relationships({ person, onOpen }: { person: PersonDetail; onOpen: (id: string) => void }) {
+export function Relationships({ person, onOpen }: { person: ContactDetail; onOpen: (id: string) => void }) {
   const kinds = useContactMeta().data?.relationship_kinds ?? ['friend']
   const { add, remove } = useRelationships(person.id)
   const [adding, setAdding] = useState(false)

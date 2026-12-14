@@ -18,10 +18,10 @@ from nilaya.colours import HexColourOrEmpty
 from . import generators
 from . import recurrence as rec
 from . import service as svc
-from .api_common import CATEGORIES, ICON, Scope, _aware, _bad, _sub
-from .models import SYNCED_EDITABLE, Event, EventAttendee, EventCategory, EventReminder, Subscriber
+from .api_common import ICON, Scope, _aware, _bad, _sub
+from .models import SYNCED_EDITABLE, Attendee, Category, Event, EventReminder, Member
 
-router = Router()  # tags come from scheduler.api_v2.router
+router = Router()  # tags come from calendar.api_v2.router
 
 
 # ---------------------------------------------------------------- events: schemas
@@ -41,26 +41,24 @@ class EventOut(Schema):
     override_id: Optional[str]    # the row holding this occurrence's changes, if any
     recurring: bool
     original_start: Optional[datetime.datetime]
-    calendar_id: int
+    calendar_id: uuid.UUID
     name: str
     kind: Literal["event", "all_day", "deadline"]
-    start: datetime.datetime
-    end: Optional[datetime.datetime]
-    all_day: bool
-    start_date: Optional[datetime.date]   # all-day events: dates, end exclusive
-    end_date: Optional[datetime.date]
-    category_id: Optional[int]
+    start_at: datetime.datetime
+    end_at: Optional[datetime.datetime]
+    start_on: Optional[datetime.date]   # all-day events: dates, end exclusive
+    end_on: Optional[datetime.date]
+    category_id: Optional[uuid.UUID]
     category: Optional[dict]              # {id, name, colour, icon}
-    legacy_category: int
     location: Optional[str]
-    place: Optional[PlaceOut]
+    place: Optional[PlaceOut]             # the saved place (place_ref) it's at, when Places is on
     meeting_url: str
-    description: Optional[str]
+    description: str
     status: Literal["confirmed", "tentative", "cancelled"]
     transparency: Literal["busy", "free"]
     visibility: Literal["default", "public", "private"]
-    colour: Optional[str]
-    icon: Optional[str]
+    colour: str                           # its own colour ("" = none)
+    icon: str
     display_colour: str                   # event → category → your calendar colour → calendar colour
     tags: list[str]
     rrule: Optional[str]
@@ -69,10 +67,9 @@ class EventOut(Schema):
     exdates: list[str]
     rdates: list[str]
     recurrence_end: Optional[datetime.datetime]
-    completed: bool                       # retired; kept for old clients (custom_info)
-    priority: int
-    created_on: datetime.datetime
-    updated_on: datetime.datetime
+    priority: int                         # 0–20, as a task's: 15 and up remind as high priority
+    created_at: datetime.datetime
+    updated_at: datetime.datetime
     created_by: Optional[str]
     masked: bool = False                  # a private event you can only see as busy
     # What you may change: full; limited (it comes from its calendar's source: only GET /calendar/kinds'
@@ -82,7 +79,7 @@ class EventOut(Schema):
 
 class AttendeeOut(Schema):
     id: int
-    contact_id: Optional[str]
+    contact_ref: Optional[uuid.UUID]
     user_id: Optional[str]
     name: str
     email: str
@@ -93,52 +90,48 @@ class AttendeeOut(Schema):
 class EventDetailOut(EventOut):
     reminders: list[int]          # minutes before; [] = the global reminder setting
     attendees: list[AttendeeOut]
-    task_id: Optional[str] = None  # the todo made from it (Tasks → from-event), if any
+    task_id: Optional[str] = None  # the task made from it (Tasks → from-event), if any
 
 
 class EventIn(Schema):
-    calendar_id: int
+    calendar_id: uuid.UUID
     name: str = Field(..., min_length=1, max_length=256)
-    kind: Optional[Literal["event", "all_day", "deadline"]] = None  # default: from all_day / end
-    start: Optional[datetime.datetime] = None
-    end: Optional[datetime.datetime] = None  # none = a deadline (unless kind says otherwise)
-    all_day: bool = False
-    start_date: Optional[datetime.date] = None  # all-day events
-    end_date: Optional[datetime.date] = None    # exclusive
-    category_id: Optional[int] = None
-    category: Optional[int] = None  # an old category number (0–9, 100)
+    # default: all_day with start_on and no start_at; else a deadline without end_at, an event with one
+    kind: Optional[Literal["event", "all_day", "deadline"]] = None
+    start_at: Optional[datetime.datetime] = None
+    end_at: Optional[datetime.datetime] = None  # none = a deadline (unless kind says otherwise)
+    start_on: Optional[datetime.date] = None  # all-day events
+    end_on: Optional[datetime.date] = None    # exclusive
+    category_id: Optional[uuid.UUID] = None   # one of the calendar owner's (none = their default)
     location: Optional[str] = Field(None, max_length=256)
-    place_id: Optional[uuid.UUID] = None
+    place_ref: Optional[uuid.UUID] = None     # a saved place (Places)
     meeting_url: str = Field("", max_length=500)
-    description: Optional[str] = None
+    description: str = ""
     status: Literal["confirmed", "tentative", "cancelled"] = "confirmed"
     transparency: Optional[Literal["busy", "free"]] = None  # default: busy, deadlines free
     visibility: Literal["default", "public", "private"] = "default"
-    colour: Optional[HexColourOrEmpty] = None
-    icon: Optional[str] = Field(None, pattern=ICON)
+    colour: HexColourOrEmpty = ""
+    icon: str = Field("", pattern=ICON)
     tags: list[str] = []
     time_zone: str = ""  # "" = the calendar's
     rrule: str = ""
     exdates: list[str] = []
     rdates: list[str] = []
     reminders: Optional[list[int]] = None  # minutes before; none = the global setting
-    priority: Optional[int] = None
-    completed: Optional[bool] = None
+    priority: int = Field(10, ge=0, le=20)
 
 
 class EventPatch(Schema):
-    calendar_id: Optional[int] = None
+    calendar_id: Optional[uuid.UUID] = None
     name: Optional[str] = Field(None, min_length=1, max_length=256)
     kind: Optional[Literal["event", "all_day", "deadline"]] = None
-    start: Optional[datetime.datetime] = None
-    end: Optional[datetime.datetime] = None
-    all_day: Optional[bool] = None
-    start_date: Optional[datetime.date] = None
-    end_date: Optional[datetime.date] = None
-    category_id: Optional[int] = None
-    category: Optional[int] = None
+    start_at: Optional[datetime.datetime] = None
+    end_at: Optional[datetime.datetime] = None
+    start_on: Optional[datetime.date] = None
+    end_on: Optional[datetime.date] = None
+    category_id: Optional[uuid.UUID] = None
     location: Optional[str] = Field(None, max_length=256)
-    place_id: Optional[uuid.UUID] = None
+    place_ref: Optional[uuid.UUID] = None
     meeting_url: Optional[str] = Field(None, max_length=500)
     description: Optional[str] = None
     status: Optional[Literal["confirmed", "tentative", "cancelled"]] = None
@@ -152,8 +145,7 @@ class EventPatch(Schema):
     exdates: Optional[list[str]] = None
     rdates: Optional[list[str]] = None
     reminders: Optional[list[int]] = None
-    completed: Optional[bool] = None
-    priority: Optional[int] = None
+    priority: Optional[int] = Field(None, ge=0, le=20)
 
 
 # ---------------------------------------------------------------- events: helpers
@@ -161,58 +153,70 @@ class EventPatch(Schema):
 # What a private event shown only as busy (service.masked_for) leaves out: everything but its times, status and
 # calendar. Its category, icon and colour say what it is ("Therapy"), its repeat rule and exceptions how it's kept;
 # occurrences come expanded and their ids still name the series (recurring, series_id).
-MASKED = {"name": "Busy", "description": None, "location": None, "place": None, "meeting_url": "", "tags": [],
-          "category_id": None, "category": None, "legacy_category": 0, "colour": None, "icon": None, "rrule": None,
-          "recurrence_text": "", "exdates": [], "rdates": [], "priority": 10, "completed": False, "created_by": None}
+MASKED = {"name": "Busy", "description": "", "location": None, "place": None, "meeting_url": "", "tags": [],
+          "category_id": None, "category": None, "colour": "", "icon": "", "rrule": None,
+          "recurrence_text": "", "exdates": [], "rdates": [], "priority": 10, "created_by": None}
 
 
-def _event_out(e, role, sub_colour=None, detail=False, user=None):
+def places_for(events):
+    """{place_ref: the place's output} for the events' saved places, in one query; {} while Places is off. A place
+    that's gone (its ref not cleared yet) is left out."""
+    refs = {e.place_ref for e in events if e.place_ref}
+    if not refs or not registry.on("calendar.places"):
+        return {}
+    from apps.places.models import Place
+    return {p.id: {"id": str(p.id), "name": p.name, "lat": float(p.latitude), "lon": float(p.longitude),
+                   "latitude": float(p.latitude), "longitude": float(p.longitude)}
+            for p in Place.objects.filter(id__in=refs).only("id", "name", "latitude", "longitude")}
+
+
+def _event_out(e, role, member_colour="", detail=False, user=None, places=None):
+    """An event as the API sends it. places: places_for() of the list it's in (looked up here when not given)."""
     masked = svc.masked_for(e, user, role)
-    cat = e.event_category if e.event_category_id else None
-    place = e.place if e.place_id and registry.on("calendar.places") else None
+    cat = e.category if e.category_id else None
+    if places is None:
+        places = places_for([e])
     series = e.series()
     occ = getattr(e, "is_occurrence", False) or bool(e.recurrence_parent_id)
     out = {
         "id": e.ident(), "series_id": str(series) if series else None,
         "override_id": str(e.id) if e.recurrence_parent_id else None, "recurring": bool(series),
         "original_start": e.original_start if occ else None, "calendar_id": e.calendar_id, "name": e.name,
-        "kind": e.kind, "start": e.startdate, "end": e.enddate, "all_day": e.kind == "all_day",
-        "start_date": e.start_date, "end_date": e.end_date, "category_id": e.event_category_id,
-        "category": cat.brief() if cat else None, "legacy_category": e.category, "location": e.location,
-        "place": {"id": str(place.id), "name": place.name, "lat": float(place.latitude), "lon": float(place.longitude),
-                  "latitude": float(place.latitude), "longitude": float(place.longitude)} if place else None,
+        "kind": e.kind, "start_at": e.start_at, "end_at": e.end_at,
+        "start_on": e.start_on, "end_on": e.end_on, "category_id": e.category_id,
+        "category": cat.brief() if cat else None, "location": e.location, "place": places.get(e.place_ref),
         "meeting_url": e.meeting_url, "description": e.description, "status": e.status,
         "transparency": e.transparency, "visibility": e.visibility, "colour": e.colour, "icon": e.icon,
-        "display_colour": e.display_colour(sub_colour), "tags": e.tags or [], "rrule": e.rrule or None,
+        "display_colour": e.display_colour(member_colour), "tags": e.tags or [], "rrule": e.rrule or None,
         "recurrence_text": rec.describe(e.rrule, rec.event_zone(e)) if e.rrule else "",
         "time_zone": e.time_zone or e.calendar.time_zone or settings.TIME_ZONE,
         "exdates": e.exdates or [], "rdates": e.rdates or [], "recurrence_end": e.recurrence_end,
-        "completed": e.completed, "priority": e.priority, "created_on": e.created_on, "updated_on": e.updated_on,
+        "priority": e.priority, "created_at": e.created_at, "updated_at": e.updated_at,
         "created_by": str(e.created_by_id) if e.created_by_id else None, "masked": masked,
         "access": svc.event_access(e, role),
     }
     if masked:
-        out.update(MASKED, display_colour=e.display_colour(sub_colour, masked=True))
+        out.update(MASKED, display_colour=e.display_colour(member_colour, masked=True))
     if detail and e._state.adding:  # a generated event: nothing is stored about it
         out.update(reminders=[], attendees=[], task_id=None)
     elif detail:
         src = e.recurrence_parent_id or e.pk  # occurrences share their series' reminders and attendees
         out["reminders"] = list(EventReminder.objects.filter(event_id=src).values_list("minutes_before", flat=True))
-        out["attendees"] = [] if masked else [_attendee_out(a) for a in EventAttendee.objects.filter(event_id=src)]
+        out["attendees"] = [] if masked else [_attendee_out(a) for a in Attendee.objects.filter(event_id=src)]
         if user is not None and registry.on("calendar.tasks"):
-            from apps.calendar.models import Todo
-            t = Todo.objects.filter(user=user, custom_info__event_id=out["id"]).values_list("id", flat=True).first()
+            from apps.tasks.models import Task
+            t = Task.objects.filter(owner=user, event_ref=out["id"]).values_list("id", flat=True).first()
             out["task_id"] = str(t) if t else None
     return out
 
 
 def _out_for(user, e, detail=False):
-    sub = Subscriber.objects.filter(user=user, calendar_id=e.calendar_id).select_related("calendar").first()
-    return _event_out(e, sub.role if sub else e.calendar.role_of(user), sub.colour if sub else None, detail, user)
+    sub = Member.objects.filter(user=user, calendar_id=e.calendar_id).select_related("calendar").first()
+    return _event_out(e, sub.role if sub else e.calendar.role_of(user), sub.colour if sub else "", detail, user)
 
 
 def _aware_times(data, tz):
-    for k in ("start", "end"):
+    for k in ("start_at", "end_at"):
         if data.get(k) is not None:
             data[k] = _aware(data[k], tz)
     return data
@@ -222,7 +226,7 @@ def _resolve(user, event_id, editor=False):
     """(row, original_start, subscription) for an event id the user can see (404 otherwise)."""
     if editor and generators.parse_ident(event_id):
         raise HttpError(403, _READ_ONLY["generated"])
-    e, original = svc.resolve(event_id, Event.objects.filter(calendar__users_subscribed__user=user))
+    e, original = svc.resolve(event_id, Event.objects.filter(calendar__members__user=user))
     if e is None:
         raise HttpError(404, "Event not found")
     sub = _sub(user, e.calendar_id, editor=editor)
@@ -258,87 +262,79 @@ def _apply(e, data, user):
         if "calendar_id" in data and data["calendar_id"] != e.calendar_id:
             new_cal = _sub(user, data["calendar_id"], editor=True).calendar
             _own(new_cal)
-            if e.event_category_id and new_cal.owner_id != cal.owner_id and "category_id" not in data:
-                old = e.event_category
-                e.set_category(EventCategory.for_legacy(new_cal.owner_id, old.legacy_id) if old.legacy_id is not None
-                               else EventCategory.objects.get_or_create(owner_id=new_cal.owner_id, name=old.name,
-                                                                        defaults={"colour": old.colour, "icon": old.icon})[0])
+            if e.category_id and new_cal.owner_id != cal.owner_id and "category_id" not in data:
+                # Categories are the calendar owner's: the new owner's default, or theirs of the same name.
+                old = e.category
+                e.category = (Category.default_for(new_cal.owner_id) if old.default
+                              else Category.objects.get_or_create(owner_id=new_cal.owner_id, name=old.name,
+                                                                  defaults={"colour": old.colour, "icon": old.icon})[0])
             e.calendar = cal = new_cal
             tz = cal.tz
         if data.get("name") is None:
             data.pop("name", None)  # required: null leaves it as it is
-        for k in ("name", "description", "location"):
+        for k in ("name", "location"):
             if k in data:
                 setattr(e, k, bleach.clean(data[k]) if data[k] else data[k])
+        if "description" in data:
+            e.description = bleach.clean(data["description"] or "")
         if data.get("category_id") is not None:
-            c = EventCategory.objects.filter(id=data["category_id"], owner_id=cal.owner_id).first()
+            c = Category.objects.filter(id=data["category_id"], owner_id=cal.owner_id).first()
             if c is None:
                 raise HttpError(400, "Unknown category (use one of the calendar owner's)")
-            e.set_category(c)
-        elif data.get("category") is not None:
-            if data["category"] not in CATEGORIES:
-                raise HttpError(400, "Unknown category")
-            e.set_category(EventCategory.for_legacy(cal.owner_id, data["category"]))
-        if "place_id" in data and registry.on("calendar.places"):  # Places off: there's no place to set
+            e.category = c
+        if "place_ref" in data and registry.on("calendar.places"):  # Places off: there's no place to set
             from apps.places.models import Place
-            if data["place_id"] is None:
-                e.place = None
-            else:
-                p = Place.objects.filter(Q(group__owner=user) | Q(group__public=True), id=data["place_id"]).first()
-                if p is None:
-                    raise HttpError(400, "Unknown place")
-                e.place = p
+            if data["place_ref"] is not None and not Place.objects.filter(
+                    Q(group__owner=user) | Q(group__public=True), id=data["place_ref"]).exists():
+                raise HttpError(400, "Unknown place")
+            e.place_ref = data["place_ref"]
         if "meeting_url" in data:
             e.meeting_url = svc.clean_url(data["meeting_url"])
         for k in ("status", "transparency", "visibility"):
             if data.get(k) is not None:
                 setattr(e, k, data[k])
         if "colour" in data:
-            e.colour = data["colour"] or None
+            e.colour = data["colour"] or ""
         if "icon" in data:
             e.icon = svc.clean_icon(data["icon"])
         if data.get("tags") is not None:
             e.tags = svc.clean_tags(data["tags"])
         if data.get("priority") is not None:
             e.priority = data["priority"]
-        if data.get("completed") is not None:
-            e.completed = data["completed"]
 
         # time
         kind = data.get("kind")
-        if kind is None and data.get("all_day") is not None:
-            kind = "all_day" if data["all_day"] else (e.kind if e.kind != "all_day" else "event")
-        if kind is None and "end" in data and data["end"] is None and e.kind == "event":
+        if kind is None and "end_at" in data and data["end_at"] is None and e.kind == "event":
             kind = "deadline"
-        if kind is None and data.get("end") is not None and e.kind == "deadline":
+        if kind is None and data.get("end_at") is not None and e.kind == "deadline":
             kind = "event"
-        if "start" in data and data["start"] is not None:
-            e.startdate = data["start"]
-        if "end" in data:
-            e.enddate = data["end"]
+        if "start_at" in data and data["start_at"] is not None:
+            e.start_at = data["start_at"]
+        if "end_at" in data:
+            e.end_at = data["end_at"]
         if kind is not None:
             e.kind = kind
         if e.kind == "all_day":
-            if data.get("start_date"):
-                e.start_date = data["start_date"]
-                e.end_date = data.get("end_date") or (e.end_date if e.end_date and e.end_date > e.start_date else None)
-                e.startdate = rec.local_midnight(e.start_date, tz)
-            elif data.get("end_date") and e.start_date:
-                e.end_date = data["end_date"]
-            elif "start" in data or "end" in data:
-                e.start_date = e.end_date = None  # recompute from the datetimes
-            if e.startdate is None:
-                raise HttpError(400, "An all-day event needs start_date (or start)")
+            if data.get("start_on"):
+                e.start_on = data["start_on"]
+                e.end_on = data.get("end_on") or (e.end_on if e.end_on and e.end_on > e.start_on else None)
+                e.start_at = rec.local_midnight(e.start_on, tz)
+            elif data.get("end_on") and e.start_on:
+                e.end_on = data["end_on"]
+            elif "start_at" in data or "end_at" in data:
+                e.start_on = e.end_on = None  # recompute from the datetimes
+            if e.start_at is None:
+                raise HttpError(400, "An all-day event needs start_on (or start_at)")
         elif e.kind == "deadline":
-            e.enddate = None
-        elif e.enddate is None and e.startdate is not None:
-            e.enddate = e.startdate + datetime.timedelta(hours=1)
-        if e.startdate is None:
-            raise HttpError(400, "start is required")
-        if e.enddate is not None and e.enddate < e.startdate:
+            e.end_at = None
+        elif e.end_at is None and e.start_at is not None:
+            e.end_at = e.start_at + datetime.timedelta(hours=1)
+        if e.start_at is None:
+            raise HttpError(400, "start_at is required")
+        if e.end_at is not None and e.end_at < e.start_at:
             raise HttpError(400, "The end is before the start")
-        if e.kind == "all_day" and e.end_date and e.start_date and e.end_date <= e.start_date:
-            raise HttpError(400, "end_date is exclusive and must be after start_date")
+        if e.kind == "all_day" and e.end_on and e.start_on and e.end_on <= e.start_on:
+            raise HttpError(400, "end_on is exclusive and must be after start_on")
 
         if data.get("time_zone") is not None:
             if data["time_zone"] and not rec.valid_zone(data["time_zone"]):
@@ -375,7 +371,7 @@ def _save(e):
 @router.get("/events", response=list[EventOut],
             summary="Events overlapping [start, end), repeating events expanded. Generated calendars only when asked for")
 def list_events(request, start: datetime.datetime, end: datetime.datetime,
-                calendar: list[int] = Query([]), include_hidden: bool = False, q: str = "", tag: str = "",
+                calendar: list[uuid.UUID] = Query([]), include_hidden: bool = False, q: str = "", tag: str = "",
                 include_cancelled: bool = False, include_inactive: bool = False):
     tz = rec.zone(request.user.time_zone if rec.valid_zone(request.user.time_zone) else "")
     start, end = _aware(start, tz), _aware(end, tz)
@@ -397,10 +393,12 @@ def list_events(request, start: datetime.datetime, end: datetime.datetime,
         events = sorted(events + made, key=svc._sort_key)
     if tag:
         events = [e for e in events if svc.in_tags(e, tag)]
-    out = ((e, subs[e.calendar_id]) for e in events)
     # q and tag only match what the caller can see: a masked event ("Busy", no tags) never matches,
     # or a search could spell out a private title letter by letter.
-    return [_event_out(e, s.role, s.colour) for e, s in out if not ((q or tag) and svc.masked_for(e, request.user, s.role))]
+    shown = [(e, subs[e.calendar_id]) for e in events]
+    shown = [(e, s) for e, s in shown if not ((q or tag) and svc.masked_for(e, request.user, s.role))]
+    places = places_for([e for e, _ in shown])
+    return [_event_out(e, s.role, s.colour, places=places) for e, s in shown]
 
 
 @router.post("/events", response={201: EventDetailOut})
@@ -408,9 +406,9 @@ def create_event(request, payload: EventIn):
     sub = _sub(request.user, payload.calendar_id, editor=True)
     _own(sub.calendar)
     data = payload.dict()
-    if data["start"] is None and data["start_date"] is None:
-        raise HttpError(400, "start (or start_date for an all-day event) is required")
-    if data["kind"] is None and data["start_date"] and data["start"] is None:
+    if data["start_at"] is None and data["start_on"] is None:
+        raise HttpError(400, "start_at (or start_on for an all-day event) is required")
+    if data["kind"] is None and data["start_on"] and data["start_at"] is None:
         data["kind"] = "all_day"
     _aware_times(data, sub.calendar.tz)
     e = Event(calendar=sub.calendar, created_by=request.user)
@@ -443,29 +441,29 @@ def get_event(request, event_id: str):
 def _shift_data(data, occ, series):
     """Turn an occurrence's new times into the series' new times (same offset), for scope=all."""
     delta = datetime.timedelta()
-    if data.get("start") is not None:
-        delta = data["start"] - occ.startdate
-        length = (data["end"] - data["start"]) if data.get("end") is not None else (
-            (occ.enddate - occ.startdate) if occ.enddate else None)
-        data["start"] = series.startdate + delta
-        if "end" in data or length is not None:
-            data["end"] = data["start"] + length if length is not None else None
-    elif data.get("end") is not None and occ.enddate is not None:
-        data["end"] = series.startdate + (data["end"] - occ.startdate)
-    if data.get("start_date") and occ.start_date:
-        days = data["start_date"] - occ.start_date
-        length = ((data["end_date"] - data["start_date"]) if data.get("end_date")
-                  else (occ.end_date - occ.start_date))
-        data["start_date"] = series.start_date + days
-        data["end_date"] = data["start_date"] + length
+    if data.get("start_at") is not None:
+        delta = data["start_at"] - occ.start_at
+        length = (data["end_at"] - data["start_at"]) if data.get("end_at") is not None else (
+            (occ.end_at - occ.start_at) if occ.end_at else None)
+        data["start_at"] = series.start_at + delta
+        if "end_at" in data or length is not None:
+            data["end_at"] = data["start_at"] + length if length is not None else None
+    elif data.get("end_at") is not None and occ.end_at is not None:
+        data["end_at"] = series.start_at + (data["end_at"] - occ.start_at)
+    if data.get("start_on") and occ.start_on:
+        days = data["start_on"] - occ.start_on
+        length = ((data["end_on"] - data["start_on"]) if data.get("end_on")
+                  else (occ.end_on - occ.start_on))
+        data["start_on"] = series.start_on + days
+        data["end_on"] = data["start_on"] + length
         delta = datetime.timedelta(days=days.days)
     return delta
 
 
-_NON_TIME = ("name", "description", "location", "category_id", "category", "place_id", "meeting_url",
+_NON_TIME = ("name", "description", "location", "category_id", "place_ref", "meeting_url",
              "transparency", "visibility", "colour", "icon", "tags")
 # Changes that can leave a series' exceptions off its occurrences (shift_series re-keys a plain move first)
-_REPEAT = {"rrule", "rdates", "start", "end", "start_date", "end_date", "kind", "all_day", "time_zone"}
+_REPEAT = {"rrule", "rdates", "start_at", "end_at", "start_on", "end_on", "kind", "time_zone"}
 
 
 @router.patch("/events/{event_id}", response=EventDetailOut,
@@ -519,11 +517,11 @@ def update_event(request, event_id: str, payload: EventPatch, scope: Optional[Sc
                 e = svc.split(e, original)
             except LookupError:
                 raise HttpError(404, "No such occurrence")
-        before = e.startdate
+        before = e.start_at
         if occ is not e:
             _shift_data(data, occ, e)
         _apply(e, data, request.user)
-        svc.shift_series(e, e.startdate - before)
+        svc.shift_series(e, e.start_at - before)
         _save(e)
         if _REPEAT & data.keys():  # after the save, so all-day dates and the rule are normalized
             svc.drop_stale_exceptions(e)
@@ -548,9 +546,9 @@ def duplicate_event(request, event_id: str, days: int = 0):
     if abs(days) > 36600:
         raise HttpError(400, "Shift by up to 100 years")
     shift = datetime.timedelta(days=days)
-    copy = svc._clone(src, startdate=src.startdate + shift, enddate=src.enddate + shift if src.enddate else None,
-                      start_date=src.start_date + shift if src.start_date else None,
-                      end_date=src.end_date + shift if src.end_date else None,
+    copy = svc._clone(src, start_at=src.start_at + shift, end_at=src.end_at + shift if src.end_at else None,
+                      start_on=src.start_on + shift if src.start_on else None,
+                      end_on=src.end_on + shift if src.end_on else None,
                       rrule="" if original is not None else e.rrule, created_by=request.user)
     copy.calendar = e.calendar
     _save(copy)
@@ -575,7 +573,7 @@ def delete_event(request, event_id: str, scope: Optional[Scope] = None):
 # ---------------------------------------------------------------- attendees
 
 class AttendeeIn(Schema):
-    contact_id: Optional[uuid.UUID] = None
+    contact_ref: Optional[uuid.UUID] = None  # one of your contacts (Contacts)
     user_id: Optional[uuid.UUID] = None
     name: str = Field("", max_length=200)
     email: str = Field("", max_length=254)
@@ -591,7 +589,7 @@ class AttendeePatch(Schema):
 
 
 def _attendee_out(a):
-    return {"id": a.id, "contact_id": str(a.contact_id) if a.contact_id else None,
+    return {"id": a.id, "contact_ref": a.contact_ref,
             "user_id": str(a.user_id) if a.user_id else None, "name": a.name, "email": a.email, "rsvp": a.rsvp,
             "is_organizer": a.is_organizer}
 
@@ -620,17 +618,17 @@ def add_attendee(request, event_id: str, payload: AttendeeIn):
     from django.utils import timezone
 
     e, original, _ = _attendee_event(request, event_id, editor=True)
-    a = EventAttendee(event=e, name=bleach.clean(payload.name), email=payload.email.strip(), rsvp=payload.rsvp,
+    a = Attendee(event=e, name=bleach.clean(payload.name), email=payload.email.strip(), rsvp=payload.rsvp,
                       is_organizer=payload.is_organizer)
     contact = None
-    if payload.contact_id:
+    if payload.contact_ref:
         if not registry.on("calendar.contacts"):
             raise HttpError(400, "Unknown contact")
         from apps.contacts.models import Contact
-        contact = Contact.objects.filter(id=payload.contact_id, owner=request.user).first()
+        contact = Contact.objects.filter(id=payload.contact_ref, owner=request.user).first()
         if contact is None:
             raise HttpError(400, "Unknown contact")
-        a.contact = contact
+        a.contact_ref = contact.id
         a.name = a.name or contact.name
         if not a.email and contact.emails:
             a.email = (contact.emails[0] or {}).get("value", "")[:254]
@@ -650,7 +648,7 @@ def add_attendee(request, event_id: str, payload: AttendeeIn):
         raise HttpError(400, "An attendee needs a contact, a user, a name or an email")
     a.save()
     # Meeting a contact counts as contact: move their last-contacted date forward.
-    when = (svc.occurrence_view(e, original).startdate if original is not None else e.startdate)
+    when = (svc.occurrence_view(e, original).start_at if original is not None else e.start_at)
     if contact is not None and when <= timezone.now():
         day = timezone.localtime(when, e.calendar.tz).date()
         if contact.last_contacted is None or contact.last_contacted < day:
@@ -662,7 +660,7 @@ def add_attendee(request, event_id: str, payload: AttendeeIn):
 @router.patch("/events/{event_id}/attendees/{int:attendee_id}", response=AttendeeOut)
 def update_attendee(request, event_id: str, attendee_id: int, payload: AttendeePatch):
     e, _, _ = _attendee_event(request, event_id, editor=True)
-    a = get_object_or_404(EventAttendee, id=attendee_id, event=e)
+    a = get_object_or_404(Attendee, id=attendee_id, event=e)
     for k, v in payload.dict(exclude_unset=True).items():
         if v is not None:
             setattr(a, k, bleach.clean(v) if k == "name" else v)
@@ -673,5 +671,5 @@ def update_attendee(request, event_id: str, attendee_id: int, payload: AttendeeP
 @router.delete("/events/{event_id}/attendees/{int:attendee_id}", response={204: None})
 def remove_attendee(request, event_id: str, attendee_id: int):
     e, _, _ = _attendee_event(request, event_id, editor=True)
-    get_object_or_404(EventAttendee, id=attendee_id, event=e).delete()
+    get_object_or_404(Attendee, id=attendee_id, event=e).delete()
     return 204, None

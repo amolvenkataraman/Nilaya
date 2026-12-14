@@ -109,12 +109,17 @@ export function TaskTable({
             ''
           ),
       },
-      { key: 'time', label: 'Time spent', get: (t) => t.time_spent, render: (t) => (t.time_spent ? fmtMinutes(t.time_spent) : '') },
+      {
+        key: 'time',
+        label: 'Time spent',
+        get: (t) => t.time_spent_min,
+        render: (t) => (t.time_spent_min ? fmtMinutes(t.time_spent_min) : ''),
+      },
       {
         key: 'repeat',
         label: 'Repeat',
-        get: (t) => t.repeat_mode,
-        render: (t) => (t.repeat_mode ? <Icon name="repeat" size={13} title="Repeats" /> : ''),
+        get: (t) => t.repeat,
+        render: (t) => (t.repeat ? <Icon name="repeat" size={13} title="Repeats" /> : ''),
       },
       {
         key: 'reminders',
@@ -141,10 +146,10 @@ export function TaskTable({
       {
         key: 'created',
         label: 'Created',
-        get: (t) => t.created_on,
-        render: (t) => <span title={`by ${t.owner.name || t.owner.username}`}>{shortStamp(t.created_on)}</span>,
+        get: (t) => t.created_at,
+        render: (t) => <span title={`by ${t.owner.name || t.owner.username}`}>{shortStamp(t.created_at)}</span>,
       },
-      { key: 'updated', label: 'Updated', get: (t) => t.updated_on, render: (t) => shortStamp(t.updated_on) },
+      { key: 'updated', label: 'Updated', get: (t) => t.updated_at, render: (t) => shortStamp(t.updated_at) },
     ]
   }, [labels, pathOf])
   const [shown, setShown] = usePref<string[]>(COLS_KEY, DEFAULT_COLS)

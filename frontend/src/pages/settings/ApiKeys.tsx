@@ -61,7 +61,7 @@ export function ApiKeysSection() {
 function KeyRow({ k, label, onEdit }: { k: ApiKey; label: (app: string) => string; onEdit: () => void }) {
   const [confirm, setConfirm] = useState(false)
   const revoke = useRevokeKey(k)
-  const expired = !!k.expires_on && new Date(k.expires_on) <= new Date()
+  const expired = !!k.expires_at && new Date(k.expires_at) <= new Date()
   return (
     <ItemRow
       icon="code"
@@ -75,12 +75,12 @@ function KeyRow({ k, label, onEdit }: { k: ApiKey; label: (app: string) => strin
       meta={
         <>
           <code className="font-mono">nly_{k.prefix}_…</code>
-          <span>Created {day(k.created_on)}</span>
+          <span>Created {day(k.created_at)}</span>
           <span title={k.last_used_ip ? `From ${k.last_used_ip}` : undefined}>
-            {k.last_used_on ? `Last used ${shortStamp(k.last_used_on)}` : 'Never used'}
+            {k.last_used_at ? `Last used ${shortStamp(k.last_used_at)}` : 'Never used'}
           </span>
-          {k.expires_on && !expired && <span>Expires {day(k.expires_on)}</span>}
-          {!k.expires_on && <span>Never expires</span>}
+          {k.expires_at && !expired && <span>Expires {day(k.expires_at)}</span>}
+          {!k.expires_at && <span>Never expires</span>}
         </>
       }
       actions={
@@ -262,7 +262,7 @@ function KeyDialog({ apiKey, apps, onClose }: { apiKey: ApiKey | null; apps: Key
         </fieldset>
         {apiKey ? (
           <p className="text-xs text-muted">
-            {apiKey.expires_on ? `Expires ${day(apiKey.expires_on)}.` : 'Never expires.'} The expiry can't be changed; make a new key
+            {apiKey.expires_at ? `Expires ${day(apiKey.expires_at)}.` : 'Never expires.'} The expiry can't be changed; make a new key
             instead.
           </p>
         ) : (

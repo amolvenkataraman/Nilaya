@@ -1,17 +1,16 @@
-"""/api/v3/tasks/: overview, projects, members, buckets and the board, labels, saved views."""
+"""/api/v3/tasks/: overview, projects, members, buckets and the board, labels, saved views, settings."""
 
 import datetime
 import uuid
 
 from django.db import transaction
-from django.db.models import Case, Count, F, IntegerField, Max, Q, Value, When, Window
+from django.db.models import Case, Count, F, Max, Q, UUIDField, Value, When, Window
 from django.db.models.functions import RowNumber
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
-from apps.calendar.models import Todo
 from nilaya.users import preferences
 from nilaya.users.models import User
 
@@ -25,7 +24,7 @@ from .api_helpers import (
     _project_out,
     _tasks_qs,
 )
-from .models import Bucket, Label, Project, ProjectMember, SavedView
+from .models import Bucket, Label, Member, Project, SavedView, Settings, Task
 from .schemas import (
     BoardOut,
     BucketIn,
@@ -44,6 +43,8 @@ from .schemas import (
     ProjectPatch,
     ProjectRemindersOut,
     ProjectRemindersPatch,
+    SettingsOut,
+    SettingsPatch,
     ViewIn,
     ViewOut,
     ViewPatch,
@@ -61,15 +62,15 @@ def overview(request, include: str = ""):
     user = request.user
     inbox = svc.ensure_inbox(user)
     base = svc.visible_tasks(user).exclude(project__archived=True)
-    open_ = base.filter(completed=False)
+    open_ = base.filter(done=False)
     count = lambda view: _filter(base, user, view=view).count()
     week_ago = timezone.now() - datetime.timedelta(days=7)
     tz = svc.user_tz(user)
     midnight = preferences.midnight_bounds(timezone.localtime(timezone.now(), tz).date(), tz)[0]
     out = {"inbox": open_.filter(project=inbox).count(), "today": count("today"), "overdue": count("overdue"),
            "upcoming": count("upcoming"), "no_date": count("nodate"), "favorites": count("favorites"),
-           "assigned": count("assigned"), "done_this_week": base.filter(completed=True, completed_on__gte=week_ago).count(),
-           "done_today": base.filter(completed=True, completed_on__gte=midnight).count(),
+           "assigned": count("assigned"), "done_this_week": base.filter(done=True, done_at__gte=week_ago).count(),
+           "done_today": base.filter(done=True, done_at__gte=midnight).count(),
            "inbox_id": inbox.id}
     parts = {p.strip() for p in include.split(",") if p.strip()}
     if "projects" in parts:
@@ -89,8 +90,8 @@ def list_projects(request, include_archived: bool = False):
     qs = svc.accessible_projects(request.user).select_related("owner").prefetch_related("members")
     if not include_archived:
         qs = qs.filter(archived=False)
-    counts = {r[0]: r[1:] for r in Todo.objects.filter(project__in=qs).values_list("project").annotate(
-        o=Count("id", filter=Q(completed=False)), d=Count("id", filter=Q(completed=True))).order_by()}
+    counts = {r[0]: r[1:] for r in Task.objects.filter(project__in=qs).values_list("project").annotate(
+        o=Count("id", filter=Q(done=False)), d=Count("id", filter=Q(done=True))).order_by()}
     return [_project_out(p, request.user, counts) for p in qs.order_by("-is_inbox", "position", "name")]
 
 
@@ -107,7 +108,7 @@ def create_project(request, payload: ProjectIn):
 
 @router.patch("/projects/{uuid:project_id}", response=ProjectOut)
 def update_project(request, project_id: uuid.UUID, payload: ProjectPatch):
-    p = _project(request.user, project_id, ProjectMember.Role.ADMIN)
+    p = _project(request.user, project_id, "admin")
     data = {k: v for k, v in payload.dict(exclude_unset=True).items() if v is not None or k in ("parent_id", "description")}
     if p.is_inbox and ("archived" in data or "parent_id" in data):
         raise HttpError(400, "The Inbox can't be archived or nested")
@@ -133,7 +134,7 @@ def update_project(request, project_id: uuid.UUID, payload: ProjectPatch):
 
 @router.delete("/projects/{uuid:project_id}", response={204: None})
 def delete_project(request, project_id: uuid.UUID):
-    p = _project(request.user, project_id, ProjectMember.Role.ADMIN)
+    p = _project(request.user, project_id, "admin")
     if p.is_inbox or p.owner_id != request.user.id:
         raise HttpError(400, "Only the owner can delete a project, and never the Inbox")
     with transaction.atomic():
@@ -154,24 +155,24 @@ class ReorderIn(Schema):
 
 @router.post("/projects/{uuid:project_id}/reorder", response={204: None}, summary="Set task order (positions 0..n) in a project")
 def reorder_tasks(request, project_id: uuid.UUID, payload: ReorderIn):
-    p = _project(request.user, project_id, ProjectMember.Role.WRITE)
-    tasks = {t.id: t for t in Todo.objects.filter(project=p, id__in=payload.ids)}
+    p = _project(request.user, project_id, "write")
+    tasks = {t.id: t for t in Task.objects.filter(project=p, id__in=payload.ids)}
     ordered = [tasks[i] for i in payload.ids if i in tasks]
     for pos, t in enumerate(ordered):
         t.position = pos
-    Todo.objects.bulk_update(ordered, ["position"])
+    Task.objects.bulk_update(ordered, ["position"])
     return 204, None
 
 
 @router.post("/projects/{uuid:project_id}/place", response=PlaceOut,
              summary="Put tasks (in this order) right after one task or before another; neither = at the end")
 def place_tasks(request, project_id: uuid.UUID, payload: PlaceIn):
-    p = _project(request.user, project_id, ProjectMember.Role.WRITE)
+    p = _project(request.user, project_id, "write")
     if payload.after and payload.before:
         raise HttpError(400, "Give after or before, not both")
     if {payload.after, payload.before} & set(payload.ids):
         raise HttpError(400, "A task can't be placed next to itself")
-    tasks = {t.id: t for t in Todo.objects.filter(project=p, id__in=payload.ids)}
+    tasks = {t.id: t for t in Task.objects.filter(project=p, id__in=payload.ids)}
     ordered = [tasks[i] for i in dict.fromkeys(payload.ids) if i in tasks]
     if not ordered:
         raise HttpError(404, "No such tasks in this project")
@@ -188,7 +189,7 @@ def get_project_reminders(request, project_id: uuid.UUID):
 @router.patch("/projects/{uuid:project_id}/reminders", response=ProjectRemindersOut,
               summary="Change the list's reminder settings (admins); reminder_minutes [] = each person's own setting")
 def update_project_reminders(request, project_id: uuid.UUID, payload: ProjectRemindersPatch):
-    p = _project(request.user, project_id, ProjectMember.Role.ADMIN)
+    p = _project(request.user, project_id, "admin")
     data = payload.dict(exclude_unset=True)
     changed = []
     if data.get("remind") is not None:
@@ -198,7 +199,7 @@ def update_project_reminders(request, project_id: uuid.UUID, payload: ProjectRem
         p.reminder_minutes = svc.clean_leads(data["reminder_minutes"])
         changed.append("reminder_minutes")
     if changed:
-        p.save(update_fields=[*changed, "updated_on"])
+        p.save(update_fields=[*changed, "updated_at"])
     return p
 
 
@@ -210,13 +211,13 @@ def list_members(request, project_id: uuid.UUID):
 
 @router.post("/projects/{uuid:project_id}/members", response={201: MemberOut})
 def add_member(request, project_id: uuid.UUID, payload: MemberIn):
-    p = _project(request.user, project_id, ProjectMember.Role.ADMIN)
+    p = _project(request.user, project_id, "admin")
     if p.is_inbox:
         raise HttpError(400, "The Inbox is private")
     user = get_object_or_404(User, username=payload.username)
     if user.id == p.owner_id:
         raise HttpError(400, "That's the owner")
-    m, _ = ProjectMember.objects.update_or_create(project=p, user=user, defaults={"role": payload.role})
+    m, _ = Member.objects.update_or_create(project=p, user=user, defaults={"role": payload.role})
     from nilaya.notifications.service import notify
     notify(user, f"{request.user.get_full_name() or request.user.username} shared the project \"{p.name}\" with you",
            source="Tasks", url=f"/tasks?project={p.id}")
@@ -226,12 +227,12 @@ def add_member(request, project_id: uuid.UUID, payload: MemberIn):
 @router.delete("/projects/{uuid:project_id}/members/{int:member_id}", response={204: None})
 def remove_member(request, project_id: uuid.UUID, member_id: int):
     p = _project(request.user, project_id)
-    m = get_object_or_404(ProjectMember, id=member_id, project=p)
-    if m.user_id != request.user.id and svc.project_role(request.user, p) < ProjectMember.Role.ADMIN:
+    m = get_object_or_404(Member, id=member_id, project=p)
+    if m.user_id != request.user.id and not svc.has_role(svc.project_role(request.user, p), "admin"):
         raise HttpError(403, "Only admins can remove other people")
     with transaction.atomic():
         m.delete()  # they no longer see the project's tasks, assigned ones included
-        Todo.assignees.through.objects.filter(todo__project=p, user_id=m.user_id).delete()
+        Task.assignees.through.objects.filter(task__project=p, user_id=m.user_id).delete()
     return 204, None
 
 
@@ -249,10 +250,10 @@ def board(request, project_id: uuid.UUID, q: str = "", per: int = 50, items: boo
     buckets = list(p.buckets.order_by("position", "id"))
     ids = [b.id for b in buckets]
     first = next((b.id for b in buckets if not b.is_done), ids[0] if ids else None)
-    col = Case(When(bucket_id__in=ids, then=F("bucket_id")), default=Value(first), output_field=IntegerField())
+    col = Case(When(bucket_id__in=ids, then=F("bucket_id")), default=Value(first), output_field=UUIDField())
     base = _filter(svc.visible_tasks(request.user), request.user, project=p.id, q=q[:200], top_level=True)
     counts = {r["col"]: r for r in base.annotate(col=col).values("col")
-              .annotate(total=Count("id"), open=Count("id", filter=Q(completed=False))).order_by()}
+              .annotate(total=Count("id"), open=Count("id", filter=Q(done=False))).order_by()}
     per = max(1, min(per, 200))
     cols = {b.id: {**{f: getattr(b, f) for f in ("id", "project_id", "name", "position", "limit", "is_done")},
                    "total": counts.get(b.id, {}).get("total", 0), "open": counts.get(b.id, {}).get("open", 0)}
@@ -275,7 +276,7 @@ def board(request, project_id: uuid.UUID, q: str = "", per: int = 50, items: boo
 
 @router.post("/projects/{uuid:project_id}/buckets", response={201: BucketOut})
 def create_bucket(request, project_id: uuid.UUID, payload: BucketIn):
-    p = _project(request.user, project_id, ProjectMember.Role.WRITE)
+    p = _project(request.user, project_id, "write")
     data = payload.dict()
     if data["position"] is None:
         data["position"] = (p.buckets.aggregate(m=Max("position"))["m"] or 0) + 1
@@ -284,10 +285,10 @@ def create_bucket(request, project_id: uuid.UUID, payload: BucketIn):
     return 201, Bucket.objects.create(project=p, **{**data, "name": _clean(data["name"])})
 
 
-@router.patch("/buckets/{int:bucket_id}", response=BucketOut)
-def update_bucket(request, bucket_id: int, payload: BucketPatch):
+@router.patch("/buckets/{uuid:bucket_id}", response=BucketOut)
+def update_bucket(request, bucket_id: uuid.UUID, payload: BucketPatch):
     b = get_object_or_404(Bucket, id=bucket_id)
-    _project(request.user, b.project_id, ProjectMember.Role.WRITE)
+    _project(request.user, b.project_id, "write")
     data = {k: v for k, v in payload.dict(exclude_unset=True).items() if v is not None}
     if data.get("is_done"):
         b.project.buckets.exclude(id=b.id).update(is_done=False)
@@ -297,14 +298,14 @@ def update_bucket(request, bucket_id: int, payload: BucketPatch):
     return b
 
 
-@router.delete("/buckets/{int:bucket_id}", response={204: None})
-def delete_bucket(request, bucket_id: int):
+@router.delete("/buckets/{uuid:bucket_id}", response={204: None})
+def delete_bucket(request, bucket_id: uuid.UUID):
     b = get_object_or_404(Bucket, id=bucket_id)
-    p = _project(request.user, b.project_id, ProjectMember.Role.WRITE)
+    p = _project(request.user, b.project_id, "write")
     others = p.buckets.exclude(id=b.id)
     if not others.exists():
         raise HttpError(400, "A project needs at least one column")
-    Todo.objects.filter(bucket=b).update(bucket=others.filter(is_done=False).first() or others.first())
+    Task.objects.filter(bucket=b).update(bucket=others.filter(is_done=False).first() or others.first())
     b.delete()
     return 204, None
 
@@ -330,8 +331,8 @@ def create_label(request, payload: LabelIn):
                                      colour=payload.colour)
 
 
-@router.patch("/labels/{int:label_id}", response=LabelOut)
-def update_label(request, label_id: int, payload: LabelPatch):
+@router.patch("/labels/{uuid:label_id}", response=LabelOut)
+def update_label(request, label_id: uuid.UUID, payload: LabelPatch):
     label = get_object_or_404(Label, id=label_id, owner=request.user)
     for key, value in payload.dict(exclude_unset=True).items():
         if value is None:
@@ -341,8 +342,8 @@ def update_label(request, label_id: int, payload: LabelPatch):
     return label
 
 
-@router.delete("/labels/{int:label_id}", response={204: None})
-def delete_label(request, label_id: int):
+@router.delete("/labels/{uuid:label_id}", response={204: None})
+def delete_label(request, label_id: uuid.UUID):
     get_object_or_404(Label, id=label_id, owner=request.user).delete()
     return 204, None
 
@@ -373,3 +374,20 @@ def update_view(request, view_id: uuid.UUID, payload: ViewPatch):
 def delete_view(request, view_id: uuid.UUID):
     get_object_or_404(SavedView, id=view_id, owner=request.user).delete()
     return 204, None
+
+
+# ================================================================ settings
+
+@router.get("/settings", response=SettingsOut, summary="Your automatic task reminder setting")
+def get_settings(request):
+    return Settings.for_user(request.user)
+
+
+@router.patch("/settings", response=SettingsOut)
+def update_settings(request, payload: SettingsPatch):
+    st = Settings.for_user(request.user)
+    for key, value in payload.dict(exclude_unset=True).items():
+        if value is not None:
+            setattr(st, key, value)
+    st.save()
+    return st

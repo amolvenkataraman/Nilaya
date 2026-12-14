@@ -289,26 +289,26 @@ export function InsightsPanel({
                         </span>
                       </dd>
                     </div>
-                    {d.todos && (
+                    {d.tasks && (
                       <>
                         <div>
                           <dt>Tasks due</dt>
-                          <dd className="tabular-nums">{d.todos.due}</dd>
+                          <dd className="tabular-nums">{d.tasks.due}</dd>
                         </div>
                         <div>
                           <dt>Tasks created</dt>
-                          <dd className="tabular-nums">{d.todos.created}</dd>
+                          <dd className="tabular-nums">{d.tasks.created}</dd>
                         </div>
                         <div>
                           <dt>Overdue now</dt>
-                          <dd className={cn('tabular-nums', d.todos.overdue_now && 'text-danger')}>{d.todos.overdue_now}</dd>
+                          <dd className={cn('tabular-nums', d.tasks.overdue_now && 'text-danger')}>{d.tasks.overdue_now}</dd>
                         </div>
                         <div>
-                          <dt>Todos done</dt>
+                          <dt>Tasks done</dt>
                           <dd className="tabular-nums">
-                            {d.todos.completed}{' '}
+                            {d.tasks.done}{' '}
                             <span className="text-muted">
-                              ({d.todos.completed_previous} {prevLabel})
+                              ({d.tasks.done_previous} {prevLabel})
                             </span>
                           </dd>
                         </div>

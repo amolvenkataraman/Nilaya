@@ -1,4 +1,4 @@
-"""Calendar domain logic shared by the legacy API, V2, feeds and reminders:
+"""Calendar domain logic shared by the API, feeds and reminders:
 range queries with recurrence expansion, occurrence ids, series edits (this /
 following / all), roles and invite use."""
 
@@ -11,31 +11,31 @@ from django.db import transaction
 from django.db.models import Q
 
 from . import recurrence as rec
-from .models import Event, EventAttendee, EventReminder, Subscriber
+from .models import EDITORS, Attendee, Event, EventReminder, Member
 
 log = logging.getLogger(__name__)
 
 # Copied from a series onto an override or a split-off series.
 _NOT_COPIED = {"id", "rrule", "exdates", "rdates", "recurrence_end", "recurrence_parent", "original_start", "sync_id",
-               "created_on", "updated_on"}
+               "created_at", "updated_at"}
 
 
 def overlapping(start, end):
     """Events overlapping [start, end); deadlines (no end) count at their start."""
-    return Q(startdate__lt=end) & (Q(enddate__gt=start) | Q(enddate__isnull=True, startdate__gte=start))
+    return Q(start_at__lt=end) & (Q(end_at__gt=start) | Q(end_at__isnull=True, start_at__gte=start))
 
 
 def overlaps(e, start, end):
-    return e.startdate < end and ((e.enddate is not None and e.enddate > start)
-                                  or (e.enddate is None and e.startdate >= start))
+    return e.start_at < end and ((e.end_at is not None and e.end_at > start)
+                                  or (e.end_at is None and e.start_at >= start))
 
 
 def _sort_key(e):
-    return (e.startdate, -(e.enddate or e.startdate).timestamp(), e.name)
+    return (e.start_at, -(e.end_at or e.start_at).timestamp(), e.name)
 
 
 def events_in_range(calendar_ids, start, end, *, include_cancelled=False, extra=None, limit=5000,
-                    related=("calendar", "event_category", "place")):
+                    related=("calendar", "category")):
     """Single events, expanded occurrences and overrides overlapping [start, end), sorted.
 
     Singles come from one indexed range query; series are prefiltered with
@@ -45,11 +45,11 @@ def events_in_range(calendar_ids, start, end, *, include_cancelled=False, extra=
         base = base.exclude(status="cancelled")
     singles = base.filter(overlapping(start, end), rrule="")
     out = list((singles.filter(extra) if extra is not None else singles).select_related(*related)
-               .order_by("startdate", "-enddate", "name")[:limit])
+               .order_by("start_at", "-end_at", "name")[:limit])
     # Series are found without ``extra``: a changed occurrence that matches a filter (a search, busy
     # only) must be listed even when its series doesn't, and one that doesn't must still hide the
     # occurrence it replaced (else it shows up again at its old time).
-    series_qs = base.exclude(rrule="").filter(startdate__lt=end).filter(
+    series_qs = base.exclude(rrule="").filter(start_at__lt=end).filter(
         Q(recurrence_end__isnull=True) | Q(recurrence_end__gt=start))
     series = list(series_qs.select_related(*related))
     # A changed occurrence moved past either end of its series lies outside the series' span, so
@@ -146,9 +146,9 @@ def _clone(src, **changes):
 def _copy_children(src, dst):
     EventReminder.objects.bulk_create([EventReminder(event=dst, minutes_before=r.minutes_before)
                                        for r in src.reminders.all()])
-    EventAttendee.objects.bulk_create([EventAttendee(event=dst, contact_id=a.contact_id, user_id=a.user_id, name=a.name,
-                                                     email=a.email, rsvp=a.rsvp, is_organizer=a.is_organizer)
-                                       for a in src.attendees.all()])
+    Attendee.objects.bulk_create([Attendee(event=dst, contact_ref=a.contact_ref, user_id=a.user_id, name=a.name,
+                                           email=a.email, rsvp=a.rsvp, is_organizer=a.is_organizer)
+                                  for a in src.attendees.all()])
 
 
 def make_override(series, original):
@@ -159,8 +159,8 @@ def make_override(series, original):
     occ = rec.occurrence_at(series, original, rec.event_zone(series))
     if occ is None or rec.key(original) in (series.exdates or []):
         raise LookupError("No such occurrence")
-    o = _clone(series, recurrence_parent=series, original_start=original, startdate=occ.startdate,
-               enddate=occ.enddate, start_date=occ.start_date, end_date=occ.end_date)
+    o = _clone(series, recurrence_parent=series, original_start=original, start_at=occ.start_at,
+               end_at=occ.end_at, start_on=occ.start_on, end_on=occ.end_on)
     o.calendar = series.calendar
     o.save()
     return o
@@ -189,7 +189,7 @@ def split(series, original):
     """'This and following': end the series before ``original`` and start a new one there
     (Google's approach). Returns the new series, or the same one if ``original`` is its first."""
     tz = rec.event_zone(series)
-    if original <= series.startdate:
+    if original <= series.start_at:
         return series
     with transaction.atomic():
         lock_series(series)
@@ -203,8 +203,8 @@ def split(series, original):
             done = rec.rule_count_before(series, tz, original)  # RDATEs don't count towards COUNT
             p["COUNT"] = str(max(1, int(p["COUNT"]) - done))
             rule = rec.join_parts(p)
-        new = _clone(series, startdate=occ.startdate, enddate=occ.enddate, start_date=occ.start_date,
-                     end_date=occ.end_date, rrule=rule,
+        new = _clone(series, start_at=occ.start_at, end_at=occ.end_at, start_on=occ.start_on,
+                     end_on=occ.end_on, rrule=rule,
                      exdates=[x for x in (series.exdates or []) if x >= k],
                      rdates=[x for x in (series.rdates or []) if x >= k])
         new.calendar = series.calendar
@@ -219,7 +219,7 @@ def split(series, original):
 
 
 def shift_series(series, delta):
-    """Move a series by ``delta`` (``series.startdate`` is already the new start): its exdates,
+    """Move a series by ``delta`` (``series.start_at`` is already the new start): its exdates,
     rdates and changed occurrences move with it, by the same wall-clock amount in its zone, so
     their keys still match the occurrences when the move crosses a DST change (a week later can
     be 169 hours later)."""
@@ -227,7 +227,7 @@ def shift_series(series, delta):
         return
     tz = rec.event_zone(series)
     naive = lambda m: m.astimezone(tz).replace(tzinfo=None)  # noqa: E731
-    wall = naive(series.startdate) - naive(series.startdate - delta)
+    wall = naive(series.start_at) - naive(series.start_at - delta)
     move = lambda m: (naive(m) + wall).replace(tzinfo=tz).astimezone(rec.UTC)  # noqa: E731
     series.exdates = [rec.key(move(rec.parse_moment(x))) for x in (series.exdates or [])]
     series.rdates = [rec.key(move(rec.parse_moment(x))) for x in (series.rdates or [])]
@@ -238,12 +238,12 @@ def shift_series(series, delta):
     days = dt.timedelta(days=round(wall / dt.timedelta(days=1)))
     cal_tz = series.calendar.tz
     for o in Event.objects.filter(recurrence_parent=series).order_by(order):
-        if o.kind == "all_day" and o.start_date:  # dates are the truth; times are their local midnights
-            sd, ed = o.start_date + days, (o.end_date or o.start_date + dt.timedelta(days=1)) + days
-            times = {"start_date": sd, "end_date": ed, "startdate": rec.local_midnight(sd, cal_tz),
-                     "enddate": rec.local_midnight(ed, cal_tz)}
+        if o.kind == "all_day" and o.start_on:  # dates are the truth; times are their local midnights
+            sd, ed = o.start_on + days, (o.end_on or o.start_on + dt.timedelta(days=1)) + days
+            times = {"start_on": sd, "end_on": ed, "start_at": rec.local_midnight(sd, cal_tz),
+                     "end_at": rec.local_midnight(ed, cal_tz)}
         else:
-            times = {"startdate": move(o.startdate), "enddate": move(o.enddate) if o.enddate else None}
+            times = {"start_at": move(o.start_at), "end_at": move(o.end_at) if o.end_at else None}
         Event.objects.filter(pk=o.pk).update(original_start=move(o.original_start), **times)
 
 
@@ -282,9 +282,9 @@ def rezone_calendar(cal, old_tz):
                                                                time_zone="").exclude(rrule="").select_related("calendar"))
         for s in series:
             # The same occurrence = the same wall-clock distance from the series' start.
-            all_day = s.kind == "all_day" and s.start_date
-            old0 = midnight(s.start_date) if all_day else naive(s.startdate, old_tz)
-            new0 = midnight(s.start_date) if all_day else naive(s.startdate, new_tz)
+            all_day = s.kind == "all_day" and s.start_on
+            old0 = midnight(s.start_on) if all_day else naive(s.start_at, old_tz)
+            new0 = midnight(s.start_on) if all_day else naive(s.start_at, new_tz)
             move = lambda m: (new0 + (naive(m, old_tz) - old0)).replace(tzinfo=new_tz).astimezone(rec.UTC)  # noqa: E731
             s.exdates = [rec.key(move(rec.parse_moment(x))) for x in s.exdates or []]
             s.rdates = [rec.key(move(rec.parse_moment(x))) for x in s.rdates or []]
@@ -297,15 +297,15 @@ def rezone_calendar(cal, old_tz):
                 moved.reverse()
             for pk, o in moved:
                 Event.objects.filter(pk=pk).update(original_start=o)
-        days = list(Event.objects.filter(calendar=cal, kind="all_day", start_date__isnull=False))
+        days = list(Event.objects.filter(calendar=cal, kind="all_day", start_on__isnull=False))
         for e in days:
-            e.startdate = rec.local_midnight(e.start_date, new_tz)
-            e.enddate = rec.local_midnight(e.end_date or e.start_date + dt.timedelta(days=1), new_tz)
-        Event.objects.bulk_update(days, ["startdate", "enddate"], batch_size=500)
+            e.start_at = rec.local_midnight(e.start_on, new_tz)
+            e.end_at = rec.local_midnight(e.end_on or e.start_on + dt.timedelta(days=1), new_tz)
+        Event.objects.bulk_update(days, ["start_at", "end_at"], batch_size=500)
 
 
 def delete_following(series, original):
-    if original <= series.startdate:
+    if original <= series.start_at:
         series.delete()
         return
     with transaction.atomic():
@@ -318,7 +318,7 @@ def delete_following(series, original):
 # ---------------------------------------------------------------- roles and invites
 
 def subscription(user, calendar_id):
-    return Subscriber.objects.select_related("calendar").filter(user=user, calendar_id=calendar_id).first()
+    return Member.objects.select_related("calendar").filter(user=user, calendar_id=calendar_id).first()
 
 
 def role(sub):
@@ -332,12 +332,12 @@ def join(user, invite):
         return None, err
     cal = invite.calendar
     with transaction.atomic():
-        sub = Subscriber.objects.filter(user=user, calendar=cal).first()
+        sub = Member.objects.filter(user=user, calendar=cal).first()
         if sub is not None:
             return sub, None
         if not invite.claim():
             return None, "Invite code has been used up"
-        sub = Subscriber.objects.create(user=user, calendar=cal, subscribe_type=invite.role, colour=cal.colour)
+        sub = Member.objects.create(user=user, calendar=cal, role=invite.role, colour=cal.colour)
     return sub, None
 
 
@@ -352,7 +352,7 @@ def sync_window(cal, now=None):
 
 
 def visible_calendar_ids(user, include_hidden=False, include_inactive=False):
-    subs = Subscriber.objects.filter(user=user)
+    subs = Member.objects.filter(user=user)
     if not include_inactive:
         subs = subs.filter(calendar__active=True)
     if not include_hidden:
@@ -365,16 +365,16 @@ def event_access(e, role_):
     models.SYNCED_EDITABLE, the fields a sync never writes; a disconnected calendar's events are its own again); or
     "none" (anyone else, and every event of a subscribed or generated calendar)."""
     cal = e.calendar
-    if role_ not in ("owner", "admin") or cal.kind != "own":
+    if role_ not in EDITORS or cal.kind != "own":
         return "none"
-    return "limited" if e.sync_id and cal.calendar_type else "full"
+    return "limited" if e.sync_id and cal.source else "full"
 
 
 def masked_for(e, user, role_):
     """A private event shows only as busy to everyone but the calendar's owner and admins: plain
     subscribers, visitors of a public calendar and anonymous users (role None). It doesn't depend on
     created_by, which synced and pre-migration events don't have."""
-    return e.visibility == "private" and role_ not in ("owner", "admin")
+    return e.visibility == "private" and role_ not in EDITORS
 
 
 # ---------------------------------------------------------------- input cleaning (both APIs)
@@ -393,7 +393,7 @@ def clean_tags(values):
 def clean_icon(value):
     from .models import ICONS
     if value in (None, ""):
-        return None
+        return ""
     if value not in ICONS:
         raise ValueError("Unknown icon (see /api/v3/calendar/icons)")
     return value

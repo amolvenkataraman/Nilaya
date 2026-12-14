@@ -19,13 +19,13 @@ import { allowDrop, beginDrag, draggedId, dropIndex, leftTarget } from './dnd'
 import { between, positionsBetween } from './order'
 import type { Selection } from './selection'
 
-const byPosition = (a: Task, b: Task) => a.position - b.position || a.created_on.localeCompare(b.created_on) || (a.id < b.id ? -1 : 1)
+const byPosition = (a: Task, b: Task) => a.position - b.position || a.created_at.localeCompare(b.created_at) || (a.id < b.id ? -1 : 1)
 /** WIP counts open top-level tasks, as the server does. */
 const atLimit = (c: BoardColumn) => c.limit > 0 && !c.is_done && c.open >= c.limit
 const dropLine = <div className="mb-1.5 h-0.5 rounded-[2px] bg-accent" />
 
-type Drag = { id: string; over: number | null; index: number }
-type ColDrag = { id: number; over: number | null; before: boolean }
+type Drag = { id: string; over: string | null; index: number }
+type ColDrag = { id: string; over: string | null; before: boolean }
 
 export function Board({
   projectId,
@@ -55,7 +55,7 @@ export function Board({
   const saveBucket = useSaveBucket(projectId)
   const [drag, setDrag] = useState<Drag | null>(null)
   const [colDrag, setColDrag] = useState<ColDrag | null>(null)
-  const loaded = useRef(new Map<number, Task[]>())
+  const loaded = useRef(new Map<string, Task[]>())
   const cols = useMemo(() => [...(board.data?.columns ?? [])].sort((a, b) => a.position - b.position), [board.data])
   const cards = () => cols.flatMap((c) => loaded.current.get(c.id) ?? [])
   useLayoutEffect(() => {

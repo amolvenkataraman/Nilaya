@@ -7,11 +7,12 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from nilaya import netguard
-from apps.calendar.models import Calendar, Event, Subscriber, Todo
+from apps.calendar.models import Calendar, Event, Member, Settings
+from apps.tasks.models import Task
 from nilaya.users.models import User
 
 from nilaya.notifications import channels
-from nilaya.notifications.models import Notification, NotificationChannel, ReminderSettings
+from nilaya.notifications.models import Notification, NotificationChannel
 from nilaya.notifications.quiet import quiet_until
 from nilaya.notifications.service import Priority, deliver, notify
 from nilaya.notifications.tasks import deliver_held_notifications
@@ -161,23 +162,28 @@ class QuietHoursTests(TestCase):
 
 class AutoReminderTests(TestCase):
     def setUp(self):
+        from apps.calendar import reminders
         from apps.tasks import auto_reminders
-        self.run = auto_reminders.run
+
+        def run(now):  # each app's automatic reminders
+            reminders.run(now)
+            auto_reminders.task_reminders(now)
+        self.run = run
         self.user = User.objects.create_user("cy", password="pw")
         self.cal = Calendar.objects.create(name="Work", owner=self.user)
-        Subscriber.objects.create(calendar=self.cal, user=self.user, subscribe_type=0)
+        Member.objects.create(calendar=self.cal, user=self.user, role="owner")
         self.now = timezone.now().replace(second=0, microsecond=0, minute=7)
 
     def titles(self):
         return list(Notification.objects.filter(user=self.user).values_list("title", flat=True))
 
-    def test_events_deadlines_and_todos_remind_once_within_their_lead(self):
-        Event.objects.create(calendar=self.cal, name="Standup", startdate=self.now + datetime.timedelta(minutes=10),
-                             enddate=self.now + datetime.timedelta(minutes=25))
-        Event.objects.create(calendar=self.cal, name="Later", startdate=self.now + datetime.timedelta(hours=3),
-                             enddate=self.now + datetime.timedelta(hours=4))
-        Event.objects.create(calendar=self.cal, name="Essay", startdate=self.now + datetime.timedelta(hours=20))
-        Todo.objects.create(user=self.user, name="Pay rent", complete_by=self.now + datetime.timedelta(minutes=30))
+    def test_events_deadlines_and_tasks_remind_once_within_their_lead(self):
+        Event.objects.create(calendar=self.cal, name="Standup", start_at=self.now + datetime.timedelta(minutes=10),
+                             end_at=self.now + datetime.timedelta(minutes=25))
+        Event.objects.create(calendar=self.cal, name="Later", start_at=self.now + datetime.timedelta(hours=3),
+                             end_at=self.now + datetime.timedelta(hours=4))
+        Event.objects.create(calendar=self.cal, name="Essay", start_at=self.now + datetime.timedelta(hours=20))
+        Task.objects.create(owner=self.user, title="Pay rent", due_at=self.now + datetime.timedelta(minutes=30))
         self.run(self.now)
         self.run(self.now)  # second run sends nothing new
         titles = self.titles()
@@ -186,8 +192,8 @@ class AutoReminderTests(TestCase):
                         and any("Pay rent" in t for t in titles))
 
     def test_zero_minutes_turns_a_reminder_type_off(self):
-        ReminderSettings.objects.create(user=self.user, event_minutes=0)
-        Event.objects.create(calendar=self.cal, name="Standup", startdate=self.now + datetime.timedelta(minutes=5),
-                             enddate=self.now + datetime.timedelta(minutes=20))
+        Settings.objects.create(user=self.user, event_minutes=0)
+        Event.objects.create(calendar=self.cal, name="Standup", start_at=self.now + datetime.timedelta(minutes=5),
+                             end_at=self.now + datetime.timedelta(minutes=20))
         self.run(self.now)
         self.assertEqual(self.titles(), [])

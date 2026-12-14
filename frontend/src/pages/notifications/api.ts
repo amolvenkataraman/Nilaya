@@ -1,5 +1,5 @@
 // Notifications' server data: the paged inbox (search, source and unread filters run on the server), delivery
-// channels, automatic reminders and the reminder settings other apps own. The flat inbox, the unread count and
+// channels, and the reminder settings each app owns (calendar, tasks, habits, contacts). The flat inbox, the unread count and
 // marking read live in lib/queries because the bell and Home use them too.
 import {
   type InfiniteData,
@@ -14,7 +14,7 @@ import { toast } from '../../components/toast'
 import { del, get, patch, post } from '../../lib/api'
 import { plural } from '../../lib/format'
 import { cancelRefetches, useMarkRead, useReadAll } from '../../lib/queries'
-import type { Channel, ChannelType, Inbox, Notification, ReminderSettings } from '../../lib/types'
+import type { Channel, ChannelType, Inbox, Notification } from '../../lib/types'
 
 export const INBOX_PAGE = 30
 /** A channel's "send at least" choices (notification priority 0-20). */
@@ -34,7 +34,8 @@ export const notifKeys = {
   sources: ['notifications', 'sources'] as const,
   channels: ['notifications', 'channels'] as const,
   channelTypes: ['notifications', 'channel-types'] as const,
-  reminders: ['notifications', 'reminders'] as const,
+  /** An app's own settings, by its path (e.g. 'calendar/settings'). */
+  appSettings: (path: string) => ['settings', path] as const,
 }
 
 export const inboxPagesQuery = (unreadOnly: boolean, q: string, source: string) =>
@@ -48,7 +49,7 @@ export const inboxPagesQuery = (unreadOnly: boolean, q: string, source: string) 
       ),
     placeholderData: (prev) => prev,
     initialPageParam: undefined as string | undefined,
-    getNextPageParam: (last) => (last.items.length < INBOX_PAGE ? undefined : last.items[last.items.length - 1].created_on),
+    getNextPageParam: (last) => (last.items.length < INBOX_PAGE ? undefined : last.items[last.items.length - 1].created_at),
   })
 export const sourcesQuery = () =>
   queryOptions({
@@ -64,10 +65,13 @@ export const channelTypesQuery = () =>
     queryFn: ({ signal }) => get<ChannelType[]>('notifications/channel-types', undefined, signal),
     staleTime: Number.POSITIVE_INFINITY,
   })
-export const remindersQuery = () =>
+/** An app's own settings (calendar/settings, tasks/settings, habits/settings, contacts/settings). */
+export const appSettingsQuery = <T extends object>(path: string, enabled = true) =>
   queryOptions({
-    queryKey: notifKeys.reminders,
-    queryFn: ({ signal }) => get<ReminderSettings>('notifications/reminders', undefined, signal),
+    queryKey: notifKeys.appSettings(path),
+    queryFn: ({ signal }) => get<T>(path, undefined, signal),
+    retry: false,
+    enabled,
   })
 
 /** Apply `fn` to every page of every cached inbox list. */
@@ -191,48 +195,33 @@ export function useSaveChannel(channel: Channel | null, onSaved: () => void, onE
   })
 }
 
-// ---------------------------------------------------------------- reminders
-export function useSaveReminders(onStatus: (s: 'saving' | 'saved' | 'error') => void) {
+// ---------------------------------------------------------------- reminder settings
+/** Save an app's settings as they change (optimistic; rolled back on failure), reporting each save's status. */
+export function useSaveAppSettings<T extends object>(path: string, onStatus: (s: 'saving' | 'saved' | 'error') => void) {
   const qc = useQueryClient()
-  const key = notifKeys.reminders
+  const key = notifKeys.appSettings(path)
   return useMutation({
-    mutationFn: (body: Partial<ReminderSettings>) => patch<ReminderSettings>('notifications/reminders', body),
-    onMutate: (body) => {
-      onStatus('saving')
-      const prev = qc.getQueryData<ReminderSettings>(key)
-      if (prev) qc.setQueryData<ReminderSettings>(key, { ...prev, ...body })
-      return { prev }
-    },
-    onError: (_e, _b, ctx) => {
-      if (ctx?.prev) qc.setQueryData(key, ctx.prev)
-      onStatus('error')
-    },
-    onSuccess: (s) => {
-      qc.setQueryData(key, s)
-      onStatus('saved')
-    },
-  })
-}
-
-/** Reminder settings owned by another app (habits, contacts): saved as they change, with a brief "Saved". */
-export function useAppSettings<T extends object>(path: string, onSaved: () => void, enabled = true) {
-  const qc = useQueryClient()
-  const key = ['settings', path]
-  const q = useQuery({ queryKey: key, queryFn: ({ signal }) => get<T>(path, undefined, signal), retry: false, enabled })
-  const m = useMutation({
     mutationFn: (body: Partial<T>) => patch<T>(path, body),
     onMutate: (body) => {
+      onStatus('saving')
       const prev = qc.getQueryData<T>(key)
       if (prev) qc.setQueryData<T>(key, { ...prev, ...body })
       return { prev }
     },
     onError: (_e, _b, ctx) => {
       if (ctx?.prev) qc.setQueryData(key, ctx.prev)
+      onStatus('error')
     },
     onSuccess: (v) => {
       qc.setQueryData(key, v)
-      onSaved()
+      onStatus('saved')
     },
   })
+}
+
+/** Reminder settings shown together (habits, contacts): saved as they change, with a brief "Saved". */
+export function useAppSettings<T extends object>(path: string, onSaved: () => void, enabled = true) {
+  const q = useQuery(appSettingsQuery<T>(path, enabled))
+  const m = useSaveAppSettings<T>(path, (s) => s === 'saved' && onSaved())
   return { q, save: m.mutate, error: m.error as Error | null }
 }

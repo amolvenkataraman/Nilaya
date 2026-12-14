@@ -8,11 +8,12 @@ import { fmtDate, fmtTime } from '../../lib/dates'
 import { plural } from '../../lib/format'
 import { syncError, useSyncCalendar, usePreviewSource, type Preview } from './calendarsApi'
 
-export type SourceType = 1 | 2 | 50
+/** Where a synced calendar's events come from (Calendar.source; '' = none, a local calendar). */
+export type SourceType = 'ics' | 'google' | 'wcms'
 export const SOURCES: { type: SourceType; label: string; field: string; placeholder: string }[] = [
-  { type: 1, label: 'iCalendar link', field: 'Link', placeholder: 'https://… or webcal://… (.ics)' },
-  { type: 2, label: 'Google calendar ID', field: 'Calendar ID', placeholder: 'something@group.calendar.google.com' },
-  { type: 50, label: 'UWaterloo WCMS', field: 'Events page link', placeholder: 'https://uwaterloo.ca/…' },
+  { type: 'ics', label: 'iCalendar link', field: 'Link', placeholder: 'https://… or webcal://… (.ics)' },
+  { type: 'google', label: 'Google calendar ID', field: 'Calendar ID', placeholder: 'something@group.calendar.google.com' },
+  { type: 'wcms', label: 'UWaterloo WCMS', field: 'Events page link', placeholder: 'https://uwaterloo.ca/…' },
 ]
 
 /** How far back and ahead a synced calendar reaches, in months (the server's limit). */
@@ -22,8 +23,8 @@ export const clampMonths = (v: unknown) => Math.max(0, Math.min(MAX_SYNC_MONTHS,
 /** Why this source can't be used yet (null when it looks fine). The server checks again. */
 export function sourceProblem(type: SourceType, url: string): string | null {
   const v = url.trim()
-  if (!v) return type === 2 ? 'Enter the calendar ID.' : 'Enter the link.'
-  if (type !== 2 && !/^(https?|webcals?):\/\//i.test(v)) return 'Use an http(s) or webcal link.'
+  if (!v) return type === 'google' ? 'Enter the calendar ID.' : 'Enter the link.'
+  if (type !== 'google' && !/^(https?|webcals?):\/\//i.test(v)) return 'Use an http(s) or webcal link.'
   return null
 }
 
@@ -34,9 +35,9 @@ export function SourceTypes({ type, onType, disabled }: { type: SourceType; onTy
       <Segmented
         label="Source type"
         className={`w-full flex-wrap [&>button]:flex-1 [&>button]:justify-center [&>button]:whitespace-nowrap`}
-        value={String(type)}
-        onChange={(v) => onType(Number(v) as SourceType)}
-        options={SOURCES.map((s) => ({ value: String(s.type), label: s.label }))}
+        value={type}
+        onChange={(v) => onType(v as SourceType)}
+        options={SOURCES.map((s) => ({ value: s.type, label: s.label }))}
       />
     </fieldset>
   )
@@ -76,11 +77,11 @@ export function SourceFields({
         label={src.field}
         error={problem}
         hint={
-          type === 1 ? (
+          type === 'ics' ? (
             <>
               For a private Google or Outlook calendar, use its <strong>secret address in iCal format</strong>.
             </>
-          ) : type === 2 ? (
+          ) : type === 'google' ? (
             'Public Google calendars only. For a private one, use its secret address in iCal format with "iCalendar link".'
           ) : (
             "WCMS events can't be previewed: create the calendar and it syncs right away."
@@ -100,9 +101,9 @@ export function SourceFields({
             autoCapitalize="off"
             autoCorrect="off"
           />
-          {type !== 50 && (
+          {type !== 'wcms' && (
             <Button
-              onClick={() => preview.mutate({ calendar_type: type, url: url.trim() }, { onSuccess: onFound })}
+              onClick={() => preview.mutate({ source: type, url: url.trim() }, { onSuccess: onFound })}
               disabled={!!sourceProblem(type, url) || preview.isPending}
             >
               {preview.isPending ? 'Reading…' : 'Preview'}
@@ -185,7 +186,7 @@ const MAX_RANGE_MONTHS = 36
 
 /** V1's "Sync events": a month range (end exclusive), term presets, and a token for private Google calendars.
  *  Mounted only while open, so it starts fresh each time. */
-export function RangeSyncDialog({ id, name, google, onClose }: { id: number; name: string; google: boolean; onClose: () => void }) {
+export function RangeSyncDialog({ id, name, google, onClose }: { id: string; name: string; google: boolean; onClose: () => void }) {
   const now = new Date()
   // V1's defaults: this month to next month.
   const [r, setR] = useState<MonthRange>(() => ({

@@ -91,9 +91,9 @@ export function Comments({ taskId, canComment }: { taskId: string; canComment: b
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2 text-xs">
                   <strong>{c.author.name || c.author.username}</strong>
-                  <span className="text-muted" title={fmtStamp(c.created_on)}>
-                    {shortStamp(c.created_on)}
-                    {c.edited_on ? ' · edited' : ''}
+                  <span className="text-muted" title={fmtStamp(c.created_at)}>
+                    {shortStamp(c.created_at)}
+                    {c.edited_at ? ' · edited' : ''}
                   </span>
                   {mine && editing?.id !== c.id && (
                     <span className="ml-auto inline-flex gap-0.5 opacity-0 group-hover/comment:opacity-100 focus-within:opacity-100 touch:opacity-100">

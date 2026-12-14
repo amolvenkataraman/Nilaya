@@ -27,13 +27,13 @@ import type { Calendar } from '../../lib/types'
 import { allZones } from '../../lib/zones'
 import { useCalendarDetail, useCalendarIcons } from './api'
 import { useDeleteCalendar, useLeaveCalendar, useSaveCalendar } from './calendarsApi'
-import { codeClass, Invites, Subscribers } from './CalendarPeople'
+import { codeClass, Invites, Members } from './CalendarPeople'
 import { publicUrl } from './CalendarMenu'
 import { ColourChoice } from './ColourChoice'
 import { FALLBACK_COLOUR } from './colours'
 import { IconPicker } from './IconPicker'
 import { SyncSection } from './SyncSection'
-import { type CalendarDetail, type CalendarPatchBody, personName } from './types'
+import { type BusyDetail, type CalendarDetail, type CalendarPatchBody, personName } from './types'
 
 /** A calendar's icon on a soft tile of its colour. */
 export function CalendarIconGlyph({ icon, colour, size = 1 }: { icon?: string | null; colour: string; size?: number }) {
@@ -158,16 +158,16 @@ function SettingsSections({ d, cal, onClose }: { d: CalendarDetail; cal: Calenda
         </div>
         {d.subscription && (
           <Field label="Your availability page shows" hint="What people see at your availability page (times only, never names).">
-            <Select value={d.subscription.display_busy} onChange={(e) => save.mutate({ display_busy: Number(e.target.value) })}>
-              <option value={0}>Nothing from this calendar</option>
-              <option value={1}>Busy times of meetings, work and study</option>
-              <option value={2}>Busy times of every event</option>
+            <Select value={d.subscription.busy_detail} onChange={(e) => save.mutate({ busy_detail: e.target.value as BusyDetail })}>
+              <option value="none">Nothing from this calendar</option>
+              <option value="type">Busy times of meetings, work and study</option>
+              <option value="all">Busy times of every event</option>
             </Select>
           </Field>
         )}
       </PanelSection>
 
-      {manage && <Subscribers cal={cal} />}
+      {manage && <Members cal={cal} />}
       {manage && <Invites cal={cal} />}
       {(d.synced || d.sync?.url || manage) && <SyncSection cal={d} canSync={manage} />}
       <Danger cal={d} onDone={onClose} />

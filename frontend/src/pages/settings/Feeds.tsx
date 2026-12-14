@@ -111,9 +111,9 @@ function FeedRow({ f, busy, onRegenerate }: { f: Feed; busy: boolean; onRegenera
       }
       meta={
         <>
-          <span>Created {day(f.created_on)}</span>
+          <span>Created {day(f.created_at)}</span>
           <span>
-            {f.last_fetched_on ? `Last fetched ${shortStamp(f.last_fetched_on)} · ${plural(f.fetches, 'time')}` : 'Never fetched'}
+            {f.last_fetched_at ? `Last fetched ${shortStamp(f.last_fetched_at)} · ${plural(f.fetches, 'time')}` : 'Never fetched'}
           </span>
         </>
       }

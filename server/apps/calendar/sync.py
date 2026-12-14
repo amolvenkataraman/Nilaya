@@ -141,7 +141,7 @@ def _clean(value):
 
 def _clean_desc(value):
     if not value:
-        return value
+        return ""
     return bleach.clean(value, tags=_DESC_TAGS, attributes=_DESC_ATTRS,
                         protocols=["http", "https", "mailto"], strip=True)
 
@@ -220,14 +220,14 @@ def _fill(e, it, tz_cal):
     e.transparency = "free" if it.transparent else "busy"
     e.time_zone = "" if it.all_day else (it.tz or "")
     if it.all_day:
-        e.kind, e.allday = "all_day", True
-        e.start_date = it.start_day
-        e.end_date = it.end_day if it.end_day and it.end_day > it.start_day else it.start_day + datetime.timedelta(days=1)
-        e.startdate = e.enddate = None  # derived from the dates on save
+        e.kind = "all_day"
+        e.start_on = it.start_day
+        e.end_on = it.end_day if it.end_day and it.end_day > it.start_day else it.start_day + datetime.timedelta(days=1)
+        e.start_at = e.end_at = None  # derived from the dates on save
     else:
-        e.kind, e.allday = ("event" if it.end is not None else "deadline"), False
-        e.start_date = e.end_date = None
-        e.startdate, e.enddate = it.start, it.end
+        e.kind = "event" if it.end is not None else "deadline"
+        e.start_on = e.end_on = None
+        e.start_at, e.end_at = it.start, it.end
     ci = dict(e.custom_info or {})
     ci.pop("removed_from_source", None)
     ci.pop("unsupported_rrule", None)
@@ -249,12 +249,12 @@ def _state(e):
     """The stored values of an event, to tell whether a sync changed anything."""
     if e.pk is None:
         return None
-    return {f.attname: copy.deepcopy(getattr(e, f.attname)) for f in Event._meta.concrete_fields if f.attname != "updated_on"}
+    return {f.attname: copy.deepcopy(getattr(e, f.attname)) for f in Event._meta.concrete_fields if f.attname != "updated_at"}
 
 
 def _save_if_changed(e, before):
     """Write only events the source changed: most syncs change nothing, and saving every event each
-    time cost an UPDATE per event and a new updated_on (so the events ETag changed and browsers
+    time cost an UPDATE per event and a new updated_at (so the events ETag changed and browsers
     never got a 304 after a sync)."""
     # Each write in its own savepoint: one bad row (say, a UID too long for the column) is skipped by
     # _ingest without aborting the transaction, which would silently drop the whole sync.
@@ -350,7 +350,7 @@ def _ingest(calendar, items, lo, hi):
                 o.calendar, o.sync_id = calendar, sid
                 o.recurrence_parent, o.original_start = parent, it.recurrence_id
                 _fill(o, it, tz_cal)
-                o.event_category_id = o.event_category_id or parent.event_category_id
+                o.category_id = o.category_id or parent.category_id
                 _save_if_changed(o, before)
                 existing[sid] = o
                 counts["overrides"] += 1
@@ -376,8 +376,8 @@ def _ingest(calendar, items, lo, hi):
                 continue
             # A series is only known to be gone if the source was asked about some of it: one that ended before the
             # window (or starts after it) isn't in the answer either way.
-            in_window = ((e.startdate < hi and (e.recurrence_end is None or e.recurrence_end > lo)) if e.rrule
-                         else lo <= e.startdate < hi)
+            in_window = ((e.start_at < hi and (e.recurrence_end is None or e.recurrence_end > lo)) if e.rrule
+                         else lo <= e.start_at < hi)
             if in_window and calendar.kind == "subscribed":
                 e.delete()
                 counts["removed"] += 1
@@ -594,8 +594,8 @@ def sync_uwaterloo(calendar, start, end):
                 e.calendar = calendar
                 e.description = _clean_desc(i['content'])
                 e.sync_id = i['uniqueKey']
-                e.startdate = str(i['eventStartDate'])
-                e.enddate = str(i['eventEndDate'])
+                e.start_at = str(i['eventStartDate'])
+                e.end_at = str(i['eventEndDate'])
                 e.save()
         if calendar.kind == "subscribed":  # an exact copy: what left the source goes
             Event.objects.filter(calendar=calendar).exclude(sync_id__in=keys).delete()
@@ -607,12 +607,12 @@ def sync_uwaterloo(calendar, start, end):
     return True
 
 
-def preview_source(calendar_type, url, tz):
+def preview_source(source, url, tz):
     """Fetch a source without saving anything: its name and colour, how many events it has and the next few,
     so people can check a link before creating a calendar from it. Raises ValueError with a
     readable message when the source can't be read."""
     now = timezone.now()
-    if calendar_type == 1:
+    if source == "ics":
         # One message for every failure (blocked, unreachable, an HTTP error, too large, not ICS):
         # telling them apart would map what answers where on the LAN.
         generic = "Couldn't read an iCalendar (.ics) feed from that link."
@@ -638,7 +638,7 @@ def preview_source(calendar_type, url, tz):
                 "series": sum(1 for it in masters if it.get("rrule")),
                 "upcoming": [{"name": it.get("name") or "(no title)", "start": when(it), "all_day": it.get("all_day", False),
                               "repeats": bool(it.get("rrule"))} for it in upcoming]}
-    if calendar_type == 2:
+    if source == "google":
         try:
             r = requests.get(_google_events_url(url), timeout=SYNC_TIMEOUT, params={
                 "key": settings.GOOGLE_API_KEY, "timeMin": now.isoformat(), "singleEvents": "true", "orderBy": "startTime",
@@ -685,12 +685,12 @@ def _sync_calendar(cal, start, end, token, conditional):
     same_month = cal.last_synced_at is not None and \
         timezone.localtime(cal.last_synced_at, cal.tz).strftime("%Y%m") == timezone.localtime(now, cal.tz).strftime("%Y%m")
     try:
-        if cal.calendar_type == 1:
+        if cal.source == "ics":
             unchanged_window = same_month or cal.kind == "subscribed"
             status = sync_ical(cal, start, end, conditional=conditional and unchanged_window and not cal.last_sync_error)
-        elif cal.calendar_type == 2:
+        elif cal.source == "google":
             status = sync_google(cal, start, end, token)
-        elif cal.calendar_type == 50:
+        elif cal.source == "wcms":
             status = sync_uwaterloo(cal, start, end)
         else:
             return False

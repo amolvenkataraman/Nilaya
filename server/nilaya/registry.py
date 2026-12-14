@@ -114,7 +114,7 @@ class Switches:
 
     def admin_hidden(self, model):
         """Whether a model's admin pages are hidden: its owner (app label, or label.Model for one model) is off.
-        The most specific owner wins: scheduler.Todo is Tasks' while the rest of scheduler is Calendar's."""
+        The most specific owner wins (an app can list one model of another app's label)."""
         app = owner(model)
         return app is not None and app not in self.apps
 

@@ -53,10 +53,10 @@ export function Card({
     task.subtasks ||
     task.comments ||
     task.priority >= 15 ||
-    task.repeat_mode ||
+    task.repeat ||
     rem ||
     task.percent ||
-    task.time_spent ||
+    task.time_spent_min ||
     task.assignees.length
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: the title button is the keyboard control; the card is a bigger pointer target
@@ -190,8 +190,8 @@ export function Card({
               {task.comments}
             </span>
           )}
-          {task.repeat_mode > 0 && (
-            <span title={repeatText(task.repeat_mode, task.repeat_every)}>
+          {task.repeat !== '' && (
+            <span title={repeatText(task.repeat, task.repeat_every_s)}>
               <Icon name="repeat" size={12} />
             </span>
           )}
@@ -206,10 +206,10 @@ export function Card({
               {task.percent}%
             </span>
           )}
-          {task.time_spent > 0 && (
+          {task.time_spent_min > 0 && (
             <span title="Time spent">
               <Icon name="clock" size={12} />
-              {fmtMinutes(task.time_spent)}
+              {fmtMinutes(task.time_spent_min)}
             </span>
           )}
           {who.length > 0 && (

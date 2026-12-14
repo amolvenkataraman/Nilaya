@@ -35,7 +35,7 @@ export function countPlaces(list: Pin[]): Counts {
 
 export function usePlaceFilters(everything: Pin[], anyVisible: boolean, pos: Pos) {
   const [params, setParams] = useSearchParams()
-  const groupId = Number(params.get('group')) || undefined
+  const groupId = params.get('group') || undefined
   const category = params.get('category') || undefined
   const statusRaw = params.get('status')
   const status = STATUSES.find((s) => s.key === statusRaw)?.key
@@ -58,7 +58,7 @@ export function usePlaceFilters(everything: Pin[], anyVisible: boolean, pos: Pos
       { replace: k === 'place' || k === 'q' || k === 'tab' },
     )
   const clearFilters = (keepGroup = false) =>
-    setParams(keepGroup && groupId ? new URLSearchParams({ group: String(groupId) }) : new URLSearchParams())
+    setParams(keepGroup && groupId ? new URLSearchParams({ group: groupId }) : new URLSearchParams())
 
   const inGroup = useMemo(() => (groupId ? everything.filter((p) => p.group_id === groupId) : everything), [everything, groupId])
   const counts = useMemo(() => countPlaces(inGroup), [inGroup])

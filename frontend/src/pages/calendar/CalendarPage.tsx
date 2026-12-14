@@ -111,7 +111,7 @@ function CalendarMain() {
   const onTask = useCallback((t: Task) => openTask(t), [openTask])
   const data = useCalendarData({ state, weekDays, weekStart, tz, onTask })
   const { range, events, byDay, layers } = data
-  const calendarOf = (id: number) => calendars.data?.find((c) => c.id === id)
+  const calendarOf = (id: string) => calendars.data?.find((c) => c.id === id)
 
   // ?new=1 (from the app's "New event" menus) opens the create dialog once.
   useEffect(() => {
@@ -164,15 +164,18 @@ function CalendarMain() {
   const canMove = useCallback((e: CalEvent) => e.kind !== 'all_day' && e.access === 'full', [])
   const moveEvent = (e: CalEvent, start: Date, end: Date | null) => {
     const recurring = !!(e.recurring || e.series_id)
-    const before = { start: e.start, end: e.end }
-    const body = end ? { start: start.toISOString(), end: end.toISOString() } : { start: start.toISOString() }
-    const undo = { label: 'Undo', run: () => updateEvent.mutate({ id: e.id, body: before.end ? before : { start: before.start } }) }
+    const before = { start_at: e.start_at, end_at: e.end_at }
+    const body = end ? { start_at: start.toISOString(), end_at: end.toISOString() } : { start_at: start.toISOString() }
+    const undo = {
+      label: 'Undo',
+      run: () => updateEvent.mutate({ id: e.id, body: before.end_at ? before : { start_at: before.start_at } }),
+    }
     updateEvent.mutate(
       { id: e.id, scope: recurring ? 'this' : undefined, body },
       {
         onSuccess: () =>
           toast.show(
-            start.getTime() === new Date(e.start).getTime() && end
+            start.getTime() === new Date(e.start_at).getTime() && end
               ? `"${e.name}" now ends at ${fmtTimeIn(end, tz)}`
               : `Moved "${e.name}" to ${fmtDateIn(start, { weekday: 'short', month: 'short', day: 'numeric' }, tz)}, ${fmtTimeIn(start, tz)}`,
             recurring ? {} : { action: undo },

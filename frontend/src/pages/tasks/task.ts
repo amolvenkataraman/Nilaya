@@ -25,9 +25,9 @@ export const isTempId = (id: string): boolean => id.startsWith('temp-')
 /** The inbox is a project, shown as "Inbox". */
 export const projectName = (p: Pick<Project, 'name' | 'is_inbox'>): string => (p.is_inbox ? 'Inbox' : p.name)
 
-/** Project roles: 0 view, 1 edit, 2 admin. */
-export const canEditIn = (p: Pick<Project, 'role'> | undefined): boolean => (p?.role ?? 0) >= 1
-export const isProjectAdmin = (p: Pick<Project, 'role'> | undefined): boolean => (p?.role ?? 0) >= 2
+/** Project roles: read (view), write (edit), admin. */
+export const canEditIn = (p: Pick<Project, 'role'> | undefined): boolean => p?.role === 'write' || p?.role === 'admin'
+export const isProjectAdmin = (p: Pick<Project, 'role'> | undefined): boolean => p?.role === 'admin'
 
 /** Due before now; a 23:59 ("all day") task due today isn't overdue yet. */
 export function isOverdue(t: Pick<Task, 'due' | 'done'>, now = new Date()): boolean {

@@ -14,33 +14,37 @@ Use the time zone for anything you show as local dates; the API itself always re
 ISO 8601 datetimes with offsets (UTC).""",
     "calendar": """Calendars the user owns or subscribes to, and their events.
 
-- **Event kinds:** `event` (start + end), `all_day`, `deadline` (an assignment: start only, `end` null).
-- **Roles:** `owner`/`admin` can edit a calendar's events; `subscriber` is read-only (writes return 403).
+- **Event kinds:** `event` (`start_at` + `end_at`), `all_day` (`start_on`/`end_on` dates, end exclusive),
+  `deadline` (an assignment: `start_at` only, `end_at` null).
+- **Roles:** `owner`/`admin` can edit a calendar's events; `viewer` is read-only (writes return 403).
 - `GET events` needs a `start`/`end` range (max 400 days) and returns events overlapping it.
-- `GET agenda?days=14` merges upcoming events, deadlines and due todos, sorted. It's the simplest feed for widgets.
+- `GET agenda?days=14` merges upcoming events, deadlines and due tasks, sorted. It's the simplest feed for widgets.
 - `GET insights?period=week|month&date=YYYY-MM-DD` reports where time went: hours by category, calendar,
-  weekday and hour (a 7×24 `heat` matrix, Monday first), busiest day, typical start and end, todos
-  completed, and photos taken, each compared with the previous period.
+  weekday and hour (a 7×24 `heat` matrix, Monday first), busiest day, typical start and end, tasks
+  done, and photos taken, each compared with the previous period.
+- `GET|PATCH settings` holds the automatic calendar reminders: minutes before events and deadlines (0 = off),
+  a morning agenda, and copying deadlines into Tasks.
 - Synced calendars (ICS, Google, etc.) are refreshed by the server; edits to them may be overwritten.""",
     "tasks": """A Vikunja-class task manager built around projects.
 
 - **Projects** nest via `parent_id`. Every user has exactly one **Inbox** (`is_inbox`), where tasks without
-  a project go. Projects can be shared with members (role 0 view, 1 edit, 2 admin).
+  a project go. Projects can be shared with members (role `read`, `write` or `admin`).
 - **Buckets** are kanban columns. Exactly one per project may be `is_done`: moving a task into it completes the
   task, and completing a task moves it there. `limit` is a WIP limit; a move into a full column returns 400.
 - **Priority** is 0–20: 0 None, 5 Low, 10 Medium (the default), 15 High, 20 Urgent. `priority_label` gives the name.
-- **Importing from another app:** `POST /` also takes `done` + `done_at` (create it already completed, at that time), `created_at`, `end` and `ref` (the original id, e.g. `vikunja:#12`); `PATCH` takes `done_at`, `created_at`, `end` and `ref` to backfill. Dates must be in the past.
-- **Repeating** (`repeat_mode`): 0 none, 1 every `repeat_every` seconds after the due date, 2 monthly,
-  3 every `repeat_every` seconds after completion. Completing a repeating task moves its dates forward and
+- **Importing from another app:** `POST /` also takes `done` + `done_at` (create it already completed, at that time), `created_at`, `end` and `import_ref` (the original id, e.g. `vikunja:#12`); `PATCH` takes `done_at`, `created_at`, `end` and `import_ref` to backfill. Dates must be in the past.
+- **Repeating** (`repeat`): `""` none, `after_due` every `repeat_every_s` seconds after the due date, `monthly`,
+  `after_done` every `repeat_every_s` seconds after completion. Completing a repeating task moves its dates forward and
   keeps it open (`POST {id}/done` returns `repeated: true`).
-- **Reminders:** absolute (`at`) or relative (`relative_to: due|start`, `offset` in seconds, negative = before).
-  They're delivered through the user's notification channels.
+- **Reminders:** absolute (`at`) or relative (`relative_to: due|start`, `offset_s` in seconds, negative = before).
+  They're delivered through the user's notification channels. `GET|PATCH settings` holds the automatic reminder
+  before tasks that have none of their own (`reminder_minutes`, 0 = off).
 - **Quick add** (`POST quick {text}`) parses natural language:
   `Pay rent tomorrow 5pm *bills +Home !3 every month` gives labels `*word` or `*"two words"`,
   project `+Name`, priority `!1`–`!4`, dates (today, tomorrow, fri, next week, Nov 20, 2026-12-01, in 3 days,
   5pm, 17:30) and repeats (daily, weekly, every 2 days, every month).
 - **List filters** combine: `view` (today, upcoming, overdue, nodate, favorites, assigned, done), `project`,
-  `label=1,2` (all must match), `priority_min`, `q`, `due_before`/`due_after`, `parent`, `top_level`, `bucket`
+  `label=<id>,<id>` (all must match), `priority_min`, `q`, `due_before`/`due_after`, `parent`, `top_level`, `bucket`
   (a board column; needs `project`), `sort`. Saved views (`/views`) store these parameters as JSON.
 - **Paging:** `GET /` returns `{items, total, next}`, 100 tasks by default (`limit` up to 500). Pass the returned
   `next` as `cursor` for the following page until it's null; cursors are keyset (stable while tasks change) and
@@ -71,15 +75,15 @@ ISO 8601 datetimes with offsets (UTC).""",
 - `GET /` filters: `group`, `category`, `q` (name, address, notes), and a map box
   (`south`, `west`, `north`, `east`; a box crossing the antimeridian works).
 - `GET categories` lists the allowed `category` keys. `rating` is 1–5; send 0 to clear it.""",
-    "notifications": """The user's notification inbox, push delivery channels and automatic reminders.
+    "notifications": """The user's notification inbox and push delivery channels.
 
 - **Priority:** 0 Low, 10 Normal, 15 High, 20 Urgent. Each channel delivers only at or above its `min_priority`.
 - **Channel kinds:** ntfy, gotify, email, discord, webhook. `GET channel-types` lists each kind's config fields.
   Secret fields are masked in responses; when patching, send blank secrets to keep the stored value.
 - While the server's online mode is off, channels may only point at LAN or loopback addresses.
 - `POST send` notifies yourself, which is handy for scripts ("backup finished").
-- `GET|PATCH reminders` holds the automatic reminder settings: minutes before events, deadlines and todos
-  (0 = off), a morning agenda, and copying calendar deadlines into Tasks.""",
+- Automatic reminders are each app's: `calendar/settings` (events, deadlines, morning agenda) and
+  `tasks/settings` (tasks).""",
 }
 
 COMMON = """## Authentication
@@ -99,7 +103,7 @@ a key without the needed scope returns **403**. Keys can't create or manage keys
 - Base URL: `{base}` (prefix every path below with the server origin).
 - JSON request and response bodies; send `Content-Type: application/json`.
 - Datetimes are ISO 8601 with an offset, e.g. `2026-11-05T17:00:00-05:00`; responses use UTC (`Z`).
-- IDs are UUIDs, except a few integer IDs (calendars, buckets, labels, place groups).
+- IDs are UUIDs, except some rows that only live inside another (e.g. attendees, reminders, invites).
 - Errors look like `{{"detail": "..."}}`; validation errors (422) list each field in `detail`.
 - PATCH is partial: send only the fields you're changing.
 - Rate limit: 600 requests per minute per key (429 when exceeded).

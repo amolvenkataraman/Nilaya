@@ -66,7 +66,7 @@ class ApiKeyTests(TestCase):
         self.assertEqual(self.call("get", "/api/v3/photos/summary", self.token).status_code, 403)
 
     def test_keys_made_before_the_rename_keep_working(self):
-        from nilaya.apikeys.models import _digest
+        from nilaya.tokens import digest as _digest
         key = ApiKey.objects.get()
         old = "old_" + self.token[4:]  # any earlier 3-letter prefix; the stored hash covers the whole token
         key.hashed = _digest(old)

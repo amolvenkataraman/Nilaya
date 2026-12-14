@@ -100,7 +100,7 @@ const patchGroups = (qc: ReturnType<typeof useQueryClient>, fn: (g: Group) => Gr
 export function useGroupVisibility() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, visible }: { id: number; visible: boolean }) =>
+    mutationFn: ({ id, visible }: { id: string; visible: boolean }) =>
       api(`places/groups/${id}/visibility`, { method: 'PUT', body: { visible } }),
     onMutate: ({ id, visible }) => {
       const snaps = qc.getQueriesData<Group[]>({ queryKey: ['places', 'groups'] })
@@ -171,7 +171,7 @@ export function useDeletePlace() {
 export function useSaveGroup() {
   const done = useInvalidate()
   return useMutation({
-    mutationFn: ({ id, body }: { id?: number; body: Partial<Pick<Group, 'name' | 'description' | 'is_public' | 'archived'>> }) =>
+    mutationFn: ({ id, body }: { id?: string; body: Partial<Pick<Group, 'name' | 'description' | 'public' | 'archived'>> }) =>
       id ? patch<Group>(`places/groups/${id}`, body) : post<Group>('places/groups', body),
     onSettled: done,
   })
@@ -224,10 +224,10 @@ export const usePlaceStats = (enabled: boolean) =>
 
 export type ImportResult = Schemas['ImportOut']
 /** POST /places/import (multipart): dryRun previews what would be added. */
-export async function importPlaces(file: File, groupId: number, dryRun: boolean): Promise<ImportResult> {
+export async function importPlaces(file: File, groupId: string, dryRun: boolean): Promise<ImportResult> {
   const fd = new FormData()
   fd.append('file', file)
-  fd.append('group_id', String(groupId))
+  fd.append('group_id', groupId)
   fd.append('dry_run', dryRun ? 'true' : 'false')
   return upload<ImportResult>('places/import', fd)
 }

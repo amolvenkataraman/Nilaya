@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Button, Dialog, DialogCancel, Field, FieldGroup, FieldRow, Input, Select, Switch, Textarea } from '../../components/ui'
-import { useContactMeta, useContactTags, useSavePerson, type PersonDetail } from './api'
+import { useContactMeta, useContactTags, useSavePerson, type ContactDetail } from './api'
 import { AddressRows, LabelledRows } from './ContactRows'
 import { FormSection, RepeatRows, TextField, TokenInput } from './FormFields'
 import { LinkButton } from './LinkButton'
@@ -17,9 +17,9 @@ const GRID_3 = 'grid grid-cols-3 gap-3 max-md:grid-cols-2'
 
 interface Props {
   open: boolean
-  person: PersonDetail | null
+  person: ContactDetail | null
   onClose: () => void
-  onSaved: (p: PersonDetail) => void
+  onSaved: (p: ContactDetail) => void
 }
 
 export function PersonForm(props: Props) {
@@ -55,7 +55,7 @@ function PersonFormDialog({ open, person, onClose, onSaved }: Props) {
 
   const submit = () => {
     setError('')
-    const out = formToPersonIn(f, person?.linked_user?.username ?? '', (k) => networks.find((n) => n.key === k)?.label ?? k)
+    const out = formToPersonIn(f, person?.account?.username ?? '', (k) => networks.find((n) => n.key === k)?.label ?? k)
     if ('error' in out) return setError(out.error)
     save.mutate(
       { id: person?.id, body: out.body },
@@ -182,7 +182,7 @@ function PersonFormDialog({ open, person, onClose, onSaved }: Props) {
               </fieldset>
             </FieldGroup>
             <Field label="Anniversary">
-              <Input type="date" value={f.anniversary} max="2100-12-31" onChange={(e) => set('anniversary', e.target.value)} />
+              <Input type="date" value={f.anniversary_on} max="2100-12-31" onChange={(e) => set('anniversary_on', e.target.value)} />
             </Field>
           </div>
         </FormSection>

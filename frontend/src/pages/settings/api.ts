@@ -78,8 +78,8 @@ export function useSaveKey(apiKey: ApiKey | null, onError: (message: string) => 
         await patch<ApiKey>(`keys/${apiKey.id}`, { name, scopes })
         return null
       }
-      const expires_on = expiryDays ? new Date(Date.now() + Number(expiryDays) * 86_400_000).toISOString() : null
-      return (await post<{ key: ApiKey; token: string }>('keys/', { name, scopes, expires_on })).token
+      const expires_at = expiryDays ? new Date(Date.now() + Number(expiryDays) * 86_400_000).toISOString() : null
+      return (await post<{ key: ApiKey; token: string }>('keys/', { name, scopes, expires_at })).token
     },
     onSettled: () => qc.invalidateQueries({ queryKey: settingsKeys.keys }),
     meta: { errorMessage: () => null }, // shown in the form

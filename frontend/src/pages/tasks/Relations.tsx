@@ -50,7 +50,7 @@ export function Relations({ task, onOpen, canEdit }: { task: TaskDetail; onOpen:
               <Icon name={r.other_done ? 'check' : 'link'} size={13} className="text-muted" />
               {r.other_visible === false ? (
                 <span className="min-w-0 flex-1 truncate text-left text-sm text-muted" title="You can't open this task">
-                  {r.other_name}
+                  {r.other_title}
                 </span>
               ) : (
                 <button
@@ -60,9 +60,9 @@ export function Relations({ task, onOpen, canEdit }: { task: TaskDetail; onOpen:
                     r.other_done ? 'text-muted line-through' : 'text-fg',
                   )}
                   onClick={() => onOpen(r.other_id)}
-                  title={r.other_name}
+                  title={r.other_title}
                 >
-                  {r.other_name}
+                  {r.other_title}
                 </button>
               )}
               {canEdit && (
@@ -72,7 +72,7 @@ export function Relations({ task, onOpen, canEdit }: { task: TaskDetail; onOpen:
                   icon
                   className="opacity-0 group-hover/rel:opacity-100 focus-visible:opacity-100 touch:opacity-100"
                   onClick={() => remove.mutate(r)}
-                  aria-label={`Remove relation to "${r.other_name}"`}
+                  aria-label={`Remove relation to "${r.other_title}"`}
                   title="Remove"
                 >
                   <Icon name="x" size={12} />

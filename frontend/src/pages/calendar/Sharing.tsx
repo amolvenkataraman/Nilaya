@@ -12,7 +12,7 @@ import type { Calendar } from '../../lib/types'
 import { ck, userQuery } from './api'
 import { useSubscribe } from './calendarsApi'
 import { dot, pill } from './chips'
-import { type CalendarDetail, personName, type Subscriber } from './types'
+import { type CalendarDetail, type CalendarMember, personName } from './types'
 
 const INVITE_CODE = /^[A-Za-z0-9_-]{4,8}$/
 
@@ -133,11 +133,11 @@ export function SubscribeDialog({
   )
 }
 
-/** People already in the cache (subscriber lists and calendar owners you've opened): no extra requests. */
+/** People already in the cache (member lists and calendar owners you've opened): no extra requests. */
 function useKnownPeople(): Map<string, string> {
   const qc = useQueryClient()
   const known = new Map<string, string>()
-  for (const [, subs] of qc.getQueriesData<Subscriber[]>({ queryKey: ck.allSubscribers })) {
+  for (const [, subs] of qc.getQueriesData<CalendarMember[]>({ queryKey: ck.allMembers })) {
     for (const s of subs ?? []) known.set(s.user.username, personName(s.user))
   }
   for (const [, d] of qc.getQueriesData<CalendarDetail>({ queryKey: ck.details })) {

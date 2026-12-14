@@ -24,7 +24,7 @@ function GroupMenu({
   onOnly: () => void
   onEdit: () => void
   onDelete: () => void
-  onPatch: (b: { is_public?: boolean; archived?: boolean }) => void
+  onPatch: (b: { public?: boolean; archived?: boolean }) => void
 }) {
   const then = (close: () => void, fn: () => void) => () => {
     close()
@@ -59,8 +59,8 @@ function GroupMenu({
             </MenuItem>
           )}
           {g.mine && (
-            <MenuItem icon={g.is_public ? 'shield' : 'users'} onClick={then(close, () => onPatch({ is_public: !g.is_public }))}>
-              {g.is_public ? 'Make private' : 'Share with everyone (public)'}
+            <MenuItem icon={g.public ? 'shield' : 'users'} onClick={then(close, () => onPatch({ public: !g.public }))}>
+              {g.public ? 'Make private' : 'Share with everyone (public)'}
             </MenuItem>
           )}
           <MenuItem icon="arrowUp" href={apiUrl(`places/groups/${g.id}/export`)} onClick={close}>
@@ -109,7 +109,7 @@ export function PlacesSidebar({
 }: {
   groups: UseQueryResult<Group[]>
   refreshing: boolean
-  groupId?: number
+  groupId?: string
   category?: string
   status?: string
   minRating: number
@@ -131,7 +131,7 @@ export function PlacesSidebar({
 }) {
   const showOnly = useShowOnlyGroup()
   const saveGroup = useSaveGroup()
-  const patch = (g: Group, body: { is_public?: boolean; archived?: boolean }) =>
+  const patch = (g: Group, body: { public?: boolean; archived?: boolean }) =>
     saveGroup.mutate(
       { id: g.id, body },
       {
@@ -141,7 +141,7 @@ export function PlacesSidebar({
               ? `Archived "${g.name}"`
               : body.archived === false
                 ? `Unarchived "${g.name}"`
-                : body.is_public
+                : body.public
                   ? `"${g.name}" is public`
                   : `"${g.name}" is private`,
           ),
@@ -208,7 +208,7 @@ export function PlacesSidebar({
                     <>
                       {g.name}
                       {g.archived && <span className={tag}>Archived</span>}
-                      {g.is_public && <span className={tag}>Public</span>}
+                      {g.public && <span className={tag}>Public</span>}
                       {!g.mine && <span className={tag}>Shared</span>}
                     </>
                   }

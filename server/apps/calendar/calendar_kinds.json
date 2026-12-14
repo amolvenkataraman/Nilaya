@@ -1,6 +1,6 @@
 {
-  "synced_editable": ["category_id", "category", "colour", "icon", "tags", "visibility", "meeting_url", "place_id",
-                      "reminders", "completed", "priority"],
+  "synced_editable": ["category_id", "colour", "icon", "tags", "visibility", "meeting_url", "place_ref",
+                      "reminders", "priority"],
   "generated": {
     "slow_ms": 150,
     "cache_seconds": 86400,

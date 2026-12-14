@@ -148,7 +148,7 @@ function JobRow({ job }: { job: MaintenanceJob }) {
           <ul className="mt-1 grid gap-1">
             {job.runs.slice(1).map((r) => (
               <li key={r.id}>
-                {shortStamp(r.created_on)} · {r.status} · {r.summary || '—'}
+                {shortStamp(r.created_at)} · {r.status} · {r.summary || '—'}
               </li>
             ))}
           </ul>
@@ -178,10 +178,10 @@ function RunLine({ run }: { run: MaintenanceRun }) {
         </span>
         <span className="text-muted">
           {run.started_by ? `${run.started_by} · ` : ''}
-          {shortStamp(run.created_on)}
+          {shortStamp(run.created_at)}
         </span>
       </div>
-      {run.status === 'queued' && Date.now() - Date.parse(run.created_on) > QUEUED_TOO_LONG_MS && (
+      {run.status === 'queued' && Date.now() - Date.parse(run.created_at) > QUEUED_TOO_LONG_MS && (
         <p className="text-warning">
           Still waiting for the background worker. Is the Celery worker running (deploy/nilaya.sh window 2) with the current code? Its log
           shows each run as it starts.

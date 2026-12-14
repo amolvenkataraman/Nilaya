@@ -214,7 +214,7 @@ function Cell({
   const value = entry && !entry.skipped ? entry.value : 0
   const edit = () => onEdit({ habit: h, day, value: entry?.value ?? 0, skipped: !!entry?.skipped, note: entry?.note ?? '' })
   const press = useLongPress(edit, { rightClick: true })
-  const before = day < h.start_date || (!!h.end_date && day > h.end_date)
+  const before = day < h.start_on || (!!h.end_on && day > h.end_on)
   const met = !!entry && !entry.skipped && dayMet(h, value) && (h.goal === 'at_least' ? value > 0 : true)
   const over = h.goal === 'at_most' && value > h.target
   const part = !met && value > 0 && h.goal === 'at_least'

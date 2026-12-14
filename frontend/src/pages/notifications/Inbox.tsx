@@ -53,7 +53,7 @@ export function InboxTab({ unreadOnly }: { unreadOnly: boolean }) {
   const sources = useQuery(sourcesQuery()).data ?? []
   const q = useInfiniteQuery(inboxPagesQuery(unreadOnly, needle, source))
   const items = useMemo(() => q.data?.pages.flatMap((p) => p.items) ?? [], [q.data])
-  const groups = useMemo(() => groupByDay(items, (n) => n.created_on), [items])
+  const groups = useMemo(() => groupByDay(items, (n) => n.created_at), [items])
   const unread = q.data?.pages[0]?.unread ?? 0
   const [confirmClear, setConfirmClear] = useState(false)
 

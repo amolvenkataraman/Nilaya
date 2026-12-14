@@ -7,13 +7,13 @@ import { dayStartIn, type Zone, zoneDay } from '../../lib/zones'
 import { toZoneInput } from './zone'
 
 /** Date-only items (all-day events, tasks due "on a day" at 23:59) stay on their own date in any zone. */
-export const dateOnly = (i: AgendaItem) => i.kind === 'all_day' || (i.kind === 'todo' && !!i.start && isEndOfDay(new Date(i.start)))
+export const dateOnly = (i: AgendaItem) => i.kind === 'all_day' || (i.kind === 'task' && !!i.start_at && isEndOfDay(new Date(i.start_at)))
 
 export function agendaSections(items: AgendaItem[], tz: Zone, now = Date.now()) {
   const today = zoneDay(now, tz) // today in the display zone
   const todayStart = dayStartIn(today, tz)
   const overdue = items.filter(
-    (i) => (i.kind === 'deadline' || i.kind === 'todo') && i.start && new Date(i.start).getTime() < todayStart && !i.done,
+    (i) => (i.kind === 'deadline' || i.kind === 'task') && i.start_at && new Date(i.start_at).getTime() < todayStart,
   )
   const todayAt = `${dayKey(today)}T00:00:00`
   // Timed items by their wall clock in the display zone (a zone-less local string, like all-day ones); all-day

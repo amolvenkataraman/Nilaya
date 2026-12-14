@@ -52,11 +52,11 @@ export function PlaceDialog({
     if (!valid) return
     const body: Partial<PlaceInput> = {
       name: f.name.trim(),
-      group_id: Number(f.group_id),
+      group_id: f.group_id,
       category: f.category,
       latitude: lat,
       longitude: lon,
-      address: f.address.trim() || null,
+      address: f.address.trim(),
       description: f.description.trim(),
       notes: f.notes.trim(),
       rating: f.rating ? Number(f.rating) : editing ? 0 : null,

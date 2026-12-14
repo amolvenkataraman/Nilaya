@@ -17,10 +17,10 @@ import {
   Switch,
 } from '../../components/ui'
 import { enabled } from '../../lib/apps'
-import type { ReminderSettings } from '../../lib/types'
-import { remindersQuery, useAppSettings, useSaveReminders } from './api'
+import type { CalendarSettings, TaskSettings } from '../../lib/types'
+import { appSettingsQuery, useAppSettings, useSaveAppSettings } from './api'
 
-// 0 minutes = off (see GET /notifications/reminders). Max 10080 (a week).
+// 0 minutes = off (see GET /calendar/settings and /tasks/settings). Max 10080 (a week).
 const EVENT = [0, 5, 10, 15, 30, 60, 120, 1440]
 const DEADLINE = [0, 60, 180, 720, 1440, 2880, 10080]
 const TODO = [0, 15, 30, 60, 180, 1440]
@@ -56,16 +56,22 @@ function useFlash(): [boolean, () => void] {
 type Status = 'idle' | 'saving' | 'saved' | 'error'
 
 export function RemindersTab() {
-  const q = useQuery(remindersQuery())
+  // Each app keeps its own: the calendar's (events, deadlines, agenda, deadlines → tasks) and Tasks'.
+  const calQ = useQuery(appSettingsQuery<CalendarSettings>('calendar/settings', CAL || DEADLINE_TASKS))
+  const taskQ = useQuery(appSettingsQuery<TaskSettings>('tasks/settings', TASKS))
   const [status, setStatus] = useState<Status>('idle')
-  const save = useSaveReminders(setStatus)
+  const saveCal = useSaveAppSettings<CalendarSettings>('calendar/settings', setStatus)
+  const saveTask = useSaveAppSettings<TaskSettings>('tasks/settings', setStatus)
   useEffect(() => {
     if (status !== 'saved') return
     const t = setTimeout(() => setStatus('idle'), 2500)
     return () => clearTimeout(t)
   }, [status])
-  const s = q.data
-  const set = (body: Partial<ReminderSettings>) => save.mutate(body)
+  const c = calQ.data
+  const t = taskQ.data
+  const ready = (!(CAL || DEADLINE_TASKS) || c) && (!TASKS || t)
+  const error = calQ.error ?? taskQ.error
+  const set = (body: Partial<CalendarSettings>) => saveCal.mutate(body)
 
   return (
     <SettingsSection
@@ -76,20 +82,20 @@ export function RemindersTab() {
         <SaveStatus tone={status === 'saved' ? 'ok' : status === 'error' ? 'err' : undefined}>
           {status === 'saving' && 'Saving…'}
           {status === 'saved' && <SavedMark />}
-          {status === 'error' && (save.error as Error)?.message}
+          {status === 'error' && ((saveCal.error ?? saveTask.error) as Error)?.message}
         </SaveStatus>
       }
     >
       <div className={cardClass}>
-        {s ? (
+        {ready ? (
           <>
-            {CAL && (
+            {CAL && c && (
               <>
                 <MinutesRow
                   id="rm-event"
                   label="Events"
                   hint="Before a timed event starts"
-                  value={s.event_minutes}
+                  value={c.event_minutes}
                   presets={EVENT}
                   onChange={(v) => set({ event_minutes: v })}
                 />
@@ -97,47 +103,53 @@ export function RemindersTab() {
                   id="rm-deadline"
                   label="Deadlines"
                   hint="Before a calendar deadline"
-                  value={s.deadline_minutes}
+                  value={c.deadline_minutes}
                   presets={DEADLINE}
                   onChange={(v) => set({ deadline_minutes: v })}
                 />
               </>
             )}
-            {TASKS && (
+            {TASKS && t && (
               <MinutesRow
                 id="rm-todo"
                 label="Tasks"
                 hint="Before a task is due"
-                value={s.todo_minutes}
+                value={t.reminder_minutes}
                 presets={TODO}
-                onChange={(v) => set({ todo_minutes: v })}
+                onChange={(v) => saveTask.mutate({ reminder_minutes: v })}
               />
             )}
-            {CAL && (
+            {CAL && c && (
               <SettingRow label="Morning agenda" hint="A summary of the day's events and tasks">
                 <Input
                   type="time"
                   {...settingControl}
                   aria-label="Agenda time"
-                  value={s.agenda_time.slice(0, 5)}
-                  disabled={!s.daily_agenda}
+                  value={c.agenda_time.slice(0, 5)}
+                  disabled={!c.daily_agenda}
                   onChange={(e) => e.target.value && set({ agenda_time: `${e.target.value}:00` })}
                 />
-                <Switch checked={s.daily_agenda} onChange={(v) => set({ daily_agenda: v })} ariaLabel="Send a morning agenda" />
+                <Switch checked={c.daily_agenda} onChange={(v) => set({ daily_agenda: v })} ariaLabel="Send a morning agenda" />
               </SettingRow>
             )}
-            {DEADLINE_TASKS && (
+            {DEADLINE_TASKS && c && (
               <SettingRow label="Deadlines become tasks" hint="Each new calendar deadline also gets a task in your Inbox" inline>
                 <Switch
-                  checked={s.deadlines_to_todos}
-                  onChange={(v) => set({ deadlines_to_todos: v })}
+                  checked={c.deadlines_to_tasks}
+                  onChange={(v) => set({ deadlines_to_tasks: v })}
                   ariaLabel="Turn deadlines into tasks"
                 />
               </SettingRow>
             )}
           </>
-        ) : q.error ? (
-          <ErrorBox error={q.error} retry={() => q.refetch()} />
+        ) : error ? (
+          <ErrorBox
+            error={error}
+            retry={() => {
+              if (calQ.error) calQ.refetch()
+              if (taskQ.error) taskQ.refetch()
+            }}
+          />
         ) : (
           <SkeletonRows rows={5} />
         )}

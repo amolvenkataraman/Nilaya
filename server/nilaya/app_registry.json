@@ -59,8 +59,7 @@
     "tasks": {
       "label": "Tasks",
       "django": [
-        "tasks",
-        "calendar.Todo"
+        "tasks"
       ],
       "api": {
         "/tasks/": "apps.tasks.api.router"
@@ -202,10 +201,10 @@
         "tasks"
       ],
       "tasks": [
-        "apps.tasks.tasks"
+        "apps.calendar.tasks"
       ],
       "beat": [
-        "auto-reminders"
+        "calendar-reminders"
       ]
     },
     "calendar.photos": {
@@ -253,10 +252,10 @@
         "notifications"
       ],
       "tasks": [
-        "apps.tasks.tasks"
+        "apps.calendar.tasks"
       ],
       "beat": [
-        "auto-reminders"
+        "calendar-reminders"
       ]
     },
     "tasks.reminders": {

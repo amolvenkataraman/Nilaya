@@ -30,15 +30,15 @@ def feed(request, token):
     if f.kind == "calendar":
         return _calendar_feed(f, now)
     from apps.tasks.service import visible_tasks
-    for t in visible_tasks(f.user).filter(completed=False, complete_by__isnull=False,
-                                         complete_by__gte=now - datetime.timedelta(days=30)).select_related("project"):
-        local = timezone.localtime(t.complete_by, tz)
-        item = {"uid": f"task-{t.id}@nilaya", "summary": t.name, "url": f"{site}/tasks?task={t.id}",
+    for t in visible_tasks(f.user).filter(done=False, due_at__isnull=False,
+                                         due_at__gte=now - datetime.timedelta(days=30)).select_related("project"):
+        local = timezone.localtime(t.due_at, tz)
+        item = {"uid": f"task-{t.id}@nilaya", "summary": t.title, "url": f"{site}/tasks?task={t.id}",
                 "description": t.description, "categories": t.project.name if t.project_id else "Tasks"}
         if (local.hour, local.minute) == (23, 59):  # "due that day": an all-day entry reads better on phones
             item.update(all_day=True, start=local.date())
         else:
-            item.update(start=t.complete_by, end=t.complete_by + datetime.timedelta(minutes=15))
+            item.update(start=t.due_at, end=t.due_at + datetime.timedelta(minutes=15))
         items.append(item)
     name = "Nilaya Tasks"
     resp = HttpResponse(ics.calendar(name, items), content_type="text/calendar; charset=utf-8")
@@ -52,19 +52,19 @@ def _calendar_feed(f, now):
     sent once with RRULE/EXDATE (the subscribing app expands them); cancelled events are left out.
     An event gets a COLOR only when it was given its own, different from its calendar's (never when masked)."""
     from apps.calendar import ical
-    from apps.calendar.models import Event, Subscriber
+    from apps.calendar.models import Event, Member
     from apps.calendar.service import masked_for
 
-    subs = {s.calendar_id: s for s in Subscriber.objects.filter(user=f.user, visible=True, calendar__active=True)
+    subs = {s.calendar_id: s for s in Member.objects.filter(user=f.user, visible=True, calendar__active=True)
             .select_related("calendar")}
     lo, hi = now - datetime.timedelta(days=60), now + datetime.timedelta(days=400)
     base = Event.objects.filter(calendar_id__in=list(subs)).exclude(status="cancelled").select_related(
-        "calendar", "event_category")
-    singles = base.filter(recurrence_parent__isnull=True, rrule="", startdate__gte=lo, startdate__lte=hi)
-    series = list(base.filter(recurrence_parent__isnull=True, startdate__lte=hi).exclude(rrule="")
+        "calendar", "category")
+    singles = base.filter(recurrence_parent__isnull=True, rrule="", start_at__gte=lo, start_at__lte=hi)
+    series = list(base.filter(recurrence_parent__isnull=True, start_at__lte=hi).exclude(rrule="")
                   .filter(Q(recurrence_end__isnull=True) | Q(recurrence_end__gte=lo)))
     overrides = list(Event.objects.filter(recurrence_parent__in=[s.id for s in series])
-                     .select_related("calendar", "event_category"))
+                     .select_related("calendar", "category"))
     cancelled = {}
     for o in overrides:
         if o.status == "cancelled":
@@ -79,12 +79,12 @@ def _calendar_feed(f, now):
         name = src.time_zone or src.calendar.time_zone or settings.TIME_ZONE
         tz = ical.rec.event_zone(src)
         if e.rrule or e.recurrence_parent_id:
-            y = zones.setdefault(name, [tz, e.startdate.year, e.startdate.year])
-            y[1] = min(y[1], e.startdate.year)
+            y = zones.setdefault(name, [tz, e.start_at.year, e.start_at.year])
+            y[1] = min(y[1], e.start_at.year)
         masked = masked_for(e, f.user, s.role)
         own = None if masked or e.colour == s.calendar.colour else e.colour  # only a colour of its own
         bodies.extend(ical.vevent(e, calendar_name=s.calendar.name, colour=own, tz=tz,
-                                  tzid=name, stamp=e.updated_on or now, masked=masked, **kw))
+                                  tzid=name, stamp=e.updated_at or now, masked=masked, **kw))
 
     for e in singles.iterator():
         add(e)

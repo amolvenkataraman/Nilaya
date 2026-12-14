@@ -12,26 +12,24 @@ import type { CalEvent } from '../../lib/types'
 
 const ev = (id: string, s: Date, e: Date | null, all_day = false): CalEvent => ({
   id,
-  calendar_id: 1,
+  calendar_id: '1',
   name: id,
-  start: s.toISOString(),
-  end: e ? e.toISOString() : null,
-  all_day,
+  start_at: s.toISOString(),
+  end_at: e ? e.toISOString() : null,
   kind: all_day ? 'all_day' : e ? 'event' : 'deadline',
   category: null,
   category_id: null,
   location: null,
-  description: null,
-  completed: false,
+  description: '',
   priority: 10,
-  colour: null,
+  colour: '',
   display_colour: '',
-  icon: null,
+  icon: '',
   created_by: null,
-  created_on: s.toISOString(),
-  updated_on: s.toISOString(),
-  start_date: null,
-  end_date: null,
+  created_at: s.toISOString(),
+  updated_at: s.toISOString(),
+  start_on: null,
+  end_on: null,
   series_id: null,
   override_id: null,
   recurring: false,
@@ -41,7 +39,6 @@ const ev = (id: string, s: Date, e: Date | null, all_day = false): CalEvent => (
   recurrence_end: null,
   exdates: [],
   rdates: [],
-  legacy_category: 0,
   meeting_url: '',
   place: null,
   status: 'confirmed',
@@ -81,8 +78,8 @@ describe('calendar layout', () => {
       env.TZ = 'Asia/Tokyo' // the calendar is in Toronto: its midnight is 13:00 here
       const day: CalEvent = {
         ...ev('day', new Date('2026-10-15T04:00:00Z'), new Date('2026-10-16T04:00:00Z'), true),
-        start_date: '2026-10-15',
-        end_date: '2026-10-16',
+        start_on: '2026-10-15',
+        end_on: '2026-10-16',
       }
       expect([...eventsByDay([day]).keys()]).toEqual(['2026-10-15'])
       env.TZ = 'America/Toronto' // spring forward: 2026-03-08 has 23 hours
@@ -106,8 +103,8 @@ describe('calendar layout', () => {
       const timed = ev('t', new Date('2026-11-05T01:00:00Z'), new Date('2026-11-05T02:00:00Z'))
       const day: CalEvent = {
         ...ev('d', new Date('2026-11-04T04:00:00Z'), new Date('2026-11-05T05:00:00Z'), true),
-        start_date: '2026-11-04',
-        end_date: '2026-11-05',
+        start_on: '2026-11-04',
+        end_on: '2026-11-05',
       }
       const map = eventsByDay([timed, day], 'Asia/Tokyo')
       expect(map.get('2026-11-05')?.map((e) => e.id)).toEqual(['t'])
@@ -180,17 +177,19 @@ describe('editing a repeating event', () => {
   const series = {
     id: 's1',
     name: 'Standup',
-    calendar_id: 1,
+    calendar_id: '1',
     kind: 'event',
-    all_day: false,
-    start: '2026-12-01T14:00:00Z',
-    end: '2026-12-01T14:15:00Z',
+    start_at: '2026-12-01T14:00:00Z',
+    end_at: '2026-12-01T14:15:00Z',
+    description: '',
+    colour: '',
+    icon: '',
     rrule: 'FREQ=WEEKLY;COUNT=10',
   } as unknown as CalEvent
   it('keeps the series end when the repeat choice is unchanged, and drops it when it changes', () => {
     const f = initialForm({ event: series }, 'UTC')
-    expect((formBody({ ...f, name: 'Daily standup' }, 1, 'UTC') as { rrule: string }).rrule).toBe('FREQ=WEEKLY;COUNT=10')
-    expect((formBody({ ...f, repeat: 'FREQ=DAILY' }, 1, 'UTC') as { rrule: string }).rrule).toBe('FREQ=DAILY')
+    expect((formBody({ ...f, name: 'Daily standup' }, '1', 'UTC') as { rrule: string }).rrule).toBe('FREQ=WEEKLY;COUNT=10')
+    expect((formBody({ ...f, repeat: 'FREQ=DAILY' }, '1', 'UTC') as { rrule: string }).rrule).toBe('FREQ=DAILY')
   })
 })
 

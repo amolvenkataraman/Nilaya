@@ -31,7 +31,12 @@ type Entry = { key: string; at: number; allDay: boolean; event?: CalEvent; task?
 function dayEntries(events: CalEvent[], tasks: Task[] = [], bdays: Birthday[] = []): Entry[] {
   const out: Entry[] = [
     ...bdays.map((b) => ({ key: `b${b.id}`, at: -3, allDay: true, bday: b })),
-    ...events.map((e) => ({ key: `e${e.id}`, at: e.all_day ? -2 : new Date(e.start).getTime(), allDay: e.all_day, event: e })),
+    ...events.map((e) => ({
+      key: `e${e.id}`,
+      at: e.kind === 'all_day' ? -2 : new Date(e.start_at).getTime(),
+      allDay: e.kind === 'all_day',
+      event: e,
+    })),
     ...tasks.map((t) => ({ key: `t${t.id}`, at: isAllDayTask(t) ? -1 : new Date(t.due!).getTime(), allDay: isAllDayTask(t), task: t })),
   ]
   return out.sort((a, b) => a.at - b.at)

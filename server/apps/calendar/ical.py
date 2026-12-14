@@ -61,13 +61,13 @@ def vtimezone(name, tz, first_year, last_year):
 
 
 def _time_lines(e, tz, tzid, recurring):
-    if e.kind == "all_day" and e.start_date:
-        return [f"DTSTART;VALUE=DATE:{e.start_date:%Y%m%d}",
-                f"DTEND;VALUE=DATE:{(e.end_date or e.start_date + dt.timedelta(days=1)):%Y%m%d}"]
-    end = e.enddate or e.startdate
+    if e.kind == "all_day" and e.start_on:
+        return [f"DTSTART;VALUE=DATE:{e.start_on:%Y%m%d}",
+                f"DTEND;VALUE=DATE:{(e.end_on or e.start_on + dt.timedelta(days=1)):%Y%m%d}"]
+    end = e.end_at or e.start_at
     if recurring:
-        return [f"DTSTART;TZID={tzid}:{_local(e.startdate, tz)}", f"DTEND;TZID={tzid}:{_local(end, tz)}"]
-    return [f"DTSTART:{utc(e.startdate)}", f"DTEND:{utc(end)}"]
+        return [f"DTSTART;TZID={tzid}:{_local(e.start_at, tz)}", f"DTEND;TZID={tzid}:{_local(end, tz)}"]
+    return [f"DTSTART:{utc(e.start_at)}", f"DTEND:{utc(end)}"]
 
 
 def _rule_lines(e, tz, tzid):
@@ -98,7 +98,7 @@ def vevent(e, *, calendar_name, colour, tz, tzid, stamp, extra_exdates=(), maske
     recurring = bool(e.rrule) or bool(e.recurrence_parent_id)
     name = "Busy" if masked else e.name
     summary = name if e.kind != "deadline" else f"Due: {name}"
-    lines = ["BEGIN:VEVENT", f"UID:{uid}", f"DTSTAMP:{utc(stamp)}", f"LAST-MODIFIED:{utc(e.updated_on or stamp)}",
+    lines = ["BEGIN:VEVENT", f"UID:{uid}", f"DTSTAMP:{utc(stamp)}", f"LAST-MODIFIED:{utc(e.updated_at or stamp)}",
              f"SUMMARY:{esc(summary)}"]
     lines += _time_lines(e, tz, tzid, recurring)
     if e.rrule:
@@ -117,8 +117,8 @@ def vevent(e, *, calendar_name, colour, tz, tzid, stamp, extra_exdates=(), maske
         lines.append(f"URL:{uri(e.meeting_url)}")
         lines.append(f"CONFERENCE;VALUE=URI;FEATURE=VIDEO:{uri(e.meeting_url)}")
     cats = [calendar_name]
-    if e.event_category_id and e.event_category.legacy_id != 0 and not masked:
-        cats.append(e.event_category.name)
+    if e.category_id and not e.category.default and not masked:
+        cats.append(e.category.name)
     cats += [] if masked else list(e.tags or [])
     lines.append("CATEGORIES:" + ",".join(esc(c) for c in cats if c))
     if colour:

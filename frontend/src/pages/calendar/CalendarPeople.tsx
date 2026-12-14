@@ -8,8 +8,8 @@ import { toast } from '../../components/toast'
 import { cn } from '../../lib/cn'
 import { fmtDate, parseDayKey } from '../../lib/dates'
 import type { Calendar } from '../../lib/types'
-import { useInvites, useSubscribers } from './api'
-import { useInviteMutations, useSubscriberMutations } from './calendarsApi'
+import { useInvites, useMembers } from './api'
+import { useInviteMutations, useMemberMutations } from './calendarsApi'
 import { smallSelect } from './Attendees'
 import { pill } from './chips'
 import { type Invite, personName } from './types'
@@ -19,9 +19,9 @@ const listRow = 'flex min-h-9 items-center gap-2 rounded-sm px-1 text-sm hover:b
 const code = 'rounded-xs bg-surface-2 px-1.5 py-0.5 font-mono text-xs'
 const INVITE_CODE = /^[A-Za-z0-9_-]{4,8}$/
 
-export function Subscribers({ cal }: { cal: Calendar }) {
-  const q = useSubscribers(cal.id)
-  const { setRole, remove } = useSubscriberMutations(cal.id)
+export function Members({ cal }: { cal: Calendar }) {
+  const q = useMembers(cal.id)
+  const { setRole, remove } = useMemberMutations(cal.id)
   return (
     <PanelSection id="cs-subs" title={<>People {q.data && <span className="text-muted">{q.data.length}</span>}</>}>
       <QueryView
@@ -56,7 +56,7 @@ export function Subscribers({ cal }: { cal: Calendar }) {
                       aria-label={`Role for ${s.user.username}`}
                       onChange={(e) => setRole.mutate({ id: s.id, role: e.target.value })}
                     >
-                      <option value="subscriber">Can view</option>
+                      <option value="viewer">Can view</option>
                       <option value="admin">Can edit</option>
                     </select>
                     <Button
@@ -85,7 +85,7 @@ export function Invites({ cal }: { cal: Calendar }) {
   const { create, setActive, remove } = useInviteMutations(cal.id)
   const [days, setDays] = useState('7')
   const [uses, setUses] = useState('')
-  const [role, setRole] = useState<Invite['role']>('subscriber')
+  const [role, setRole] = useState<Invite['role']>('viewer')
   const [inviteCode, setCode] = useState('')
   const codeOk = !inviteCode || INVITE_CODE.test(inviteCode)
   const submit = () =>
@@ -126,7 +126,7 @@ export function Invites({ cal }: { cal: Calendar }) {
         </Field>
         <Field label="Role">
           <Select value={role} onChange={(e) => setRole(e.target.value as Invite['role'])}>
-            <option value="subscriber">Can view</option>
+            <option value="viewer">Can view</option>
             <option value="admin">Can edit</option>
           </Select>
         </Field>
@@ -145,7 +145,7 @@ export function Invites({ cal }: { cal: Calendar }) {
               <span className="min-w-0 flex-auto text-xs text-muted">
                 {i.role === 'admin' ? 'Can edit' : 'Can view'} · {i.uses}
                 {i.max_uses ? `/${i.max_uses}` : ''} used
-                {i.expires_on ? ` · expires ${fmtDate(parseDayKey(i.expires_on.slice(0, 10)))}` : ''}
+                {i.expires_at ? ` · expires ${fmtDate(parseDayKey(i.expires_at.slice(0, 10)))}` : ''}
                 {!i.active ? ' · deactivated' : !i.usable ? ' · expired or used up' : ''}
               </span>
               {i.active && (

@@ -80,18 +80,18 @@ export function hoverText(t: Task, labels: Label[], project?: string): string {
   if (t.due) lines.push(`Due: ${fmtStamp(t.due)}`)
   if (t.start) lines.push(`Start: ${fmtStamp(t.start)}`)
   lines.push(`Priority: ${t.priority_label}`)
-  if (t.repeat_mode)
+  if (t.repeat)
     lines.push(
-      `Repeats: ${t.repeat_mode === 2 ? 'monthly' : t.repeat_mode === 3 ? 'after completion' : t.repeat_every ? `every ${Math.round(t.repeat_every / 86400)} day(s)` : 'yes'}`,
+      `Repeats: ${t.repeat === 'monthly' ? 'monthly' : t.repeat === 'after_done' ? 'after completion' : t.repeat_every_s ? `every ${Math.round(t.repeat_every_s / 86400)} day(s)` : 'yes'}`,
     )
   if (t.reminders.length) lines.push(`Reminders: ${t.reminders.length}`)
   if (t.percent) lines.push(`Progress: ${t.percent}%`)
-  if (t.time_spent) lines.push(`Time spent: ${fmtMinutes(t.time_spent)}`)
+  if (t.time_spent_min) lines.push(`Time spent: ${fmtMinutes(t.time_spent_min)}`)
   if (t.assignees.length) lines.push(`Assignees: ${t.assignees.map((a) => a.name || a.username).join(', ')}`)
   if (labels.length) lines.push(`Labels: ${labels.map((l) => l.name).join(', ')}`)
   if (t.subtasks) lines.push(`Subtasks: ${t.subtasks_done ?? 0}/${t.subtasks}`)
   if (t.comments) lines.push(`Comments: ${t.comments}`)
-  lines.push(`Created ${fmtNumericDay(t.created_on)} by ${t.owner.name || t.owner.username} · updated ${fmtNumericDay(t.updated_on)}`)
+  lines.push(`Created ${fmtNumericDay(t.created_at)} by ${t.owner.name || t.owner.username} · updated ${fmtNumericDay(t.updated_at)}`)
   return lines.join('\n')
 }
 
@@ -150,7 +150,7 @@ export const TaskRow = memo(function TaskRow({
   else if (task.due)
     meta.push(
       <span key="due" className={cn(META, DUE_TONE[tone])}>
-        <Icon name={task.repeat_mode ? 'repeat' : 'calendar'} size={12} />
+        <Icon name={task.repeat ? 'repeat' : 'calendar'} size={12} />
         {dueLabel(task.due)}
       </span>,
     )
@@ -213,11 +213,11 @@ export const TaskRow = memo(function TaskRow({
         {task.percent}%
       </span>,
     )
-  if (task.time_spent > 0)
+  if (task.time_spent_min > 0)
     meta.push(
       <span key="time" className={META} title="Time spent">
         <Icon name="clock" size={12} />
-        {fmtMinutes(task.time_spent)}
+        {fmtMinutes(task.time_spent_min)}
       </span>,
     )
   if (task.assignees.length)

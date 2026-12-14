@@ -5,7 +5,8 @@ import datetime
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.calendar.models import Calendar, Event, Subscriber, Todo
+from apps.calendar.models import Calendar, Event, Member
+from apps.tasks.models import Task
 from nilaya.users.models import User
 
 
@@ -13,14 +14,14 @@ class FeedTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("kai", password="pw")
         cal = Calendar.objects.create(name="Mine", owner=self.user)
-        Subscriber.objects.create(calendar=cal, user=self.user, subscribe_type=0)
+        Member.objects.create(calendar=cal, user=self.user, role="owner")
         other = Calendar.objects.create(name="Not mine", owner=User.objects.create_user("lee", password="pw"))
         soon = timezone.now() + datetime.timedelta(days=2)
-        Event.objects.create(calendar=cal, name="Lunch, then\nwalk", startdate=soon, enddate=soon + datetime.timedelta(hours=1),
+        Event.objects.create(calendar=cal, name="Lunch, then\nwalk", start_at=soon, end_at=soon + datetime.timedelta(hours=1),
                              meeting_url="https://meet.example/x\r\nATTENDEE:mailto:evil@example.com")
-        Event.objects.create(calendar=other, name="Secret", startdate=soon, enddate=soon + datetime.timedelta(hours=1))
-        Todo.objects.create(user=self.user, name="File taxes", complete_by=soon)
-        Todo.objects.create(user=self.user, name="Done already", complete_by=soon, completed=True)
+        Event.objects.create(calendar=other, name="Secret", start_at=soon, end_at=soon + datetime.timedelta(hours=1))
+        Task.objects.create(owner=self.user, title="File taxes", due_at=soon)
+        Task.objects.create(owner=self.user, title="Done already", due_at=soon, done=True)
         self.client.force_login(self.user)
 
     def make(self, kind):
@@ -53,12 +54,12 @@ class FeedTests(TestCase):
     def test_others_private_events_are_busy_in_my_feed(self):
         other = User.objects.get(username="lee")
         cal = Calendar.objects.get(name="Not mine")
-        Subscriber.objects.create(calendar=cal, user=self.user, subscribe_type=2)
+        Member.objects.create(calendar=cal, user=self.user, role="viewer")
         soon = timezone.now() + datetime.timedelta(days=3)
-        Event.objects.create(calendar=cal, name="Therapy", location="Clinic", description="notes", startdate=soon,
-                             enddate=soon + datetime.timedelta(hours=1), visibility="private", created_by=other,
+        Event.objects.create(calendar=cal, name="Therapy", location="Clinic", description="notes", start_at=soon,
+                             end_at=soon + datetime.timedelta(hours=1), visibility="private", created_by=other,
                              colour="#ab0001")
-        Subscriber.objects.filter(calendar=cal, user=self.user).update(colour="#00cc00")
+        Member.objects.filter(calendar=cal, user=self.user).update(colour="#00cc00")
         body = self.client.get("/" + self.make("calendar")).content.decode()
         self.assertIn("SUMMARY:Busy", body)
         for secret in ("Therapy", "Clinic", "notes", "#ab0001"):  # its own colour could tell what it is too
@@ -69,7 +70,7 @@ class FeedTests(TestCase):
         cal = Calendar.objects.get(name="Mine")
         soon = timezone.now() + datetime.timedelta(days=4)
         for name, colour in (("Own", "#ab0001"), ("Same", cal.colour)):
-            Event.objects.create(calendar=cal, name=name, startdate=soon, enddate=soon, colour=colour)
+            Event.objects.create(calendar=cal, name=name, start_at=soon, end_at=soon, colour=colour)
         body = self.client.get("/" + self.make("calendar")).content.decode()
         self.assertEqual(body.count("COLOR:"), 1)
         self.assertIn("COLOR:#ab0001", body)

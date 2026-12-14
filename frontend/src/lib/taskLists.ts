@@ -35,7 +35,7 @@ type Key = [field: keyof Task, desc: boolean, date: boolean]
 const SORT_KEYS: Record<string, Key[]> = {
   position: [
     ['position', false, false],
-    ['created_on', false, true],
+    ['created_at', false, true],
   ],
   due: [
     ['due', false, true],
@@ -45,8 +45,8 @@ const SORT_KEYS: Record<string, Key[]> = {
     ['priority', true, false],
     ['due', false, true],
   ],
-  created: [['created_on', true, true]],
-  updated: [['updated_on', true, true]],
+  created: [['created_at', true, true]],
+  updated: [['updated_at', true, true]],
   title: [['title', false, false]],
   done: [['done_at', true, true]],
 }
@@ -96,7 +96,7 @@ export function fitsList(t: Task, p: Params, me?: string, now = new Date()): boo
   if (p.project && t.project_id !== p.project) return false
   if (p.parent && t.parent_id !== p.parent) return false
   if (bool(p.top_level) && t.parent_id) return false
-  if (p.bucket != null && p.bucket !== '' && t.bucket_id !== Number(p.bucket)) return t.bucket_id == null ? null : false
+  if (p.bucket != null && p.bucket !== '' && t.bucket_id !== String(p.bucket)) return t.bucket_id == null ? null : false
   const views: Record<string, () => boolean> = {
     today: () => !!due && due <= end,
     upcoming: () => !!due && due >= startOfDay(now) && due <= addDays(end, 7),
@@ -118,7 +118,7 @@ export function fitsList(t: Task, p: Params, me?: string, now = new Date()): boo
     p.label &&
     !String(p.label)
       .split(',')
-      .every((id) => t.labels.includes(Number(id)))
+      .every((id) => t.labels.includes(id))
   )
     return false
   if (p.priority_min && t.priority < Number(p.priority_min)) return false

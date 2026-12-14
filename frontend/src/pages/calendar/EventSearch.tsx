@@ -29,14 +29,14 @@ export function EventSearch({ calendars, onPick }: { calendars?: Calendar[]; onP
   const res = useEventSearch(q, addDays(today, -SPAN_DAYS).toISOString(), addDays(today, SPAN_DAYS).toISOString(), open && q.length >= 2)
   const items = (res.data ?? [])
     .slice()
-    .sort((a, b) => Math.abs(new Date(a.start).getTime() - Date.now()) - Math.abs(new Date(b.start).getTime() - Date.now()))
+    .sort((a, b) => Math.abs(new Date(a.start_at).getTime() - Date.now()) - Math.abs(new Date(b.start_at).getTime() - Date.now()))
     .slice(0, MAX_RESULTS)
   // Instead of the app-wide "/" (the command palette; Ctrl+K still opens that).
   usePageHotkey(
     (e) => e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !layerOpen(['dialog', 'palette']),
     () => setOpen(true),
   )
-  const colour = (id: number) => calendars?.find((c) => c.id === id)?.colour ?? 'var(--app-muted)'
+  const colour = (id: string) => calendars?.find((c) => c.id === id)?.colour ?? 'var(--app-muted)'
   const pick = (e: CalEvent) => {
     onPick(e)
     setOpen(false)
@@ -89,8 +89,8 @@ export function EventSearch({ calendars, onPick }: { calendars?: Calendar[]; onP
         >
           {items.length === 0 && <p className="m-0 p-2 text-sm text-muted">No events match "{q}".</p>}
           {items.map((e, i) => {
-            const s = e.all_day ? eventDays(e).first : new Date(e.start) // all-day: its calendar date
-            const z = e.all_day ? undefined : tz // timed: in the display zone
+            const s = e.kind === 'all_day' ? eventDays(e).first : new Date(e.start_at) // all-day: its calendar date
+            const z = e.kind === 'all_day' ? undefined : tz // timed: in the display zone
             return (
               <button
                 key={e.id}
@@ -115,7 +115,7 @@ export function EventSearch({ calendars, onPick }: { calendars?: Calendar[]; onP
                     { month: 'short', day: 'numeric', year: s.getFullYear() !== today.getFullYear() ? 'numeric' : undefined },
                     z,
                   )}
-                  {e.all_day ? '' : (e.kind === 'deadline' ? ' · due ' : ' · ') + fmtTimeIn(s, z)}
+                  {e.kind === 'all_day' ? '' : (e.kind === 'deadline' ? ' · due ' : ' · ') + fmtTimeIn(s, z)}
                 </span>
               </button>
             )

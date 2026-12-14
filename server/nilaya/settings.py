@@ -251,6 +251,7 @@ CELERY_BEAT_SCHEDULER = 'nilaya.beat:Scheduler'
 CELERY_BEAT_SCHEDULE = _switches.schedule({
     'task-reminders': {'task': 'apps.tasks.tasks.send_due_reminders', 'schedule': 60.0},
     'auto-reminders': {'task': 'apps.tasks.tasks.send_auto_reminders', 'schedule': 60.0},
+    'calendar-reminders': {'task': 'apps.calendar.tasks.send_calendar_reminders', 'schedule': 60.0},
     'habit-reminders': {'task': 'apps.habits.tasks.send_habit_reminders', 'schedule': 60.0},
     'contact-reminders': {'task': 'apps.contacts.tasks.send_contact_reminders', 'schedule': crontab(minute=0, hour=8)},
     'held-notifications': {'task': 'nilaya.notifications.tasks.deliver_held_notifications', 'schedule': 60.0},

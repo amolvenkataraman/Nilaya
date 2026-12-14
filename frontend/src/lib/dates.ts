@@ -267,16 +267,16 @@ export function groupByDue<T>(items: T[], due: (t: T) => string | null, now: Dat
 }
 
 /** Where an item sits on the local calendar: an all-day item at local midnight of its own date
- *  (start_date, a local ISO string without a zone), never its instant converted to this browser's zone. */
-export function placedStart(i: { kind?: string; all_day?: boolean; start: string | null; start_date?: string | null }): string | null {
-  return (i.kind === 'all_day' || i.all_day) && i.start_date ? `${i.start_date}T00:00:00` : i.start
+ *  (start_on, a local ISO string without a zone), never its instant converted to this browser's zone. */
+export function placedStart(i: { kind?: string; start_at: string | null; start_on?: string | null }): string | null {
+  return i.kind === 'all_day' && i.start_on ? `${i.start_on}T00:00:00` : i.start_at
 }
 
-/** Whether an all-day item ([start_date, end_date), end exclusive) covers this local day. */
-export function coversDay(i: { start_date?: string | null; end_date?: string | null }, d: Date): boolean {
-  if (!i.start_date) return false
+/** Whether an all-day item ([start_on, end_on), end exclusive) covers this local day. */
+export function coversDay(i: { start_on?: string | null; end_on?: string | null }, d: Date): boolean {
+  if (!i.start_on) return false
   const k = dayKey(d)
-  return i.start_date <= k && (i.end_date ? k < i.end_date : k === i.start_date)
+  return i.start_on <= k && (i.end_on ? k < i.end_on : k === i.start_on)
 }
 
 /** Group by local calendar day (newest first input stays newest first). */

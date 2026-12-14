@@ -1,15 +1,17 @@
 // How repeats and reminders are worded and edited: the repeat presets and custom units ("Every 3 days after
 // completion"), reminder wording ("1 hour before due") and the reminder shape the PATCH takes. Pure, unit-tested.
-import type { Schemas, TaskReminder } from '../../lib/types'
+import type { Schemas, Task, TaskReminder } from '../../lib/types'
 
 // ---------------------------------------------------------------- repeat
-export const REPEAT_PRESETS: { label: string; short: string; mode: number; every: number | null }[] = [
-  { label: 'Does not repeat', short: '', mode: 0, every: null },
-  { label: 'Every day', short: 'Daily', mode: 1, every: 86400 },
-  { label: 'Every week', short: 'Weekly', mode: 1, every: 604800 },
-  { label: 'Every 2 weeks', short: 'Every 2 wk', mode: 1, every: 1209600 },
-  { label: 'Every month', short: 'Monthly', mode: 2, every: null },
-  { label: 'Every year', short: 'Yearly', mode: 1, every: 31536000 },
+/** How a task repeats: '' not, after_due every repeat_every_s from the due date, monthly, after_done from completion. */
+export type RepeatMode = Task['repeat']
+export const REPEAT_PRESETS: { label: string; short: string; mode: RepeatMode; every: number | null }[] = [
+  { label: 'Does not repeat', short: '', mode: '', every: null },
+  { label: 'Every day', short: 'Daily', mode: 'after_due', every: 86400 },
+  { label: 'Every week', short: 'Weekly', mode: 'after_due', every: 604800 },
+  { label: 'Every 2 weeks', short: 'Every 2 wk', mode: 'after_due', every: 1209600 },
+  { label: 'Every month', short: 'Monthly', mode: 'monthly', every: null },
+  { label: 'Every year', short: 'Yearly', mode: 'after_due', every: 31536000 },
 ]
 export const REPEAT_UNITS: [string, number][] = [
   ['hours', 3600],
@@ -20,9 +22,9 @@ export const REPEAT_UNITS: [string, number][] = [
 ]
 
 /** "Every week", "Every 3 days after completion"; short gives "Weekly" for rows. */
-export function repeatText(mode: number, every: number | null, short = false): string {
+export function repeatText(mode: RepeatMode, every: number | null, short = false): string {
   if (!mode) return ''
-  const preset = mode === 2 ? REPEAT_PRESETS[4] : REPEAT_PRESETS.find((p) => p.mode === (mode === 3 ? 1 : mode) && p.every === every)
+  const preset = mode === 'monthly' ? REPEAT_PRESETS[4] : REPEAT_PRESETS.find((p) => p.mode === 'after_due' && p.every === every)
   let s: string
   if (preset) s = short ? preset.short : preset.label
   else {
@@ -30,11 +32,11 @@ export function repeatText(mode: number, every: number | null, short = false): s
     const n = Math.round((every ?? 0) / secs)
     s = `Every ${n} ${n === 1 ? name.replace(/s$/, '') : name}`
   }
-  if (mode === 3) s += short ? ' after done' : ' after completion'
+  if (mode === 'after_done') s += short ? ' after done' : ' after completion'
   return s
 }
 
-/** Split repeat_every into [count, unit seconds] for the custom form. */
+/** Split repeat_every_s into [count, unit seconds] for the custom form. */
 export function repeatParts(every: number | null): [number, number] {
   if (!every) return [1, 86400]
   const [, secs] = [...REPEAT_UNITS].reverse().find(([, s]) => every % s === 0) ?? REPEAT_UNITS[0]
@@ -53,15 +55,15 @@ export const durText = (secs: number) => {
 }
 
 /** "1 hour before due", "At start time"; absolute reminders return null (the caller formats the date). */
-export function reminderText(r: Pick<TaskReminder, 'relative_to' | 'offset'>): string | null {
+export function reminderText(r: Pick<TaskReminder, 'relative_to' | 'offset_s'>): string | null {
   if (!r.relative_to) return null
   const what = r.relative_to === 'due' ? 'due' : 'start'
-  if (!r.offset) return `At ${what} time`
-  return `${durText(r.offset)} ${r.offset < 0 ? 'before' : 'after'} ${what}`
+  if (!r.offset_s) return `At ${what} time`
+  return `${durText(r.offset_s)} ${r.offset_s < 0 ? 'before' : 'after'} ${what}`
 }
 
-export const reminderIn = (r: Pick<TaskReminder, 'at' | 'relative_to' | 'offset'>): ReminderIn => ({
+export const reminderIn = (r: Pick<TaskReminder, 'at' | 'relative_to' | 'offset_s'>): ReminderIn => ({
   at: r.relative_to ? null : r.at,
   relative_to: (r.relative_to || '') as ReminderIn['relative_to'],
-  offset: r.offset || 0,
+  offset_s: r.offset_s || 0,
 })

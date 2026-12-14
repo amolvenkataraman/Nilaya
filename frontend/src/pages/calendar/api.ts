@@ -8,7 +8,7 @@ import { ApiError, del, get, patch, post } from '../../lib/api'
 import { plural } from '../../lib/format'
 import { cancelRefetches, keys } from '../../lib/queries'
 import type { Attendee, CalEvent, Category, EventDetail, EventIn, EventOrDetail, EventPatch, Schemas, Task } from '../../lib/types'
-import type { CalendarDetail, Invite, Subscriber } from './types'
+import type { CalendarDetail, CalendarMember, Invite } from './types'
 
 /** Query keys. Everything sits under ['calendar'] except what other apps own (contacts, places, users). */
 export const ck = {
@@ -18,19 +18,19 @@ export const ck = {
   kinds: ['calendar', 'kinds'] as const,
   categories: keys.categories,
   /** Another owner's categories (someone else's calendar uses theirs). */
-  ownerCategories: (calendarId: number) => [...keys.categories, calendarId] as const,
+  ownerCategories: (calendarId: string) => [...keys.categories, calendarId] as const,
   eventLists: ['calendar', 'events'] as const,
   events: keys.events,
   /** Some calendars' events by id: a disabled one shown on request. */
-  calendarEvents: (start: string, end: string, ids: number[]) => [...keys.events(start, end), { calendar: ids }] as const,
+  calendarEvents: (start: string, end: string, ids: string[]) => [...keys.events(start, end), { calendar: ids }] as const,
   event: (id: string) => ['calendar', 'event', id] as const,
   agenda: ['calendar', 'agenda'] as const,
   insights: ['calendar', 'insights'] as const,
   details: ['calendar', 'detail'] as const,
-  detail: (id: number) => ['calendar', 'detail', id] as const,
-  subscribers: (id: number) => ['calendar', 'subscribers', id] as const,
-  allSubscribers: ['calendar', 'subscribers'] as const,
-  invites: (id: number) => ['calendar', 'invites', id] as const,
+  detail: (id: string) => ['calendar', 'detail', id] as const,
+  members: (id: string) => ['calendar', 'members', id] as const,
+  allMembers: ['calendar', 'members'] as const,
+  invites: (id: string) => ['calendar', 'invites', id] as const,
   searches: ['calendar', 'search'] as const,
   search: (q: string) => ['calendar', 'search', q] as const,
   availability: (username: string, day: string) => ['calendar', 'availability', username, day] as const,
@@ -53,7 +53,7 @@ export const eventsQuery = (start: string, end: string) =>
   })
 
 /** Events of the calendars `ids` for the range: a disabled calendar ("Show events"). */
-export const calendarEventsQuery = (start: string, end: string, ids: number[]) =>
+export const calendarEventsQuery = (start: string, end: string, ids: string[]) =>
   queryOptions({
     queryKey: ck.calendarEvents(start, end, ids),
     queryFn: ({ signal }) => get<CalEvent[]>('calendar/events', { start, end, calendar: ids }, signal),
@@ -87,22 +87,22 @@ export const useCalendarIcons = (enabled = true) =>
     enabled,
   })
 
-export const useCalendarDetail = (id: number) =>
+export const useCalendarDetail = (id: string) =>
   useQuery({ queryKey: ck.detail(id), queryFn: ({ signal }) => get<CalendarDetail>(`calendar/calendars/${id}`, undefined, signal) })
 
-export const useSubscribers = (id: number) =>
+export const useMembers = (id: string) =>
   useQuery({
-    queryKey: ck.subscribers(id),
-    queryFn: ({ signal }) => get<Subscriber[]>(`calendar/calendars/${id}/subscribers`, undefined, signal),
+    queryKey: ck.members(id),
+    queryFn: ({ signal }) => get<CalendarMember[]>(`calendar/calendars/${id}/members`, undefined, signal),
   })
 
-export const useInvites = (id: number) =>
+export const useInvites = (id: string) =>
   useQuery({ queryKey: ck.invites(id), queryFn: ({ signal }) => get<Invite[]>(`calendar/calendars/${id}/invites`, undefined, signal) })
 
 /** Categories of the owner of calendar `calendarId` (null: my own, from lib's useCategories). */
-export const useOwnerCategories = (calendarId: number | null) =>
+export const useOwnerCategories = (calendarId: string | null) =>
   useQuery({
-    queryKey: ck.ownerCategories(calendarId ?? 0),
+    queryKey: ck.ownerCategories(calendarId ?? ''),
     queryFn: ({ signal }) => get<Category[]>('calendar/categories', { calendar: calendarId! }, signal),
     enabled: calendarId != null,
     staleTime: 60 * 60_000,
@@ -130,7 +130,7 @@ export const availabilityQuery = (username: string, day: string, enabled: boolea
     retry: (n: number, e: unknown) => !(e instanceof ApiError && e.status === 404) && n < 2,
   })
 
-export type Profile = Schemas['UsersPersonOut']
+export type Profile = Schemas['PersonOut']
 /** Someone's public profile (shared with the Users app's page under the same key). Not retried: 404 is an answer. */
 export const userQuery = (username: string) =>
   queryOptions({
@@ -149,7 +149,7 @@ export const usePlaces = (enabled: boolean) =>
     enabled,
   })
 
-export type ContactHit = Pick<Schemas['PersonBrief'], 'id' | 'name' | 'email'>
+export type ContactHit = Pick<Schemas['ContactBrief'], 'id' | 'name' | 'email'>
 export const useContactSearch = (q: string) =>
   useQuery({
     queryKey: ck.contactSearch(q),
@@ -182,24 +182,23 @@ export const rollback = (_e: unknown, _v: unknown, ctx?: { rollback?: () => void
 /** The fields that recreate an event as it was (undo after a delete). A deleted occurrence of a repeating
  *  event comes back as a single event: copying the rule would start a new series. */
 export function eventToInput(e: EventOrDetail): EventIn {
-  const allDay = e.kind === 'all_day' && !!e.start_date
+  const allDay = e.kind === 'all_day' && !!e.start_on
   return {
     calendar_id: e.calendar_id,
     name: e.name,
     kind: e.kind,
-    ...(allDay ? { start_date: e.start_date, end_date: e.end_date ?? null } : { start: e.start, end: e.end }),
-    all_day: e.all_day,
+    ...(allDay ? { start_on: e.start_on, end_on: e.end_on ?? null } : { start_at: e.start_at, end_at: e.end_at }),
     category_id: e.category_id ?? null,
     location: e.location,
     description: e.description,
     priority: e.priority,
-    colour: e.colour ?? null,
-    icon: e.icon ?? null,
+    colour: e.colour,
+    icon: e.icon,
     tags: e.tags ?? [],
     rrule: e.recurring || e.series_id ? '' : (e.rrule ?? ''),
     reminders: e.reminders ?? null,
     meeting_url: e.meeting_url ?? '',
-    place_id: e.place?.id ?? null,
+    place_ref: e.place?.id ?? null,
     status: e.status,
     transparency: e.transparency,
     visibility: e.visibility,
@@ -293,7 +292,7 @@ export function useAttendeeMutations() {
   const onSettled = (_r: unknown, _e: unknown, v: { eventId: string }) => qc.invalidateQueries({ queryKey: ck.event(v.eventId) })
   return {
     add: useMutation({
-      mutationFn: ({ eventId, attendee }: { eventId: string; attendee: Partial<Attendee> & { contact_id?: string } }) =>
+      mutationFn: ({ eventId, attendee }: { eventId: string; attendee: Partial<Attendee> & { contact_ref?: string } }) =>
         post(attendeesPath(eventId), attendee),
       onSettled,
     }),

@@ -24,11 +24,11 @@ export const eventIcon = (e: Pick<CalEvent, 'icon' | 'category'>): IconName | un
 
 /** When an event happens, in the display zone `tz` (all-day events by their own dates). */
 export function whenLine(e: CalEvent, tz?: Zone): string {
-  const s = new Date(e.start)
+  const s = new Date(e.start_at)
   const time = (d: Date) => fmtTimeIn(d, tz)
   const day = fmtDateIn(s, { weekday: 'long', month: 'long', day: 'numeric' }, tz)
   if (e.kind === 'deadline') return `Due ${day} at ${time(s)}`
-  if (e.all_day) {
+  if (e.kind === 'all_day') {
     // By its calendar dates, not the instants (another zone's midnight is another day here).
     const { first, last } = eventDays(e)
     const fday = fmtDate(first, { weekday: 'long', month: 'long', day: 'numeric' })
@@ -36,7 +36,7 @@ export function whenLine(e: CalEvent, tz?: Zone): string {
       ? fday
       : `${fmtDate(first, { month: 'short', day: 'numeric' })} – ${fmtDate(last, { month: 'short', day: 'numeric' })}`
   }
-  const en = e.end ? new Date(e.end) : null
+  const en = e.end_at ? new Date(e.end_at) : null
   if (en && zoneDayKey(s.getTime(), tz) !== zoneDayKey(en.getTime(), tz))
     return `${fmtDateIn(s, { month: 'short', day: 'numeric' }, tz)}, ${time(s)} – ${fmtDateIn(en, { month: 'short', day: 'numeric' }, tz)}, ${time(en)}`
   return `${day} · ${time(s)}${en ? ` – ${time(en)}` : ''}`
@@ -44,8 +44,8 @@ export function whenLine(e: CalEvent, tz?: Zone): string {
 
 /** The same times on the home clock, shown under the main line while another zone is displayed. */
 export function homeWhen(e: CalEvent): string {
-  const s = new Date(e.start)
-  const en = e.end && e.kind !== 'deadline' ? new Date(e.end) : null
+  const s = new Date(e.start_at)
+  const en = e.end_at && e.kind !== 'deadline' ? new Date(e.end_at) : null
   const day = (d: Date) => fmtDateIn(d, { weekday: 'short', month: 'short', day: 'numeric' }, undefined)
   const span = en
     ? zoneDayKey(s.getTime(), undefined) === zoneDayKey(en.getTime(), undefined)

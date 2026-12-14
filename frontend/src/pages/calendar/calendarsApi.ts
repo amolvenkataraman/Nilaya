@@ -1,5 +1,5 @@
 // The Calendar app's calendar-level mutations: visibility, settings, sync, subscribe, leave, delete, create, the
-// people on a calendar (subscribers and invites) and categories. Keys and queries are api.ts's; failures toast
+// people on a calendar (members and invites) and categories. Keys and queries are api.ts's; failures toast
 // from main.tsx's MutationCache, so these add success messages, rollbacks and refreshes.
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from '../../components/toast'
@@ -15,7 +15,7 @@ import { type CalendarDetail, type CalendarPatchBody, type Invite, personName } 
 export function useSetVisible() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ id, visible }: { id: number; visible: boolean }) => patch<Calendar>(`calendar/calendars/${id}`, { visible }),
+    mutationFn: ({ id, visible }: { id: string; visible: boolean }) => patch<Calendar>(`calendar/calendars/${id}`, { visible }),
     onMutate: async ({ id, visible }) => {
       await cancelRefetches(qc, ck.calendars)
       const prev = qc.getQueryData<Calendar[]>(ck.calendars)
@@ -39,7 +39,7 @@ export function useSetVisible() {
 
 /** PATCH a calendar's settings; the reply is the new detail. Names, colours and visibility show in the list
  *  and on events, so those refresh too. */
-export function useSaveCalendar(id: number) {
+export function useSaveCalendar(id: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: CalendarPatchBody) => patch<CalendarDetail>(`calendar/calendars/${id}`, body),
@@ -60,7 +60,7 @@ export const syncError = (e: unknown) =>
     : (e as Error).message || 'Something went wrong.'
 
 /** Sync a calendar now (its own window) or a month range [start, end); toasts the result. */
-export function useSyncCalendar(id: number, name: string) {
+export function useSyncCalendar(id: string, name: string) {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body?: { start: string; end: string; token?: string }) => post<SyncResult>(`calendar/calendars/${id}/sync`, body),
@@ -96,7 +96,7 @@ export function useDeleteCalendar() {
 }
 
 export type NewCalendar = Pick<Schemas['CalendarIn'], 'name' | 'colour' | 'icon' | 'kind' | 'time_zone'> & {
-  sync?: Pick<Schemas['CalendarIn'], 'calendar_type' | 'calendar_url' | 'auto_sync' | 'sync_past_months' | 'sync_future_months'>
+  sync?: Pick<Schemas['CalendarIn'], 'source' | 'calendar_url' | 'auto_sync' | 'sync_past_months' | 'sync_future_months'>
 }
 /** Create a calendar (own or subscribed); one with a link syncs right away and that result is the toast. */
 export function useCreateCalendar() {
@@ -130,7 +130,7 @@ export interface Preview {
 /** What a source holds, before connecting it. Errors show inline, not as a toast. */
 export const usePreviewSource = () =>
   useMutation({
-    mutationFn: (src: { calendar_type: number; url: string }) => post<Preview>('calendar/preview-source', src),
+    mutationFn: (src: { source: Schemas['PreviewIn']['source']; url: string }) => post<Preview>('calendar/preview-source', src),
     meta: { errorMessage: () => null },
   })
 
@@ -159,20 +159,20 @@ export function useSubscribe() {
 
 // ---------------------------------------------------------------- people and invites
 
-export function useSubscriberMutations(calId: number) {
+export function useMemberMutations(calId: string) {
   const qc = useQueryClient()
-  const onSettled = () => qc.invalidateQueries({ queryKey: ck.subscribers(calId) })
+  const onSettled = () => qc.invalidateQueries({ queryKey: ck.members(calId) })
   return {
     setRole: useMutation({
-      mutationFn: ({ id, role }: { id: number; role: string }) => patch(`calendar/calendars/${calId}/subscribers/${id}`, { role }),
+      mutationFn: ({ id, role }: { id: number; role: string }) => patch(`calendar/calendars/${calId}/members/${id}`, { role }),
       onSettled,
     }),
-    remove: useMutation({ mutationFn: (id: number) => del(`calendar/calendars/${calId}/subscribers/${id}`), onSettled }),
+    remove: useMutation({ mutationFn: (id: number) => del(`calendar/calendars/${calId}/members/${id}`), onSettled }),
   }
 }
 
 export type InviteIn = Schemas['InviteIn']
-export function useInviteMutations(calId: number) {
+export function useInviteMutations(calId: string) {
   const qc = useQueryClient()
   const onSettled = () => qc.invalidateQueries({ queryKey: ck.invites(calId) })
   return {
@@ -202,7 +202,7 @@ export function useCategoryMutations() {
   }
   return {
     save: useMutation({
-      mutationFn: ({ id, body }: { id?: number; body: CategoryPatch }) =>
+      mutationFn: ({ id, body }: { id?: string; body: CategoryPatch }) =>
         id ? patch<Category>(`calendar/categories/${id}`, body) : post<Category>('calendar/categories', body),
       onSettled,
     }),

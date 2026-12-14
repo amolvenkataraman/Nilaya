@@ -32,7 +32,7 @@ const monthKey = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pad
 
 /** Local days an event covers; all-day and multi-day ends are exclusive. */
 function daysOf(ev: Placed, first: Date, last: Date): string[] {
-  const endIncl = ev.all_day || ev.e.getTime() > ev.s.getTime() ? new Date(ev.e.getTime() - 1) : ev.e
+  const endIncl = ev.kind === 'all_day' || ev.e.getTime() > ev.s.getTime() ? new Date(ev.e.getTime() - 1) : ev.e
   const out: string[] = []
   for (let d = startOfDay(ev.s < first ? first : ev.s); d <= endIncl && d <= last && out.length < 42; d = addDays(d, 1)) out.push(dayKey(d))
   return out
@@ -42,7 +42,7 @@ function daysOf(ev: Placed, first: Date, last: Date): string[] {
 function chipClass(ev: Placed) {
   return cn(
     'block overflow-hidden rounded-xs px-1.5 py-px text-xs leading-5 text-ellipsis whitespace-nowrap',
-    ev.all_day
+    ev.kind === 'all_day'
       ? 'bg-(--cal) text-white dark:bg-[color-mix(in_srgb,var(--cal)_70%,#000)]'
       : 'border-l-3 border-(--cal) bg-[color-mix(in_srgb,var(--cal)_14%,var(--app-surface))] text-fg dark:bg-[color-mix(in_srgb,var(--cal)_24%,var(--app-surface))]',
     ev.busy && 'italic',
@@ -85,8 +85,8 @@ export default function PublicCalendar() {
   const byDay = useMemo(() => {
     const map = new Map<string, Placed[]>()
     const placed = (events.data ?? [])
-      .map((e) => ({ ...e, s: new Date(e.start), e: new Date(e.end ?? e.start) }))
-      .sort((a, b) => Number(b.all_day) - Number(a.all_day) || a.s.getTime() - b.s.getTime())
+      .map((e) => ({ ...e, s: new Date(e.start_at), e: new Date(e.end_at ?? e.start_at) }))
+      .sort((a, b) => Number(b.kind === 'all_day') - Number(a.kind === 'all_day') || a.s.getTime() - b.s.getTime())
     for (const ev of placed) for (const k of daysOf(ev, first, last)) map.set(k, [...(map.get(k) ?? []), ev])
     return map
   }, [events.data, first, last])
@@ -136,7 +136,7 @@ export default function PublicCalendar() {
   const c = cal.data
   const colour = /^#[0-9a-f]{6}$/i.test(c.colour) ? c.colour : '#0891b2'
   const calVar = { '--cal': colour } as CSSProperties
-  const chipLabel = (ev: Placed) => (ev.all_day ? ev.name : `${fmtTime(ev.s)} ${ev.name}`)
+  const chipLabel = (ev: Placed) => (ev.kind === 'all_day' ? ev.name : `${fmtTime(ev.s)} ${ev.name}`)
   const tip = (ev: Placed) => [ev.name, ev.location].filter(Boolean).join(' — ')
   const inMonth = (d: Date) => d.getMonth() === month.getMonth()
   const actionClass = 'hover:no-underline max-[640px]:w-full'
@@ -216,7 +216,9 @@ export default function PublicCalendar() {
                   {byDay.get(dayKey(d))?.map((ev) => (
                     <li key={ev.id + dayKey(d)} title={tip(ev)} className="flex min-w-0 items-start gap-2 text-sm">
                       <span className="mt-1.5 size-2 shrink-0 rounded-full bg-(--cal)" aria-hidden="true" />
-                      <span className="w-16 shrink-0 pt-0.5 text-xs text-muted tabular-nums">{ev.all_day ? 'All day' : fmtTime(ev.s)}</span>
+                      <span className="w-16 shrink-0 pt-0.5 text-xs text-muted tabular-nums">
+                        {ev.kind === 'all_day' ? 'All day' : fmtTime(ev.s)}
+                      </span>
                       <span className="grid min-w-0 flex-1 wrap-anywhere">
                         <span className={ev.busy ? 'text-muted' : ''}>{ev.name}</span>
                         {ev.location && <span className="text-xs text-muted">{ev.location}</span>}

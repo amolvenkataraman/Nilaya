@@ -29,7 +29,7 @@ Tick items off as they land. Phase letters follow the 3.0 plan.
 
 ## One copy, one home (phase B, after the model work)
 
-- [ ] Hashed bearer tokens (feeds.Feed, apikeys.Device, apikeys.ApiKey): an abstract `HashedToken` in
+- [x] Hashed bearer tokens (feeds.Feed, apikeys.Device, apikeys.ApiKey): an abstract `HashedToken` in
   nilaya/tokens.py (issue, from_token, constant-time check; expiry where the model has it).
 - [ ] Image upload → safe JPEG (contacts sanitize_photo, users set_picture): `nilaya/images.py` (with EXIF
   rotation, the 40 MP cap, HTTP errors at the API edge).

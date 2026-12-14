@@ -40,9 +40,9 @@ export function PlaceSearch({
   // Places on the map match instantly; the server also searches groups that are turned off (not archived).
   const dq = useDebounced(needle, 250)
   const all = usePlaceSearch(open ? dq : '')
-  const groupOf = (gid: number) => groups.find((g) => g.id === gid)
+  const groupOf = (gid: string) => groups.find((g) => g.id === gid)
   const shown = needle
-    ? places.filter((p) => p.name.toLowerCase().includes(needle) || (p.address ?? '').toLowerCase().includes(needle)).slice(0, 5)
+    ? places.filter((p) => p.name.toLowerCase().includes(needle) || p.address.toLowerCase().includes(needle)).slice(0, 5)
     : []
   const more = needle
     ? (all.data ?? []).filter((p) => !shown.some((x) => x.id === p.id) && !places.some((x) => x.id === p.id)).slice(0, 6)

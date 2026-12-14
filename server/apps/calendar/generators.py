@@ -20,6 +20,7 @@ import importlib
 import json
 import logging
 import time
+import uuid
 from dataclasses import dataclass
 from typing import Optional, Union
 
@@ -121,18 +122,18 @@ def _made(cal, first, last):
 
 def as_event(cal, o):
     """An unsaved Event for one occurrence, so it's listed like any other (read-only)."""
-    e = Event(calendar=cal, name=(o.name or "Untitled")[:256], description=o.description or None,
-              colour=to_hex(o.colour), icon=o.icon or None, tags=list(o.tags),
+    e = Event(calendar=cal, name=(o.name or "Untitled")[:256], description=o.description or "",
+              colour=to_hex(o.colour, ""), icon=o.icon or "", tags=list(o.tags),
               transparency="busy" if o.busy else "free")
     tz = cal.tz
     if isinstance(o.start, dt.datetime):
         e.kind = "event" if o.end else "deadline"
-        e.startdate, e.enddate = o.start.astimezone(rec.UTC), o.end.astimezone(rec.UTC) if o.end else None
+        e.start_at, e.end_at = o.start.astimezone(rec.UTC), o.end.astimezone(rec.UTC) if o.end else None
     else:
         end = o.end if o.end and o.end > o.start else o.start + dt.timedelta(days=1)
-        e.kind, e.allday, e.start_date, e.end_date = "all_day", True, o.start, end
-        e.startdate, e.enddate = rec.local_midnight(o.start, tz), rec.local_midnight(end, tz)
-    e.created_on = e.updated_on = e.startdate  # stable, so an unchanged list keeps its ETag
+        e.kind, e.start_on, e.end_on = "all_day", o.start, end
+        e.start_at, e.end_at = rec.local_midnight(o.start, tz), rec.local_midnight(end, tz)
+    e.created_at = e.updated_at = e.start_at  # stable, so an unchanged list keeps its ETag
     e.occurrence_id = f"{PREFIX}{cal.id}:{o.uid}"
     return e
 
@@ -149,7 +150,10 @@ def parse_ident(ident):
     if not s.startswith(PREFIX):
         return None
     cal_id, _, uid = s[len(PREFIX):].partition(":")
-    return (int(cal_id), uid) if cal_id.isdigit() and uid else None
+    try:
+        return (uuid.UUID(cal_id), uid) if uid else None
+    except ValueError:
+        return None
 
 
 def find(cal, uid):

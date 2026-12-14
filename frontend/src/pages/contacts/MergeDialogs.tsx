@@ -15,9 +15,9 @@ import {
   useMerge,
   useMergeMany,
   type DuplicatePair,
-  type PersonBrief,
-  type PersonDetail,
-  type PersonFull,
+  type ContactBrief,
+  type ContactDetail,
+  type ContactFull,
 } from './api'
 import { fmtBirthday, kitLabel } from './personFields'
 import { SectionLabel } from './SectionLabel'
@@ -26,11 +26,11 @@ type Side = 'a' | 'b'
 interface FieldDef {
   key: string
   label: string
-  value: (p: PersonFull) => string
-  render?: (p: PersonFull) => ReactNode
+  value: (p: ContactFull) => string
+  render?: (p: ContactFull) => ReactNode
 }
 
-const text = (k: keyof PersonFull) => (p: PersonFull) => String(p[k] ?? '')
+const text = (k: keyof ContactFull) => (p: ContactFull) => String(p[k] ?? '')
 const FIELDS: FieldDef[] = [
   { key: 'first_name', label: 'First name', value: text('first_name') },
   { key: 'middle_name', label: 'Middle name', value: text('middle_name') },
@@ -44,10 +44,10 @@ const FIELDS: FieldDef[] = [
   { key: 'department', label: 'Department', value: text('department') },
   { key: 'birthday', label: 'Birthday', value: text('birthday'), render: (p) => (p.birthday ? fmtBirthday(p.birthday) : '') },
   {
-    key: 'anniversary',
+    key: 'anniversary_on',
     label: 'Anniversary',
-    value: (p) => p.anniversary ?? '',
-    render: (p) => (p.anniversary ? fmtBirthday(p.anniversary) : ''),
+    value: (p) => p.anniversary_on ?? '',
+    render: (p) => (p.anniversary_on ? fmtBirthday(p.anniversary_on) : ''),
   },
   {
     key: 'keep_in_touch_days',
@@ -56,10 +56,10 @@ const FIELDS: FieldDef[] = [
     render: (p) => (p.keep_in_touch_days ? kitLabel(p.keep_in_touch_days) : ''),
   },
   {
-    key: 'user',
+    key: 'account',
     label: 'Linked account',
-    value: (p) => p.linked_user?.username ?? '',
-    render: (p) => (p.linked_user ? `${p.linked_user.name} (@${p.linked_user.username})` : ''),
+    value: (p) => p.account?.username ?? '',
+    render: (p) => (p.account ? `${p.account.name} (@${p.account.username})` : ''),
   },
   { key: 'how_met', label: 'How we met', value: text('how_met') },
   { key: 'notes', label: 'Notes', value: text('notes') },
@@ -73,7 +73,7 @@ const AVATAR: FieldDef = {
 
 const nameLine = 'flex min-w-0 items-center gap-1 truncate text-sm font-medium'
 
-type Mergeable = Pick<PersonBrief, 'id' | 'name' | 'email' | 'phone' | 'company' | 'has_avatar'> & { updated_on?: string }
+type Mergeable = Pick<ContactBrief, 'id' | 'name' | 'email' | 'phone' | 'company' | 'has_avatar'> & { updated_at?: string }
 
 /** Merge several records into one: pick the record to keep; the others are folded in one by one. */
 export function MergeManyDialog({
@@ -83,12 +83,12 @@ export function MergeManyDialog({
 }: {
   people: Mergeable[]
   onClose: () => void
-  onMerged?: (p: PersonDetail) => void
+  onMerged?: (p: ContactDetail) => void
 }) {
   const qc = useQueryClient()
   const mergeMany = useMergeMany()
   // Default: the most recently updated record (when known), else the first.
-  const [keep, setKeep] = useState(() => [...people].sort((a, b) => (b.updated_on ?? '').localeCompare(a.updated_on ?? ''))[0].id)
+  const [keep, setKeep] = useState(() => [...people].sort((a, b) => (b.updated_at ?? '').localeCompare(a.updated_at ?? ''))[0].id)
   const others = people.filter((p) => p.id !== keep).map((p) => p.id)
   const submit = () =>
     mergeMany.mutate(
@@ -161,7 +161,7 @@ export function MergeDialog({ pair, onClose }: { pair: DuplicatePair; onClose: (
   const qc = useQueryClient()
   const merge = useMerge()
   const networks = useContactMeta().data?.networks
-  const [keep, setKeep] = useState<Side>(() => (pair.b.updated_on > pair.a.updated_on ? 'b' : 'a'))
+  const [keep, setKeep] = useState<Side>(() => (pair.b.updated_at > pair.a.updated_at ? 'b' : 'a'))
   const [picked, setPicked] = useState<Record<string, Side>>({})
   const people = { a: pair.a, b: pair.b }
   const other: Side = keep === 'a' ? 'b' : 'a'
@@ -180,7 +180,7 @@ export function MergeDialog({ pair, onClose }: { pair: DuplicatePair; onClose: (
   // Default: the kept record's value, unless it's empty.
   const choice = (f: FieldDef): Side => picked[f.key] ?? (f.value(people[keep]) ? keep : other)
 
-  const union = <T,>(get: (p: PersonFull) => T[], key: (x: T) => string) => {
+  const union = <T,>(get: (p: ContactFull) => T[], key: (x: T) => string) => {
     const seen = new Set<string>()
     return [...get(people[keep]), ...get(people[other])].filter((x) => {
       const k = key(x).toLowerCase()

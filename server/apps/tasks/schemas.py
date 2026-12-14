@@ -31,6 +31,10 @@ class UserBrief(Schema):
         return obj.get_full_name() or obj.username
 
 
+Role = Literal["read", "write", "admin"]
+Repeat = Literal["", "after_due", "monthly", "after_done"]
+
+
 class ProjectOut(Schema):
     id: uuid.UUID
     parent_id: Optional[uuid.UUID]
@@ -42,7 +46,7 @@ class ProjectOut(Schema):
     favorite: bool
     position: float
     default_view: str
-    role: int
+    role: Role
     shared: bool
     owner: UserBrief
     open_count: int = 0
@@ -74,7 +78,7 @@ Remind = Literal["both", "creator", "assignees"]
 class ProjectRemindersOut(Schema):
     """Reminders for a list's tasks. remind: who gets them (only people who can still open the task; "assignees" on
     a task nobody is assigned reminds its creator). reminder_minutes: lead times before the due date for tasks
-    without reminders of their own; [] = each person's own setting (/notifications/reminders todo_minutes)."""
+    without reminders of their own; [] = each person's own setting (/tasks/settings reminder_minutes)."""
     remind: Remind
     reminder_minutes: list[int]
 
@@ -87,16 +91,16 @@ class ProjectRemindersPatch(Schema):
 class MemberOut(Schema):
     id: int
     user: UserBrief
-    role: int
+    role: Role
 
 
 class MemberIn(Schema):
     username: str
-    role: int = Field(1, ge=0, le=2)
+    role: Role = "write"
 
 
 class BucketOut(Schema):
-    id: int
+    id: uuid.UUID
     project_id: uuid.UUID
     name: str
     position: float
@@ -119,7 +123,7 @@ class BucketPatch(Schema):
 
 
 class LabelOut(Schema):
-    id: int
+    id: uuid.UUID
     name: str
     colour: str
 
@@ -138,7 +142,7 @@ class ReminderOut(Schema):
     id: int
     at: Optional[datetime.datetime]
     relative_to: str
-    offset: int
+    offset_s: int
     fire_at: Optional[datetime.datetime]
     sent: bool
 
@@ -150,14 +154,14 @@ class ReminderOut(Schema):
 class ReminderIn(Schema):
     at: Optional[datetime.datetime] = None
     relative_to: Literal["", "due", "start"] = ""
-    offset: int = Field(0, ge=-INT, le=INT)  # seconds; negative = before
+    offset_s: int = Field(0, ge=-INT, le=INT)  # negative = before
 
 
 class RelationOut(Schema):
     id: int
     kind: str
     other_id: uuid.UUID
-    other_name: str
+    other_title: str
     other_done: bool
     other_visible: bool = True  # false: a task you can't open (title shown as "Private task")
 
@@ -166,12 +170,12 @@ class RelationOut(Schema):
         return getattr(obj, "other_visible", True)
 
     @staticmethod
-    def resolve_other_name(obj):
-        return obj.other.name if getattr(obj, "other_visible", True) else "Private task"
+    def resolve_other_title(obj):
+        return obj.other.title if getattr(obj, "other_visible", True) else "Private task"
 
     @staticmethod
     def resolve_other_done(obj):
-        return obj.other.completed if getattr(obj, "other_visible", True) else False
+        return obj.other.done if getattr(obj, "other_visible", True) else False
 
 
 class TaskOut(Schema):
@@ -181,21 +185,21 @@ class TaskOut(Schema):
     done: bool
     done_at: Optional[datetime.datetime]
     end: Optional[datetime.datetime] = None   # imported end date, if any
-    ref: str = ""                             # the original app's id, for imports
+    import_ref: str = ""                      # the original app's id, for imports
     due: Optional[datetime.datetime]
     start: Optional[datetime.datetime]
     priority: int
     priority_label: str
     project_id: Optional[uuid.UUID]
-    bucket_id: Optional[int]
+    bucket_id: Optional[uuid.UUID]
     position: float
     parent_id: Optional[uuid.UUID]
-    labels: list[int]
+    labels: list[uuid.UUID]
     assignees: list[UserBrief]
     percent: int
-    time_spent: int
-    repeat_mode: int
-    repeat_every: Optional[int]
+    time_spent_min: int
+    repeat: Repeat
+    repeat_every_s: Optional[int]
     favorite: bool
     colour: str
     reminders: list[ReminderOut]
@@ -203,29 +207,17 @@ class TaskOut(Schema):
     subtasks_done: int = 0
     comments: int = 0
     relation_count: int = 0
-    event_id: Optional[str]
+    event_ref: str                            # the calendar event it was made from ("" = none)
     owner: UserBrief
-    created_on: datetime.datetime
-    updated_on: datetime.datetime
+    created_at: datetime.datetime
+    updated_at: datetime.datetime
 
     @staticmethod
-    def resolve_title(o): return o.name
+    def resolve_end(o): return o.end_at
     @staticmethod
-    def resolve_description(o): return o.description or ""
+    def resolve_due(o): return o.due_at
     @staticmethod
-    def resolve_done(o): return o.completed
-    @staticmethod
-    def resolve_done_at(o): return o.completed_on
-
-    @staticmethod
-    def resolve_end(o): return (o.custom_info or {}).get("end")
-
-    @staticmethod
-    def resolve_ref(o): return (o.custom_info or {}).get("ref") or ""
-    @staticmethod
-    def resolve_due(o): return o.complete_by
-    @staticmethod
-    def resolve_start(o): return o.start_on
+    def resolve_start(o): return o.start_at
     @staticmethod
     def resolve_priority_label(o): return svc.priority_label(o.priority)
     @staticmethod
@@ -235,7 +227,7 @@ class TaskOut(Schema):
     @staticmethod
     def resolve_percent(o): return o.percent_complete or 0
     @staticmethod
-    def resolve_time_spent(o): return o.time_spent or 0
+    def resolve_time_spent_min(o): return o.time_spent_min or 0
     @staticmethod
     def resolve_reminders(o): return list(o.reminders.all())
     @staticmethod
@@ -246,10 +238,6 @@ class TaskOut(Schema):
     def resolve_comments(o): return getattr(o, "n_comments", 0)
     @staticmethod
     def resolve_relation_count(o): return getattr(o, "n_relations", 0)
-    @staticmethod
-    def resolve_event_id(o): return (o.custom_info or {}).get("event_id")
-    @staticmethod
-    def resolve_owner(o): return o.user
 
 
 class TaskDetailOut(TaskOut):
@@ -264,27 +252,27 @@ class TaskIn(Schema):
     title: str = Field(..., min_length=1, max_length=256)
     description: str = ""
     project_id: Optional[uuid.UUID] = None  # default: Inbox
-    bucket_id: Optional[int] = None
+    bucket_id: Optional[uuid.UUID] = None
     parent_id: Optional[uuid.UUID] = None
     due: Optional[datetime.datetime] = None
     start: Optional[datetime.datetime] = None
     priority: int = Field(10, ge=0, le=20)
-    labels: list[int] = []
+    labels: list[uuid.UUID] = []
     assignees: list[str] = []  # usernames
-    repeat_mode: int = Field(0, ge=0, le=3)
-    repeat_every: Optional[int] = Field(None, ge=60, le=INT)
+    repeat: Repeat = ""
+    repeat_every_s: Optional[int] = Field(None, ge=60, le=INT)
     favorite: bool = False
     colour: HexColourOrEmpty = ""
     reminders: list[ReminderIn] = []
     position: Optional[float] = None
     percent: int = Field(0, ge=0, le=100)
-    time_spent: int = Field(0, ge=0, le=SMALLINT)
+    time_spent_min: int = Field(0, ge=0, le=SMALLINT)
     # Importing from another app (e.g. Vikunja) keeps the original history:
     done: bool = False                                     # create it already completed
     done_at: Optional[datetime.datetime] = None            # when it was completed (default: now)
     created_at: Optional[datetime.datetime] = None         # when it was created (default: now)
     end: Optional[datetime.datetime] = None                # an end date, kept alongside start/due
-    ref: str = Field("", max_length=64)                    # the original app's id, e.g. "vikunja:#12"
+    import_ref: str = Field("", max_length=64)             # the original app's id, e.g. "vikunja:#12"
 
 
 class TaskPatch(Schema):
@@ -294,24 +282,24 @@ class TaskPatch(Schema):
     due: Optional[datetime.datetime] = None
     start: Optional[datetime.datetime] = None
     priority: Optional[int] = Field(None, ge=0, le=20)
-    labels: Optional[list[int]] = None
+    labels: Optional[list[uuid.UUID]] = None
     assignees: Optional[list[str]] = None
     percent: Optional[int] = Field(None, ge=0, le=100)
-    time_spent: Optional[int] = Field(None, ge=0, le=SMALLINT)
-    repeat_mode: Optional[int] = Field(None, ge=0, le=3)
-    repeat_every: Optional[int] = Field(None, ge=60, le=INT)
+    time_spent_min: Optional[int] = Field(None, ge=0, le=SMALLINT)
+    repeat: Optional[Repeat] = None
+    repeat_every_s: Optional[int] = Field(None, ge=60, le=INT)
     favorite: Optional[bool] = None
     colour: Optional[HexColourOrEmpty] = None
     reminders: Optional[list[ReminderIn]] = None  # replaces the list
     done_at: Optional[datetime.datetime] = None     # correct when a completed task was done (backfill)
     created_at: Optional[datetime.datetime] = None  # correct when it was created (backfill)
     end: Optional[datetime.datetime] = None
-    ref: Optional[str] = Field(None, max_length=64)
+    import_ref: Optional[str] = Field(None, max_length=64)
 
 
 class MoveIn(Schema):
     project_id: Optional[uuid.UUID] = None
-    bucket_id: Optional[int] = None
+    bucket_id: Optional[uuid.UUID] = None
     position: Optional[float] = None
     # Or place it next to a task (in the destination project): the server picks the position, so a drop
     # works when only part of a long list or column is loaded.
@@ -323,7 +311,7 @@ class QuickIn(Schema):
     text: str = Field(..., min_length=1, max_length=512)
     project_id: Optional[uuid.UUID] = None
     parent_id: Optional[uuid.UUID] = None
-    bucket_id: Optional[int] = None  # e.g. "Add task" in a board column
+    bucket_id: Optional[uuid.UUID] = None  # e.g. "Add task" in a board column
 
 
 class DoneOut(Schema):
@@ -335,8 +323,8 @@ class CommentOut(Schema):
     id: uuid.UUID
     author: UserBrief
     body: str
-    created_on: datetime.datetime
-    edited_on: Optional[datetime.datetime]
+    created_at: datetime.datetime
+    edited_at: Optional[datetime.datetime]
 
 
 class CommentIn(Schema):
@@ -414,7 +402,7 @@ class BulkFilter(Schema):
     top_level: bool = False
     assignee: str = ""
     done_after: Optional[datetime.datetime] = None
-    bucket: Optional[int] = None
+    bucket: Optional[uuid.UUID] = None
 
 
 class BulkIn(Schema):
@@ -427,8 +415,8 @@ class BulkIn(Schema):
     due: Optional[datetime.datetime] = None        # exact due for all
     due_day: Optional[datetime.date] = None        # that day, keeping each task's time of day (23:59 if none)
     clear_due: bool = False
-    add_label: Optional[int] = None
-    remove_label: Optional[int] = None
+    add_label: Optional[uuid.UUID] = None
+    remove_label: Optional[uuid.UUID] = None
     # move:
     project_id: Optional[uuid.UUID] = None
 
@@ -450,3 +438,11 @@ class PlaceIn(Schema):
 class PlaceOut(Schema):
     positions: dict[str, float]
     renumbered: bool  # other tasks' positions changed too: refetch the project's lists
+
+
+class SettingsOut(Schema):
+    reminder_minutes: int  # before a task is due, for tasks without reminders of their own (0 = off)
+
+
+class SettingsPatch(Schema):
+    reminder_minutes: Optional[int] = Field(None, ge=0, le=10080)

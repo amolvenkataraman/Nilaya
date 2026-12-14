@@ -9,10 +9,11 @@ import { useMembers, useRemoveMember, useSaveMember } from './api'
 import { isProjectAdmin } from './task'
 
 const ROLES = [
-  [0, 'Can view'],
-  [1, 'Can edit'],
-  [2, 'Admin'],
+  ['read', 'Can view'],
+  ['write', 'Can edit'],
+  ['admin', 'Admin'],
 ] as const
+type Role = (typeof ROLES)[number][0]
 
 function Person({ user, you, children }: { user: UserBrief; you: boolean; children?: React.ReactNode }) {
   return (
@@ -37,12 +38,12 @@ export function ShareDialog({ project, onClose, onLeft }: { project: Project | n
   const save = useSaveMember(id ?? '')
   const remove = useRemoveMember(id ?? '')
   const [username, setUsername] = useState('')
-  const [role, setRole] = useState(1)
+  const [role, setRole] = useState<Role>('write')
   const [leaving, setLeaving] = useState<Member | null>(null)
   useEffect(() => {
     if (id) {
       setUsername('')
-      setRole(1)
+      setRole('write')
     }
   }, [id])
   const admin = isProjectAdmin(project ?? undefined)
@@ -77,7 +78,7 @@ export function ShareDialog({ project, onClose, onLeft }: { project: Project | n
             <select
               className={fieldClass.select({ size: 'sm', width: 'content', className: 'max-md:flex-1' })}
               value={role}
-              onChange={(e) => setRole(Number(e.target.value))}
+              onChange={(e) => setRole(e.target.value as Role)}
               aria-label="Role"
             >
               {ROLES.map(([v, l]) => (
@@ -117,7 +118,7 @@ export function ShareDialog({ project, onClose, onLeft }: { project: Project | n
                         className={fieldClass.select({ variant: 'ghost', size: 'sm', width: 'content', className: 'max-w-full' })}
                         value={m.role}
                         aria-label={`Role for ${m.user.username}`}
-                        onChange={(e) => save.mutate({ username: m.user.username, role: Number(e.target.value) })}
+                        onChange={(e) => save.mutate({ username: m.user.username, role: e.target.value as Role })}
                       >
                         {ROLES.map(([v, l]) => (
                           <option key={v} value={v}>

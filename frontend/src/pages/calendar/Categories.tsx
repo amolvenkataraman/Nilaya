@@ -14,16 +14,16 @@ import { IconPicker } from './IconPicker'
 export function CategoriesDialog({ onClose }: { onClose: () => void }) {
   const cats = useCategories()
   const icons = useCalendarIcons().data ?? []
-  const [edit, setEdit] = useState<number | 'new' | null>(null)
+  const [edit, setEdit] = useState<string | 'new' | null>(null)
   const [removing, setRemoving] = useState<Category | null>(null)
   const { save, remove, swap } = useCategoryMutations()
-  const list = (cats.data ?? []).slice().sort((a, b) => a.position - b.position || a.id - b.id)
+  const list = (cats.data ?? []).slice().sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
   const move = (i: number, dir: -1 | 1) => {
     const a = list[i]
     const b = list[i + dir]
     if (a && b) swap.mutate({ a, b, pa: a.position === b.position ? b.position + dir : b.position })
   }
-  const saveAndClose = (body: CategoryPatch, id?: number) => save.mutate({ id, body }, { onSuccess: () => setEdit(null) })
+  const saveAndClose = (body: CategoryPatch, id?: string) => save.mutate({ id, body }, { onSuccess: () => setEdit(null) })
   const iconButton = (label: string, title: string, icon: IconName, onClick: () => void, disabled = false) => (
     <Button
       variant="ghost"
@@ -90,12 +90,12 @@ export function CategoriesDialog({ onClose }: { onClose: () => void }) {
                   </span>
                   <span className="min-w-0 flex-auto truncate">
                     {c.name}
-                    {c.legacy_id === 0 && <span className="text-xs text-muted"> · default</span>}
+                    {c.default && <span className="text-xs text-muted"> · default</span>}
                   </span>
                   {iconButton(`Move ${c.name} up`, 'Move up', 'chevronUp', () => move(i, -1), i === 0)}
                   {iconButton(`Move ${c.name} down`, 'Move down', 'chevronDown', () => move(i, 1), i === list.length - 1)}
                   {iconButton(`Edit ${c.name}`, 'Edit', 'edit', () => setEdit(c.id))}
-                  {c.legacy_id !== 0 && iconButton(`Delete ${c.name}`, 'Delete', 'trash', () => setRemoving(c))}
+                  {!c.default && iconButton(`Delete ${c.name}`, 'Delete', 'trash', () => setRemoving(c))}
                 </li>
               ),
             )}

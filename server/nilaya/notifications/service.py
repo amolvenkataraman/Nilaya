@@ -24,7 +24,7 @@ from .quiet import quiet_until
 
 log = logging.getLogger("nilaya.notifications")
 
-__all__ = ["notify", "notify_many", "deliver", "safe_url", "Priority"]
+__all__ = ["notify", "notify_many", "deliver", "safe_url", "when_text", "Priority"]
 
 
 def safe_url(url):
@@ -40,6 +40,19 @@ def safe_url(url):
     except ValueError:
         return ""
     return url if parts.scheme.lower() in ("http", "https") and parts.hostname else ""
+
+
+def when_text(moment, user):
+    """When something happens, in the user's own zone, as a reminder says it: "today at 5:00 PM", "tomorrow at …",
+    "Fri Dec 18 at …"."""
+    from nilaya.users.preferences import zone
+
+    tz = zone(user)
+    local = timezone.localtime(moment, tz)
+    today = timezone.localtime(timezone.now(), tz).date()
+    day = "today" if local.date() == today else ("tomorrow" if local.date() == today + datetime.timedelta(days=1)
+                                                 else local.strftime("%a %b %-d"))
+    return f"{day} at {local.strftime('%-I:%M %p')}"
 
 
 def notify(user, title, body="", *, source="Nilaya", priority=Priority.NORMAL, url="",

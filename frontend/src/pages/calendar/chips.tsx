@@ -47,10 +47,10 @@ export function EventChip({
   const { tz } = useCalPrefs()
   const style = { '--c': colour } as CSSProperties
   const cat = categoryName(e)
-  const label = `${e.name}${e.all_day ? ', all day' : `, ${fmtTimeIn(new Date(e.start), tz)}${e.end && e.kind === 'event' ? ` – ${fmtTimeIn(new Date(e.end), tz)}` : ''}`}${cat ? ` · ${cat}` : ''}${e.location ? ` · ${e.location}` : ''}${e.recurrence_text ? ` · ${e.recurrence_text}` : ''}`
+  const label = `${e.name}${e.kind === 'all_day' ? ', all day' : `, ${fmtTimeIn(new Date(e.start_at), tz)}${e.end_at && e.kind === 'event' ? ` – ${fmtTimeIn(new Date(e.end_at), tz)}` : ''}`}${cat ? ` · ${cat}` : ''}${e.location ? ` · ${e.location}` : ''}${e.recurrence_text ? ` · ${e.recurrence_text}` : ''}`
   const icon = eventIcon(e)
   const size = big ? 'h-7 text-sm' : 'h-5 text-xs'
-  if (e.all_day) {
+  if (e.kind === 'all_day') {
     const { first, last } = eventDays(e)
     const cont = day && !isSameDay(first, day)
     const more = day && !isSameDay(last, day)
@@ -99,8 +99,8 @@ export function EventChip({
         <span className="size-1.75 flex-none rounded-full bg-(--c)" />
       )}
       {e.recurring && <Icon name="repeat" size={9} className="-ml-0.75 flex-none text-muted" />}
-      <span className="flex-none text-muted tabular-nums">{chipTime(new Date(e.start), tz)}</span>
-      <span className={cn('min-w-0 truncate', e.completed && 'text-muted line-through')}>{e.name}</span>
+      <span className="flex-none text-muted tabular-nums">{chipTime(new Date(e.start_at), tz)}</span>
+      <span className="min-w-0 truncate">{e.name}</span>
     </button>
   )
 }

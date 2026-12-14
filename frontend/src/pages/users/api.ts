@@ -4,7 +4,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { get } from '../../lib/api'
 import type { Schemas } from '../../lib/types'
 
-export type Person = Schemas['UsersPersonOut']
+export type Person = Schemas['PersonOut']
 
 export const personQuery = (username: string) =>
   queryOptions({
