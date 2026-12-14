@@ -1,16 +1,7 @@
-# This server's configuration, secrets and data (deploy/nilaya.example.toml)
+# This server's configuration, its secrets folder (every key and password, [paths] secrets) and data
 /nilaya.toml
 /secrets/
 /data/
-# Secret files, wherever [paths] secrets points: a safety net
-secret.txt
-salt.txt
-totp_key.txt
-db_password.txt
-email_password.txt
-google_api_key.txt
-uwaterloo_api_key.txt
-photos_locate.json
 
 # Python
 .venv
