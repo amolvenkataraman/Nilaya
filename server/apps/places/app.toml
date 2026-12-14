@@ -1,0 +1,24 @@
+# The Places app's manifest: everything the platform needs to load it (nilaya/loader.py, docs/APPS.md).
+# It uses the platform's place search (placewise, nilaya/platform.toml [shared.placewise]).
+
+id = "places"
+name = "Places"
+version = "3.0.0"
+nilaya = ">=3.0, <4"
+requires = []
+enhances = ["photos"]
+federates = ["place"]
+
+[server]
+package = "apps.places"
+api = { "/places/" = "apps.places.api_v2.router" }
+scopes = { places = "Places" }
+
+[web]
+routes = ["places"]
+nav = { label = "Places", icon = "map", group = "People & places", key = "m", hue = "#16a34a", order = 60 }
+
+[integrations."places.photos"]
+name = "Photos near places, visits, suggested places, photo heat map"
+requires = ["places", "photos"]
+api = { "/places/" = "apps.places.api_photos.router" }

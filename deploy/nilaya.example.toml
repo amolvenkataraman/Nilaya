@@ -1,7 +1,13 @@
 # Nilaya's configuration: copy to nilaya.toml at the top of the checkout (or point NILAYA_CONFIG at it).
 # Every key is optional; the values shown are the defaults. Relative paths are relative to this file.
 # Secrets are files in [paths] secrets, never in here: secret.txt, salt.txt, totp_key.txt, db_password.txt,
-# email_password.txt, google_api_key.txt, uwaterloo_api_key.txt, photos_locate.json, apps.json.
+# email_password.txt, google_api_key.txt, uwaterloo_api_key.txt, photos_locate.json.
+
+# Which apps and cross-app integrations are off (docs/APPS.md): app ids ("photos") and integration names
+# ("calendar.photos"). Everything else is on; Home and Notifications are always on. `manage.py app disable photos`
+# and `enable` edit this line; a restart (Daphne, the Celery worker and beat) applies a change.
+[apps]
+off = []
 
 [site]
 url = "https://example.com"              # links in notifications pushed to phones and email

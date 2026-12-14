@@ -1,6 +1,6 @@
 """/api/v3/places/ place search and place facts from placewise (geo.service): search by name, a point's places,
-a place's outline, the data sources. Mounted while any app that uses placewise is on ("shared" in
-nilaya/app_registry.json: Places or Photos), so place search works with either alone. Operation ids stay
+a place's outline, the data sources. Mounted while any app that uses placewise is on ([shared.placewise] in
+nilaya/platform.toml: Places or Photos), so place search works with either alone. Operation ids stay
 map_api_v2_* (nilaya/api_v2.py SPLIT_FROM).
 """
 

@@ -2,7 +2,7 @@
 
 Calls fail with Unavailable when the service isn't running or doesn't answer in time, so callers can carry
 on without place names (a photo keeps its old ones; search skips place words) instead of erroring. With no app
-that uses placewise on (nilaya/app_registry.json "shared"), every call is Unavailable: the service is never
+that uses placewise on (nilaya/platform.toml [shared.placewise]), every call is Unavailable: the service is never
 contacted."""
 
 import functools

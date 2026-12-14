@@ -44,9 +44,9 @@ except ValueError:
 PHOTOS_LOCATE_PRESETS = _spots.get('presets', [])
 PHOTOS_LOCATE_FOCUS = _spots.get('focus', [])
 
-# Which apps and cross-app integrations run here: apps.json next to the secrets, written by `manage.py apps`
-# (nilaya/registry.py, docs/APPS.md). No file: everything on. Read once; a restart applies a change.
-_switches = _registry.load(SECRETS_DIR / 'apps.json')
+# Which apps and cross-app integrations run here: [apps] off in nilaya.toml, written by `manage.py app`
+# (nilaya/registry.py, docs/APPS.md). None listed: everything on. Read once; a restart applies a change.
+_switches = _registry.load(CONFIG, SECRETS_DIR)
 
 # ---- [site]
 DEBUG = _c("site", "debug", False)
@@ -160,13 +160,9 @@ INSTALLED_APPS = [
     'nilaya.feeds',
     'nilaya.maintenance',
 
-    # Apps
-    'apps.tasks',
-    'apps.contacts',
-    'apps.habits',
-    'apps.calendar',
-    'apps.photos',
-    'apps.places',
+    # The apps whose manifests loaded (apps/<id>/app.toml, nilaya/loader.py), in load order. Every one is installed,
+    # switched off or not: switching off only unmounts it, so its tables and migrations stay.
+    *_registry.LOADED.packages,
 ]
 
 MIDDLEWARE = [
@@ -247,7 +243,8 @@ CELERY_TASK_ROUTES = {f"apps.photos.tasks.{t}": {"queue": "ai"} for t in ("ai_in
 # django-celery-beat's DatabaseScheduler that also switches off the entries of apps that are off (nilaya/beat.py).
 CELERY_BEAT_SCHEDULER = 'nilaya.beat:Scheduler'
 # Written into the beat database on every beat start: change intervals here, not in the admin. Only the entries of
-# the apps and integrations that are on run; each name belongs to one in nilaya/app_registry.json ("beat").
+# the apps and integrations that are on run; each name belongs to one in a manifest ("beat" in apps/<id>/app.toml or
+# nilaya/platform.toml).
 CELERY_BEAT_SCHEDULE = _switches.schedule({
     'task-reminders': {'task': 'apps.tasks.tasks.send_due_reminders', 'schedule': 60.0},
     'auto-reminders': {'task': 'apps.tasks.tasks.send_auto_reminders', 'schedule': 60.0},

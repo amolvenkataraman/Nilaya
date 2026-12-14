@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import registry from '../../../server/nilaya/app_registry.json'
+import manifest from './app-manifest.json'
 import { ALL_APPS, visibleApps } from '../components/nav'
 import { APP_IDS, type AppId, enabled, INTEGRATION_IDS, readOff, SHARED_IDS, type Switch, whereOn } from './apps'
 
@@ -10,10 +10,26 @@ const page = (content: string | null) =>
   }) as unknown as Document
 
 describe('app switches', () => {
-  it('mirror the registry', () => {
-    expect([...APP_IDS]).toEqual(Object.keys(registry.apps))
-    expect([...INTEGRATION_IDS].sort()).toEqual(Object.keys(registry.integrations).sort())
-    expect([...SHARED_IDS]).toEqual(Object.keys(registry.shared))
+  it('mirror the manifests', () => {
+    expect([...APP_IDS].sort()).toEqual(Object.keys(manifest.apps).sort())
+    expect([...INTEGRATION_IDS].sort()).toEqual(Object.keys(manifest.integrations).sort())
+    expect([...SHARED_IDS]).toEqual(Object.keys(manifest.shared))
+  })
+
+  it('show each app in the menu as its manifest says', () => {
+    const byOrder = Object.entries(manifest.apps).sort(([, a], [, b]) => a.nav.order - b.nav.order)
+    expect(byOrder.map(([id]) => id)).toEqual(ALL_APPS.filter((a) => a.id !== 'settings').map((a) => a.id))
+    for (const [id, { nav, routes }] of byOrder) {
+      const app = ALL_APPS.find((a) => a.id === id)!
+      expect({ label: app.label, icon: app.icon, group: app.group, key: app.key, hue: app.hue }).toEqual({
+        label: nav.label,
+        icon: nav.icon,
+        group: nav.group,
+        key: nav.key,
+        hue: nav.hue,
+      })
+      expect(app.to).toBe(`/${routes[0] ?? ''}`)
+    }
   })
 
   it('read what is off from the page', () => {

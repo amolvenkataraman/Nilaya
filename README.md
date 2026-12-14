@@ -57,7 +57,7 @@ That history is the point. Think of it as proof of age on an art piece: here's [
 
 Everything works on a phone too, and every app has a typed API (`/api/v2/`) with per-app keys and guides written for developers and AI agents.
 
-**Pick your apps:** run only the apps you want, for example just Calendar or just Photos, with `manage.py apps disable photos`. A switched-off app's pages, API, feeds, reminders and background jobs aren't there, and its data stays for when it's back. See [docs/APPS.md](docs/APPS.md).
+**Pick your apps:** run only the apps you want, for example just Calendar or just Photos, with `manage.py app disable photos`. A switched-off app's pages, API, feeds, reminders and background jobs aren't there, and its data stays for when it's back. See [docs/APPS.md](docs/APPS.md).
 
 ## What it stands for
 

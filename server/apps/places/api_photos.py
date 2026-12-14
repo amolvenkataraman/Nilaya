@@ -2,7 +2,7 @@
 read from the photos the user can see through `photos.api_v2.library` (which also leaves hidden photos out). An API
 key needs photos access for them as well as places access (apikeys.auth.require_also).
 
-The places.photos integration (nilaya/app_registry.json) mounts this router next to places/api_v2.py's only while both
+The places.photos integration (apps/places/app.toml) mounts this router next to places/api_v2.py's only while both
 apps are on, so Places alone never imports Photos. Operation ids stay map_api_v2_* (nilaya/api_v2.py SPLIT_FROM).
 """
 

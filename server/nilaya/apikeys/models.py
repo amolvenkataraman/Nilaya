@@ -1,5 +1,5 @@
-"""Personal API keys for the V2 API, scoped per app (read or write): the apps on this server (nilaya/app_registry.json
-"scopes", registry.active.scopes). A key's scopes for an app that's off are kept but grant nothing.
+"""Personal API keys for the V2 API, scoped per app (read or write): the apps on this server ("scopes" in their
+manifests, registry.active.scopes). A key's scopes for an app that's off are kept but grant nothing.
 
 Tokens are stored hashed (nilaya/tokens.py)."""
 

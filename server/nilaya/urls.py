@@ -40,7 +40,7 @@ def admin_site(switches):
 
 def media(off_files):
     """Uploads for the dev server (DEBUG; nginx serves them in production), leaving out the files of apps that are
-    off: the paths the rules of `manage.py apps nginx` refuse (Switches.off_files). The path is checked as serve()
+    off: the paths the rules of `manage.py app nginx` refuse (Switches.off_files). The path is checked as serve()
     reads it (normalised), so a doubled slash or a ".." segment can't slip past."""
     def view(request, path, document_root):
         if off_files and off_files.match(settings.MEDIA_URL + posixpath.normpath(path).lstrip("/")):

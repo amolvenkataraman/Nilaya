@@ -6,7 +6,7 @@ The project overview is in the [main README](../README.md).
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the pieces fit, the Django apps, the stack, the API, performance and naming quirks |
 | [UPGRADING.md](UPGRADING.md) | Server files and settings, the upgrade routine, one-time steps by version |
-| [APPS.md](APPS.md) | Picking your apps: switching apps and integrations on and off (`manage.py apps`) |
+| [APPS.md](APPS.md) | Picking your apps: switching apps and integrations on and off (`manage.py app`, [apps] in nilaya.toml, app manifests) |
 | [CHARTS.md](CHARTS.md) | The web app's chart kit: which chart for which data, the palette and why |
 | [calendar/DATA_MODEL.md](calendar/DATA_MODEL.md) | Calendar models (`Calendar`, `Subscriber`, `Event`, `Todo`, `Invite`) |
 | [calendar/ETL_PIPELINES.md](calendar/ETL_PIPELINES.md) | ICS, Google and UWaterloo sync, and the auto-sync task |

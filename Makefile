@@ -34,9 +34,11 @@ run:
 	localdev/run.sh
 
 # The React app's API types: the OpenAPI schema (frontend/src/lib/api-schema.json), then the TypeScript generated
-# from it (api-schema.d.ts). Run after changing any API schema.
+# from it (api-schema.d.ts), and the apps' manifests as the app sees them (app-manifest.json). Run after changing any
+# API schema or app manifest.
 api-types:
 	cd server && $(DEV) $(PYTHON) manage.py api_schema
+	cd server && $(DEV) $(PYTHON) manage.py app manifest
 	cd frontend && npm run api:types
 
 .PHONY: ct sh cs mm mi m test run api-types

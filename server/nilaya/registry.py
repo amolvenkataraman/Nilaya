@@ -1,12 +1,15 @@
 """App switches: which of Nilaya's apps run on this server, and which cross-app integrations are on.
 
-- The registry, nilaya/app_registry.json (in the repo), describes the core and every app: its API routers, other
-  URLs, Celery task modules and beat entries, API-key scopes, feed kinds, page routes, admin models and the paths
-  nginx serves for it without Django. Apps marked "core" (Home, Notifications) are always on. Each cross-app
-  integration lists the apps it `requires`; each shared service (placewise) the apps it is `used_by`.
-- The switches, apps.json in the secrets folder (untracked, written by `manage.py apps`), list what is off:
-  {"off": ["photos", "calendar.contacts"]}. No file means everything is on. An integration is on when every app it
-  requires is on and it isn't switched off itself; a shared service is on while any app that uses it is on.
+- The apps and the platform come from their manifests (nilaya/loader.py): apps/<id>/app.toml for each app,
+  nilaya/platform.toml for the core, the platform's parts (Home, Notifications: always on), the shared services
+  (placewise) and Home's integrations. Each describes its API routers, other URLs, Celery task modules and beat
+  entries, API-key scopes, feed kinds, page routes, admin models and the paths nginx serves for it without Django.
+  Each cross-app integration lists the apps it `requires`; each shared service the apps it is `used_by`. An app
+  whose manifest is broken is skipped: it counts as off (SKIPPED says why).
+- The switches, [apps] off in nilaya.toml (written by `manage.py app`), list what is off:
+  off = ["photos", "calendar.contacts"]. None listed: everything is on. An app is on when it isn't switched off and
+  the apps it requires are on; an integration when every app it requires is on and it isn't switched off itself; a
+  shared service while any app that uses it is on.
 
 Read once at start-up (nilaya/settings.py calls load()); a restart applies a change. Everything derived from the
 switches (URL list, routers, beat schedule, scopes) is worked out here once, so a request pays nothing for them.
@@ -14,16 +17,22 @@ Code asks with on("photos") or on("calendar.photos"): that is the one check for 
 docs/APPS.md explains it all for people running a server.
 """
 
-import json
+import logging
 import re
 import sys
 from functools import cached_property
-from pathlib import Path
 
-REGISTRY = json.loads(Path(__file__).with_name("app_registry.json").read_text())
-CORE, APPS, INTEGRATIONS, SHARED = REGISTRY["core"], REGISTRY["apps"], REGISTRY["integrations"], REGISTRY["shared"]
-KNOWN = frozenset(APPS) | frozenset(INTEGRATIONS) | frozenset(SHARED)  # what on() answers for
-SWITCHABLE = frozenset(a for a in APPS if not APPS[a].get("core")) | frozenset(INTEGRATIONS)  # what can be off
+from nilaya import loader
+from nilaya.config import ConfigError
+
+log = logging.getLogger(__name__)
+
+LOADED = loader.load()
+CORE, APPS, INTEGRATIONS, SHARED = LOADED.core, LOADED.apps, LOADED.integrations, LOADED.shared
+SKIPPED = LOADED.skipped  # app id -> why its manifest wasn't loaded: known, and always off
+KNOWN = frozenset(APPS) | frozenset(INTEGRATIONS) | frozenset(SHARED) | frozenset(SKIPPED)  # what on() answers for
+SWITCHABLE = (frozenset(a for a in APPS if not APPS[a].get("core")) | frozenset(INTEGRATIONS)
+              | frozenset(SKIPPED))  # what can be off: not the platform's parts, nor shared services
 OWNERS = {name: a for a in APPS for name in APPS[a].get("django", ())}  # app label or label.Model -> app
 
 
@@ -32,7 +41,11 @@ class Switches:
 
     def __init__(self, off=()):
         self.off_requested = frozenset(off) & SWITCHABLE  # core apps and shared services are never switched
-        self.apps = tuple(a for a in APPS if a not in self.off_requested)  # registry order
+        apps = []
+        for a, spec in APPS.items():  # load order: an app's required apps come before it
+            if a not in self.off_requested and all(r in apps for r in spec.get("requires", ())):
+                apps.append(a)
+        self.apps = tuple(apps)
         self.integrations = tuple(i for i, spec in INTEGRATIONS.items()
                                   if i not in self.off_requested and all(r in self.apps for r in spec["requires"]))
         self.shared = tuple(s for s, spec in SHARED.items() if any(a in self.apps for a in spec["used_by"]))
@@ -43,7 +56,10 @@ class Switches:
 
     def on(self, name):
         if name not in KNOWN:
-            raise KeyError(f"{name!r} isn't an app, integration or shared service in nilaya/app_registry.json")
+            if name.partition(".")[0] in SKIPPED:  # an integration of an app that was skipped
+                return False
+            raise KeyError(f"{name!r} isn't an app, integration or shared service (apps/*/app.toml, "
+                           "nilaya/platform.toml)")
         return name in self.ids
 
     @property
@@ -92,9 +108,9 @@ class Switches:
 
     @cached_property
     def off(self):
-        """Everything off (apps, integrations, shared services) in registry order: the app learns it from index.html
-        (spa.py)."""
-        return [name for name in (*APPS, *INTEGRATIONS, *SHARED) if name not in self.ids]
+        """Everything off (apps, skipped apps, integrations, shared services) in load order: the app learns it from
+        index.html (spa.py)."""
+        return [name for name in (*APPS, *SKIPPED, *INTEGRATIONS, *SHARED) if name not in self.ids]
 
     def _of_off_apps(self, key):
         return [item for a in APPS if a not in self.apps for item in APPS[a].get(key, ())]
@@ -122,7 +138,8 @@ class Switches:
         """The beat entries (name: entry) that run: core's, and those of apps and integrations that are on."""
         unknown = set(entries) - beat_names()
         if unknown:
-            raise ValueError(f"Beat entries missing from nilaya/app_registry.json: {', '.join(sorted(unknown))}")
+            raise ValueError(f"Beat entries no manifest lists (apps/*/app.toml, nilaya/platform.toml \"beat\"): "
+                             f"{', '.join(sorted(unknown))}")
         return {name: entry for name, entry in entries.items() if name in self.beat}
 
     def nginx(self):
@@ -130,7 +147,7 @@ class Switches:
         rules = []
         for a in APPS:
             if a not in self.apps and APPS[a].get("nginx"):
-                rules.append(f"# {APPS[a]['label']} is off (manage.py apps): nginx serves these without Django.")
+                rules.append(f"# {APPS[a]['name']} is off (manage.py app): nginx serves these without Django.")
                 rules += [f'location ~ "{pattern}" {{ return 404; }}' for pattern in APPS[a]["nginx"]]  # quoted: {32}
         return "\n".join(rules)
 
@@ -146,32 +163,34 @@ def owner(model):
     return OWNERS.get(f"{meta.app_label}.{meta.object_name}") or OWNERS.get(meta.app_label)
 
 
-def read(path):
-    """The names switched off in a switches file (missing file: none), and those ignored: names the registry doesn't
-    know, core apps and shared services (they can't be switched off)."""
-    path = Path(path)
-    if not path.exists():
-        return [], []
-    try:
-        off = json.loads(path.read_text()).get("off", [])
-    except (ValueError, AttributeError) as e:
-        raise ValueError(f"{path} is not valid JSON of the form {{\"off\": [...]}}: {e}") from None
+def read(config):
+    """The names switched off in nilaya.toml ([apps] off; no section: none), and those ignored: names no manifest
+    knows, the platform's parts and shared services (they can't be switched off)."""
+    section = config.data.get("apps", {})
+    off = section.get("off", []) if isinstance(section, dict) else None
+    if not isinstance(off, list) or not all(isinstance(n, str) for n in off):
+        raise ConfigError(f'{config.path}: [apps] off must be a list of names, like off = ["habits", "calendar.photos"]')
     return [n for n in off if n in SWITCHABLE], [n for n in off if n not in SWITCHABLE]
-
-
-def write(path, off):
-    off = set(off)
-    Path(path).write_text(json.dumps({"off": [n for n in (*APPS, *INTEGRATIONS) if n in off]}, indent=2) + "\n")
 
 
 active = Switches()  # everything on until settings load the switches
 
 
-def load(path):
-    """Read the switches at start-up. A test run always starts with everything on (tests switch apps themselves)."""
+def load(config, secrets):
+    """Read the switches at start-up. A test run always starts with everything on (tests switch apps themselves).
+    The switches used to be apps.json in the secrets folder: while it's there and nilaya.toml has no [apps], Nilaya
+    refuses to start rather than run with apps the admin switched off."""
     global active
+    if "apps" not in config.data and (secrets / "apps.json").exists():
+        raise ConfigError(
+            f"{secrets / 'apps.json'} switched apps off, and Nilaya now reads that from {config.path}. Move its list "
+            f'there, as [apps] off = ["photos", "calendar.photos"] (or an empty list), then delete apps.json.')
+    off, ignored = read(config)
     testing = len(sys.argv) > 1 and sys.argv[1] == "test"
-    active = Switches(() if testing else read(path)[0])
+    if ignored and not testing:
+        log.warning("[apps] off in %s: ignored %s (no app or integration has that name, or it can't be switched off)",
+                    config.path, ", ".join(ignored))
+    active = Switches(() if testing else off)
     return active
 
 

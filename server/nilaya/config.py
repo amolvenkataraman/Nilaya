@@ -6,7 +6,9 @@ where its data lives. Relative paths are relative to the file's folder. Secrets 
 [paths] secrets (secret.txt, salt.txt, ...), next to which nothing else needs to change.
 """
 
+import json
 import os
+import re
 import tomllib
 from pathlib import Path
 
@@ -41,3 +43,69 @@ class Config:
 
 def load():
     return Config(os.environ.get("NILAYA_CONFIG") or REPO_DIR / "nilaya.toml")
+
+
+_APPS_HEADER = re.compile(r"^[ \t]*\[[ \t]*apps[ \t]*\][ \t]*(?:#.*)?$")
+_TABLE_HEADER = re.compile(r"^[ \t]*\[")
+_OFF = re.compile(r"^([ \t]*)off[ \t]*=")
+
+
+def _brackets(line):
+    """How much a line opens TOML brackets (outside strings and comments), and where its comment starts (or None)."""
+    depth, quote, escaped = 0, None, False
+    for i, ch in enumerate(line):
+        if quote:
+            if escaped:
+                escaped = False
+            elif ch == "\\" and quote == '"':
+                escaped = True
+            elif ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#":
+            return depth, i
+        else:
+            depth += (ch == "[") - (ch == "]")
+    return depth, None
+
+
+def set_apps_off(path, off):
+    """Write [apps] off = [...] into a config file in place (`manage.py app enable/disable`): only that line changes
+    (or is added, with the [apps] section if there is none), every other byte of the file stays as it was. An off
+    list written over several lines becomes one line; a comment after it is kept."""
+    path = Path(path)
+    text = path.read_text()
+    before = tomllib.loads(text)
+    line = "off = [" + ", ".join(json.dumps(n) for n in off) + "]"
+    lines = text.splitlines(keepends=True)
+    start = next((i for i, row in enumerate(lines) if _APPS_HEADER.match(row.rstrip("\r\n"))), None)
+    if start is None:
+        new = text + ("\n" if text and not text.endswith("\n") else "") + ("\n" if text.strip() else "")
+        new += f"[apps]\n{line}\n"
+    else:
+        end = next((i for i in range(start + 1, len(lines)) if _TABLE_HEADER.match(lines[i])), len(lines))
+        at = next((i for i in range(start + 1, end) if _OFF.match(lines[i])), None)
+        if at is None:
+            lines.insert(start + 1, line + "\n")
+        else:
+            depth, stop, comment = 0, at, None
+            for stop in range(at, end):  # the value runs until its brackets close
+                opened, comment_at = _brackets(lines[stop])
+                depth += opened
+                row = lines[stop]
+                comment = (row[len(row[:comment_at].rstrip()):].rstrip("\r\n")  # with the spaces before it
+                           if comment_at is not None else None)
+                if depth <= 0:
+                    break
+            row = lines[stop]
+            ending = row[len(row.rstrip("\r\n")):]
+            lines[at:stop + 1] = [_OFF.match(lines[at])[1] + line + (comment or "") + ending]
+        new = "".join(lines)
+    try:
+        after = tomllib.loads(new)
+    except tomllib.TOMLDecodeError:
+        after = None
+    if after != {**before, "apps": {**before.get("apps", {}), "off": list(off)}}:
+        raise ConfigError(f"Couldn't change [apps] off in {path} by itself: set it there by hand: {line}")
+    path.write_text(new)
