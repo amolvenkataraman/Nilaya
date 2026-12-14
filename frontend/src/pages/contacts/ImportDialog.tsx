@@ -1,8 +1,8 @@
 // Import wizard: drop or pick a file -> preview (detected format, counts, per-row result, CSV column
 // mapping, what to do with existing contacts) -> import. Nothing is written until "Import".
 // Possible duplicates (a shared phone, or a shared email whose names disagree) come unticked: they import
-// as new people unless ticked, which merges them like a sure match. A new file, format or column mapping clears
-// the ticks (the row ids change with them).
+// as new people unless ticked, which merges them like a sure match. Row ids are the file's record numbers, so
+// they hold while the address book changes; a new file, format or column mapping clears the ticks.
 // Each opening starts over (the dialog remounts), so a closed import never leaves a file behind.
 import { useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
@@ -113,8 +113,10 @@ function ImportWizard({ open, onClose }: Props) {
       else next.delete(id)
       return next
     })
-  // An unticked possible duplicate is a new contact; a ticked one is merged, or skipped with "Skip".
-  const n = preview ? preview.new + preview.updated + preview.possible - (opts.mode === 'skip' ? accept.size : 0) : 0
+  // An unticked possible duplicate is a new contact; a ticked one is merged, or skipped when it brings nothing new
+  // (always with "Skip").
+  const skipped = preview?.sample.filter((r) => r.id != null && accept.has(r.id) && r.if_accepted === 'duplicate').length ?? 0
+  const n = preview ? preview.new + preview.updated + preview.possible - skipped : 0
   const rows = preview?.sample.filter((r) => !show || r.status === show) ?? []
   const cell = 'border-b border-border px-3 py-1.5'
 

@@ -9986,8 +9986,24 @@
                 "type": "null"
               }
             ],
-            "description": "For `accept`; none for a row merged into an earlier one in the file",
+            "description": "For `accept`: the file index of the row's first record, the same in the preview and the commit; none for a row merged into an earlier one in the file",
             "title": "Id"
+          },
+          "if_accepted": {
+            "anyOf": [
+              {
+                "enum": [
+                  "update",
+                  "duplicate"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a possible duplicate becomes in `accept`: `duplicate` when it brings nothing new (or with mode=skip)",
+            "title": "If Accepted"
           },
           "match": {
             "title": "Match",
@@ -10020,7 +10036,8 @@
           "detail",
           "status",
           "match",
-          "reason"
+          "reason",
+          "if_accepted"
         ],
         "title": "PreviewRow",
         "type": "object"

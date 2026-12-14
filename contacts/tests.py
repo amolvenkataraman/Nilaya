@@ -372,11 +372,30 @@ class ImportMatchingTests(Base):
     def test_ticking_a_possible_duplicate_merges_it(self):
         bob = self.make(first_name="Robert", last_name="Smith", emails=[{"label": "", "value": "bob@x.io"}])
         rows = self.preview("Bobby Smith,bob@x.io,416 555 0133\nNew Person,new@x.io,\n")
-        self.assertEqual(rows["Bobby Smith"]["status"], "possible")
+        self.assertEqual((rows["Bobby Smith"]["status"], rows["Bobby Smith"]["if_accepted"]), ("possible", "update"))
         r = self.commit("Bobby Smith,bob@x.io,416 555 0133\nNew Person,new@x.io,\n", accept=str(rows["Bobby Smith"]["id"]))
         self.assertEqual((r["created"], r["updated"]), (1, 1))
         self.assertEqual(Person.objects.get(id=bob["id"]).phones, [{"label": "", "value": "416 555 0133"}])
         self.assertEqual(self.client.post(API + "import/commit", {"file": upload("p.csv", "Name\nX\n"), "accept": "1,x"}).status_code, 400)
+
+    def test_a_ticked_row_keeps_its_id_when_the_address_book_changes_before_the_commit(self):
+        bob = self.make(first_name="Robert", last_name="Smith", emails=[{"label": "", "value": "bob@x.io"}])
+        rows = "J Doe,jd@x.io,\nJane Doe,jd@x.io,\nBobby Smith,bob@x.io,416 555 0133\n"
+        preview = self.preview(rows)
+        self.assertEqual(preview["Bobby Smith"]["id"], 2)  # its record's place in the file, though J and Jane merged
+        # Now two people whose names disagree share jd@x.io, so in the commit J Doe and Jane Doe stay apart.
+        self.make(first_name="Jim", last_name="Doe", emails=[{"label": "", "value": "jd@x.io"}])
+        self.make(first_name="Kim", last_name="Roe", emails=[{"label": "", "value": "jd@x.io"}])
+        r = self.commit(rows, accept=str(preview["Bobby Smith"]["id"]))
+        self.assertEqual((r["created"], r["updated"]), (2, 1))
+        self.assertEqual(Person.objects.get(id=bob["id"]).phones, [{"label": "", "value": "416 555 0133"}])
+
+    def test_a_ticked_possible_duplicate_with_nothing_new_is_a_duplicate(self):
+        self.make(first_name="Robert", last_name="Smith", emails=[{"label": "", "value": "bob@x.io"}])
+        bobby = self.preview("Bobby Smith,bob@x.io,\n")["Bobby Smith"]
+        self.assertEqual((bobby["status"], bobby["if_accepted"]), ("possible", "duplicate"))  # the import button skips it
+        r = self.commit("Bobby Smith,bob@x.io,\n", accept=str(bobby["id"]))
+        self.assertEqual((r["created"], r["updated"], r["duplicates"]), (0, 0, 1))
 
     def test_merging_keeps_custom_fields_with_the_same_key(self):
         a = self.make(first_name="Ann", custom_fields=[{"key": "Child", "value": "Tom"}])

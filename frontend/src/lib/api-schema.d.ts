@@ -6870,9 +6870,14 @@ export interface components {
             detail: string;
             /**
              * Id
-             * @description For `accept`; none for a row merged into an earlier one in the file
+             * @description For `accept`: the file index of the row's first record, the same in the preview and the commit; none for a row merged into an earlier one in the file
              */
             id: number | null;
+            /**
+             * If Accepted
+             * @description What a possible duplicate becomes in `accept`: `duplicate` when it brings nothing new (or with mode=skip)
+             */
+            if_accepted: ("update" | "duplicate") | null;
             /** Match */
             match: string;
             /** Name */

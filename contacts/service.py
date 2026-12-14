@@ -284,10 +284,20 @@ def _holders(keysets):
     return out
 
 
+def _fills(person, rec, tagset):
+    """Whether merging `rec` into `person` would change anything (on copies: nothing is written)."""
+    p = copy.copy(person)
+    for k in list(LISTS) + ["profiles"]:
+        setattr(p, k, copy.deepcopy(getattr(p, k)))
+    return fill_from_record(p, {k: v for k, v in rec.items() if k != "photo"}, tagset)[0]
+
+
 def plan_import(owner, parsed, mode="merge", accept=frozenset()):
     """Group the file's records into entries and decide new / update / duplicate / possible for each, without
-    writing (matching rules in contacts.matching). A possible duplicate imports as a new contact unless its entry
-    index is in `accept`, which merges it like a sure match."""
+    writing (matching rules in contacts.matching). An entry's row id is the file index of its first record: the
+    grouping depends on the address book too, so an index into the entries could name another row by the time
+    the import is committed. A possible duplicate imports as a new contact unless its row id is in `accept`, which
+    merges it like a sure match."""
     people = list(Person.objects.filter(owner=owner).defer("avatar", "search").order_by("id"))
     pkeys = [M.keys(p.emails, p.phones, p.profiles) for p in people]
     pnames = [M.name_of(p) for p in people]
@@ -303,7 +313,7 @@ def plan_import(owner, parsed, mode="merge", accept=frozenset()):
     same_name = shared | {k for ks in raw for k in ks if k.startswith("p:")}
 
     entries, names, holders, in_file = [], [], {}, []
-    for rec, ks, nm in zip(parsed.records, raw, rnames):
+    for row, (rec, ks, nm) in enumerate(zip(parsed.records, raw, rnames)):
         fkeys = M.links(ks, nm, same_name)
         m = M.best(fkeys, nm, holders, names)
         if m and m[1]:
@@ -314,7 +324,7 @@ def plan_import(owner, parsed, mode="merge", accept=frozenset()):
             in_file.append(rec)
         else:
             j = len(entries)
-            entries.append({"rec": rec, "keys": M.links(ks, nm, shared)})
+            entries.append({"row": row, "rec": rec, "keys": M.links(ks, nm, shared)})
             names.append(nm)
         for k in fkeys:
             holders.setdefault(k, {})[j] = None  # a dict: ordered, no repeats
@@ -326,21 +336,15 @@ def plan_import(owner, parsed, mode="merge", accept=frozenset()):
         e["person"], e["reason"] = (people[m[0]], m[2]) if m else (None, "")
         if m is None:
             e["status"] = "new"
-        elif not (m[1] or i in accept):
-            e["status"] = "possible"
-        elif mode == "skip":
-            e["status"] = "duplicate"
         else:
-            p = copy.copy(e["person"])
-            for k in list(LISTS) + ["profiles"]:
-                setattr(p, k, copy.deepcopy(getattr(p, k)))
-            changed, _, _ = fill_from_record(p, {k: v for k, v in e["rec"].items() if k != "photo"},
-                                             tagsets.get(p.id, set()))
-            e["status"] = "update" if changed else "duplicate"
+            merged = ("update" if mode != "skip" and _fills(e["person"], e["rec"], tagsets.get(e["person"].id, set()))
+                      else "duplicate")
+            sure = m[1] or e["row"] in accept
+            e["status"], e["if_accepted"] = (merged, None) if sure else ("possible", merged)
         counts[{"new": "new", "update": "updated", "duplicate": "duplicates", "possible": "possible"}[e["status"]]] += 1
     # Every possible duplicate is listed, so each can be ticked.
-    sample = [{"id": i, "name": _record_name(e["rec"]), "detail": _record_detail(e["rec"]), "status": e["status"],
-               "match": e["person"].name if e["person"] else "", "reason": e["reason"]}
+    sample = [{"id": e["row"], "name": _record_name(e["rec"]), "detail": _record_detail(e["rec"]), "status": e["status"],
+               "match": e["person"].name if e["person"] else "", "reason": e["reason"], "if_accepted": e.get("if_accepted")}
               for i, e in enumerate(entries) if i < 200 or e["status"] == "possible"]
     sample += [{"id": None, "name": _record_name(r), "detail": _record_detail(r), "status": "duplicate",
                 "match": "earlier in this file", "reason": ""} for r in in_file[:max(0, 200 - len(sample))]]

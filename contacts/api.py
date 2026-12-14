@@ -252,12 +252,16 @@ class TagPatch(Schema):
 
 
 class PreviewRow(Schema):
-    id: Optional[int] = Field(None, description="For `accept`; none for a row merged into an earlier one in the file")
+    id: Optional[int] = Field(None, description="For `accept`: the file index of the row's first record, the same "
+                              "in the preview and the commit; none for a row merged into an earlier one in the file")
     name: str
     detail: str
     status: Literal["new", "update", "duplicate", "possible"]
     match: str
     reason: str = Field("", description="Why a possible duplicate might be `match`, e.g. 'Same phone'")
+    if_accepted: Optional[Literal["update", "duplicate"]] = Field(
+        None, description="What a possible duplicate becomes in `accept`: `duplicate` when it brings nothing new "
+                          "(or with mode=skip)")
 
 
 class PreviewOut(Schema):
