@@ -4,6 +4,8 @@ Each step reads v2 rows (dicts of stored values), builds 3.0 instances and saves
 both sides for the report. v2 ids that became UUIDs are recorded in port.ids["<v2 table>"] for later steps.
 """
 
+import html
+
 from django.contrib.auth.models import Group, Permission
 
 from apps.calendar import models as cal
@@ -16,6 +18,7 @@ from nilaya.apikeys.models import ApiKey, Device
 from nilaya.feeds.models import Feed
 from nilaya.maintenance.models import Run
 from nilaya.notifications.models import Notification, NotificationChannel, SentReminder
+from nilaya.text import html_to_text
 from nilaya.users.models import TwoFactor, User, UserGroup
 
 from .source import colour, flag, js, text, uid, when
@@ -41,6 +44,12 @@ MODELS = {
     ("photos", "sharealbum_subscriber"): ("photos", "albummember"),
     ("photos", "person"): ("photos", "faceperson"),
 }
+
+
+def _typed(v2_columns):
+    """values= entries for text v2 stored HTML-escaped (bleach on every edit: "Tom &amp; Jerry"): decoded once,
+    which gives back exactly what was typed. {3.0 attname: v2 column}."""
+    return {name: (lambda col: lambda r: html.unescape(r[col] or ""))(col) for name, col in v2_columns.items()}
 
 
 def _on(*names):
@@ -89,8 +98,9 @@ def platform(p):
 def habits(p):
     """Habits, their entries and settings."""
     p.copy(Habit, "habits_habit", rename={"owner_id": "user_id", "start_on": "start_date", "end_on": "end_date",
-                                          **_on("created_at", "updated_at")})
-    p.copy(Entry, "habits_entry", rename=_on("updated_at"))
+                                          **_on("created_at", "updated_at")},
+           values=_typed({"name": "name", "description": "description", "unit": "unit"}))
+    p.copy(Entry, "habits_entry", rename=_on("updated_at"), values=_typed({"note": "note"}))
     p.copy(HabitSettings, "habits_habitsettings")
 
 
@@ -136,7 +146,8 @@ def calendar(p):
         return r["id"]
 
     p.copy(cal.Calendar, "scheduler_calendar", new_ids=True,
-           values={"legacy_id": legacy, "source": lambda r: SOURCES.get(r["calendar_type"], "")})
+           values={"legacy_id": legacy, "source": lambda r: SOURCES.get(r["calendar_type"], ""),
+                   **_typed({"name": "name", "description": "description"})})
 
     # Members: the owner keeps a row (owner), other v2 owner/admin rows are admins; one row per (calendar, user).
     best = {}
@@ -167,7 +178,7 @@ def calendar(p):
         return k
 
     p.copy(cal.Category, "scheduler_eventcategory", new_ids=True,
-           values={"key": key})
+           values={"key": key, **_typed({"name": "name"})})
 
     def category(r):
         if r["event_category_id"] is not None:
@@ -188,18 +199,22 @@ def calendar(p):
            rename={"start_at": "startdate", "end_at": "enddate", "start_on": "start_date", "end_on": "end_date",
                    "place_ref": "place_id", **_on("created_at", "updated_at")},
            values={"category_id": category, "custom_info": info, "priority": priority,
-})
+                   "description": lambda r: html_to_text(r["description"]),  # typed (escaped) or a feed's HTML
+                   "location": lambda r: html.unescape(r["location"]) if r["location"] is not None else None,
+                   **_typed({"name": "name"})})
     p.copy(cal.EventReminder, "scheduler_eventreminder")
-    p.copy(cal.Attendee, "scheduler_eventattendee", rename={"contact_ref": "contact_id"})
+    p.copy(cal.Attendee, "scheduler_eventattendee", rename={"contact_ref": "contact_id"},
+           values=_typed({"name": "name"}))
     p.copy(cal.Settings, "notifications_remindersettings", rename={"deadlines_to_tasks": "deadlines_to_todos"})
 
 
 def tasks(p):
     """Projects, members, buckets and labels (new UUIDs), tasks (v2 todos), their links, comments, reminders."""
-    p.copy(tk.Project, "tasks_project", rename=_on("created_at", "updated_at"))
+    p.copy(tk.Project, "tasks_project", rename=_on("created_at", "updated_at"),
+           values=_typed({"name": "name", "description": "description"}))
     p.copy(tk.Member, "tasks_projectmember", values={"role": lambda r: TASK_ROLES.get(r["role"], "write")})
-    p.copy(tk.Bucket, "tasks_bucket", new_ids=True)
-    p.copy(tk.Label, "tasks_label", new_ids=True)
+    p.copy(tk.Bucket, "tasks_bucket", new_ids=True, values=_typed({"name": "name"}))
+    p.copy(tk.Label, "tasks_label", new_ids=True, values=_typed({"name": "name"}))
 
     def ci(r):
         return js(r["custom_info"], {}) or {}
@@ -212,8 +227,9 @@ def tasks(p):
            values={"repeat": lambda r: REPEATS.get(r["repeat_mode"], ""),
                 "event_ref": lambda r: str(ci(r).get("event_id") or "")[:80],
                 "end_at": lambda r: when(ci(r).get("end")),
-                "import_ref": lambda r: str(ci(r).get("ref") or "")[:64],
-                "repeat_state": lambda r: {k: ci(r)[k] for k in REPEAT_STATE if k in ci(r)}})
+                "import_ref": lambda r: html.unescape(str(ci(r).get("ref") or ""))[:64],
+                "repeat_state": lambda r: {k: ci(r)[k] for k in REPEAT_STATE if k in ci(r)},
+                **_typed({"title": "name", "description": "description"})})
     done_mismatch = sum(1 for r in p.rows("scheduler_todo") if (r["status"] == 100) != flag(r["completed"]))
     if done_mismatch:
         p.warn(f"{done_mismatch} v2 todos had status 'Completed' and completed disagreeing: 3.0 keeps `completed`.")
@@ -222,9 +238,11 @@ def tasks(p):
     p.copy(tk.Task.assignees.through, "scheduler_todo_assignees", rename={"task_id": "todo_id",
                                                                          "user_id": "comptechuser_id"})
     p.copy(tk.Reminder, "tasks_reminder", rename={"task_id": "todo_id", "offset_s": "offset"})
-    p.copy(tk.Comment, "tasks_comment", rename={"task_id": "todo_id", **_on("created_at", "edited_at")})
+    p.copy(tk.Comment, "tasks_comment", rename={"task_id": "todo_id", **_on("created_at", "edited_at")},
+           values=_typed({"body": "body"}))
     p.copy(tk.Relation, "tasks_relation", rename={"task_id": "todo_id"})
-    p.copy(tk.SavedView, "tasks_savedview", values={"filters": lambda r: _view_filters(p, js(r["filters"], {}) or {})})
+    p.copy(tk.SavedView, "tasks_savedview", values={"filters": lambda r: _view_filters(p, js(r["filters"], {}) or {}),
+                                                    **_typed({"name": "name"})})
     p.copy(tk.Settings, "notifications_remindersettings", rename={"reminder_minutes": "todo_minutes"})
 
 

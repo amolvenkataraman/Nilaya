@@ -198,7 +198,7 @@ class ApiTests(TestCase):
         y = self.today - dt.timedelta(days=1)
         self.assertEqual(self.call("put", f"entries/{h.id}/{y}", {"value": 1}).status_code, 200)
         r = self.call("put", f"entries/{h.id}/{y}", {"value": 0, "skipped": True, "note": "Sick <b>day</b>"})
-        self.assertEqual((r.json()["skipped"], r.json()["note"]), (True, "Sick day"))
+        self.assertEqual((r.json()["skipped"], r.json()["note"]), (True, "Sick <b>day</b>"))  # stored as typed: the UI shows text
         self.assertEqual(h.entries.count(), 1)
         for bad in (self.today + dt.timedelta(days=1), h.start_on - dt.timedelta(days=1)):
             self.assertEqual(self.call("put", f"entries/{h.id}/{bad}", {"value": 1}).status_code, 400)

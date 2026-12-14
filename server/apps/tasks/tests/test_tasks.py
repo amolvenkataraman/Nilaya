@@ -143,7 +143,7 @@ class TaskApiTests(TestCase):
         p = self.post("projects", {"name": "Family"}).json()
         self.assertEqual(p["owner"]["username"], "own")
         t = self.post("", {"title": "Groceries", "project_id": p["id"], "description": "<b>milk</b> & eggs"}).json()
-        self.assertEqual(t["description"], "milk &amp; eggs")
+        self.assertEqual(t["description"], "<b>milk</b> & eggs")  # stored as typed, never HTML-escaped
         self.client.force_login(self.other)
         self.assertEqual(self.client.get(f"/api/v3/tasks/{t['id']}").status_code, 404)
         self.post(f"projects/{p['id']}/members", {"username": "oth", "role": "read"}, user=self.owner)

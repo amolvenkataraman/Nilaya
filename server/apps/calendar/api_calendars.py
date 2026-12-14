@@ -6,7 +6,6 @@ import string
 import uuid
 from typing import Literal, Optional
 
-import bleach
 from django.conf import settings
 from django.db import transaction
 from django.shortcuts import get_object_or_404
@@ -14,6 +13,7 @@ from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
 from nilaya.colours import HexColourOrEmpty
+from nilaya.text import plain
 from nilaya.notifications.service import notify
 
 from . import generators
@@ -109,8 +109,8 @@ def create_calendar(request, payload: CalendarIn):
         raise HttpError(400, "A generated calendar needs a generator, and only it has one")
     generator = _clean_generator(payload.generator.dict()) if payload.generator else None
     with transaction.atomic():
-        c = Calendar.objects.create(name=bleach.clean(payload.name), colour=payload.colour, owner=request.user,
-                                    icon=payload.icon, description=bleach.clean(payload.description),
+        c = Calendar.objects.create(name=plain(payload.name), colour=payload.colour, owner=request.user,
+                                    icon=payload.icon, description=plain(payload.description),
                                     time_zone=payload.time_zone, tags=svc.clean_tags(payload.tags),
                                     source=source, calendar_url=url, kind=kind, generator=generator,
                                     auto_sync=payload.auto_sync and bool(source),
@@ -160,7 +160,7 @@ def update_calendar(request, calendar_id: uuid.UUID, payload: CalendarPatch):
                 c.sync_etag, c.sync_last_modified = "", ""
                 changed += ["sync_etag", "sync_last_modified"]
         if k in ("name", "description"):
-            v = bleach.clean(v)
+            v = plain(v)
         if k == "tags":
             v = svc.clean_tags(v)
         field = "colour" if k == "calendar_colour" else k
@@ -456,7 +456,7 @@ def create_category(request, payload: CategoryIn):
     if pos is None:
         pos = (Category.objects.filter(owner=request.user).order_by("-position").values_list("position", flat=True)
                .first() or 0) + 1
-    c = Category.objects.create(owner=request.user, name=bleach.clean(payload.name), colour=payload.colour,
+    c = Category.objects.create(owner=request.user, name=plain(payload.name), colour=payload.colour,
                                 icon=payload.icon, position=pos)
     return 201, _category_out(c)
 
@@ -469,7 +469,7 @@ def update_category(request, category_id: uuid.UUID, payload: CategoryPatch):
             continue
         if k == "icon" and v and v not in ICONS:
             raise HttpError(400, "Unknown icon")
-        setattr(c, k, bleach.clean(v) if k == "name" else v)
+        setattr(c, k, plain(v) if k == "name" else v)
     c.save()
     return _category_out(c)
 

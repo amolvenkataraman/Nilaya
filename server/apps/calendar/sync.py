@@ -17,7 +17,6 @@ from apps.calendar.models import *
 from django.conf import settings
 
 from dateutil import parser
-import bleach
 import copy
 import datetime
 import icalendar
@@ -28,6 +27,7 @@ from urllib.parse import urlsplit
 
 from django.db import transaction
 from nilaya import netguard
+from nilaya.text import html_to_text, plain
 from nilaya.colours import to_hex
 from nilaya.utils import cache_lock as _cache_lock
 from django.utils import timezone
@@ -127,23 +127,9 @@ def _google_events_url(calendar_id):
     from urllib.parse import quote
     return f"https://www.googleapis.com/calendar/v3/calendars/{quote(calendar_id.strip(), safe='@.')}/events"
 
-# Synced descriptions are rendered as HTML by the calendar UI, so keep basic
-# formatting but strip scripts, event handlers and javascript: URLs.
-_DESC_TAGS = {
-    "a", "b", "strong", "i", "em", "u", "br", "p", "div", "span", "ul", "ol", "li",
-    "blockquote", "code", "pre", "h1", "h2", "h3", "h4", "h5", "h6",
-    "table", "thead", "tbody", "tr", "th", "td",
-}
-_DESC_ATTRS = {"a": ["href", "title", "target", "rel"]}
-
-def _clean(value):
-    return bleach.clean(value) if value else value
-
-def _clean_desc(value):
-    if not value:
-        return ""
-    return bleach.clean(value, tags=_DESC_TAGS, attributes=_DESC_ATTRS,
-                        protocols=["http", "https", "mailto"], strip=True)
+# Sources send plain text or HTML; both are stored as plain text (nilaya/text.py): the UI shows text, never HTML.
+_clean = plain
+_clean_desc = html_to_text
 
 
 def _status(value):

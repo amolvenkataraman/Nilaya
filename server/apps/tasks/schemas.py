@@ -4,10 +4,10 @@ import datetime
 import uuid
 from typing import Literal, Optional
 
-import bleach
 from ninja import Field, Schema
 
 from nilaya.colours import HexColourOrEmpty
+from nilaya.text import plain
 
 from . import service as svc
 
@@ -16,7 +16,7 @@ INT = 2147483647        # IntegerField / PositiveIntegerField columns (Postgres 
 
 
 def _clean(text):
-    return bleach.clean(text or "", tags=[], strip=True)
+    return plain(text)
 
 
 # ================================================================ schemas

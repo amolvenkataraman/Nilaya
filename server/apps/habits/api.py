@@ -4,7 +4,6 @@ import datetime
 import uuid
 from typing import Literal, Optional
 
-import bleach
 from django.db import transaction
 from django.db.models import Max
 from django.shortcuts import get_object_or_404
@@ -12,6 +11,7 @@ from ninja import Body, Field, Router, Schema
 from ninja.errors import HttpError
 
 from nilaya.colours import HexColourOrEmpty
+from nilaya.text import plain
 
 from . import service as svc
 from .models import Entry, Habit, HabitSettings
@@ -64,7 +64,7 @@ Sched = Literal["daily", "weekdays", "interval"]
 
 
 def _clean(text):
-    return bleach.clean(text or "", tags=[], strip=True).strip()
+    return plain(text)
 
 
 # ================================================================ schemas

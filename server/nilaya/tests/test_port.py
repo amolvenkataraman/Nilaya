@@ -112,3 +112,19 @@ class PortFromV2Tests(TestCase):
             User.objects.all().delete()
             with self.assertRaisesMessage(CommandError, "isn't at v2-final"):
                 call_command("port_from_v2", str(path), stdout=io.StringIO())
+
+
+class EscapedTextTests(TestCase):
+    """v2 stored typed text HTML-escaped (bleach); the copy gives back what was typed."""
+
+    def test_typed_text_is_decoded_once(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = v2_database(d)
+            with sqlite3.connect(path) as c:
+                c.execute("update scheduler_todo set name = 'Tom &amp; Jerry &lt;3', description = 'a &amp;amp; b'")
+                c.execute("update scheduler_event set description = '<p>Join <a href=\"https://x.org/m\">here</a></p>'")
+            call_command("port_from_v2", str(path), stdout=io.StringIO())
+        from apps.calendar.models import Event
+        from apps.tasks.models import Task
+        self.assertEqual(set(Task.objects.values_list("title", "description")), {("Tom & Jerry <3", "a &amp; b")})
+        self.assertEqual(set(Event.objects.values_list("description", flat=True)), {"Join here (https://x.org/m)"})

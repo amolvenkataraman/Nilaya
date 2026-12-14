@@ -4,7 +4,6 @@ import datetime
 import uuid
 from typing import Literal, Optional
 
-import bleach
 from django.conf import settings
 from django.db import transaction
 from django.db.models import Q
@@ -13,6 +12,7 @@ from ninja import Field, Query, Router, Schema
 from ninja.errors import HttpError
 
 from nilaya import registry
+from nilaya.text import plain
 from nilaya.colours import HexColourOrEmpty
 
 from . import generators
@@ -277,9 +277,9 @@ def _apply(e, data, user):
             data.pop("name", None)  # required: null leaves it as it is
         for k in ("name", "location"):
             if k in data:
-                setattr(e, k, bleach.clean(data[k]) if data[k] else data[k])
+                setattr(e, k, plain(data[k]) if data[k] else data[k])
         if "description" in data:
-            e.description = bleach.clean(data["description"] or "")
+            e.description = plain(data["description"] or "")
         if data.get("category_id") is not None:
             c = Category.objects.filter(id=data["category_id"], owner_id=cal.owner_id).first()
             if c is None:
@@ -621,7 +621,7 @@ def add_attendee(request, event_id: str, payload: AttendeeIn):
     from django.utils import timezone
 
     e, original, _ = _attendee_event(request, event_id, editor=True)
-    a = Attendee(event=e, name=bleach.clean(payload.name), email=payload.email.strip(), rsvp=payload.rsvp,
+    a = Attendee(event=e, name=plain(payload.name), email=payload.email.strip(), rsvp=payload.rsvp,
                       is_organizer=payload.is_organizer)
     contact = None
     if payload.contact_ref:
@@ -666,7 +666,7 @@ def update_attendee(request, event_id: str, attendee_id: int, payload: AttendeeP
     a = get_object_or_404(Attendee, id=attendee_id, event=e)
     for k, v in payload.dict(exclude_unset=True).items():
         if v is not None:
-            setattr(a, k, bleach.clean(v) if k == "name" else v)
+            setattr(a, k, plain(v) if k == "name" else v)
     a.save()
     return _attendee_out(a)
 
