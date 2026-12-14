@@ -16,7 +16,7 @@ class Command(BaseCommand):
     help = "Make every screenshot's thumbnail again (monitors, device, size)."
 
     def handle(self, *args, **options):
-        shots = Screenshot.objects.select_related("album")
+        shots = Screenshot.objects.select_related("library")
         total = shots.count()
         for n, shot in enumerate(shots.iterator(chunk_size=BATCH), 1):
             shot.gen_thumbnail()

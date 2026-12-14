@@ -6,21 +6,21 @@ import { Icon } from '../../components/Icon'
 import { Avatar, Button, Dialog, DialogCancel, Input, useDebounced } from '../../components/ui'
 import { enabled } from '../../lib/apps'
 import { avatarSrc, usePeopleSearch } from '../contacts/api'
-import { keeper, type PhotoPerson, personName, useMergePeople, usePeople, useUpdatePerson } from './people'
+import { keeper, type FacePerson, personName, useMergePeople, usePeople, useUpdatePerson } from './people'
 import { peopleGrid, PersonTile } from './PersonTile'
 
 const LINKS = enabled('photos.contacts')
 const row =
   'flex w-full items-center gap-2 rounded-sm border-0 bg-transparent px-2 py-1.25 text-left text-sm text-fg hover:bg-hover disabled:opacity-60'
 
-export function NameDialog({ person, onClose }: { person: PhotoPerson; onClose: () => void }) {
+export function NameDialog({ person, onClose }: { person: FacePerson; onClose: () => void }) {
   const save = useUpdatePerson(person.id)
-  const [name, setName] = useState(person.contact_id ? '' : person.name)
+  const [name, setName] = useState(person.contact_ref ? '' : person.name)
   const q = useDebounced(name.trim(), 250)
   const contacts = usePeopleSearch(LINKS ? q : '')
   const done = { onSuccess: onClose }
   // A typed name replaces a contact link; with the integration off there's none to see, so a link is left alone.
-  const saveName = () => save.mutate({ name: name.trim(), ...(LINKS && { contact_id: null }) }, done)
+  const saveName = () => save.mutate({ name: name.trim(), ...(LINKS && { contact_ref: null }) }, done)
   return (
     <Dialog
       open
@@ -44,7 +44,7 @@ export function NameDialog({ person, onClose }: { person: PhotoPerson; onClose: 
           if (name.trim()) saveName()
         }}
       >
-        {person.contact_id && (
+        {person.contact_ref && (
           <p className="flex items-center gap-2 rounded-sm bg-surface-2 px-2.5 py-1.5 text-sm">
             <Icon name="link" size={14} className="text-muted" />
             <span className="min-w-0 flex-1 truncate">
@@ -53,7 +53,7 @@ export function NameDialog({ person, onClose }: { person: PhotoPerson; onClose: 
             <Button
               size="sm"
               variant="ghost"
-              onClick={() => save.mutate({ contact_id: null, name: person.name })}
+              onClick={() => save.mutate({ contact_ref: null, name: person.name })}
               disabled={save.isPending}
             >
               Unlink
@@ -81,7 +81,7 @@ export function NameDialog({ person, onClose }: { person: PhotoPerson; onClose: 
             ) : contacts.data?.items.length ? (
               contacts.data.items.map((c) => (
                 <li key={c.id}>
-                  <button type="button" className={row} disabled={save.isPending} onClick={() => save.mutate({ contact_id: c.id }, done)}>
+                  <button type="button" className={row} disabled={save.isPending} onClick={() => save.mutate({ contact_ref: c.id }, done)}>
                     <Avatar name={c.name} src={avatarSrc(c)} size={1.5} />
                     <span className="min-w-0 flex-1 truncate">{c.name}</span>
                     <span className="text-xs text-muted">Link contact</span>
@@ -177,9 +177,9 @@ export function MergeDialog({
   onClose,
   onMerged,
 }: {
-  people: PhotoPerson[]
+  people: FacePerson[]
   onClose: () => void
-  onMerged?: (kept: PhotoPerson) => void
+  onMerged?: (kept: FacePerson) => void
 }) {
   const merge = useMergePeople()
   const [kept, setKept] = useState(() => keeper(people).id)

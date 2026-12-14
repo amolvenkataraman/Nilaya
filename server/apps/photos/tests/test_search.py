@@ -9,7 +9,7 @@ from django.test import SimpleTestCase, TestCase
 from nilaya.users.models import User
 
 from apps.photos import search
-from apps.photos.models import PLANE_ALTITUDE_M, Album, Album_Subscriber, Photo
+from apps.photos.models import PLANE_ALTITUDE_M, Library, LibraryMember, Photo
 
 NOW = datetime.datetime(2026, 11, 7, 12, tzinfo=ZoneInfo("America/Toronto"))
 VOCAB = search.build_vocab(
@@ -66,13 +66,13 @@ class SearchApiTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("fay", password="pw")
         other = User.objects.create_user("gus", password="pw")
-        mine = Album.objects.create(name="Camera", owner=self.user, location="/tmp/a/")
-        theirs = Album.objects.create(name="Theirs", owner=other, location="/tmp/b/")
-        Album_Subscriber.objects.create(album=mine, user=self.user, subscribe_type=0)
-        Album_Subscriber.objects.create(album=theirs, user=other, subscribe_type=0)
+        mine = Library.objects.create(name="Camera", owner=self.user, path="/tmp/a/")
+        theirs = Library.objects.create(name="Theirs", owner=other, path="/tmp/b/")
+        LibraryMember.objects.create(library=mine, user=self.user, role="owner")
+        LibraryMember.objects.create(library=theirs, user=other, role="owner")
         when = datetime.datetime(2019, 7, 1, 12, tzinfo=datetime.timezone.utc)
         make = lambda album, name, **kw: Photo.objects.create(
-            owner=album.owner, album=album, filepath=name, orientation="1", date_taken=when, **kw)
+            owner=album.owner, library=album, filepath=name, orientation=1, date_taken=when, **kw)
         self.dog = make(mine, "dog.jpg", location_city="Waterloo", location_country="Canada", ai_index_info={"objects": [92]})
         self.cat = make(mine, "cat.jpg", location_city="Waterloo", location_country="Canada", ai_index_info={"objects": [139]})
         make(mine, "hidden.jpg", location_city="Waterloo", location_country="Canada", ai_index_info={"objects": [92]}, hidden=True)
@@ -92,8 +92,8 @@ class SearchApiTests(TestCase):
     def test_dates_are_the_users_days(self):
         """Days begin at 5 am: "yesterday" (and "6 november", any year) runs from 5 am to 5 am."""
         at = lambda d, h, m=0: datetime.datetime(2026, 11, d, h, m, tzinfo=ZoneInfo("America/Toronto"))  # noqa: E731
-        album = self.dog.album
-        _early, noon, late = (Photo.objects.create(owner=self.user, album=album, filepath=f"{n}.jpg", orientation="1",
+        album = self.dog.library
+        _early, noon, late = (Photo.objects.create(owner=self.user, library=album, filepath=f"{n}.jpg", orientation=1,
                                                   date_taken=t) for n, t in (("early", at(6, 2)), ("noon", at(6, 12)),
                                                                              ("late", at(7, 1, 30))))
         self.user.time_zone = "America/Toronto"
@@ -117,11 +117,11 @@ class WaterSearchScopeTests(TestCase):
         """Water matches are cached per searched set: "lake ontario phone library" first, then "lake ontario"."""
         from types import SimpleNamespace as NS
         user = User.objects.create_user("lea", password="pw")
-        libs = [Album.objects.create(name=n, owner=user, location=f"/tmp/{n}/") for n in ("Camera", "Phone")]
+        libs = [Library.objects.create(name=n, owner=user, path=f"/tmp/{n}/") for n in ("Camera", "Phone")]
         shore = []
         for lib in libs:
-            Album_Subscriber.objects.create(album=lib, user=user, subscribe_type=0)
-            shore.append(Photo.objects.create(owner=user, album=lib, filepath="s.jpg", orientation="1", latitude=43.63,
+            LibraryMember.objects.create(library=lib, user=user, role="owner")
+            shore.append(Photo.objects.create(owner=user, library=lib, filepath="s.jpg", orientation=1, latitude=43.63,
                                               longitude=-79.4, date_taken=datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC)))
         lake = {"id": "lake:ontario", "water": {"box": [43.1, -80, 44.5, -75.7], "ids": ["lake:ontario"], "near_km": 0.5}}
         on = NS(water=NS(place=NS(id="lake:ontario", kind=NS(value="water")), relation=NS(value="on"), distance_km=1),

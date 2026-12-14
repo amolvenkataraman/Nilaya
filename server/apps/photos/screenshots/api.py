@@ -28,17 +28,17 @@ router = Router(tags=["screenshots"])
 
 
 def libraries(user, kind=models.SCREENSHOTS, editable=False):
-    """The user's libraries of this kind (ids), through their subscriptions (Album_Subscriber.all_kinds: the
+    """The user's libraries of this kind (ids), through their memberships (LibraryMember.all_kinds: the
     default manager lists photo libraries only)."""
-    subs = models.Album_Subscriber.all_kinds.filter(user=user, album__kind=kind)
+    subs = models.LibraryMember.all_kinds.filter(user=user, library__kind=kind)
     if editable:
-        subs = subs.filter(subscribe_type__in=(0, 1))
-    return subs.values("album_id")
+        subs = subs.editing()
+    return subs.values("library_id")
 
 
 def shots(request, editable=False):
     """Every screenshot this request may see (hidden ones only in show-hidden mode)."""
-    qs = Screenshot.objects.filter(album_id__in=libraries(request.user, editable=editable))
+    qs = Screenshot.objects.filter(library_id__in=libraries(request.user, editable=editable))
     return hidden_mode.visible(qs, request)
 
 
@@ -52,7 +52,7 @@ class ScreenshotOut(Schema):
     aspect: float
     date_taken: Optional[datetime.datetime]
     video: bool
-    length: Optional[int]
+    duration_s: Optional[int]
     library_id: int
     library: str   # its screenshot library's name
     app: str       # from its name when the phone put the app there, or given by hand ("" for none)
@@ -68,16 +68,12 @@ class ScreenshotOut(Schema):
     resolve_aspect = staticmethod(PhotoOut.resolve_aspect)
 
     @staticmethod
-    def resolve_library_id(obj):
-        return obj.album_id
-
-    @staticmethod
     def resolve_library(obj):
-        return obj.album.name
+        return obj.library.name
 
     @staticmethod
     def resolve_device(obj):
-        return screens.DEVICE_NAMES.get(obj.device, "")
+        return obj.device
 
     @staticmethod
     def resolve_monitors(obj):
@@ -87,9 +83,6 @@ class ScreenshotOut(Schema):
     def resolve_monitor(obj):
         return (obj.monitors or {}).get("shown") or 0
 
-    @staticmethod
-    def resolve_size_kb(obj):
-        return obj.size
 
 
 class ScreenshotDetailOut(ScreenshotOut):
@@ -118,7 +111,7 @@ def list_screenshots(request, before: Optional[datetime.datetime] = None, before
     q: in the file name or the app."""
     qs = shots(request)
     if library:
-        qs = qs.filter(album_id=library)
+        qs = qs.filter(library_id=library)
     if app:
         qs = qs.filter(app=app)
     elif no_app:
@@ -126,7 +119,7 @@ def list_screenshots(request, before: Optional[datetime.datetime] = None, before
     if device == "monitors":
         qs = qs.filter(monitors__isnull=False)
     elif device:
-        qs = qs.filter(device=screens.DEVICE_CODES[device])
+        qs = qs.filter(device=device)
     if resolution:
         w, _, h = resolution.partition("x")
         if not (w.isdigit() and h.isdigit()):
@@ -171,13 +164,13 @@ class ShotSummaryOut(Schema):
 @router.get("/summary", response=ShotSummaryOut, summary="Counts: in all, per library, per app and per month; the review list")
 def summary(request):
     qs = shots(request)
-    counts = {r["album_id"]: r for r in qs.values("album_id").annotate(count=Count("id"), last=Max("date_taken"))
+    counts = {r["library_id"]: r for r in qs.values("library_id").annotate(count=Count("id"), last=Max("date_taken"))
               .order_by()}
-    editable = set(libraries(request.user, editable=True).values_list("album_id", flat=True))
+    editable = set(libraries(request.user, editable=True).values_list("library_id", flat=True))
     libs = [{"id": a.id, "name": a.name, "count": 0, "last": None, "editable": a.id in editable,
              **counts.get(a.id, {})}
-            for a in models.Album.objects.filter(id__in=libraries(request.user)).order_by("name")]
-    agg = qs.aggregate(n=Count("id"), videos=Count("id", filter=Q(video=True)), size=Sum("size_total"),
+            for a in models.Library.objects.filter(id__in=libraries(request.user)).order_by("name")]
+    agg = qs.aggregate(n=Count("id"), videos=Count("id", filter=Q(video=True)), size=Sum("size_total_kb"),
                        first=Min("date_taken"), last=Max("date_taken"))
     months = [{"name": r["m"].strftime("%Y-%m"), "count": r["c"]} for r in
               qs.exclude(date_taken=None).annotate(m=TruncMonth("date_taken", tzinfo=user_tz(request.user)))
@@ -185,8 +178,7 @@ def summary(request):
     apps = [{"name": r["app"], "count": r["c"], "last": r["last"]} for r in
             qs.exclude(app="").values("app").annotate(c=Count("id"), last=Max("date_taken")).order_by("-c", "app")]
     by_device = dict(qs.values_list("device").annotate(c=Count("id")).order_by())
-    devices = [{"name": name, "count": by_device[code]} for code, name in screens.DEVICE_NAMES.items()
-               if by_device.get(code)]
+    devices = [{"name": name, "count": by_device[name]} for name in screens.DEVICES_SHOWN if by_device.get(name)]
     if several := qs.filter(monitors__isnull=False).count():
         devices.append({"name": "monitors", "count": several})
     resolutions = [{"name": f"{r['width']}x{r['height']}", "count": r["c"]} for r in
@@ -199,7 +191,7 @@ def summary(request):
 
 @router.get("/{uuid:shot_id}", response=ScreenshotDetailOut, summary="One screenshot, with what's known about it")
 def screenshot(request, shot_id: uuid.UUID):
-    shot = shots(request).select_related("album").filter(id=shot_id).first()
+    shot = shots(request).select_related("library").filter(id=shot_id).first()
     if shot is None:
         raise HttpError(404, "Not found")
     return shot
@@ -209,7 +201,7 @@ def screenshot(request, shot_id: uuid.UUID):
 def delete(request, payload: IdsIn):
     if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Deleting screenshots needs a signed-in browser session")
-    items = list(shots(request, editable=True).filter(id__in=payload.ids).select_related("album"))
+    items = list(shots(request, editable=True).filter(id__in=payload.ids).select_related("library"))
     indeximg.delete_photos(items)
     return {"deleted": len(items)}
 
@@ -224,7 +216,7 @@ class ShotAppIn(Schema):
 def set_app(request, payload: ShotAppIn):
     app = " ".join(payload.app.split())  # no stray or doubled spaces: "Chrome " and "Chrome" are one app
     if app:  # and "chrome" is the account's "Chrome", when it has one
-        same = list(Screenshot.objects.filter(album_id__in=libraries(request.user), app__iexact=app)
+        same = list(Screenshot.objects.filter(library_id__in=libraries(request.user), app__iexact=app)
                     .values_list("app", flat=True).distinct().order_by())
         app = app if app in same else next(iter(same), app)
     changed = shots(request, editable=True).filter(id__in=payload.ids).exclude(app=app).update(app=app)
@@ -256,7 +248,7 @@ class ShotHideIn(Schema):
 @router.post("/hide", summary="Hide or unhide screenshots (shown only in show-hidden mode, like hidden photos)")
 def hide(request, payload: ShotHideIn):
     changed = Screenshot.objects.filter(hidden_mode.controls(request.user), id__in=payload.ids,
-                                        album_id__in=libraries(request.user)) \
+                                        library_id__in=libraries(request.user)) \
         .exclude(hidden=payload.hidden).update(hidden=payload.hidden)
     return {"changed": changed}
 
@@ -266,9 +258,9 @@ def hide(request, payload: ShotHideIn):
 
 def _routed(user):
     """Photos the user may move to screenshots: in a photo library they own or edit that sends its screenshots to a
-    screenshot library they own or edit (Album.screenshots_to). Libraries that send them nowhere have no review."""
-    return models.Photo.objects.filter(album_id__in=libraries(user, models.PHOTOS, editable=True),
-                                       album__screenshots_to__in=libraries(user, editable=True))
+    screenshot library they own or edit (Library.screenshots_to). Libraries that send them nowhere have no review."""
+    return models.Photo.objects.filter(library_id__in=libraries(user, models.PHOTOS, editable=True),
+                                       library__screenshots_to__in=libraries(user, editable=True))
 
 
 def _review(user):
@@ -304,15 +296,15 @@ class CandidateOut(PhotoOut):
 @router.get("/review", response=list[CandidateOut],
             summary="Photos that may be screenshots (medium signals), waiting for you to move them or keep them")
 def review(request, limit: int = 200):
-    qs = _review(request.user).select_related("album", "screenshot_review")
+    qs = _review(request.user).select_related("library", "screenshot_review")
     return list(qs.order_by("-date_taken")[:max(1, min(limit, 500))])
 
 
 @router.post("/review/move", summary="Move photos (from the review list, or any in a library that sends its "
                                      "screenshots somewhere) to the screenshot library their library sends them to")
 def move_to_screenshots(request, payload: IdsIn):
-    items = list(_routed(request.user).filter(id__in=payload.ids).select_related("album__screenshots_to"))
-    out = _move(_grouped(items, lambda p: p.album.screenshots_to))
+    items = list(_routed(request.user).filter(id__in=payload.ids).select_related("library__screenshots_to"))
+    out = _move(_grouped(items, lambda p: p.library.screenshots_to))
     found = {str(p.id) for p in items}
     out["failed"] |= {str(i): "Its library doesn't send screenshots to one of yours"
                       for i in payload.ids if str(i) not in found}
@@ -321,7 +313,7 @@ def move_to_screenshots(request, payload: IdsIn):
 
 @router.post("/review/keep", summary="Keep these as photos: they leave the review list for good")
 def keep(request, payload: IdsIn):
-    mine = models.Photo.objects.filter(album_id__in=libraries(request.user, models.PHOTOS, editable=True),
+    mine = models.Photo.objects.filter(library_id__in=libraries(request.user, models.PHOTOS, editable=True),
                                        id__in=payload.ids)
     return {"kept": keep_as_photos(mine.values("id"))}
 
@@ -334,11 +326,11 @@ class MoveBackIn(IdsIn):
 
 @router.post("/move-to-photos", summary="Move screenshots to a photo library (they become photos)")
 def move_to_photos(request, payload: MoveBackIn):
-    libs = models.Album.objects.filter(id__in=libraries(request.user, models.PHOTOS, editable=True)).order_by("id")
+    libs = models.Library.objects.filter(id__in=libraries(request.user, models.PHOTOS, editable=True)).order_by("id")
     chosen = libs.filter(id=payload.library_id).first() if payload.library_id else None
     if (payload.library_id and chosen is None) or not libs.exists():
         raise HttpError(400, "No photo library of yours to move them to")
-    items = list(shots(request, editable=True).filter(id__in=payload.ids).select_related("album"))
+    items = list(shots(request, editable=True).filter(id__in=payload.ids).select_related("library"))
     groups = [(chosen or libs.filter(screenshots_to=source).first() or libs.first(), group)
-              for source, group in _grouped(items, lambda s: s.album)]
+              for source, group in _grouped(items, lambda s: s.library)]
     return _move(groups)

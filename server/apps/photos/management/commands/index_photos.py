@@ -126,7 +126,7 @@ class Command(BaseCommand):
                 if "faces" in steps:
                     todo |= faces.not_done()
                 qs = qs.filter(todo)
-            photos = list(qs.select_related("album").iterator(chunk_size=200))
+            photos = list(qs.select_related("library").iterator(chunk_size=200))
             self.stdout.write(f"Running {' and '.join(steps)} on up to {len(photos)} photo(s)...\n"
                               f"  (slow on CPU: ~0.5 s/photo per core)")
             failed = pipeline.run(photos, steps, force=force, delay=sleep)

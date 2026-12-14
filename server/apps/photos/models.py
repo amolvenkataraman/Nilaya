@@ -1,28 +1,31 @@
 import datetime
 import os
 import uuid
-from django.db import models, connection
-from django.contrib.postgres.indexes import GinIndex
-from nilaya.users.models import *
-from django.conf import settings
 
-from nilaya import registry
-from nilaya.colours import validate_hex
+from django.conf import settings
+from django.contrib.postgres.indexes import GinIndex
+from django.db import connection, models
+from django.utils import timezone
+
 from apps.photos import signed
 from apps.photos.photofile import EXIF_FIELDS, PhotoFile
-
-
-def parse_album_path(instance, filename):
-    return f"photos/album/{instance.id}/{filename}"
-
+from nilaya import registry
+from nilaya.colours import validate_hex
+from nilaya.sdk.models import Member, uuid_pk
+from nilaya.users.models import User
 
 # What a library holds. Screenshots live in libraries of their own and never show next to photos: each item's kind
 # is copied from its library (Photo.kind), and the default managers below return photos and photo libraries only,
 # so every photo page, count, map and album leaves screenshots out without having to remember to
 # (photos/screenshots/, photos/test_screenshots_leak.py).
-PHOTOS, SCREENSHOTS = "photos", "screenshots"
-PHOTO, SCREENSHOT = 0, 1  # Photo.kind
+PHOTOS, SCREENSHOTS = "photos", "screenshots"  # Library.kind
+PHOTO, SCREENSHOT = "photo", "screenshot"  # Photo.kind
 KIND_OF_LIBRARY = {PHOTOS: PHOTO, SCREENSHOTS: SCREENSHOT}
+
+# Roles of library and album members. Owners and editors change what's in it (ingest, hide, delete, add photos to
+# an album); viewers only see it.
+ROLES = ("owner", "editor", "viewer")
+EDITORS = ("owner", "editor")
 
 
 class PhotosOnly(models.Manager):
@@ -33,22 +36,25 @@ class PhotosOnly(models.Manager):
         return super().get_queryset().filter(kind=PHOTO)
 
 
-class PhotoLibrariesOnly(models.Manager):
-    """Album_Subscriber.objects: subscriptions to photo libraries only, so a screenshot library is never listed
+class MemberQuerySet(models.QuerySet):
+    def editing(self):
+        """The rows of members who may change the library's (or album's) photos: owners and editors."""
+        return self.filter(role__in=EDITORS)
+
+
+class PhotoLibrariesOnly(models.Manager.from_queryset(MemberQuerySet)):
+    """LibraryMember.objects: memberships of photo libraries only, so a screenshot library is never listed
     with the photo libraries (Sources, Storage, search's library names, the hidden-photo rules)."""
 
     def get_queryset(self):
-        return super().get_queryset().filter(album__kind=PHOTOS)
+        return super().get_queryset().filter(library__kind=PHOTOS)
 
 
-class Album(models.Model):
+class Library(models.Model):
+    """A folder of photos (or screenshots) on the server, with an Ingest folder that new files arrive in."""
     name = models.CharField(max_length=64)
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='album_owner')
-    parent_album = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='child_albums')
-    oldestdate = models.DateTimeField(null=True, blank=True)
-    newestdate = models.DateTimeField(null=True, blank=True)
-    picture = models.ImageField(upload_to=parse_album_path, null=True, blank=True)
-    location = models.CharField(max_length=128, unique=True)  # two libraries never share a folder (or an Ingest)
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photo_libraries')
+    path = models.CharField(max_length=128, unique=True)  # two libraries never share a folder (or an Ingest)
     split = models.BooleanField(default=True) # Whether photos are split in different folders by year and month
     kind = models.CharField(max_length=16, default=PHOTOS, choices=((PHOTOS, "Photos"), (SCREENSHOTS, "Screenshots")))
     # A photo library's "screenshots go to": screenshots arriving in its Ingest are filed in this screenshot library
@@ -58,6 +64,9 @@ class Album(models.Model):
     # Faces are looked for in its photos and videos (Photos › People). Off: none are, and its faces are deleted.
     faces = models.BooleanField(default=True)
 
+    class Meta:
+        verbose_name_plural = "libraries"
+
     def __str__(self):
         return f"{self.name} [{self.owner.username}]"
 
@@ -65,33 +74,38 @@ class Album(models.Model):
     def photo_kind(self):
         return KIND_OF_LIBRARY[self.kind]
 
-class Album_Subscriber(models.Model):
-    album = models.ForeignKey(Album, on_delete=models.CASCADE, related_name='users_subscribed')
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='album_subscribed')
-    subscribe_type = models.PositiveSmallIntegerField(choices=(
-        (0, 'Owner'),
-        (1, 'Editor'),
-        (2, 'Viewer'),
-    ), default=2)
-    visible = models.BooleanField(default=True)
+
+class LibraryMember(Member):
+    """Someone's access to a library: its owner, editors (who ingest, hide and delete) and viewers. `visible`: shown
+    in their timeline and stats (Sources)."""
+    library = models.ForeignKey(Library, on_delete=models.CASCADE, related_name='members')
+    role = models.CharField(max_length=12, choices=tuple((r, r.capitalize()) for r in ROLES), default='viewer')
 
     objects = PhotoLibrariesOnly()
-    all_kinds = models.Manager()
+    all_kinds = MemberQuerySet.as_manager()
 
     class Meta:
-        ordering = ['album_id']
+        ordering = ['library_id']
         base_manager_name = "all_kinds"
+        constraints = [models.UniqueConstraint(fields=['library', 'user'], name='photos_library_member_uniq')]
 
     def __str__(self):
-        return f"{self.user.username} subscribed to {self.album.name}"
+        return f"{self.user.username} subscribed to {self.library.name}"
+
+    @property
+    def can_edit(self):
+        return self.role in EDITORS
+
 
 class Photo(PhotoFile, models.Model):
+    # Random (uuid4), not time-ordered: _random_pick (api_common) relies on ids spread evenly over the UUID space.
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, verbose_name='ID')
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photo_owner')
-    album = models.ForeignKey(Album, on_delete=models.PROTECT, related_name='photo_album')
-    filepath = models.CharField(max_length=128)
-    raw_filepath = models.CharField(max_length=128, null=True, blank=True)
-    orig_filepath = models.CharField(max_length=128, null=True, blank=True)
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photos')  # who imported it
+    library = models.ForeignKey(Library, on_delete=models.PROTECT, related_name='photos')
+    # Relative to its library's path.
+    filepath = models.CharField(max_length=512)
+    raw_filepath = models.CharField(max_length=512, null=True, blank=True)
+    orig_filepath = models.CharField(max_length=512, null=True, blank=True)
     thumbnail_hash = models.CharField(max_length=32, null=True, blank=True)
     photo_hash = models.CharField(max_length=32, null=True, blank=True)
 
@@ -102,7 +116,7 @@ class Photo(PhotoFile, models.Model):
     # Bumped each time an existing thumbnail is made again (e.g. fix_orientation), so its URL changes and the
     # thumbnail can be cached forever (photos/signed.py adds it as ?v=). 0: made once.
     thumb_version = models.PositiveIntegerField(default=0)
-    main_color = models.CharField(null=True, blank=True, max_length=7, validators=[validate_hex])
+    colour = models.CharField(max_length=7, blank=True, default='', validators=[validate_hex])  # its thumbnail's average
 
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
@@ -113,26 +127,24 @@ class Photo(PhotoFile, models.Model):
     location_admin1 = models.CharField(max_length=128, null=True, blank=True)
     location_country = models.CharField(max_length=32, null=True, blank=True)
     
-    orientation = models.CharField(max_length=32)
+    orientation = models.PositiveSmallIntegerField(null=True, blank=True)  # EXIF orientation, 1-8 (photos only)
     date_taken = models.DateTimeField(auto_now=False, null=True, blank=True)
 
     video = models.BooleanField(default=False)
-    length = models.IntegerField(null=True, blank=True)
+    duration_s = models.IntegerField(null=True, blank=True)  # a video's
     framerate = models.IntegerField(null=True, blank=True)
     mimetype = models.CharField(max_length=32, null=True, blank=True)
     megapixels = models.FloatField(null=True, blank=True)
     bitrate = models.IntegerField(null=True, blank=True)
-    size = models.IntegerField(null=True, blank=True)
-    size_total = models.IntegerField(null=True, blank=True)
+    size_kb = models.IntegerField(null=True, blank=True)  # the file the app shows
+    size_total_kb = models.IntegerField(null=True, blank=True)  # with its original and RAW
 
     camera_make = models.CharField(max_length=32, null=True, blank=True)
     camera_model = models.CharField(max_length=32, null=True, blank=True)
     # Every plain EXIF tag the photo carries, by tag name ({"ExposureTime": "0.05", "FNumber": "1.8", ...}), as
     # text. The camera details the API shows (exposure, f-number, ISO...) are read from it (EXIF_FIELDS).
-    photo_exif_tags = models.JSONField(default=dict, blank=True)
+    exif = models.JSONField(default=dict, blank=True)
 
-    # last_ai_processed = models.DateTimeField(auto_now=False, null=True, blank=True)
-    metadata = models.JSONField(default=dict, null=True, blank=True)
     ai_index_info = models.JSONField(default=dict, null=True, blank=True)
     file_not_available = models.BooleanField(default=False)
     hidden = models.BooleanField(default=False, db_index=True, help_text="Hidden from everyone; the owner sees it only in show-hidden mode")
@@ -141,13 +153,14 @@ class Photo(PhotoFile, models.Model):
     md5_hash = models.CharField(max_length=32, null=True, blank=True, help_text="MD5 of the file bytes — exact duplicate detection")
     # blur_score is stored in ai_index_info["blur_score"] (AI-derived, no column needed)
     # PHOTO or SCREENSHOT: always its library's kind (set from it when the row is made, and by moves between kinds).
-    kind = models.PositiveSmallIntegerField(default=PHOTO, choices=((PHOTO, "Photo"), (SCREENSHOT, "Screenshot")))
+    kind = models.CharField(max_length=10, default=PHOTO, choices=((PHOTO, "Photo"), (SCREENSHOT, "Screenshot")))
     # Screenshots only (photos/screenshots): the app it was taken in (from its name when the phone put it there, or
-    # given by hand), the kind of device whose screen it is (screens.device: 0 unknown, 1 phone, 2 tablet,
-    # 3 computer), and for a capture of several monitors {"boxes": [[x, y, w, h] in 1/10000ths, ...], "shown": the
+    # given by hand), the kind of device whose screen it is (screens.device: phone, tablet, computer; '' unknown),
+    # and for a capture of several monitors {"boxes": [[x, y, w, h] in 1/10000ths, ...], "shown": the
     # one its tile shows, len(boxes) for all of it} (screens.read_monitors). Kept as they were if it becomes a photo.
     app = models.CharField(max_length=64, blank=True, default="", db_index=True)
-    device = models.PositiveSmallIntegerField(default=0)
+    device = models.CharField(max_length=8, blank=True, default='', choices=(
+        ('', 'Unknown'), ('phone', 'Phone'), ('tablet', 'Tablet'), ('computer', 'Computer')))
     monitors = models.JSONField(null=True, blank=True)
 
     objects = PhotosOnly()
@@ -171,12 +184,11 @@ class Photo(PhotoFile, models.Model):
 
     # Text read from the files (and placewise's names for their GPS): cut to fit their columns. Postgres refuses a
     # longer value (a camera with a 40-character model name would fail its photo's ingest); SQLite would store it.
-    FILE_TEXT = ("camera_make", "camera_model", "mimetype", "orientation", "location_city", "location_admin1",
-                 "location_country")
+    FILE_TEXT = ("camera_make", "camera_model", "mimetype", "location_city", "location_admin1", "location_country")
 
     def save(self, *args, **kwargs):
-        if self._state.adding and self.album_id:
-            self.kind = self.album.photo_kind  # a screenshot can't be made a photo by forgetting to say so
+        if self._state.adding and self.library_id:
+            self.kind = self.library.photo_kind  # a screenshot can't be made a photo by forgetting to say so
         for name in self.FILE_TEXT:
             value, limit = getattr(self, name), self._meta.get_field(name).max_length
             if value is not None and len(str(value)) > limit:
@@ -201,31 +213,31 @@ class Photo(PhotoFile, models.Model):
 
     @property
     def has_raw(self):
-        if self.raw_filepath and self.album and self.album.location:
+        if self.raw_filepath and self.library and self.library.path:
             try:
-                return os.path.exists(os.path.join(self.album.location, self.raw_filepath))
+                return os.path.exists(os.path.join(self.library.path, self.raw_filepath))
             except Exception:
                 pass
         return False
 
     @property
     def has_orig(self):
-        if self.orig_filepath and self.album and self.album.location:
+        if self.orig_filepath and self.library and self.library.path:
             try:
-                return os.path.exists(os.path.join(self.album.location, self.orig_filepath))
+                return os.path.exists(os.path.join(self.library.path, self.orig_filepath))
             except Exception:
                 pass
         return False
 
     def get_path(self):
-        return str(self.album.location.replace(settings.PHOTOS_ROOT, "") + self.filepath)
+        return str(self.library.path.replace(settings.PHOTOS_ROOT, "") + self.filepath)
 
     def get_filepath(self):
-        return str(self.album.location + self.filepath)
+        return str(self.library.path + self.filepath)
 
-    def exif(self, field):
-        """A camera detail by its API name ("fnumber"), from photo_exif_tags; None when the photo has none."""
-        return (self.photo_exif_tags or {}).get(EXIF_FIELDS[field])
+    def camera_detail(self, field):
+        """A camera detail by its API name ("fnumber"), from exif; None when the photo has none."""
+        return (self.exif or {}).get(EXIF_FIELDS[field])
 
     def calculate_megapixels(self):
         if not self.video and self.width and self.height:
@@ -279,33 +291,43 @@ class Photo(PhotoFile, models.Model):
         return (max(1000, MONITORS["thumb_px"] * monitors), 480)
 
 
-class ShareAlbum(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False, verbose_name='ID')
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='sharealbum_owner')
+class Album(models.Model):
+    """A shared album: photos picked from libraries, shown to its members, or to anyone with the link when public."""
+    id = uuid_pk()
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='photo_albums')
     name = models.CharField(max_length=64)
     description = models.TextField(null=True, blank=True)
     public = models.BooleanField(default=False)
-    cover_photo = models.ForeignKey(Photo, on_delete=models.SET_NULL, null=True, blank=True, related_name='cover_for_albums')
+    cover_photo = models.ForeignKey(Photo, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
 
     def __str__(self):
-        return f"ShareAlbum {self.name} [{self.owner.username}]"
+        return f"Album {self.name} [{self.owner.username}]"
 
-class ShareAlbum_Photo(models.Model):
-    sharealbum = models.ForeignKey(ShareAlbum, on_delete=models.CASCADE, related_name='sharealbum_photos')
-    photo = models.ForeignKey(Photo, on_delete=models.CASCADE, related_name='photo_in_sharealbum')
+
+class AlbumPhoto(models.Model):
+    album = models.ForeignKey(Album, on_delete=models.CASCADE, related_name='entries')
+    photo = models.ForeignKey(Photo, on_delete=models.CASCADE, related_name='album_entries')
+    added_at = models.DateTimeField(default=timezone.now)
+    position = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['album', 'photo'], name='photos_album_photo_uniq')]
 
     def __str__(self):
-        return f"Photo {self.photo.id} in ShareAlbum {self.sharealbum.name}"
+        return f"Photo {self.photo_id} in album {self.album.name}"
 
-class ShareAlbum_Subscriber(models.Model):
-    album = models.ForeignKey(ShareAlbum, on_delete=models.CASCADE, related_name='sharealbum_users_subscribed')
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='sharealbum_subscribed')
-    subscribe_type = models.PositiveSmallIntegerField(choices=(
-        (0, 'Owner'),
-        (1, 'Editor'),
-        (2, 'Viewer'),
-    ), default=2)
-    visible = models.BooleanField(default=True)
+
+class AlbumMember(Member):
+    """Someone an album is shared with: editors add and remove photos, viewers look. Its owner has a row too."""
+    album = models.ForeignKey(Album, on_delete=models.CASCADE, related_name='members')
+    role = models.CharField(max_length=12, choices=tuple((r, r.capitalize()) for r in ROLES), default='viewer')
+
+    objects = MemberQuerySet.as_manager()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['album', 'user'], name='photos_album_member_uniq')]
 
     def __str__(self):
         return f"{self.user.username} subscribed to {self.album.name}"
@@ -314,7 +336,7 @@ class ShareAlbum_Subscriber(models.Model):
 class Face(models.Model):
     """A face found in a photo (photos/AI/faces.py): where it is and what the recognizer made of it, never who it
     is. One row per face, shared by every account that can see the photo; names are per account (FaceAssignment).
-    Only kept while the photo's library has face scanning on (Album.faces; photos/people.py)."""
+    Only kept while the photo's library has face scanning on (Library.faces; photos/people.py)."""
     photo = models.ForeignKey(Photo, on_delete=models.CASCADE, related_name="faces")
     frame = models.PositiveIntegerField(null=True, blank=True)  # a video's: the frame it was found in; a photo's: null
     # The box in the upright photo (or frame), in 1/10000ths of its width and height: the thumbnail's too, so a
@@ -329,12 +351,13 @@ class Face(models.Model):
     quality = models.PositiveSmallIntegerField()  # sharpness of the aligned face (Laplacian variance, capped)
 
 
-class Person(models.Model):
+class FacePerson(models.Model):
     """Someone in one account's photos: a group of faces (FaceAssignment), named by the account or by linking one
     of its own contacts. Never shared with other accounts, nor through shared albums or links."""
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
-    contact = models.ForeignKey("contacts.Contact", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
-    name = models.CharField(max_length=128, blank=True)  # the linked contact's name wins (Person.linked)
+    # One of the owner's Contacts contacts (no foreign key: photos/receivers.py clears or moves it).
+    contact_ref = models.UUIDField(null=True, blank=True, db_index=True)
+    name = models.CharField(max_length=128, blank=True)  # the linked contact's name wins (FacePerson.label)
     cover = models.ForeignKey(Face, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     cover_chosen = models.BooleanField(default=False)  # picked by the account: kept; else the best face (people.refresh)
     hidden = models.BooleanField(default=False)  # left off the People page (strangers), still gets their faces
@@ -344,32 +367,58 @@ class Person(models.Model):
 
     @property
     def linked(self):
-        """The linked contact, while the photos.contacts integration is on; else None (the link is kept)."""
-        return self.contact if self.contact_id and registry.on("photos.contacts") else None
+        """The linked contact's id, while the photos.contacts integration is on; else None (the link is kept)."""
+        return self.contact_ref if self.contact_ref and registry.on("photos.contacts") else None
+
+    @property
+    def contact(self):
+        """The linked contact (its name fields, from Contacts), while the photos.contacts integration is on; else
+        None. Lists look theirs up at once first (with_contacts); one person alone looks its own up."""
+        if not self.linked:
+            return None
+        if getattr(self, "_contact_of", None) != self.contact_ref:  # not looked up yet, or linked to another since
+            with_contacts([self])
+        return self._contact
 
     @property
     def label(self):
-        contact = self.linked
-        return (contact.name if contact else self.name) or ""
+        """The linked contact's name, else its own; "" when unnamed."""
+        return (self.contact.name if self.contact else self.name) or ""
+
+
+def with_contacts(persons):
+    """Look up the linked contacts of these people (FacePerson.contact) in one query per owner. Returns them."""
+    from apps.contacts.service import named
+    owners = {}
+    for person in persons:
+        if person.linked:
+            owners.setdefault(person.owner_id, set()).add(person.contact_ref)
+    found = {}
+    for owner_id, refs in owners.items():
+        found.update(named(owner_id, refs))
+    for person in persons:
+        if person.linked:
+            person._contact, person._contact_of = found.get(person.contact_ref), person.contact_ref
+    return persons
 
 
 class FaceAssignment(models.Model):
-    """Who a face is, for one account: put there by clustering (auto), confirmed by the account, or rejected
+    """Who a face is, for one account (`user`): put there by clustering (auto), confirmed by the account, or rejected
     ("not this person": the face is never given to anyone again by clustering); or hidden (no person: nobody,
     left out of People and the info panel, never grouped) until the account shows it again."""
-    AUTO, CONFIRMED, REJECTED, HIDDEN = 0, 1, 2, 3
-    account = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
+    AUTO, CONFIRMED, REJECTED, HIDDEN = "auto", "confirmed", "rejected", "hidden"
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
     face = models.ForeignKey(Face, on_delete=models.CASCADE, related_name="assignments")
-    person = models.ForeignKey(Person, on_delete=models.CASCADE, null=True, related_name="assignments")
-    source = models.PositiveSmallIntegerField(choices=((AUTO, "auto"), (CONFIRMED, "confirmed"), (REJECTED, "rejected"),
-                                                       (HIDDEN, "hidden")))
+    person = models.ForeignKey(FacePerson, on_delete=models.CASCADE, null=True, related_name="assignments")
+    source = models.CharField(max_length=9, choices=((AUTO, "Auto"), (CONFIRMED, "Confirmed"), (REJECTED, "Rejected"),
+                                                     (HIDDEN, "Hidden")))
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["account", "face"], name="face_assignment_once")]
+        constraints = [models.UniqueConstraint(fields=["user", "face"], name="face_assignment_once")]
 
 
 class PhotoLocationCache(models.Model):
-    album_id = models.IntegerField()
+    library_id = models.IntegerField()
     lat = models.FloatField()
     lng = models.FloatField()
     on_plane = models.BooleanField()
@@ -379,15 +428,15 @@ class PhotoLocationCache(models.Model):
     class Meta:
         managed = False  # 🔴 VERY IMPORTANT
         db_table = 'photos_photo_location_cache'
-        unique_together = ['album_id', 'lat', 'lng', 'on_plane', 'dt_year', 'cnt']
+        unique_together = ['library_id', 'lat', 'lng', 'on_plane', 'dt_year', 'cnt']
 
 class PhotoDaily(models.Model):
-    """Per library album and local day: counts, sizes, video length (hidden photos left out).
-    A materialized view on Postgres (migration 0026), a plain view on SQLite. Days are in settings.TIME_ZONE and
-    begin at DAY_OFFSET past midnight (migration 0036), the default day start in users.preferences."""
+    """Per library and local day: counts, sizes, video length (hidden photos left out).
+    A materialized view on Postgres, a plain view on SQLite (sql/daily.*.sql). Days are in settings.TIME_ZONE and
+    begin at DAY_OFFSET past midnight, the default day start in users.preferences."""
     DAY_OFFSET = datetime.timedelta(hours=5)
     id = models.CharField(max_length=40, primary_key=True)
-    album_id = models.IntegerField()
+    library_id = models.IntegerField()
     day = models.DateField()
     photos = models.IntegerField()
     videos = models.IntegerField()
@@ -411,7 +460,7 @@ MATVIEWS = ('photos_photo_location_cache', 'photos_photo_daily')
 
 
 def refresh_photo_matviews(views=MATVIEWS):
-    """Refresh the photo materialized views (migrations 0025, 0026) after ingest or hiding.
+    """Refresh the photo materialized views (sql/) after ingest or hiding.
     CONCURRENTLY keeps them readable while refreshing. SQLite uses plain views: nothing to do.
     Each refresh re-reads the whole photo table, so pass only the views a change can affect.
     For changes made in a request, use photos.cache.schedule_matview_refresh (coalesced, in Celery)."""
@@ -431,6 +480,5 @@ def refresh_photo_matviews(views=MATVIEWS):
                 cursor.execute(f'REFRESH MATERIALIZED VIEW {view};')
 
 
-refresh_photo_location_cache = refresh_photo_matviews  # old name, still used by ingest code
 
 from apps.photos.screenshots.models import Screenshot, ScreenshotCandidate  # noqa: E402,F401  (registers them)

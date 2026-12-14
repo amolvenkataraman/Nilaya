@@ -36,7 +36,7 @@ function Card({ c, busy, onMove, onKeep }: { c: Candidate; busy: boolean; onMove
         {c.video && (
           <span className={videoBadge}>
             <Icon name="play" size={10} />
-            {fmtDuration(c.length)}
+            {fmtDuration(c.duration_s)}
           </span>
         )}
       </Link>

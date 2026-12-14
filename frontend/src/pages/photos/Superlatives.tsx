@@ -146,7 +146,7 @@ function metricOf(p: RankedItem, m: Metric): { value: string; sub: string } {
   const opt = fmtBytes(p.size_kb)
   const tot = fmtBytes(p.size_total_kb)
   const gap = Math.max(0, p.size_total_kb - p.size_kb)
-  if (m === 'length') return { value: fmtDuration(p.length_s) || '0:00', sub: tot }
+  if (m === 'length') return { value: fmtDuration(p.duration_s) || '0:00', sub: tot }
   if (m === 'mp')
     return { value: p.megapixels ? `${p.megapixels.toFixed(1)} MP` : '—', sub: p.width && p.height ? `${p.width} × ${p.height}` : tot }
   if (m === 'overhead') return { value: fmtBytes(gap), sub: `${opt} → ${tot}` }
@@ -164,14 +164,14 @@ const asPhoto = (p: RankedItem): Photo => ({
   aspect: p.width && p.height ? p.width / p.height : 1,
   date_taken: p.date_taken,
   video: p.video,
-  length: p.length_s,
+  duration_s: p.duration_s,
   city: null,
   state: null,
   country: null,
   lat: null,
   lon: null,
   camera: null,
-  album_id: 0,
+  library_id: 0,
   size_kb: p.size_kb,
   size_total_kb: p.size_total_kb,
   megapixels: p.megapixels,
@@ -320,7 +320,7 @@ const ItemRow = memo(function ItemRow({
         {p.video && (
           <span className="absolute right-0.5 bottom-0.5 inline-flex items-center gap-0.5 rounded-full bg-black/55 px-1 py-px text-3xs font-semibold text-white tabular-nums [&_svg]:fill-current [&_svg]:stroke-none">
             <Icon name="play" size={10} />
-            {p.length_s ? fmtDuration(p.length_s) : ''}
+            {p.duration_s ? fmtDuration(p.duration_s) : ''}
           </span>
         )}
       </button>

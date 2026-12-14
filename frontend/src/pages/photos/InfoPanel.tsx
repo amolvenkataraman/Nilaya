@@ -142,12 +142,12 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
         </>,
         'file',
       )}
-      {d.video && (d.length || d.framerate || d.bitrate)
+      {d.video && (d.duration_s || d.framerate || d.bitrate)
         ? row(
             'play',
             <div className="tabular-nums">
               {[
-                d.length ? fmtDuration(d.length) : '',
+                d.duration_s ? fmtDuration(d.duration_s) : '',
                 d.framerate ? `${Math.round(d.framerate)} fps` : '',
                 d.bitrate ? `${(d.bitrate / 1e6).toFixed(1)} Mbps` : '',
               ]

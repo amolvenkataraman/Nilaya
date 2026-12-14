@@ -21,7 +21,7 @@ from . import cache as photo_cache
 from . import hidden as hidden_mode
 from . import search
 from .days import photo_day
-from .models import BROKEN_GPS, Album_Subscriber, Person, Photo, ShareAlbum, ShareAlbum_Photo
+from .models import BROKEN_GPS, Album, AlbumPhoto, FacePerson, LibraryMember, Photo, with_contacts
 
 router = Router(tags=["photos"])
 
@@ -74,11 +74,11 @@ def vocab(request):
 
 
 def names(request):
-    albums = (ShareAlbum.objects.filter(Q(owner=request.user) | Q(sharealbum_users_subscribed__user=request.user))
+    albums = (Album.objects.filter(Q(owner=request.user) | Q(members__user=request.user))
               .distinct().values_list("id", "name"))
-    libs = Album_Subscriber.objects.filter(user=request.user).values_list("album_id", "album__name")
-    people = Person.objects.filter(owner=request.user).exclude(name="", contact=None).select_related("contact")
-    found = [(p.id, p.label, [p.linked.first_name, p.linked.nickname] if p.linked else []) for p in people if p.label]
+    libs = LibraryMember.objects.filter(user=request.user).values_list("library_id", "library__name")
+    people = with_contacts(list(FacePerson.objects.filter(owner=request.user).exclude(name="", contact_ref=None)))
+    found = [(p.id, p.label, [p.contact.first_name, p.contact.nickname] if p.contact else []) for p in people if p.label]
     return search.names_vocab(list(albums), list(libs), found)
 
 
@@ -94,9 +94,9 @@ def base_queryset(request, terms):
     a named shared album (its photos, from any library)."""
     from .api_v2 import library
     libs, albums = _named(terms)
-    qs = library(request.user, request).filter(album_id__in=libs) if libs else None
+    qs = library(request.user, request).filter(library_id__in=libs) if libs else None
     if albums:
-        inside = Q(id__in=ShareAlbum_Photo.objects.filter(sharealbum_id__in=albums).values("photo_id"))
+        inside = Q(id__in=AlbumPhoto.objects.filter(album_id__in=albums).values("photo_id"))
         qs = qs.filter(inside) if qs is not None else hidden_mode.visible(Photo.objects.filter(inside), request)
     return qs if qs is not None else library(request.user, request, listing=True)
 

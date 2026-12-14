@@ -8,7 +8,7 @@ import { Button, buttonClass, chipClass, Menu, MenuItem, pageClass, PageHead, Se
 import { plural } from '../../lib/format'
 import { PersonFace } from './FaceThumb'
 import { FacesReview } from './FacesReview'
-import { PEOPLE, type PhotoPerson, personName, usePeople, useUpdatePerson } from './people'
+import { PEOPLE, type FacePerson, personName, usePeople, useUpdatePerson } from './people'
 import { MergeDialog, NameDialog, PersonPicker } from './PersonDialogs'
 import { PhotoStream, type Zoom } from './PhotoStream'
 import { SamePeople } from './SamePeople'
@@ -24,10 +24,10 @@ export function PersonPage({ zoom }: { zoom: Zoom }) {
   const view = params.get('view') === 'faces' ? 'faces' : 'photos'
   const [naming, setNaming] = useState(false)
   const [picking, setPicking] = useState(false)
-  const [merging, setMerging] = useState<PhotoPerson[] | null>(null)
+  const [merging, setMerging] = useState<FacePerson[] | null>(null)
   const hide = useUpdatePerson(id)
   const navigate = useNavigate()
-  const merged = (kept: PhotoPerson) => kept.id !== id && navigate(`/photos/people/${kept.id}`, { replace: true })
+  const merged = (kept: FacePerson) => kept.id !== id && navigate(`/photos/people/${kept.id}`, { replace: true })
   if (!person)
     return (
       <div className={pageClass(true)}>
@@ -63,10 +63,10 @@ export function PersonPage({ zoom }: { zoom: Zoom }) {
                 </button>
               )}
             </h1>
-            {person.contact_id && (
+            {person.contact_ref && (
               <Link
                 className={chipClass({ tone: 'accent', interactive: true })}
-                to={`/contacts?person=${person.contact_id}`}
+                to={`/contacts?person=${person.contact_ref}`}
                 title="Open the contact"
               >
                 <Icon name="user" size={12} />

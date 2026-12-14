@@ -14,9 +14,8 @@ DEVICES = _DATA["devices"]
 MONITORS = _DATA["monitors"]
 MOBILE_SIDES = frozenset(DEVICES["mobile_sides"])
 
-UNKNOWN, PHONE, TABLET, COMPUTER = 0, 1, 2, 3  # Photo.device
-DEVICE_NAMES = {PHONE: "phone", TABLET: "tablet", COMPUTER: "computer"}
-DEVICE_CODES = {name: code for code, name in DEVICE_NAMES.items()}
+UNKNOWN, PHONE, TABLET, COMPUTER = "", "phone", "tablet", "computer"  # Photo.device
+DEVICES_SHOWN = (PHONE, TABLET, COMPUTER)  # in this order on the Screenshots page
 
 
 def is_android(software):

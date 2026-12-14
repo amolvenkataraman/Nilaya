@@ -7,21 +7,21 @@ from django.utils import timezone
 
 from nilaya.users.models import User
 
-from apps.photos.models import Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo
+from apps.photos.models import Album, AlbumPhoto, Library, LibraryMember, Photo
 
 
 class AlbumCoverTests(TestCase):
     def setUp(self):
         self.me = User.objects.create_user("cora", password="pw")
-        lib = Album.objects.create(name="Camera", owner=self.me, location="/x/")
-        Album_Subscriber.objects.create(album=lib, user=self.me, subscribe_type=0)
+        lib = Library.objects.create(name="Camera", owner=self.me, path="/x/")
+        LibraryMember.objects.create(library=lib, user=self.me, role="owner")
         now = timezone.now()
-        self.new, self.old = (Photo.objects.create(owner=self.me, album=lib, filepath=f"{n}.jpg", orientation="1",
+        self.new, self.old = (Photo.objects.create(owner=self.me, library=lib, filepath=f"{n}.jpg", orientation=1,
                                                    date_taken=now - datetime.timedelta(days=d))
                               for n, d in (("new", 0), ("old", 3)))
-        self.album = ShareAlbum.objects.create(owner=self.me, name="Trip", public=True, cover_photo=self.old)
+        self.album = Album.objects.create(owner=self.me, name="Trip", public=True, cover_photo=self.old)
         for p in (self.new, self.old):
-            ShareAlbum_Photo.objects.create(sharealbum=self.album, photo=p)
+            AlbumPhoto.objects.create(album=self.album, photo=p)
         self.client.force_login(self.me)
 
     def covers(self):
@@ -44,21 +44,21 @@ class AlbumCoverTests(TestCase):
 
     def test_a_cover_no_longer_in_the_album_is_not_shown(self):
         """Albums whose cover left before the fix (or through another path) still read correctly."""
-        ShareAlbum_Photo.objects.filter(photo=self.old).delete()
+        AlbumPhoto.objects.filter(photo=self.old).delete()
         listed, public = self.covers()
         self.assertEqual(listed, str(self.new.id))
         self.assertNotIn(str(self.old.id), public)
 
     def test_album_list_reads_every_cover_in_one_query(self):
         for i in range(4):
-            a = ShareAlbum.objects.create(owner=self.me, name=f"A{i}")
-            ShareAlbum_Photo.objects.create(sharealbum=a, photo=self.new)
+            a = Album.objects.create(owner=self.me, name=f"A{i}")
+            AlbumPhoto.objects.create(album=a, photo=self.new)
         from django.db import connection
         from django.test.utils import CaptureQueriesContext
         self.client.get("/api/v3/photos/albums")  # the session and user are loaded once
         with CaptureQueriesContext(connection) as few:
             self.client.get("/api/v3/photos/albums")
-        ShareAlbum.objects.create(owner=self.me, name="More")
+        Album.objects.create(owner=self.me, name="More")
         with CaptureQueriesContext(connection) as more:
             self.client.get("/api/v3/photos/albums")
         self.assertEqual(len(few), len(more))
@@ -68,10 +68,10 @@ class HideAfterLeavingTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_user("olga", password="pw")
         self.editor = User.objects.create_user("eddie", password="pw")
-        self.lib = Album.objects.create(name="Family", owner=self.owner, location="/f/")
-        Album_Subscriber.objects.create(album=self.lib, user=self.owner, subscribe_type=0)
-        self.sub = Album_Subscriber.objects.create(album=self.lib, user=self.editor, subscribe_type=1)
-        self.photo = Photo.objects.create(owner=self.editor, album=self.lib, filepath="e.jpg", orientation="1",
+        self.lib = Library.objects.create(name="Family", owner=self.owner, path="/f/")
+        LibraryMember.objects.create(library=self.lib, user=self.owner, role="owner")
+        self.sub = LibraryMember.objects.create(library=self.lib, user=self.editor, role="editor")
+        self.photo = Photo.objects.create(owner=self.editor, library=self.lib, filepath="e.jpg", orientation=1,
                                           date_taken=timezone.now())
 
     def hide(self, user):
@@ -83,7 +83,7 @@ class HideAfterLeavingTests(TestCase):
         self.assertEqual(self.hide(self.editor), 1)
 
     def test_after_leaving_or_becoming_a_viewer_they_cannot(self):
-        self.sub.subscribe_type = 2
+        self.sub.role = "viewer"
         self.sub.save()
         self.assertEqual(self.hide(self.editor), 0)
         self.sub.delete()

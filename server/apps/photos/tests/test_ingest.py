@@ -14,7 +14,7 @@ from nilaya.users.models import User
 
 from apps.photos import imaging, indeximg, photofile
 from apps.photos.indeximg import delete_photos
-from apps.photos.models import Album, Photo
+from apps.photos.models import Library, Photo
 from apps.photos.photofile import read_exiftool
 
 
@@ -45,11 +45,11 @@ class IngestCase(TestCase):
         self.lib = os.path.join(self.dir, "lib") + "/"
         self.ingest = self.lib + "Ingest/"
         os.makedirs(self.ingest)
-        self.album = Album.objects.create(name="Phone", owner=self.user, location=self.lib)
+        self.library = Library.objects.create(name="Phone", owner=self.user, path=self.lib)
 
     def run_ingest(self, **settings):
         with override_settings(**settings):
-            return indeximg.photo_ingest_for_album(self.album, self.user, refresh_matviews=False)
+            return indeximg.photo_ingest_for_library(self.library, self.user, refresh_matviews=False)
 
     def paths(self):
         return sorted(Photo.objects.values_list("filepath", flat=True))
@@ -91,7 +91,7 @@ class DedupeByContentTests(IngestCase):
 
     def test_a_library_file_that_cant_be_read_is_not_taken_for_a_copy_or_replaced(self):
         jpeg(self.ingest + "IMG_9.JPG")
-        Photo.objects.create(owner=self.user, album=self.album, filepath="2024/5/IMG_9.JPG", orientation="")
+        Photo.objects.create(owner=self.user, library=self.library, filepath="2024/5/IMG_9.JPG")
         self.assertEqual(self.run_ingest(PHOTOS_INGEST_RETENTION_DAYS=0), [])
         self.assertTrue(os.path.isfile(self.ingest + "IMG_9.JPG"))
         self.assertEqual(Photo.objects.count(), 1)
@@ -118,7 +118,9 @@ class DedupeByContentTests(IngestCase):
     def test_long_names_are_shortened_to_fit_the_column(self):
         name = "X" * 140 + ".JPG"
         jpeg(self.ingest + name)
-        self.run_ingest()
+        # A file name is at most 255 bytes, so only a narrower column than filepath's 512 can be overrun.
+        with mock.patch.object(Photo._meta.get_field("filepath"), "max_length", 128):
+            self.run_ingest()
         path = Photo.objects.get().filepath
         self.assertEqual(len(path), 128)
         self.assertTrue(path.endswith("X.JPG") and os.path.isfile(self.lib + path))
@@ -134,7 +136,7 @@ class DeleteTests(IngestCase):
         first = Photo.objects.get(filepath="2024/5/IMG_5.JPG")
         numbered = Photo.objects.get(filepath="2024/5/IMG_5_2.JPG")
         with mock.patch.object(indeximg, "ingest_files", wraps=indeximg.ingest_files) as walk:
-            delete_photos(list(Photo.objects.filter(id__in=[first.id, numbered.id]).select_related("album")))
+            delete_photos(list(Photo.objects.filter(id__in=[first.id, numbered.id]).select_related("library")))
         self.assertEqual(walk.call_count, 1)
         self.assertFalse(os.path.exists(self.ingest + "c1/IMG_5.JPG"))
         self.assertFalse(os.path.exists(self.ingest + "c2/IMG_5.JPG"))  # found by content, not name
@@ -238,7 +240,7 @@ class RobustnessTests(IngestCase):
     def test_a_second_ingest_of_the_album_is_skipped_while_one_runs(self):
         from nilaya.utils import cache_lock
         jpeg(self.ingest + "D.JPG")
-        with cache_lock(f"photos:ingest:{self.album.pk}", 60) as held:
+        with cache_lock(f"photos:ingest:{self.library.pk}", 60) as held:
             self.assertTrue(held)
             self.assertIsNone(self.run_ingest())
         self.assertEqual(Photo.objects.count(), 0)

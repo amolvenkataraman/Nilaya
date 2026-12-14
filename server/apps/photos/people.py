@@ -1,7 +1,7 @@
 """People: who is in an account's photos, worked out from the faces found in them (photos/AI/faces.py).
 
 Faces are looked for whenever the server's AI install has the face models (PHOTOS_FACE_MODELS), in the photos and
-videos of every library with face scanning on (Album.faces, on by default; switched by the library's owners and
+videos of every library with face scanning on (Library.faces, on by default; switched by the library's owners and
 editors). Switching a library off deletes its faces (forget). Who is who is private to each account: its Person
 and FaceAssignment rows are never shown to anyone else, not through shared libraries, shared albums or public
 links. A Face row is shared (one per face per photo).
@@ -30,7 +30,7 @@ from PIL import Image
 from nilaya.users.models import User
 
 from .AI import faces as ai
-from .models import Album_Subscriber, Face, FaceAssignment, Person, Photo
+from .models import Face, FaceAssignment, FacePerson, LibraryMember, Photo, with_contacts
 
 ASSIGN = ai.DATA["assign_similarity"]
 COVER = ai.DATA["cover"]
@@ -41,8 +41,8 @@ PLACED = (FaceAssignment.AUTO, FaceAssignment.CONFIRMED)
 
 def visible_faces(user):
     """The faces in photos this account sees through its libraries (hidden photos left out)."""
-    subs = Album_Subscriber.objects.filter(user=user).values("album_id")
-    return Face.objects.filter(photo__album_id__in=subs, photo__hidden=False)
+    subs = LibraryMember.objects.filter(user=user).values("library_id")
+    return Face.objects.filter(photo__library_id__in=subs, photo__hidden=False)
 
 
 def _rows(qs):
@@ -53,7 +53,7 @@ def _rows(qs):
 
 def _taken(user, photo_ids):
     """{(person id, photo id)}: who this account already has in these photos."""
-    return set(FaceAssignment.objects.filter(account=user, source__in=PLACED, face__photo_id__in=photo_ids)
+    return set(FaceAssignment.objects.filter(user=user, source__in=PLACED, face__photo_id__in=photo_ids)
                .values_list("person_id", "face__photo_id"))
 
 
@@ -63,7 +63,7 @@ def update(user, face_ids=None):
     """Place this account's new faces (or only these): with the nearest person, else into new people; never two
     faces of one photo with one person. Returns the people changed."""
     freed = untangle(user)
-    qs = visible_faces(user).exclude(assignments__account=user)
+    qs = visible_faces(user).exclude(assignments__user=user)
     if face_ids is not None:
         qs = qs.filter(id__in=[*face_ids, *freed])
     ids, vecs = _rows(qs)
@@ -72,7 +72,7 @@ def update(user, face_ids=None):
         return touched
     photo_of = dict(qs.values_list("id", "photo_id"))
     taken = _taken(user, set(photo_of.values()))
-    people = list(Person.objects.filter(owner=user).values_list("id", "centroid"))
+    people = list(FacePerson.objects.filter(owner=user).values_list("id", "centroid"))
     new = []
     if people:
         sims = vecs @ np.stack([ai.from_direction(c) for _, c in people]).T
@@ -84,7 +84,7 @@ def update(user, face_ids=None):
                 slot = (people[j][0], photo_of[ids[i]])
                 if slot not in taken:
                     taken.add(slot)
-                    new.append(FaceAssignment(account=user, face_id=ids[i], person_id=slot[0],
+                    new.append(FaceAssignment(user=user, face_id=ids[i], person_id=slot[0],
                                               source=FaceAssignment.AUTO))
                     touched.add(slot[0])
                     placed[i] = True
@@ -97,8 +97,8 @@ def update(user, face_ids=None):
             group = _once_per_photo(group, vecs, [photo_of[ids[i]] for i in group])
             if len(group) < CLUSTER["min_faces"]:
                 continue
-            person = Person.objects.create(owner=user, centroid=ai.direction(vecs[group].mean(0)))
-            new += [FaceAssignment(account=user, face_id=ids[i], person=person, source=FaceAssignment.AUTO) for i in group]
+            person = FacePerson.objects.create(owner=user, centroid=ai.direction(vecs[group].mean(0)))
+            new += [FaceAssignment(user=user, face_id=ids[i], person=person, source=FaceAssignment.AUTO) for i in group]
             touched.add(person.id)
         # the account may have placed one of these faces meanwhile (people/faces): its choice stands
         FaceAssignment.objects.bulk_create(new, ignore_conflicts=True)
@@ -121,11 +121,11 @@ def untangle(user):
     """Where this account has two faces of one photo with one person: the one it confirmed, else the one most like
     the person, stays; the others' automatic places go, to be placed again (update), elsewhere or nowhere.
     -> the faces freed."""
-    twice = (FaceAssignment.objects.filter(account=user, source__in=PLACED)
+    twice = (FaceAssignment.objects.filter(user=user, source__in=PLACED)
              .values_list("person_id", "face__photo_id").annotate(n=Count("id")).filter(n__gt=1))
     touched, freed = set(), []
     for person_id, photo_id, _ in twice:
-        rows = list(FaceAssignment.objects.filter(account=user, person_id=person_id, face__photo_id=photo_id,
+        rows = list(FaceAssignment.objects.filter(user=user, person_id=person_id, face__photo_id=photo_id,
                                                   source__in=PLACED)
                     .values_list("id", "source", "face__embedding", "person__centroid"))
         centre = ai.from_direction(rows[0][3])
@@ -142,12 +142,12 @@ def untangle(user):
     return freed
 
 
-def update_for_albums(album_ids, recentre=False):
+def update_for_libraries(library_ids, recentre=False):
     """After new faces were found in these libraries: update every account that sees one of them.
     recentre: faces were looked at again and have new numbers, so its people's centroids are worked out anew first."""
-    for user in User.objects.filter(is_active=True, album_subscribed__album_id__in=album_ids).distinct():
+    for user in User.objects.filter(is_active=True, photos_librarymember__library_id__in=library_ids).distinct():
         if recentre:
-            refresh(Person.objects.filter(owner=user).values_list("id", flat=True))
+            refresh(FacePerson.objects.filter(owner=user).values_list("id", flat=True))
         update(user)
 
 
@@ -213,11 +213,11 @@ def cover_picture(face):
 def refresh(person_ids):
     """Centroids and covers of these people from their faces now (a cover the account chose stays while it's
     theirs); an empty person with no name or contact goes."""
-    for person in Person.objects.filter(id__in=person_ids):
+    for person in FacePerson.objects.filter(id__in=person_ids):
         placed = Face.objects.filter(assignments__person=person, assignments__source__in=PLACED)
         ids, vecs = _rows(placed)
         if not ids:
-            if person.name or person.contact_id:
+            if person.name or person.contact_ref:
                 person.cover, person.cover_chosen = None, False
                 person.save(update_fields=["cover", "cover_chosen"])
             else:
@@ -240,16 +240,16 @@ def place(user, face_ids, person, source, name=""):
         return None, 0
     with transaction.atomic():
         if person is None and source != FaceAssignment.HIDDEN:
-            person = Person.objects.create(owner=user, name=name, centroid=b"")  # refresh() below sets it
-        mine = FaceAssignment.objects.filter(account=user, face_id__in=faces)
+            person = FacePerson.objects.create(owner=user, name=name, centroid=b"")  # refresh() below sets it
+        mine = FaceAssignment.objects.filter(user=user, face_id__in=faces)
         before = set(mine.exclude(person=None).values_list("person_id", flat=True))
         mine.delete()
         FaceAssignment.objects.bulk_create(
-            [FaceAssignment(account=user, face_id=f, person=person, source=source) for f in faces])
+            [FaceAssignment(user=user, face_id=f, person=person, source=source) for f in faces])
         freed = []
         if source == FaceAssignment.CONFIRMED:
             # Someone is in a photo once: a face grouped with them in the same photos isn't them after all.
-            others = FaceAssignment.objects.filter(account=user, person=person, source=FaceAssignment.AUTO,
+            others = FaceAssignment.objects.filter(user=user, person=person, source=FaceAssignment.AUTO,
                                                    face__photo__faces__id__in=faces).exclude(face_id__in=faces)
             freed = list(others.values_list("face_id", flat=True))
             others.delete()
@@ -262,7 +262,7 @@ def place(user, face_ids, person, source, name=""):
 def show(user, face_ids):
     """Hidden faces back: placed again at once, like new ones. -> how many."""
     with transaction.atomic():
-        count, _ = FaceAssignment.objects.filter(account=user, face_id__in=face_ids,
+        count, _ = FaceAssignment.objects.filter(user=user, face_id__in=face_ids,
                                                  source=FaceAssignment.HIDDEN).delete()
         update(user, face_ids)
     return count
@@ -275,16 +275,17 @@ def merge(user, target, sources):
     of them is told apart from it. Undone by moving faces to someone else (place)."""
     gone = {s.id for s in sources}
     with transaction.atomic():
-        FaceAssignment.objects.filter(account=user, person_id__in=gone).update(person=target)
+        FaceAssignment.objects.filter(user=user, person_id__in=gone).update(person=target)
+        with_contacts([target, *sources])
         for s in sources:
-            if not target.contact_id and s.label and target.label in ("", s.label):
-                target.name, target.contact = target.name or s.name, s.contact
+            if not target.contact_ref and s.label and target.label in ("", s.label):
+                target.name, target.contact_ref = target.name or s.name, s.contact_ref
         target.hidden = target.hidden and all(s.hidden for s in sources)
         apart = set(target.not_same).union(*(s.not_same for s in sources)) - gone - {target.id}
         target.not_same = sorted(apart)
-        Person.objects.filter(id__in=gone).delete()
-        target.save(update_fields=["name", "contact", "hidden", "not_same"])
-        for p in Person.objects.filter(owner=user, id__in=apart):
+        FacePerson.objects.filter(id__in=gone).delete()
+        target.save(update_fields=["name", "contact_ref", "hidden", "not_same"])
+        for p in FacePerson.objects.filter(owner=user, id__in=apart):
             p.not_same = sorted(set(p.not_same) - gone | {target.id})
             p.save(update_fields=["not_same"])
         refresh({target.id})
@@ -321,21 +322,21 @@ def suggestions(persons):
     return out
 
 
-def switch(album, on):
+def switch(library, on):
     """A library's face scanning on (its photos are looked at: a Celery task) or off: its faces are deleted, and
     with them every account's names for them; its photos lose their done marker, so switching on again looks
     afresh. People left with no face keep their name and contact, or go when they had neither."""
-    album.faces = on
-    album.save(update_fields=["faces"])
+    library.faces = on
+    library.save(update_fields=["faces"])
     if on:
         from .tasks import find_faces
-        transaction.on_commit(lambda: find_faces.delay([album.id]))
+        transaction.on_commit(lambda: find_faces.delay([library.id]))
         return
-    touched = _delete(Face.objects.filter(photo__album=album))
+    touched = _delete(Face.objects.filter(photo__library=library))
     with connection.cursor() as c:  # one statement however big the library: drop the "faces" key
         c.execute(f"UPDATE {Photo._meta.db_table} SET ai_index_info = "
                   + ("ai_index_info - 'faces'" if connection.vendor == "postgresql"
-                     else "json_remove(ai_index_info, '$.faces')") + " WHERE album_id = %s", [album.id])
+                     else "json_remove(ai_index_info, '$.faces')") + " WHERE library_id = %s", [library.id])
     refresh(touched)
 
 
@@ -358,7 +359,7 @@ def _delete(faces):
 
 def people(user):
     """This account's people with their face and photo counts, most photos first."""
-    qs = Person.objects.filter(owner=user).select_related("contact", "cover__photo")
+    qs = FacePerson.objects.filter(owner=user).select_related("cover__photo")
     placed = Q(assignments__source__in=PLACED, assignments__face__photo__hidden=False)
     return qs.annotate(faces=Count("assignments", filter=placed),
                        photos=Count("assignments__face__photo", filter=placed, distinct=True)).order_by("-photos", "id")

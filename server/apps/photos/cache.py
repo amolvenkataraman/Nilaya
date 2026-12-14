@@ -40,14 +40,14 @@ def cached(request, name, compute, *params):
     from nilaya.users.preferences import day_offset
 
     from . import hidden as hidden_mode
-    from .models import Album_Subscriber
+    from .models import LibraryMember
     if hidden_mode.show_hidden(request):
         return compute()
     try:
         gen = cache.get(GEN_KEY) or 0
     except Exception:
         return compute()
-    libs = sorted(Album_Subscriber.objects.filter(user=request.user, visible=True).values_list("album_id", flat=True))
+    libs = sorted(LibraryMember.objects.filter(user=request.user, visible=True).values_list("library_id", flat=True))
     scope = hashlib.blake2s(repr((libs, request.user.time_zone, day_offset(request.user), params)).encode(), digest_size=8).hexdigest()
     key = f"photos:{name}:{gen}:{request.user.pk}:{scope}"
     try:

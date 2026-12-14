@@ -181,7 +181,7 @@ const Tile = memo(function Tile({
       {shot.video && (
         <span className={videoBadge}>
           <Icon name="play" size={10} />
-          {fmtDuration(shot.length)}
+          {fmtDuration(shot.duration_s)}
         </span>
       )}
     </button>

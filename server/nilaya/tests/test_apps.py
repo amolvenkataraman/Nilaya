@@ -416,19 +416,33 @@ class IntegrationTests(SignedIn):
         self.client.delete(f"/api/v3/contacts/{keep.id}")
         self.assertIsNone(Attendee.objects.get().contact_ref)  # and cleared when the contact goes
 
+    def test_merging_or_deleting_contacts_moves_or_clears_photo_people(self):
+        from apps.contacts.models import Contact
+        from apps.photos.models import FacePerson
+        keep = Contact.objects.create(owner=self.user, first_name="Ana")
+        dup = Contact.objects.create(owner=self.user, first_name="Ana", nickname="dup")
+        person = FacePerson.objects.create(owner=self.user, name="A", contact_ref=dup.id, centroid=bytes(512))
+        r = self.post("/api/v3/contacts/merge", {"keep_id": str(keep.id), "other_id": str(dup.id), "fields": {}})
+        self.assertEqual(r.status_code, 200, r.content)
+        person.refresh_from_db()
+        self.assertEqual(person.contact_ref, keep.id)  # moved by photos' contacts_merged receiver
+        self.client.delete(f"/api/v3/contacts/{keep.id}")
+        person.refresh_from_db()
+        self.assertEqual((person.contact_ref, person.label), (None, "A"))  # cleared when the contact goes
+
     def test_photos_contacts(self):
         from apps.contacts.models import Contact
-        from apps.photos.models import Person
+        from apps.photos.models import FacePerson
         contact = Contact.objects.create(owner=self.user, first_name="Ana")
-        person = Person.objects.create(owner=self.user, name="A", contact=contact, centroid=bytes(512))
+        person = FacePerson.objects.create(owner=self.user, name="A", contact_ref=contact.id, centroid=bytes(512))
         url = f"/api/v3/photos/people/{person.id}"
         self.assertEqual(person.label, contact.name)
         with switched("photos.contacts"):
             self.assertIsNone(person.linked)
             self.assertEqual(person.label, "A")  # the link is kept, not shown
-            r = self.client.patch(url, {"contact_id": str(contact.id)}, content_type="application/json")
+            r = self.client.patch(url, {"contact_ref": str(contact.id)}, content_type="application/json")
             self.assertEqual(r.status_code, 404)
-        r = self.client.patch(url, {"contact_id": str(contact.id)}, content_type="application/json")
+        r = self.client.patch(url, {"contact_ref": str(contact.id)}, content_type="application/json")
         self.assertEqual(r.status_code, 200, r.content)
 
     def test_places_photos(self):

@@ -1,11 +1,11 @@
 """Fill a LOCAL test instance with dummy data (refuses to run anywhere else).
 
     manage.py seed_local                 # users, groups, calendars, events, tasks, places
-    manage.py seed_local --photos        # + albums ingested from the photo sources (hardlinked)
-    manage.py seed_local --photos --limit 100   # at most 100 files per album (quick runs)
+    manage.py seed_local --photos        # + libraries ingested from the photo sources (hardlinked)
+    manage.py seed_local --photos --limit 100   # at most 100 files per library (quick runs)
     manage.py seed_local --fresh ...     # wipe the local DB + library first
 
-Photo sources are hardlinked into each album's Ingest/ folder, then the real
+Photo sources are hardlinked into each library's Ingest/ folder, then the real
 ingest pipeline runs (which hardlinks again into year/month folders under
 PHOTOS_INGEST_HARDLINK). No bytes are copied and the originals are never modified.
 """
@@ -22,7 +22,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 
 from apps.places.models import Group, Place
-from apps.photos.models import Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo, ShareAlbum_Subscriber
+from apps.photos.models import Album, AlbumMember, AlbumPhoto, Library, LibraryMember, Photo
 from apps.calendar.models import Calendar, Category, Event, Invite, Member
 from apps.tasks.models import Task
 from nilaya.users.models import User, UserGroup
@@ -65,8 +65,8 @@ class Command(BaseCommand):
     help = "Seed the local test instance with dummy data."
 
     def add_arguments(self, parser):
-        parser.add_argument("--photos", action="store_true", help="also create albums and ingest photos")
-        parser.add_argument("--limit", type=int, default=0, help="max files per album (0 = all)")
+        parser.add_argument("--photos", action="store_true", help="also create libraries and ingest photos")
+        parser.add_argument("--limit", type=int, default=0, help="max files per library (0 = all)")
         parser.add_argument("--fresh", action="store_true", help="wipe local DB and library first")
 
     def handle(self, *args, photos, limit, fresh, **options):
@@ -240,24 +240,24 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------ photos
     def _photos(self, users, limit, rng):
-        from apps.photos.indeximg import photo_ingest_for_album
-        from apps.photos.models import refresh_photo_location_cache
+        from apps.photos.indeximg import photo_ingest_for_library
+        from apps.photos.models import refresh_photo_matviews
 
         amol, alex = users["amol"], users["alex"]
         for name, source in PHOTO_SOURCES.items():
             if not source.is_dir():
                 self.stderr.write(f"Skipping {name}: {source} not found")
                 continue
-            location = f"{settings.PHOTOS_ROOT}{name}/"
-            album, created = Album.objects.get_or_create(
-                name=name, owner=amol, defaults={"location": location, "split": True}
+            path = f"{settings.PHOTOS_ROOT}{name}/"
+            library, created = Library.objects.get_or_create(
+                name=name, owner=amol, defaults={"path": path, "split": True}
             )
             if created:
-                Album_Subscriber.objects.create(album=album, user=amol, subscribe_type=0)
+                LibraryMember.objects.create(library=library, user=amol, role="owner")
                 if name == "Phone":
-                    Album_Subscriber.objects.create(album=album, user=alex, subscribe_type=2)
+                    LibraryMember.objects.create(library=library, user=alex, role="viewer")
             # V1's ingest only scans one folder down (Ingest/<batch>/file), like the server.
-            ingest = Path(location) / "Ingest" / source.name
+            ingest = Path(path) / "Ingest" / source.name
             ingest.mkdir(parents=True, exist_ok=True)
             files = sorted(p for p in source.iterdir() if p.is_file() and not p.name.startswith("."))
             if limit:
@@ -269,15 +269,15 @@ class Command(BaseCommand):
                         os.link(f, target)  # no copy; deleting the link never touches the original
                     except OSError:
                         shutil.copy2(f, target)
-            self.stdout.write(f"Ingesting {len(files)} files into album {name} …")
-            photo_ingest_for_album(album, amol, refresh_matviews=False)
-        refresh_photo_location_cache()
+            self.stdout.write(f"Ingesting {len(files)} files into library {name} …")
+            photo_ingest_for_library(library, amol, refresh_matviews=False)
+        refresh_photo_matviews()
 
         photos = list(Photo.objects.filter(video=False).order_by("?")[:40])
-        if photos and not ShareAlbum.objects.exists():
-            highlights = ShareAlbum.objects.create(owner=amol, name="Highlights", description="Best of")
-            trip = ShareAlbum.objects.create(owner=amol, name="Public trip", public=True)
+        if photos and not Album.objects.exists():
+            highlights = Album.objects.create(owner=amol, name="Highlights", description="Best of")
+            trip = Album.objects.create(owner=amol, name="Public trip", public=True)
             for i, p in enumerate(photos):
-                ShareAlbum_Photo.objects.create(sharealbum=highlights if i % 2 else trip, photo=p)
-            ShareAlbum_Subscriber.objects.create(album=highlights, user=alex, subscribe_type=2)
+                AlbumPhoto.objects.create(album=highlights if i % 2 else trip, photo=p)
+            AlbumMember.objects.create(album=highlights, user=alex, role="viewer")
         self.stdout.write(self.style.SUCCESS(f"Photos: {Photo.objects.count()} indexed"))

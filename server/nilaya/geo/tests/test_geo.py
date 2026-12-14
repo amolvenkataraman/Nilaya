@@ -80,12 +80,12 @@ def _answer(lat, lon):
 class WaterSearchTests(TestCase):
     def setUp(self):
         cache.clear()
-        from apps.photos.models import Album, Photo
+        from apps.photos.models import Library, Photo
         from nilaya.users.models import User
         user = User.objects.create_user("wes", password="pw")
-        album = Album.objects.create(name="Camera", owner=user, location="/w/")
+        album = Library.objects.create(name="Camera", owner=user, path="/w/")
         mk = lambda lat, lon, **kw: Photo.objects.create(  # noqa: E731
-            owner=user, album=album, filepath=f"{lat},{lon}.jpg", orientation="1", latitude=lat, longitude=lon, **kw)
+            owner=user, library=album, filepath=f"{lat},{lon}.jpg", orientation=1, latitude=lat, longitude=lon, **kw)
         self.boat = mk(43.55, -79.55)  # far out on the lake
         self.shore = mk(43.6020, -79.50)  # ~220 m north of the shore
         self.town = mk(43.6100, -79.50)  # ~1.1 km inland: the town behind it
@@ -125,7 +125,7 @@ class WaterSearchTests(TestCase):
 
     def test_a_box_across_the_antimeridian(self):
         from apps.photos.models import Photo
-        fiji = Photo.objects.create(owner=self.boat.owner, album=self.boat.album, filepath="fiji.jpg", orientation="1",
+        fiji = Photo.objects.create(owner=self.boat.owner, library=self.boat.library, filepath="fiji.jpg", orientation=1,
                                     latitude=-17.0, longitude=179.9)
         sea = NS(id="sea:1", kind=NS(value="water"))
         term = {"id": "sea:1", "water": {"box": [-60, 128, 58, -120], "ids": ["sea:1"], "near_km": 0.5}}

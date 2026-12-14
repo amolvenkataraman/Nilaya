@@ -10,7 +10,7 @@ from django.utils import timezone
 from nilaya.users import preferences
 from nilaya.users.models import User
 
-from apps.photos.models import Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo, ShareAlbum_Subscriber, refresh_photo_matviews
+from apps.photos.models import Album, AlbumMember, AlbumPhoto, Library, LibraryMember, Photo, refresh_photo_matviews
 
 # Tests that read photos_photo_daily / photos_photo_location_cache call refresh_photo_matviews() after
 # writing: materialized views on Postgres (the refresh sees the test transaction's rows), plain views on SQLite.
@@ -20,10 +20,10 @@ class PhotosApiTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("fay", password="pw")
         self.stranger = User.objects.create_user("gus", password="pw")
-        album = Album.objects.create(name="Camera", owner=self.user, location="/tmp/photos/")
-        Album_Subscriber.objects.create(album=album, user=self.user, subscribe_type=0)
+        album = Library.objects.create(name="Camera", owner=self.user, path="/tmp/photos/")
+        LibraryMember.objects.create(library=album, user=self.user, role="owner")
         base = timezone.now()
-        self.photos = [Photo.objects.create(owner=self.user, album=album, filepath=f"p{i}.jpg", orientation="1",
+        self.photos = [Photo.objects.create(owner=self.user, library=album, filepath=f"p{i}.jpg", orientation=1,
                                             date_taken=base - datetime.timedelta(hours=i)) for i in range(3)]
 
     def test_timeline_pages_with_a_cursor(self):
@@ -36,7 +36,7 @@ class PhotosApiTests(TestCase):
 
     def test_cursor_does_not_skip_photos_with_the_same_timestamp(self):
         same = self.photos[0].date_taken
-        burst = [Photo.objects.create(owner=self.user, album=self.photos[0].album, filepath=f"b{i}.jpg", orientation="1",
+        burst = [Photo.objects.create(owner=self.user, library=self.photos[0].library, filepath=f"b{i}.jpg", orientation=1,
                                       date_taken=same) for i in range(3)]
         self.client.force_login(self.user)
         seen, params = [], {"limit": 2}
@@ -52,7 +52,7 @@ class PhotosApiTests(TestCase):
     def test_details_browse_and_filters(self):
         p = self.photos[0]
         p.camera_make, p.camera_model, p.location_city, p.location_country = "Google", "Pixel 9", "Toronto", "Canada"
-        p.photo_exif_tags, p.size, p.size_total, p.ai_index_info = {"FNumber": "f/1.7", "ISOSpeedRatings": "100"}, 2048, 4096, {"objects": [0, 5, 11]}
+        p.exif, p.size, p.size_total, p.ai_index_info = {"FNumber": "f/1.7", "ISOSpeedRatings": "100"}, 2048, 4096, {"objects": [0, 5, 11]}
         p.save()  # 11: street lights, a tag an earlier model gave that the current one has no label for
         self.client.force_login(self.user)
         d = self.client.get(f"/api/v3/photos/{p.id}/details").json()
@@ -67,7 +67,7 @@ class PhotosApiTests(TestCase):
         self.assertEqual(ids("objects=car"), [str(p.id)])
 
     def test_stats_and_storage(self):
-        Photo.objects.filter(id=self.photos[1].id).update(video=True, size=1000, size_total=1500, length=30)
+        Photo.objects.filter(id=self.photos[1].id).update(video=True, size_kb=1000, size_total_kb=1500, duration_s=30)
         self.client.force_login(self.user)
         s = self.client.get("/api/v3/photos/stats").json()
         self.assertEqual((s["totals"]["photos"], s["totals"]["videos"]), (2, 1))
@@ -81,38 +81,38 @@ class PhotosApiTests(TestCase):
         def get_storage_breakdown(qs):  # straight sums over the rows, to check the tables against
             from django.db.models import Count, Sum
 
-            def part(rows, length=False):
-                t = rows.aggregate(opt=Sum("size"), tot=Sum("size_total"), cnt=Count("id"), length=Sum("length"))
+            def part(rows, duration=False):
+                t = rows.aggregate(opt=Sum("size_kb"), tot=Sum("size_total_kb"), cnt=Count("id"), duration=Sum("duration_s"))
                 out = {"opt": t["opt"] or 0, "tot": t["tot"] or 0, "cnt": t["cnt"]}
                 out["overhead"] = out["tot"] - out["opt"]
-                if length:
-                    out["length"] = t["length"] or 0
+                if duration:
+                    out["duration"] = t["duration"] or 0
                 return out
             return {"all": part(qs), "photo": part(qs.filter(video=False)), "video": part(qs.filter(video=True), True)}
-        album = self.photos[0].album
-        other = Album.objects.create(name="Old scans", owner=self.user, location="/tmp/scans/")
-        Album_Subscriber.objects.create(album=other, user=self.user, subscribe_type=0)
+        album = self.photos[0].library
+        other = Library.objects.create(name="Old scans", owner=self.user, path="/tmp/scans/")
+        LibraryMember.objects.create(library=other, user=self.user, role="owner")
         for i, year in enumerate(range(2001, 2026)):  # 25 years, more than any top-N
             when = datetime.datetime(year, 6, 15, 12, tzinfo=datetime.timezone.utc)
-            Photo.objects.create(owner=self.user, album=other, filepath=f"s{i}.jpg", orientation="1", date_taken=when,
-                                 size=100 + i, size_total=300 + i)
-            Photo.objects.create(owner=self.user, album=other, filepath=f"v{i}.mp4", orientation="1", date_taken=when,
-                                 video=True, size=1000, size_total=4000, length=3600 * 5)
+            Photo.objects.create(owner=self.user, library=other, filepath=f"s{i}.jpg", orientation=1, date_taken=when,
+                                 size_kb=100 + i, size_total_kb=300 + i)
+            Photo.objects.create(owner=self.user, library=other, filepath=f"v{i}.mp4", orientation=1, date_taken=when,
+                                 video=True, size_kb=1000, size_total_kb=4000, duration_s=3600 * 5)
         self.client.force_login(self.user)
         st = self.client.get("/api/v3/photos/storage").json()
         self.assertEqual([y["year"] for y in st["by_year"]][-25:], list(range(2025, 2000, -1)))
         y2003 = next(y for y in st["by_year"] if y["year"] == 2003)
         self.assertEqual((y2003["photo_kb"], y2003["raw_kb"], y2003["video_count"], y2003["original_kb"], y2003["video_s"],
                           y2003["total_kb"]), (102, 200, 1, 3000, 18000, 4302))
-        self.assertEqual(sum(m["count"] for m in st["by_month"]), Photo.objects.filter(album__in=[album, other]).count())
+        self.assertEqual(sum(m["count"] for m in st["by_month"]), Photo.objects.filter(library__in=[album, other]).count())
         for lib in (album, other):
-            bd = get_storage_breakdown(Photo.objects.filter(album=lib))
+            bd = get_storage_breakdown(Photo.objects.filter(library=lib))
             row = next(r for r in st["by_library"] if r["id"] == lib.id)
             self.assertEqual((row["photo_count"], row["photo_kb"], row["raw_kb"], row["video_count"], row["video_s"],
                               row["video_kb"], row["original_kb"], row["total_kb"]),
                              (bd["photo"]["cnt"], bd["photo"]["opt"], bd["photo"]["overhead"], bd["video"]["cnt"],
-                              bd["video"]["length"], bd["video"]["opt"], bd["video"]["overhead"], bd["all"]["tot"]))
-        bd = get_storage_breakdown(Photo.objects.filter(album__in=[album, other]))
+                              bd["video"]["duration"], bd["video"]["opt"], bd["video"]["overhead"], bd["all"]["tot"]))
+        bd = get_storage_breakdown(Photo.objects.filter(library__in=[album, other]))
         self.assertEqual((st["all"]["total_kb"], st["photo"]["overhead_kb"], st["video"]["overhead_kb"]),
                          (bd["all"]["tot"], bd["photo"]["overhead"], bd["video"]["overhead"]))
 
@@ -125,13 +125,13 @@ class PhotosApiTests(TestCase):
 
     def test_album_and_library_totals_leave_out_hidden_photos_and_do_not_multiply_by_members(self):
         p0, p1, p2 = self.photos
-        Photo.objects.filter(id__in=[p0.id, p1.id]).update(size_total=100)
-        Photo.objects.filter(id=p2.id).update(size_total=100, hidden=True)
-        sa = ShareAlbum.objects.create(owner=self.user, name="Trip")
+        Photo.objects.filter(id__in=[p0.id, p1.id]).update(size_total_kb=100)
+        Photo.objects.filter(id=p2.id).update(size_total_kb=100, hidden=True)
+        sa = Album.objects.create(owner=self.user, name="Trip")
         for p in self.photos:
-            ShareAlbum_Photo.objects.create(sharealbum=sa, photo=p)
+            AlbumPhoto.objects.create(album=sa, photo=p)
         for u in (self.user, self.stranger):
-            ShareAlbum_Subscriber.objects.create(album=sa, user=u, subscribe_type=0 if u == self.user else 2)
+            AlbumMember.objects.create(album=sa, user=u, role="owner" if u == self.user else 2)
         self.client.force_login(self.user)
         a = self.client.get("/api/v3/photos/albums").json()[0]
         self.assertEqual((a["count"], a["size_kb"]), (2, 200))
@@ -144,7 +144,7 @@ class PhotosApiTests(TestCase):
         """1:30 am Saturday is Friday night, from the per-day view and from the live table (another time zone on
         the same clock, or midnight days)."""
         late = datetime.datetime(2019, 6, 15, 1, 30, tzinfo=ZoneInfo("America/Toronto"))
-        Photo.objects.create(owner=self.user, album=self.photos[0].album, filepath="late.jpg", orientation="1", date_taken=late)
+        Photo.objects.create(owner=self.user, library=self.photos[0].library, filepath="late.jpg", orientation=1, date_taken=late)
         refresh_photo_matviews()
         self.client.force_login(self.user)
         fri, sat = "2019-06-14", "2019-06-15"
@@ -171,7 +171,7 @@ class PhotosApiTests(TestCase):
             with self.subTest(zone=zone, prefs=prefs):
                 self.assertEqual(uses_view(), expected)
         morning = datetime.datetime(2019, 6, 15, 7, tzinfo=ZoneInfo("America/Toronto"))  # 4 am in Vancouver
-        Photo.objects.create(owner=self.user, album=self.photos[0].album, filepath="am.jpg", orientation="1", date_taken=morning)
+        Photo.objects.create(owner=self.user, library=self.photos[0].library, filepath="am.jpg", orientation=1, date_taken=morning)
         refresh_photo_matviews()
         self.client.force_login(self.user)
         for zone, day in (("America/Toronto", "2019-06-15"), ("America/Vancouver", "2019-06-14")):
@@ -183,7 +183,7 @@ class PhotosApiTests(TestCase):
 
     def test_points_days_and_album_size(self):
         p = self.photos[0]
-        Photo.objects.filter(id=p.id).update(latitude=43.47, longitude=-80.54, size_total=500, size=400)
+        Photo.objects.filter(id=p.id).update(latitude=43.47, longitude=-80.54, size_total_kb=500, size_kb=400)
         refresh_photo_matviews()
         self.client.force_login(self.user)
         pts = self.client.get("/api/v3/photos/points", {"south": 43, "west": -81, "north": 44, "east": -80}).json()
@@ -196,10 +196,10 @@ class PhotosApiTests(TestCase):
         self.assertEqual(self.client.get("/api/v3/photos/points", {"south": 43, "west": -81, "north": 44, "east": -80}).json(), [])
 
     def test_heatmap_points_leave_out_plane_photos_from_2000m(self):
-        album = self.photos[0].album
+        album = self.photos[0].library
         base = timezone.now()
         for i, alt in enumerate((1500, 1999, 2000, 9000)):
-            Photo.objects.create(owner=self.user, album=album, filepath=f"alt{i}.jpg", orientation="1", date_taken=base,
+            Photo.objects.create(owner=self.user, library=album, filepath=f"alt{i}.jpg", orientation=1, date_taken=base,
                                  latitude=10 + i, longitude=10, altitude=alt)
         refresh_photo_matviews()
         self.client.force_login(self.user)
@@ -211,7 +211,7 @@ class PhotosApiTests(TestCase):
         self.assertEqual(self.client.get("/api/v3/photos/summary").json()["photos"], 3)
         today = preferences.today(self.user, timezone.get_current_timezone())
         then = today.replace(year=today.year - (4 if (today.month, today.day) == (2, 29) else 1))
-        old = Photo.objects.create(owner=self.user, album=self.photos[0].album, filepath="old.jpg", orientation="1",
+        old = Photo.objects.create(owner=self.user, library=self.photos[0].library, filepath="old.jpg", orientation=1,
                                    date_taken=timezone.make_aware(datetime.datetime.combine(then, datetime.time(12))))
         refresh_photo_matviews()
         self.assertEqual(self.client.get("/api/v3/photos/summary").json()["photos"], 4)  # cache invalidated

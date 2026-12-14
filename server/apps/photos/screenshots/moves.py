@@ -19,7 +19,7 @@ from django.db import transaction
 from apps.photos import cache as photo_cache
 from apps.photos import people
 from apps.photos.indeximg import copies_in, date_folder, ingest_by_size, ingest_lock, library_slot, place, same_content
-from apps.photos.models import PHOTO, SCREENSHOTS, Photo, ShareAlbum, ShareAlbum_Photo
+from apps.photos.models import PHOTO, SCREENSHOTS, Album, AlbumPhoto, Photo
 from apps.photos.photofile import make_naive
 
 from . import detect
@@ -48,7 +48,7 @@ def _move_file(src, dest):
 
 def move(photo, target, ingest_copies=ingest_by_size):
     """Move one Photo row (any kind) into the library `target` of the other kind. Raises CantMove."""
-    if photo.album.kind == target.kind:
+    if photo.library.kind == target.kind:
         raise CantMove("It's in a library of that kind already")
     if photo.raw_filepath or photo.orig_filepath:
         raise CantMove("It has a RAW or original file next to it")  # RAW/original pairs stay photos
@@ -60,19 +60,19 @@ def move(photo, target, ingest_copies=ingest_by_size):
     state, where = library_slot(src, target, [target], date_folder(target, dt), name)
     if state != "new":
         raise CantMove(f"The other library already has {where}")
-    copies = copies_in(src, ingest_copies(photo.album.location))
-    _move_file(src, target.location + where)
+    copies = copies_in(src, ingest_copies(photo.library.path))
+    _move_file(src, target.path + where)
     for copy in copies:
         with contextlib.suppress(OSError):
             os.remove(copy)
     with transaction.atomic():
-        Photo.all_kinds.filter(pk=photo.pk).update(album=target, kind=target.photo_kind, filepath=where)
+        Photo.all_kinds.filter(pk=photo.pk).update(library=target, kind=target.photo_kind, filepath=where)
         if target.kind == SCREENSHOTS:
-            ShareAlbum_Photo.objects.filter(photo_id=photo.pk).delete()
-            ShareAlbum.objects.filter(cover_photo_id=photo.pk).update(cover_photo=None)
+            AlbumPhoto.objects.filter(photo_id=photo.pk).delete()
+            Album.objects.filter(cover_photo_id=photo.pk).update(cover_photo=None)
             people.leave(photo)
         ScreenshotCandidate.objects.filter(photo_id=photo.pk).update(verdict=target.photo_kind)
-    moved = Photo.all_kinds.select_related("album").get(pk=photo.pk)
+    moved = Photo.all_kinds.select_related("library").get(pk=photo.pk)
     moved.gen_thumbnail()  # the other kind's box; also regenerates the signed hashes
     return moved
 
@@ -82,8 +82,8 @@ def move_many(photos, target):
     against a file mid-move. Returns (moved ids, {id: why not})."""
     moved, failed = [], {}
     with contextlib.ExitStack() as stack:
-        held = [stack.enter_context(ingest_lock(album_id))
-                for album_id in sorted({p.album_id for p in photos} | {target.id})]
+        held = [stack.enter_context(ingest_lock(library_id))
+                for library_id in sorted({p.library_id for p in photos} | {target.id})]
         if not all(held):
             return [], {str(p.id): "An ingest of one of these libraries is running; try again when it's done"
                         for p in photos}
@@ -106,11 +106,11 @@ def keep_as_photos(photo_ids):
 
 def find_in_photo_libraries(list_them=False, progress=None):
     """Settings › Maintenance "Find screenshots in photo libraries": the photos that look like screenshots in the
-    libraries that send screenshots somewhere (Album.screenshots_to), counted by reason. Nothing moves; with
+    libraries that send screenshots somewhere (Library.screenshots_to), counted by reason. Nothing moves; with
     list_them, the ones not decided yet go on the review list (where the owner moves them to that library or keeps
     them as photos)."""
-    rows = Photo.objects.filter(album__screenshots_to__isnull=False, screenshot_review__isnull=True).values_list(
-        "id", "filepath", "mimetype", "camera_make", "camera_model", "width", "height", "photo_exif_tags__Software")
+    rows = Photo.objects.filter(library__screenshots_to__isnull=False, screenshot_review__isnull=True).values_list(
+        "id", "filepath", "mimetype", "camera_make", "camera_model", "width", "height", "exif__Software")
     total = rows.count()
     found, reasons, samples = [], {}, {}
     for n, (pid, path, mime, make, model, w, h, software) in enumerate(rows.iterator(chunk_size=2000), 1):

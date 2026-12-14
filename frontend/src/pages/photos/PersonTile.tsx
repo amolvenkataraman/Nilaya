@@ -8,7 +8,7 @@ import { plural } from '../../lib/format'
 import { useLongPress } from '../../lib/useLongPress'
 import { checkTone } from './TilePick'
 import { PersonFace } from './FaceThumb'
-import { type PhotoPerson, personName } from './people'
+import { type FacePerson, personName } from './people'
 
 const tile = 'group/person grid min-w-0 justify-items-center gap-1 rounded-md p-1 text-center text-fg no-underline'
 const face =
@@ -23,7 +23,7 @@ export function PersonTile({
   onSelect,
   selecting = false,
 }: {
-  person: PhotoPerson
+  person: FacePerson
   to?: string
   onClick?: () => void
   picked?: boolean

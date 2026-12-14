@@ -25,5 +25,5 @@ class ScreenshotCandidate(models.Model):
     photo = models.OneToOneField(Photo, on_delete=models.CASCADE, primary_key=True, related_name="screenshot_review")
     reason = models.CharField(max_length=64)
     # None: not decided yet; PHOTO: kept as a photo; SCREENSHOT: moved to the screenshots.
-    verdict = models.PositiveSmallIntegerField(null=True, blank=True, choices=((PHOTO, "Kept as a photo"),
-                                                                               (SCREENSHOT, "Moved to screenshots")))
+    verdict = models.CharField(max_length=10, null=True, blank=True, choices=((PHOTO, "Kept as a photo"),
+                                                                          (SCREENSHOT, "Moved to screenshots")))

@@ -17,7 +17,7 @@ from . import hidden as hidden_mode
 from . import signed
 from .api_albums import album_cover
 from .api_common import PageOut, _page
-from .models import Photo, ShareAlbum
+from .models import Album, Photo
 
 router = Router(tags=["photos"])
 
@@ -38,17 +38,17 @@ class PublicAlbumOut(Schema):
 
 
 def _album(request, album_id):
-    album = get_object_or_404(ShareAlbum.objects.select_related("owner"), id=album_id)
+    album = get_object_or_404(Album.objects.select_related("owner"), id=album_id)
     user = request.user
     member = user.is_authenticated and (album.owner_id == user.id or user.is_superuser
-                                        or album.sharealbum_users_subscribed.filter(user=user).exists())
+                                        or album.members.filter(user=user).exists())
     if not (album.public or member):
         raise HttpError(404, "Not found")  # don't confirm that a private album exists
     return album, member
 
 
 def _photos(request, album):
-    return hidden_mode.visible(Photo.objects.filter(photo_in_sharealbum__sharealbum=album), request)
+    return hidden_mode.visible(Photo.objects.filter(album_entries__album=album), request)
 
 
 @router.get("/albums/{uuid:album_id}", auth=None, response=PublicAlbumOut,
@@ -57,7 +57,7 @@ def public_album(request, album_id: uuid.UUID):
     album, member = _album(request, album_id)
     qs = _photos(request, album)
     agg = qs.aggregate(photos=Count("id", filter=Q(video=False)), videos=Count("id", filter=Q(video=True)),
-                       size=Sum("size_total"), first=Min("date_taken"), last=Max("date_taken"))
+                       size=Sum("size_total_kb"), first=Min("date_taken"), last=Max("date_taken"))
     cover = album_cover(album)
     owner = album.owner
     return {"id": album.id, "name": album.name, "description": album.description or "",

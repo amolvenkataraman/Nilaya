@@ -7,7 +7,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase, override_settings
 from django.utils import timezone
 
-from apps.photos.models import Album, Album_Subscriber, Photo
+from apps.photos.models import Library, LibraryMember, Photo
 from nilaya.users.models import User
 
 from apps.places.models import Group, Place
@@ -28,17 +28,17 @@ class PlacesTestCase(TestCase):
         self.mine = Group.objects.create(name="Food", owner=self.amol)
         self.public = Group.objects.create(name="Shared", owner=self.alex, public=True)
         self.private = Group.objects.create(name="Secret", owner=self.alex)
-        self.album = Album.objects.create(name="Lib", owner=self.amol, location="/x/")
-        Album_Subscriber.objects.create(album=self.album, user=self.amol)
+        self.library = Library.objects.create(name="Lib", owner=self.amol, path="/x/")
+        LibraryMember.objects.create(library=self.library, user=self.amol)
         self.client.force_login(self.amol)
 
     def place(self, group=None, **kw):
         kw = {"name": "Cafe", "latitude": 43.47, "longitude": -80.54, **kw}
         return Place.objects.create(group=group or self.mine, **kw)
 
-    def photo(self, lat, lon, when, album=None, **kw):
-        return Photo.objects.create(owner=self.amol, album=album or self.album, filepath="p.jpg",
-                                    orientation="", latitude=lat, longitude=lon, date_taken=when, **kw)
+    def photo(self, lat, lon, when, library=None, **kw):
+        return Photo.objects.create(owner=self.amol, library=library or self.library, filepath="p.jpg",
+                                    latitude=lat, longitude=lon, date_taken=when, **kw)
 
     def upload(self, name, content, **form):
         data = {"group_id": self.mine.id, **form, "file": SimpleUploadedFile(name, content)}
@@ -124,8 +124,8 @@ class PhotosHereTests(PlacesTestCase):
         self.photo(43.4702, -80.5399, at(1, 15))
         self.photo(43.4699, -80.5400, at(3))
         self.photo(43.4730, -80.5400, at(4))  # ~330 m north: too far
-        other = Album.objects.create(name="Alex", owner=self.alex, location="/y/")
-        self.photo(43.47, -80.54, at(5), album=other)  # not in amol's library
+        other = Library.objects.create(name="Alex", owner=self.alex, path="/y/")
+        self.photo(43.47, -80.54, at(5), library=other)  # not in amol's library
         self.photo(43.47, -80.54, at(6), hidden=True)  # hidden photos never show or count
         data = self.client.get(f"{API}/{p.id}/photos").json()
         self.assertEqual((data["count"], data["visits"], data["last_visit"]), (3, 2, "2026-08-03"))

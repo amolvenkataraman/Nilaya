@@ -154,7 +154,7 @@ def _photos_payload(user, lat, lon, limit):
     days = sorted({timezone.localtime(when).date() for _, when in near if when})
     oldest = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
     newest = sorted(near, key=lambda p: p[1] or oldest, reverse=True)[:limit]
-    photos = library(user).filter(id__in=[pid for pid, _ in newest]).select_related("album").order_by("-date_taken")
+    photos = library(user).filter(id__in=[pid for pid, _ in newest]).select_related("library").order_by("-date_taken")
     return {"count": len(near), "visits": len(days), "first_visit": days[0] if days else None,
             "last_visit": days[-1] if days else None, "photos": list(photos)}
 

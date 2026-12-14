@@ -8,7 +8,7 @@ import type { Library, PhotoPage, Schemas } from '../../lib/types'
 import { toast } from '../../components/toast'
 
 export type People = Schemas['PhotoPeopleOut']
-export type PhotoPerson = Schemas['PhotoPersonOut']
+export type FacePerson = Schemas['FacePersonOut']
 export type Face = Schemas['FaceOut']
 export type PersonFace = Schemas['PersonFaceOut']
 export type PhotoFace = Schemas['PhotoFaceOut']
@@ -39,8 +39,8 @@ export const hiddenFacesQuery = queryOptions({
 export const personName = (p: { name: string }) => p.name || 'Unnamed person'
 
 /** Of people to merge, the one kept by default: named, shown, then the one with most faces. */
-export function keeper(people: PhotoPerson[]) {
-  const weight = (p: PhotoPerson) => (p.name ? 2 : 0) + (p.hidden ? 0 : 1)
+export function keeper(people: FacePerson[]) {
+  const weight = (p: FacePerson) => (p.name ? 2 : 0) + (p.hidden ? 0 : 1)
   return people.reduce((k, p) => (weight(p) > weight(k) || (weight(p) === weight(k) && p.faces > k.faces) ? p : k))
 }
 
@@ -83,7 +83,7 @@ export function useLibraryFaces() {
 export function useUpdatePerson(id: number) {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: Schemas['PhotoPersonPatch']) => patch<PhotoPerson>(`photos/people/${id}`, body),
+    mutationFn: (body: Schemas['FacePersonPatch']) => patch<FacePerson>(`photos/people/${id}`, body),
     onSuccess: () => refresh(qc),
     meta: { errorMessage: () => "Couldn't save this person." },
   })
@@ -93,7 +93,7 @@ export function useUpdatePerson(id: number) {
 export function useMergePeople() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (body: Schemas['PeopleMergeIn']) => post<PhotoPerson>('photos/people/merge', body),
+    mutationFn: (body: Schemas['PeopleMergeIn']) => post<FacePerson>('photos/people/merge', body),
     onSuccess: (p) => {
       refresh(qc)
       toast.show(`Merged into ${personName(p)}`)

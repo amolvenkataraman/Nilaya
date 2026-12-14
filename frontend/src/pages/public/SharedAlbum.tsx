@@ -204,7 +204,7 @@ function Grid({
           {p.video && (
             <span className="absolute right-1.5 bottom-1.5 inline-flex items-center gap-1 rounded-full bg-[rgba(0,0,0,0.55)] px-1.5 py-0.5 text-2xs text-white">
               <Icon name="play" size={10} />
-              {p.length ? fmtDuration(p.length) : ''}
+              {p.duration_s ? fmtDuration(p.duration_s) : ''}
             </span>
           )}
         </button>

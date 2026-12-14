@@ -6,7 +6,7 @@ import { Icon } from '../../components/Icon'
 import { safeHref } from '../../lib/api'
 import { cn } from '../../lib/cn'
 import { faceCrop } from './faceCrop'
-import type { PhotoPerson } from './people'
+import type { FacePerson } from './people'
 
 export function FaceThumb({
   src,
@@ -49,7 +49,7 @@ export function PersonFace({
   iconSize = 28,
   lazy,
 }: {
-  person: Pick<PhotoPerson, 'cover'>
+  person: Pick<FacePerson, 'cover'>
   className?: string
   iconSize?: number
   lazy?: boolean

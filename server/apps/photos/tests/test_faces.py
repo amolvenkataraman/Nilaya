@@ -21,7 +21,7 @@ from nilaya.users.models import User
 from apps.photos import people
 from apps.photos.AI import faces as ai
 from apps.photos.AI import pipeline
-from apps.photos.models import Album, Album_Subscriber, Face, FaceAssignment, Person, Photo, ShareAlbum, ShareAlbum_Photo
+from apps.photos.models import Album, AlbumPhoto, Face, FaceAssignment, FacePerson, Library, LibraryMember, Photo
 
 RNG = np.random.default_rng(7)
 BASE = ai.unit(RNG.normal(size=(6, ai.DIMS)).astype(np.float32))  # six made-up people, nearly orthogonal
@@ -76,10 +76,10 @@ class PeopleTestCase(TestCase):
     def setUpTestData(cls):
         cls.amol = User.objects.create_user("amol", password="pw")
         cls.alex = User.objects.create_user("alex", password="pw")
-        cls.lib = Album.objects.create(name="Phone", owner=cls.amol, location="/x/")
-        Album_Subscriber.objects.create(album=cls.lib, user=cls.amol, subscribe_type=0)
-        Album_Subscriber.objects.create(album=cls.lib, user=cls.alex, subscribe_type=2)
-        cls.photos = [Photo.objects.create(owner=cls.amol, album=cls.lib, filepath=f"{i}.jpg", orientation="1",
+        cls.lib = Library.objects.create(name="Phone", owner=cls.amol, path="/x/")
+        LibraryMember.objects.create(library=cls.lib, user=cls.amol, role="owner")
+        LibraryMember.objects.create(library=cls.lib, user=cls.alex, role="viewer")
+        cls.photos = [Photo.objects.create(owner=cls.amol, library=cls.lib, filepath=f"{i}.jpg", orientation=1,
                                            thumbnail_width=300, thumbnail_height=200) for i in range(12)]
         # person 0 in photos 0-4, person 1 in 5-8 (and with person 0 in photo 4), a stranger in 9
         cls.faces0 = [add_face(cls.photos[i], look(0)) for i in range(5)]
@@ -87,18 +87,18 @@ class PeopleTestCase(TestCase):
         cls.stranger = add_face(cls.photos[9], BASE[5])
 
     def person_of(self, user, face):
-        return FaceAssignment.objects.filter(account=user, face=face).values_list("person_id", "source").first()
+        return FaceAssignment.objects.filter(user=user, face=face).values_list("person_id", "source").first()
 
 
 class GroupingTests(PeopleTestCase):
     def test_faces_are_grouped_and_new_ones_join_the_nearest_person(self):
         people.update(self.amol)
-        self.assertEqual(Person.objects.filter(owner=self.amol).count(), 2)
+        self.assertEqual(FacePerson.objects.filter(owner=self.amol).count(), 2)
         p0 = self.person_of(self.amol, self.faces0[0])[0]
         self.assertTrue(all(self.person_of(self.amol, f) == (p0, FaceAssignment.AUTO) for f in self.faces0))
         self.assertNotEqual(self.person_of(self.amol, self.faces1[0])[0], p0)
         self.assertIsNone(self.person_of(self.amol, self.stranger))  # one face: nobody yet
-        person = Person.objects.get(id=p0)
+        person = FacePerson.objects.get(id=p0)
         self.assertIn(person.cover_id, [f.id for f in self.faces0])
         self.assertGreater(float(ai.from_direction(person.centroid) @ BASE[0]), 0.9)
 
@@ -108,8 +108,8 @@ class GroupingTests(PeopleTestCase):
 
     def test_rejected_faces_are_never_placed_again_and_confirmed_ones_stay(self):
         people.update(self.amol)
-        p0 = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
-        p1 = Person.objects.get(id=self.person_of(self.amol, self.faces1[0])[0])
+        p0 = FacePerson.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
+        p1 = FacePerson.objects.get(id=self.person_of(self.amol, self.faces1[0])[0])
         people.place(self.amol, [self.faces0[0].id], p0, FaceAssignment.REJECTED)
         people.place(self.amol, [self.faces0[1].id], p1, FaceAssignment.CONFIRMED)  # the account knows better
         people.update(self.amol)
@@ -137,9 +137,9 @@ class GroupingTests(PeopleTestCase):
 
     def test_faces_grouped_twice_in_one_photo_are_untangled(self):
         people.update(self.amol)
-        p0 = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
+        p0 = FacePerson.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
         # as grouping did before it knew better: photo 4's person-1 face given to person 0 too
-        FaceAssignment.objects.filter(account=self.amol, face=self.faces1[0]).update(person=p0)
+        FaceAssignment.objects.filter(user=self.amol, face=self.faces1[0]).update(person=p0)
         people.update(self.amol)
         self.assertEqual(self.person_of(self.amol, self.faces0[4]), (p0.id, FaceAssignment.AUTO))  # the likelier
         self.assertNotEqual(self.person_of(self.amol, self.faces1[0])[0], p0.id)  # back with person 1
@@ -152,7 +152,7 @@ class GroupingTests(PeopleTestCase):
 
     def test_the_cover_is_the_biggest_face_until_the_account_picks_one(self):
         people.update(self.amol)
-        p0 = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
+        p0 = FacePerson.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
         Face.objects.filter(id__in=[f.id for f in self.faces0]).update(w=300, h=400)  # small: ~45 px
         Face.objects.filter(id=self.faces0[2].id).update(w=900, h=1200)  # the closest-up of them
         people.refresh([p0.id])
@@ -169,15 +169,15 @@ class GroupingTests(PeopleTestCase):
 
     def test_merging_moves_faces_and_keeps_a_name(self):
         people.update(self.amol)
-        p0 = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
-        p1 = Person.objects.get(id=self.person_of(self.amol, self.faces1[0])[0])
+        p0 = FacePerson.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
+        p1 = FacePerson.objects.get(id=self.person_of(self.amol, self.faces1[0])[0])
         p1.name = "Bob"
         p1.save()
         people.place(self.amol, [self.faces1[1].id], p1, FaceAssignment.REJECTED)
         people.merge(self.amol, p0, [p1])
         p0.refresh_from_db()
         self.assertEqual(p0.name, "Bob")
-        self.assertFalse(Person.objects.filter(id=p1.id).exists())
+        self.assertFalse(FacePerson.objects.filter(id=p1.id).exists())
         self.assertEqual(people.people(self.amol).get(id=p0.id).photos, 8)  # 9, less the one rejected
         self.assertEqual(self.person_of(self.amol, self.faces1[1]), (p0.id, FaceAssignment.REJECTED))
         # split back: move faces to someone new (named), as from the person's Faces
@@ -186,28 +186,28 @@ class GroupingTests(PeopleTestCase):
 
     def test_merging_several_keeps_the_ones_name_and_contact_and_who_was_told_apart(self):
         bob = Contact.objects.create(owner=self.amol, first_name="Bob")
-        kept, same_name, linked, apart = (Person.objects.create(owner=self.amol, centroid=ai.direction(look(0)), **kw)
+        kept, same_name, linked, apart = (FacePerson.objects.create(owner=self.amol, centroid=ai.direction(look(0)), **kw)
                                           for kw in ({"name": "Bob", "hidden": True}, {"name": "Bob"},
-                                                     {"contact": bob, "hidden": True}, {"name": "Ann"}))
+                                                     {"contact_ref": bob.id, "hidden": True}, {"name": "Ann"}))
         people.tell_apart(same_name, apart)
         people.merge(self.amol, kept, [same_name, linked])
         kept.refresh_from_db()
         apart.refresh_from_db()
-        self.assertEqual((kept.label, kept.contact_id, kept.hidden), ("Bob", bob.id, False))  # one was shown
+        self.assertEqual((kept.label, kept.contact_ref, kept.hidden), ("Bob", bob.id, False))  # one was shown
         self.assertEqual((kept.not_same, apart.not_same), ([apart.id], [kept.id]))
-        self.assertEqual(Person.objects.filter(owner=self.amol).count(), 2)
+        self.assertEqual(FacePerson.objects.filter(owner=self.amol).count(), 2)
         # another name never replaces the kept one's
-        ann = Person.objects.create(owner=self.amol, centroid=ai.direction(look(0)),
-                                    contact=Contact.objects.create(owner=self.amol, first_name="Ann"))
+        ann = FacePerson.objects.create(owner=self.amol, centroid=ai.direction(look(0)),
+                                    contact_ref=Contact.objects.create(owner=self.amol, first_name="Ann").id)
         people.merge(self.amol, kept, [ann])
         kept.refresh_from_db()
-        self.assertEqual((kept.label, kept.contact_id), ("Bob", bob.id))
+        self.assertEqual((kept.label, kept.contact_ref), ("Bob", bob.id))
 
 
 class SamePersonTests(PeopleTestCase):
     def setUp(self):
         people.update(self.amol)
-        self.p0 = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
+        self.p0 = FacePerson.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
         # grouping split person 0: two of its faces are someone else now
         self.split = people.place(self.amol, [self.faces0[0].id, self.faces0[1].id], None, FaceAssignment.CONFIRMED)[0]
         self.client.force_login(self.amol)
@@ -224,15 +224,15 @@ class SamePersonTests(PeopleTestCase):
         r = self.client.post("/api/v3/photos/people/merge", {"into": self.p0.id, "people": [self.split.id]},
                              content_type="application/json")
         self.assertEqual((r.status_code, r.json()["faces"]), (200, 5), r.content)
-        self.assertFalse(Person.objects.filter(id=self.split.id).exists())
+        self.assertFalse(FacePerson.objects.filter(id=self.split.id).exists())
 
     def test_hidden_people_and_different_names_are_not_suggested(self):
-        Person.objects.filter(id=self.p0.id).update(name="Ann")
-        Person.objects.filter(id=self.split.id).update(name="ann")
+        FacePerson.objects.filter(id=self.p0.id).update(name="Ann")
+        FacePerson.objects.filter(id=self.split.id).update(name="ann")
         self.assertEqual(len(self.same()), 1)  # one name, typed twice
-        Person.objects.filter(id=self.split.id).update(name="Bea")
+        FacePerson.objects.filter(id=self.split.id).update(name="Bea")
         self.assertEqual(self.same(), [])
-        Person.objects.filter(id=self.split.id).update(name="", hidden=True)
+        FacePerson.objects.filter(id=self.split.id).update(name="", hidden=True)
         self.assertEqual(self.same(), [])
 
     def test_the_threshold_is_data(self):
@@ -246,21 +246,21 @@ class IsolationTests(PeopleTestCase):
     def setUp(self):
         people.update(self.amol)
         people.update(self.alex)
-        self.mine = Person.objects.filter(owner=self.amol).first()
+        self.mine = FacePerson.objects.filter(owner=self.amol).first()
         self.mine.name = "Mum"
         self.mine.save()
 
     def test_each_account_has_its_own_people_over_the_same_faces(self):
-        self.assertEqual(Person.objects.filter(owner=self.alex).count(), 2)
+        self.assertEqual(FacePerson.objects.filter(owner=self.alex).count(), 2)
         self.assertEqual(Face.objects.count(), 11)  # never copied per account
         self.client.force_login(self.alex)
         listed = self.client.get("/api/v3/photos/people").json()["people"]
-        self.assertEqual({p["id"] for p in listed}, set(Person.objects.filter(owner=self.alex).values_list("id", flat=True)))
+        self.assertEqual({p["id"] for p in listed}, set(FacePerson.objects.filter(owner=self.alex).values_list("id", flat=True)))
         self.assertNotIn("Mum", [p["name"] for p in listed])
 
     def test_another_account_cant_read_or_change_your_people(self):
         self.client.force_login(self.alex)
-        theirs = Person.objects.filter(owner=self.alex).first()
+        theirs = FacePerson.objects.filter(owner=self.alex).first()
         for r in (self.client.get(f"/api/v3/photos/people/{self.mine.id}/photos"),
                   self.client.get(f"/api/v3/photos/people/{self.mine.id}/faces"),
                   self.client.patch(f"/api/v3/photos/people/{self.mine.id}", {"name": "x"}, content_type="application/json"),
@@ -277,10 +277,10 @@ class IsolationTests(PeopleTestCase):
             self.assertEqual(r.status_code, 404, r.content)
         self.mine.refresh_from_db()
         self.assertEqual((self.mine.name, self.mine.not_same), ("Mum", []))
-        self.assertTrue(Person.objects.filter(id=theirs.id, not_same=[]).exists())
+        self.assertTrue(FacePerson.objects.filter(id=theirs.id, not_same=[]).exists())
         # nor link one of your contacts: only the account's own
         contact = Contact.objects.create(owner=self.amol, first_name="Mum")
-        r = self.client.patch(f"/api/v3/photos/people/{theirs.id}", {"contact_id": str(contact.id)},
+        r = self.client.patch(f"/api/v3/photos/people/{theirs.id}", {"contact_ref": str(contact.id)},
                               content_type="application/json")
         self.assertEqual(r.status_code, 404)
 
@@ -289,13 +289,13 @@ class IsolationTests(PeopleTestCase):
         faces = self.client.get(f"/api/v3/photos/{self.photos[0].id}/details").json()["faces"]
         self.assertEqual(len(faces), 1)
         self.assertNotEqual(faces[0]["name"], "Mum")
-        self.assertIn(faces[0]["person_id"], set(Person.objects.filter(owner=self.alex).values_list("id", flat=True)))
+        self.assertIn(faces[0]["person_id"], set(FacePerson.objects.filter(owner=self.alex).values_list("id", flat=True)))
 
     def test_search_reads_only_your_names_and_people_in_one_photo_must_all_be_there(self):
-        other = Person.objects.filter(owner=self.amol).exclude(id=self.mine.id).get()
-        other.contact = Contact.objects.create(owner=self.amol, first_name="Robert", nickname="Bob")
+        other = FacePerson.objects.filter(owner=self.amol).exclude(id=self.mine.id).get()
+        other.contact_ref = Contact.objects.create(owner=self.amol, first_name="Robert", nickname="Bob").id
         other.save()
-        Photo.objects.filter(album=self.lib).update(date_taken="2024-01-01T10:00:00Z")
+        Photo.objects.filter(library=self.lib).update(date_taken="2024-01-01T10:00:00Z")
         self.client.force_login(self.amol)
         both = self.client.get("/api/v3/photos/search", {"q": "mum bob"}).json()
         self.assertEqual([t["type"] for t in both["interpreted"]], ["person", "person"])
@@ -309,9 +309,9 @@ class IsolationTests(PeopleTestCase):
 class PrivacyTests(PeopleTestCase):
     def test_a_shared_album_member_gets_no_faces_from_it(self):
         sam = User.objects.create_user("sam", password="pw")
-        album = ShareAlbum.objects.create(owner=self.amol, name="Trip", public=True)
-        ShareAlbum_Photo.objects.create(sharealbum=album, photo=self.photos[0])
-        album.sharealbum_users_subscribed.create(user=sam)
+        album = Album.objects.create(owner=self.amol, name="Trip", public=True)
+        AlbumPhoto.objects.create(album=album, photo=self.photos[0])
+        album.members.create(user=sam)
         self.assertEqual(people.update(sam), set())
         self.client.force_login(sam)
         self.assertEqual(self.client.get(f"/api/v3/photos/{self.photos[0].id}/details").json()["faces"], [])
@@ -321,8 +321,8 @@ class PrivacyTests(PeopleTestCase):
     def test_someone_given_a_library_gets_its_faces_grouped(self):
         sam = User.objects.create_user("sam", password="pw")
         with self.captureOnCommitCallbacks(execute=True):  # Celery runs inline here (localdev/nilaya.dev.toml)
-            Album_Subscriber.objects.create(album=self.lib, user=sam, subscribe_type=2)
-        self.assertEqual(Person.objects.filter(owner=sam).count(), 2)
+            LibraryMember.objects.create(library=self.lib, user=sam, role="viewer")
+        self.assertEqual(FacePerson.objects.filter(owner=sam).count(), 2)
 
 
 class HideTests(PeopleTestCase):
@@ -367,10 +367,10 @@ class LibrarySwitchTests(PeopleTestCase):
     def test_owners_and_editors_switch_it_and_off_deletes_the_librarys_faces(self):
         people.update(self.amol)
         people.update(self.alex)
-        mum = Person.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
+        mum = FacePerson.objects.get(id=self.person_of(self.amol, self.faces0[0])[0])
         mum.name = "Mum"
         mum.save()
-        Photo.objects.filter(album=self.lib).update(ai_index_info={"faces": ai.MODEL_ID, "objects": [0]})
+        Photo.objects.filter(library=self.lib).update(ai_index_info={"faces": ai.MODEL_ID, "objects": [0]})
         self.client.force_login(self.alex)  # a viewer
         self.assertEqual(self.switch(False).status_code, 403)
         self.assertEqual(Face.objects.count(), 11)
@@ -379,7 +379,7 @@ class LibrarySwitchTests(PeopleTestCase):
         self.assertEqual(self.switch(False).json(), {"id": self.lib.id, "visible": True, "faces": False})
         self.assertFalse(Face.objects.exists())
         self.assertFalse(FaceAssignment.objects.exists())  # every account's
-        self.assertEqual(list(Person.objects.values_list("id", "cover")), [(mum.id, None)])  # a name stays
+        self.assertEqual(list(FacePerson.objects.values_list("id", "cover")), [(mum.id, None)])  # a name stays
         self.assertEqual(Photo.objects.get(id=self.photos[0].id).ai_index_info, {"objects": [0]})  # looked at afresh
         self.assertFalse(self.client.get("/api/v3/photos/libraries").json()[0]["faces"])
 
@@ -389,8 +389,8 @@ class LibrarySwitchTests(PeopleTestCase):
 
     def test_the_task_looks_only_at_photos_not_done_in_libraries_switched_on(self):
         from apps.photos.tasks import find_faces
-        off = Album.objects.create(name="Landscapes", owner=self.amol, location="/y/", faces=False)
-        Photo.objects.create(owner=self.amol, album=off, filepath="hill.jpg", orientation="1")
+        off = Library.objects.create(name="Landscapes", owner=self.amol, path="/y/", faces=False)
+        Photo.objects.create(owner=self.amol, library=off, filepath="hill.jpg", orientation=1)
         Photo.objects.filter(id__in=[p.id for p in self.photos[:6]]).update(ai_index_info={"faces": ai.MODEL_ID})
         with mock.patch.object(ai, "missing", return_value=None), mock.patch.object(pipeline, "run") as run:
             find_faces()
@@ -424,17 +424,17 @@ class StepTests(TestCase):
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
         cls.user = User.objects.create_user("ai", password="pw")
-        album = Album.objects.create(name="Phone", owner=cls.user, location=cls.dir + "/")
-        Album_Subscriber.objects.create(album=album, user=cls.user, subscribe_type=0)
+        album = Library.objects.create(name="Phone", owner=cls.user, path=cls.dir + "/")
+        LibraryMember.objects.create(library=album, user=cls.user, role="owner")
         Image.new("RGB", (3000, 2000), (90, 120, 150)).save(f"{cls.dir}/a.jpg")
-        cls.photo = Photo.objects.create(owner=cls.user, album=album, filepath="a.jpg", orientation="")
+        cls.photo = Photo.objects.create(owner=cls.user, library=album, filepath="a.jpg")
         # 3 s at 10 fps: under 15 s, a frame every 0.5 s (pipeline.json), so frames 2, 7, 12, 17, 22 and 27
         out = cv2.VideoWriter(f"{cls.dir}/b.avi", cv2.VideoWriter_fourcc(*"MJPG"), 10, (64, 48))
         for i in range(30):
             out.write(np.full((48, 64, 3), i * 8, np.uint8))
         out.release()
-        cls.video = Photo.objects.create(owner=cls.user, album=album, filepath="b.avi", orientation="", video=True,
-                                         length=3, thumbnail_width=64, thumbnail_height=48)
+        cls.video = Photo.objects.create(owner=cls.user, library=album, filepath="b.avi", video=True,
+                                         duration_s=3, thumbnail_width=64, thumbnail_height=48)
 
     def test_faces_share_the_decode_and_the_video_frames_with_objects_and_are_stored_once(self):
         engine = FakeEngine()
@@ -509,7 +509,7 @@ class StepTests(TestCase):
         img = Image.new("RGB", (3000, 2000), (90, 120, 150))
         ImageDraw.Draw(img).rectangle((1500, 600, 1800, 1000), fill=(220, 30, 30))  # the face: x .5, y .3, w .1, h .2
         img.save(f"{self.dir}/c.jpg")
-        photo = Photo.objects.create(owner=self.user, album=self.photo.album, filepath="c.jpg", orientation="",
+        photo = Photo.objects.create(owner=self.user, library=self.photo.library, filepath="c.jpg",
                                      thumbnail_width=300, thumbnail_height=200)
         face = Face.objects.create(photo=photo, x=5000, y=3000, w=1000, h=2000, score=950, model=ai.MODEL_ID,
                                    embedding=ai.direction(look(0)), quality=200)

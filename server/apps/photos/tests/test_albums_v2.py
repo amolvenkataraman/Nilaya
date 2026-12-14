@@ -9,20 +9,20 @@ from django.utils import timezone
 from nilaya.notifications.models import Notification
 from nilaya.users.models import User
 
-from apps.photos.models import Album, Album_Subscriber, Photo, ShareAlbum_Photo
+from apps.photos.models import AlbumPhoto, Library, LibraryMember, Photo
 
 
 class AlbumParityTests(TestCase):
     def setUp(self):
         self.me = User.objects.create_user("ali", password="pw")
         self.friend = User.objects.create_user("bea", password="pw")
-        self.cam = Album.objects.create(name="Camera", owner=self.me, location="/x/")
-        self.phone = Album.objects.create(name="Phone", owner=self.me, location="/y/")
+        self.cam = Library.objects.create(name="Camera", owner=self.me, path="/x/")
+        self.phone = Library.objects.create(name="Phone", owner=self.me, path="/y/")
         for a in (self.cam, self.phone):
-            Album_Subscriber.objects.create(album=a, user=self.me, subscribe_type=0)
+            LibraryMember.objects.create(library=a, user=self.me, role="owner")
         now = timezone.now()
-        self.p1 = Photo.objects.create(owner=self.me, album=self.cam, filepath="a.jpg", orientation="1", date_taken=now)
-        self.p2 = Photo.objects.create(owner=self.me, album=self.phone, filepath="b.jpg", orientation="1",
+        self.p1 = Photo.objects.create(owner=self.me, library=self.cam, filepath="a.jpg", orientation=1, date_taken=now)
+        self.p2 = Photo.objects.create(owner=self.me, library=self.phone, filepath="b.jpg", orientation=1,
                                        date_taken=now - datetime.timedelta(hours=1))
         self.client.force_login(self.me)
 
@@ -43,7 +43,7 @@ class AlbumParityTests(TestCase):
         self.client.force_login(self.me)
         self.assertEqual(self.j("delete", f"/albums/{a['id']}").status_code, 204)
         self.assertEqual(Photo.objects.count(), 2)  # deleting an album keeps the photos
-        self.assertFalse(ShareAlbum_Photo.objects.exists())
+        self.assertFalse(AlbumPhoto.objects.exists())
 
     def test_library_visibility_filters_listings_but_not_direct_access(self):
         ids = lambda: {p["id"] for p in self.j("get", "/timeline").json()["items"]}

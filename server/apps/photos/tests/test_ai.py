@@ -18,7 +18,7 @@ from PIL import Image
 from nilaya.users.models import User
 
 from apps.photos.AI import dfine, objects, pipeline
-from apps.photos.models import Album, Photo
+from apps.photos.models import Library, Photo
 from apps.photos.tasks import ai_index_photos
 
 
@@ -42,10 +42,10 @@ class AiIndexTests(TestCase):
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
         user = User.objects.create_user("ai", password="pw")
-        album = Album.objects.create(name="Phone", owner=user, location=cls.dir + "/", faces=False)  # objects here
+        album = Library.objects.create(name="Phone", owner=user, path=cls.dir + "/", faces=False)  # objects here
         noise = (np.random.default_rng(1).random((120, 160, 3)) * 255).astype(np.uint8)
         Image.fromarray(noise).save(f"{cls.dir}/a.jpg")
-        cls.photo = Photo.objects.create(owner=user, album=album, filepath="a.jpg", orientation="")
+        cls.photo = Photo.objects.create(owner=user, library=album, filepath="a.jpg")
 
     def index(self):
         ai_index_photos([str(self.photo.id)])
@@ -152,8 +152,8 @@ class RealModelTests(TestCase):
         with tempfile.TemporaryDirectory() as d, override_settings(PHOTOS_OBJECTS_MODEL=self.model):
             shutil.copy(os.path.join(os.path.dirname(__file__), "testdata", "IMG_0001.HEIC"), d)
             user = User.objects.create_user("real", password="pw")
-            album = Album.objects.create(name="Phone", owner=user, location=d + "/")
-            photo = Photo.objects.create(owner=user, album=album, filepath="IMG_0001.HEIC", orientation="")
+            album = Library.objects.create(name="Phone", owner=user, path=d + "/")
+            photo = Photo.objects.create(owner=user, library=album, filepath="IMG_0001.HEIC")
             pipeline.run([photo], ["objects"])
             photo.refresh_from_db()
         self.assertIsInstance(photo.ai_index_info["objects"], list)  # a two-colour test card: likely nothing

@@ -26,8 +26,8 @@ class Command(BaseCommand):
     def handle(self, *args, dry_run, skip_videos, **options):
         swapped = unreadable = 0
         to_save = []
-        photos = Photo.objects.filter(video=False).select_related("album").only(
-            "id", "filepath", "width", "height", "album__location")
+        photos = Photo.objects.filter(video=False).select_related("library").only(
+            "id", "filepath", "width", "height", "library__path")
         for p in photos.iterator(chunk_size=500):
             try:
                 with imaging.open_image(p.get_filepath()) as img:  # reads the header only
@@ -47,7 +47,7 @@ class Command(BaseCommand):
 
         if skip_videos:
             return
-        videos = Photo.objects.filter(video=True).select_related("album")
+        videos = Photo.objects.filter(video=True).select_related("library")
         done = failed = 0
         for v in videos.iterator(chunk_size=100):
             if dry_run:

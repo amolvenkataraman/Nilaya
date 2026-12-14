@@ -8,7 +8,7 @@ import { toast } from '../../components/toast'
 import { Button, QueryView } from '../../components/ui'
 import { plural } from '../../lib/format'
 import { FacePicker, FacePickerSkeleton } from './FacePicker'
-import { faceTarget, type PersonFace, type PhotoPerson, personFacesQuery, personName, usePlaceFaces, useUpdatePerson } from './people'
+import { faceTarget, type PersonFace, type FacePerson, personFacesQuery, personName, usePlaceFaces, useUpdatePerson } from './people'
 import { PersonPicker } from './PersonDialogs'
 
 const GROUPS: [PersonFace['source'], string][] = [
@@ -17,7 +17,7 @@ const GROUPS: [PersonFace['source'], string][] = [
   ['rejected', 'Not this person'],
 ]
 
-export function FacesReview({ person }: { person: PhotoPerson }) {
+export function FacesReview({ person }: { person: FacePerson }) {
   const q = useQuery(personFacesQuery(person.id))
   const place = usePlaceFaces()
   const cover = useUpdatePerson(person.id)

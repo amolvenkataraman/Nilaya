@@ -23,7 +23,7 @@ export function ViewerActions({ photo, onLeave }: { photo: Photo; onLeave: () =>
   const album = albumContext.use()
   const hiddenMode = useHiddenMode().data?.show ?? false
   const libs = useLibraries().data
-  const role = libs?.find((l) => l.id === photo.album_id)?.role
+  const role = libs?.find((l) => l.id === photo.library_id)?.role
   const canEdit = role === 'owner' || role === 'editor'
   // Only hidden mode needs to know whether this photo is hidden (the info panel fills the same cache entry).
   const details = useQuery({ ...photoDetailsQuery(photo.id), enabled: hiddenMode }).data

@@ -30,7 +30,7 @@ EXIF_FIELDS = {
     "exposure": "ExposureTime", "fnumber": "FNumber", "isospeed": "ISOSpeedRatings", "shutterspeed": "ShutterSpeedValue",
     "aperture": "ApertureValue", "flash": "Flash", "focallength": "FocalLength",
 }
-# Tags not kept in photo_exif_tags: columns of their own (make, model, GPS), offsets into the file, binary blobs.
+# Tags not kept in Photo.exif: columns of their own (make, model, GPS), offsets into the file, binary blobs.
 EXIF_SKIP = frozenset({"Make", "Model", "GPSInfo", "ExifOffset", "InteropOffset", "MakerNote", "UserComment",
                        "PrintImageMatching", "JPEGInterchangeFormat", "JPEGInterchangeFormatLength"})
 EXIF_MAX_TEXT = 256  # longer values are file data, not details
@@ -217,7 +217,7 @@ class PhotoFile:
         except Exception: pass
 
     def update_info_exiftool(self, orig=False, update_location=True):
-        metadata = read_exiftool(self.album.location + (self.orig_filepath if orig else self.filepath))
+        metadata = read_exiftool(self.library.path + (self.orig_filepath if orig else self.filepath))
         if metadata is None:
             return
         for field, tag in (("camera_make", "QuickTime:AndroidManufacturer"), ("camera_model", "QuickTime:AndroidModel"),
@@ -243,19 +243,19 @@ class PhotoFile:
             self.update_info_exiftool(True, update_location)
 
     def update_file_sizes(self):
-        """Calculate and store size (main file KB) and size_total (main + orig + raw KB)."""
+        """Calculate and store size_kb (main file) and size_total_kb (main + orig + raw)."""
         try:
             sz = os.path.getsize(self.get_filepath())
         except OSError:
             return
-        self.size = int(sz / 1024)
+        self.size_kb = int(sz / 1024)
         for rel in (self.orig_filepath, self.raw_filepath):
             if rel:
                 try:
-                    sz += os.path.getsize(os.path.join(self.album.location, rel))
+                    sz += os.path.getsize(os.path.join(self.library.path, rel))
                 except OSError:
                     pass
-        self.size_total = int(sz / 1024)
+        self.size_total_kb = int(sz / 1024)
 
     def update_info_photo(self):
         """Extract dimensions, megapixels, GPS data, and EXIF tags for photo files using PIL and GPSPhoto."""
@@ -294,15 +294,15 @@ class PhotoFile:
                             self.camera_make = _clean_str(exif['Make'])
                         if 'Model' in exif:
                             self.camera_model = _clean_str(exif['Model'])
-                        self.photo_exif_tags = exif_tags(exif, _clean_str)
-                        if 'Orientation' in exif:
-                            self.orientation = _clean_str(exif['Orientation'])
+                        self.exif = exif_tags(exif, _clean_str)
+                        if exif.get('Orientation') in range(1, 9):  # 1-8; anything else is a broken tag: stays 1
+                            self.orientation = exif['Orientation']
                 except (AttributeError, TypeError, KeyError): pass
         except (UnidentifiedImageError, OSError): pass
 
     # What update_all_metadata may change: saved by name, so an edit made meanwhile (location, hidden) stays.
-    METADATA_FIELDS = ["size", "size_total", "width", "height", "megapixels", "latitude", "longitude", "altitude",
-                       "orientation", "camera_make", "camera_model", "photo_exif_tags", "mimetype", "bitrate", "md5_hash"]
+    METADATA_FIELDS = ["size_kb", "size_total_kb", "width", "height", "megapixels", "latitude", "longitude", "altitude",
+                       "orientation", "camera_make", "camera_model", "exif", "mimetype", "bitrate", "md5_hash"]
 
     def update_all_metadata(self, orig=False, update_location=True):
         """Extract and save file size, EXIF/video metadata, GPS, city location info, and MD5 hash."""
@@ -328,7 +328,7 @@ class PhotoFile:
         from apps.photos.screenshots import detect, screens
 
         thumb_path = self.get_thumb_filepath()
-        fields = ["thumb_version", "thumbnail_width", "thumbnail_height", "main_color"]
+        fields = ["thumb_version", "thumbnail_width", "thumbnail_height", "colour"]
         try:
             if not only_get_dims:
                 if os.path.exists(thumb_path):
@@ -351,11 +351,11 @@ class PhotoFile:
                         img.save(thumb_path, "WEBP", quality=85)
 
                 else:
-                    self.width, self.height, self.length, self.framerate = generate_video_thumbnail(
+                    self.width, self.height, self.duration_s, self.framerate = generate_video_thumbnail(
                         self.get_filepath(), thumb_path, self.thumbnail_box())
-                    fields += ["width", "height", "length", "framerate"]
+                    fields += ["width", "height", "duration_s", "framerate"]
                 if screenshot:
-                    software = (self.photo_exif_tags or {}).get("Software")
+                    software = (self.exif or {}).get("Software")
                     self.device = screens.device(self.width, self.height, software, monitors)
                     fields += ["app", "device", "monitors"]
 
@@ -366,7 +366,7 @@ class PhotoFile:
 
                 # Get dominant color
                 dominant_color = thumb.resize((1, 1)).getpixel((0, 0))  # average colour
-            self.main_color = '#{:02x}{:02x}{:02x}'.format(*dominant_color)
+            self.colour = '#{:02x}{:02x}{:02x}'.format(*dominant_color)
 
             self.save_fields(fields)
             self.regen_hashes()

@@ -6,18 +6,18 @@ from django.utils import timezone
 from nilaya.apikeys.models import ApiKey
 from nilaya.users.models import User
 
-from apps.photos.models import Album, Album_Subscriber, Photo
+from apps.photos.models import Library, LibraryMember, Photo
 
 
 class HiddenPhotoTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_user("hal", password="pw")
         self.friend = User.objects.create_user("ivy", password="pw")
-        album = Album.objects.create(name="Camera", owner=self.owner, location="/tmp/p/")
+        album = Library.objects.create(name="Camera", owner=self.owner, path="/tmp/p/")
         for u in (self.owner, self.friend):
-            Album_Subscriber.objects.create(album=album, user=u, subscribe_type=0 if u == self.owner else 2)
-        self.shown = Photo.objects.create(owner=self.owner, album=album, filepath="a.jpg", orientation="1", date_taken=timezone.now())
-        self.secret = Photo.objects.create(owner=self.owner, album=album, filepath="b.jpg", orientation="1", date_taken=timezone.now())
+            LibraryMember.objects.create(library=album, user=u, role="owner" if u == self.owner else 2)
+        self.shown = Photo.objects.create(owner=self.owner, library=album, filepath="a.jpg", orientation=1, date_taken=timezone.now())
+        self.secret = Photo.objects.create(owner=self.owner, library=album, filepath="b.jpg", orientation=1, date_taken=timezone.now())
 
     def ids(self):
         return {p["id"] for p in self.client.get("/api/v3/photos/timeline").json()["items"]}
@@ -48,8 +48,8 @@ class HiddenPhotoTests(TestCase):
 
     def test_library_owner_controls_photos_an_editor_imported(self):
         editor = User.objects.create_user("eve", password="pw")
-        Album_Subscriber.objects.create(album=self.shown.album, user=editor, subscribe_type=1)
-        imported = Photo.objects.create(owner=editor, album=self.shown.album, filepath="c.jpg", orientation="1",
+        LibraryMember.objects.create(library=self.shown.library, user=editor, role="editor")
+        imported = Photo.objects.create(owner=editor, library=self.shown.library, filepath="c.jpg", orientation=1,
                                         date_taken=timezone.now())  # ingest sets the owner to whoever ran it
         hide = lambda hidden: self.client.post("/api/v3/photos/hide", {"ids": [str(imported.id)], "hidden": hidden},
                                                content_type="application/json").json()["changed"]

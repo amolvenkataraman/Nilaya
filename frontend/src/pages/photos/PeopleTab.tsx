@@ -12,7 +12,7 @@ import { plural } from '../../lib/format'
 import type { Library } from '../../lib/types'
 import { useLibraries } from './actions'
 import { FacePicker, FacePickerSkeleton } from './FacePicker'
-import { hiddenFacesQuery, NOBODY, type PhotoPerson, usePeople, useLibraryFaces, usePlaceFaces } from './people'
+import { hiddenFacesQuery, NOBODY, type FacePerson, usePeople, useLibraryFaces, usePlaceFaces } from './people'
 import { MergeDialog } from './PersonDialogs'
 import { peopleGrid, peopleHeading, PersonTile } from './PersonTile'
 import { SamePeople } from './SamePeople'
@@ -26,7 +26,7 @@ export function PeopleTab({ filter, search }: { filter: string; search: ReactNod
   const [showHidden, setShowHidden] = useState(false)
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<number[]>([])
-  const [merging, setMerging] = useState<PhotoPerson[] | null>(null)
+  const [merging, setMerging] = useState<FacePerson[] | null>(null)
   const all = q.data?.people ?? []
   const match = all.filter((p) => !filter || p.name.toLowerCase().includes(filter))
   const shown = match.filter((p) => !p.hidden)
@@ -40,7 +40,7 @@ export function PeopleTab({ filter, search }: { filter: string; search: ReactNod
     setSelecting(false)
     setPicked([])
   }
-  const group = (title: string | undefined, people: PhotoPerson[]) => (
+  const group = (title: string | undefined, people: FacePerson[]) => (
     <Group title={title} people={people} picked={picked} selecting={select} onSelect={toggle} />
   )
   return (
@@ -155,7 +155,7 @@ function Group({
   onSelect,
 }: {
   title?: string
-  people: PhotoPerson[]
+  people: FacePerson[]
   picked: number[]
   selecting: boolean
   onSelect: (id: number) => void

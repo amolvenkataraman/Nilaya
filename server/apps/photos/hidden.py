@@ -36,24 +36,24 @@ def set_show_hidden(request, on):
 
 
 def _editing(user):
-    """Libraries the user still owns or edits (Album_Subscriber roles 0 and 1; 2 is a viewer)."""
-    from .models import Album_Subscriber
-    return Album_Subscriber.objects.filter(user=user, subscribe_type__in=(0, 1)).values("album_id")
+    """Libraries the user still owns or edits (not a viewer)."""
+    from .models import LibraryMember
+    return LibraryMember.objects.filter(user=user).editing().values("library_id")
 
 
 def controls(user, prefix=""):
-    """Photos this user may hide, unhide and reveal: every photo in a library they own (Album.owner), so an
+    """Photos this user may hide, unhide and reveal: every photo in a library they own (Library.owner), so an
     editor's ingest never locks the owner out, and the ones they imported (Photo.owner) while they still own or
     edit that library: someone who left it, or is only a viewer now, can't hide its photos from everyone."""
-    return Q(**{f"{prefix}album__owner": user}) | Q(**{f"{prefix}owner": user, f"{prefix}album_id__in": _editing(user)})
+    return Q(**{f"{prefix}library__owner": user}) | Q(**{f"{prefix}owner": user, f"{prefix}library_id__in": _editing(user)})
 
 
 def can_control(photo, user):
     if user is None or not user.is_authenticated:
         return False
-    if user.id == photo.album.owner_id:
+    if user.id == photo.library.owner_id:
         return True
-    return photo.owner_id == user.id and _editing(user).filter(album_id=photo.album_id).exists()
+    return photo.owner_id == user.id and _editing(user).filter(library_id=photo.library_id).exists()
 
 
 def visible(qs, request=None, prefix=""):

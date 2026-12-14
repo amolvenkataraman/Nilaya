@@ -2134,7 +2134,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Library albums (camera folders) you can see */
+        /** Libraries (camera folders) you can see */
         get: operations["photos_api_v2_libraries"];
         put?: never;
         /** Add a library in a folder no other library uses; you own it (staff, browser only) */
@@ -2145,7 +2145,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v3/photos/libraries/{album_id}": {
+    "/api/v3/photos/libraries/{library_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2162,7 +2162,7 @@ export interface paths {
         patch: operations["photos_api_v2_update_library"];
         trace?: never;
     };
-    "/api/v3/photos/libraries/{album_id}/only": {
+    "/api/v3/photos/libraries/{library_id}/only": {
         parameters: {
             query?: never;
             header?: never;
@@ -2179,7 +2179,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v3/photos/libraries/{album_id}/screenshots-to": {
+    "/api/v3/photos/libraries/{library_id}/screenshots-to": {
         parameters: {
             query?: never;
             header?: never;
@@ -3785,6 +3785,44 @@ export interface components {
              */
             public?: boolean;
         };
+        /** AlbumOut */
+        AlbumOut: {
+            /** Count */
+            count: number;
+            cover: components["schemas"]["PhotoOut"] | null;
+            /** Description */
+            description: string | null;
+            /** First */
+            first: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last */
+            last: string | null;
+            /** Mine */
+            mine: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Owner
+             * @default
+             */
+            owner: string;
+            /** Public */
+            public: boolean;
+            /**
+             * Size Kb
+             * @default 0
+             */
+            size_kb: number;
+            /**
+             * Videos
+             * @default 0
+             */
+            videos: number;
+        };
         /** AlbumPatch */
         AlbumPatch: {
             /** Cover Photo Id */
@@ -4377,8 +4415,6 @@ export interface components {
         };
         /** CandidateOut */
         CandidateOut: {
-            /** Album Id */
-            album_id: number;
             /** Aspect */
             aspect: number;
             /** Blur */
@@ -4391,6 +4427,8 @@ export interface components {
             country: string | null;
             /** Date Taken */
             date_taken: string | null;
+            /** Duration S */
+            duration_s: number | null;
             /**
              * Has Orig
              * @default false
@@ -4410,8 +4448,8 @@ export interface components {
             id: string;
             /** Lat */
             lat: number | null;
-            /** Length */
-            length: number | null;
+            /** Library Id */
+            library_id: number;
             /** Lon */
             lon: number | null;
             /** Megapixels */
@@ -5563,6 +5601,33 @@ export interface components {
             /** Thumb Url */
             thumb_url: string;
         };
+        /** FacePersonOut */
+        FacePersonOut: {
+            /** Contact Ref */
+            contact_ref: string | null;
+            cover: components["schemas"]["FaceOut"] | null;
+            /** Faces */
+            faces: number;
+            /** Hidden */
+            hidden: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Photos */
+            photos: number;
+        };
+        /** FacePersonPatch */
+        FacePersonPatch: {
+            /** Contact Ref */
+            contact_ref?: string | null;
+            /** Cover Id */
+            cover_id?: number | null;
+            /** Hidden */
+            hidden?: boolean | null;
+            /** Name */
+            name?: string | null;
+        };
         /** FacesIn */
         FacesIn: {
             /**
@@ -6637,8 +6702,6 @@ export interface components {
         };
         /** PhotoDetailOut */
         PhotoDetailOut: {
-            /** Album Id */
-            album_id: number;
             /** Altitude */
             altitude: number | null;
             /** Aperture */
@@ -6657,10 +6720,14 @@ export interface components {
             camera_model: string | null;
             /** City */
             city: string | null;
+            /** Colour */
+            colour: string;
             /** Country */
             country: string | null;
             /** Date Taken */
             date_taken: string | null;
+            /** Duration S */
+            duration_s: number | null;
             /** Exposure */
             exposure: string | null;
             /** Faces */
@@ -6692,14 +6759,12 @@ export interface components {
             isospeed: string | null;
             /** Lat */
             lat: number | null;
-            /** Length */
-            length: number | null;
             /** Library */
             library: string;
+            /** Library Id */
+            library_id: number;
             /** Lon */
             lon: number | null;
-            /** Main Color */
-            main_color: string | null;
             /** Megapixels */
             megapixels: number | null;
             /** Mimetype */
@@ -6744,8 +6809,6 @@ export interface components {
         };
         /** PhotoOut */
         PhotoOut: {
-            /** Album Id */
-            album_id: number;
             /** Aspect */
             aspect: number;
             /** Blur */
@@ -6758,6 +6821,8 @@ export interface components {
             country: string | null;
             /** Date Taken */
             date_taken: string | null;
+            /** Duration S */
+            duration_s: number | null;
             /**
              * Has Orig
              * @default false
@@ -6777,8 +6842,8 @@ export interface components {
             id: string;
             /** Lat */
             lat: number | null;
-            /** Length */
-            length: number | null;
+            /** Library Id */
+            library_id: number;
             /** Lon */
             lon: number | null;
             /** Megapixels */
@@ -6805,38 +6870,11 @@ export interface components {
             /** Hidden Faces */
             hidden_faces: number;
             /** People */
-            people: components["schemas"]["PhotoPersonOut"][];
+            people: components["schemas"]["FacePersonOut"][];
             /** Same */
             same: components["schemas"]["SamePersonOut"][];
             /** Unavailable */
             unavailable: string | null;
-        };
-        /** PhotoPersonOut */
-        PhotoPersonOut: {
-            /** Contact Id */
-            contact_id: string | null;
-            cover: components["schemas"]["FaceOut"] | null;
-            /** Faces */
-            faces: number;
-            /** Hidden */
-            hidden: boolean;
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Photos */
-            photos: number;
-        };
-        /** PhotoPersonPatch */
-        PhotoPersonPatch: {
-            /** Contact Id */
-            contact_id?: string | null;
-            /** Cover Id */
-            cover_id?: number | null;
-            /** Hidden */
-            hidden?: boolean | null;
-            /** Name */
-            name?: string | null;
         };
         /** IdsIn */
         PhotosIdsIn: {
@@ -7555,6 +7593,8 @@ export interface components {
         RankedItem: {
             /** Date Taken */
             date_taken: string | null;
+            /** Duration S */
+            duration_s: number | null;
             /** Filename */
             filename: string;
             /** Has Orig */
@@ -7565,8 +7605,6 @@ export interface components {
             height: number | null;
             /** Id */
             id: string;
-            /** Length S */
-            length_s: number | null;
             /** Library */
             library: string;
             /** Megapixels */
@@ -7775,6 +7813,8 @@ export interface components {
              * @enum {string}
              */
             device: "phone" | "tablet" | "computer" | "";
+            /** Duration S */
+            duration_s: number | null;
             /** Filename */
             filename: string;
             /** Height */
@@ -7786,8 +7826,6 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Length */
-            length: number | null;
             /** Library */
             library: string;
             /** Library Id */
@@ -7824,6 +7862,8 @@ export interface components {
              * @enum {string}
              */
             device: "phone" | "tablet" | "computer" | "";
+            /** Duration S */
+            duration_s: number | null;
             /** Height */
             height: number | null;
             /** Hidden */
@@ -7833,8 +7873,6 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Length */
-            length: number | null;
             /** Library */
             library: string;
             /** Library Id */
@@ -7907,44 +7945,6 @@ export interface components {
             evening_nudge?: boolean | null;
             /** Nudge Time */
             nudge_time?: string | null;
-        };
-        /** ShareAlbumOut */
-        ShareAlbumOut: {
-            /** Count */
-            count: number;
-            cover: components["schemas"]["PhotoOut"] | null;
-            /** Description */
-            description: string | null;
-            /** First */
-            first: string | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Last */
-            last: string | null;
-            /** Mine */
-            mine: boolean;
-            /** Name */
-            name: string;
-            /**
-             * Owner
-             * @default
-             */
-            owner: string;
-            /** Public */
-            public: boolean;
-            /**
-             * Size Kb
-             * @default 0
-             */
-            size_kb: number;
-            /**
-             * Videos
-             * @default 0
-             */
-            videos: number;
         };
         /** ShotAppIn */
         ShotAppIn: {
@@ -8032,7 +8032,7 @@ export interface components {
         /** SidebarOut */
         SidebarOut: {
             /** Albums */
-            albums: components["schemas"]["ShareAlbumOut"][];
+            albums: components["schemas"]["AlbumOut"][];
             /** Hidden Mode */
             hidden_mode: {
                 [key: string]: unknown;
@@ -12164,7 +12164,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShareAlbumOut"][];
+                    "application/json": components["schemas"]["AlbumOut"][];
                 };
             };
         };
@@ -12188,7 +12188,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShareAlbumOut"];
+                    "application/json": components["schemas"]["AlbumOut"];
                 };
             };
         };
@@ -12234,7 +12234,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShareAlbumOut"];
+                    "application/json": components["schemas"]["AlbumOut"];
                 };
             };
         };
@@ -12732,7 +12732,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                album_id: number;
+                library_id: number;
             };
             cookie?: never;
         };
@@ -12756,7 +12756,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                album_id: number;
+                library_id: number;
             };
             cookie?: never;
         };
@@ -12776,7 +12776,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                album_id: number;
+                library_id: number;
             };
             cookie?: never;
         };
@@ -12938,7 +12938,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PhotoPersonPatch"];
+                "application/json": components["schemas"]["FacePersonPatch"];
             };
         };
         responses: {
@@ -12948,7 +12948,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PhotoPersonOut"];
+                    "application/json": components["schemas"]["FacePersonOut"];
                 };
             };
         };
@@ -13092,7 +13092,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PhotoPersonOut"];
+                    "application/json": components["schemas"]["FacePersonOut"];
                 };
             };
         };

@@ -88,7 +88,7 @@ def video_frame(path, number, box):
 
 def _pictures(photo, box):
     if photo.video:
-        return video_frames(photo.get_filepath(), photo.length, box)
+        return video_frames(photo.get_filepath(), photo.duration_s, box)
     return [(None, decode(photo.get_filepath(), box))]
 
 

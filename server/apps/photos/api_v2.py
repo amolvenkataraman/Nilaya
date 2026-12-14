@@ -22,11 +22,11 @@ from . import hidden as hidden_mode
 from .api_albums import albums
 from .api_libraries import libraries
 from .api_common import (
+    AlbumOut,
     IdsIn,
     LibraryOut,
     PageOut,
     PhotoOut,
-    ShareAlbumOut,
     SummaryOut,
     YearGroup,
     _editable_library,
@@ -36,7 +36,7 @@ from .api_common import (
     library,
 )
 from .days import day_range, photo_day, user_tz
-from .models import BROKEN_GPS, Album_Subscriber, Photo, ShareAlbum
+from .models import BROKEN_GPS, Album, LibraryMember, Photo
 
 router = Router(tags=["photos"])
 
@@ -103,7 +103,7 @@ def on_this_day(request, per_year: int = 12):
     tz = user_tz(request.user)
     today = prefs.today(request.user, tz)  # the user's day (their time zone and day start), not the server's
     per_year = max(1, min(per_year, 50))
-    lib = library(request.user, request, listing=True).select_related("album")
+    lib = library(request.user, request, listing=True).select_related("library")
     rollup = daily(request)
     if rollup is not None:
         # Month/day filters can't use an index (every call scanned the library): find the matching
@@ -135,7 +135,7 @@ def summary(request):
 def _summary(request):
     qs = library(request.user, request, listing=True)
     agg = qs.aggregate(photos=Count("id", filter=Q(video=False)), videos=Count("id", filter=Q(video=True)),
-                       size=Sum("size_total"), first=Min("date_taken"), last=Max("date_taken"))
+                       size=Sum("size_total_kb"), first=Min("date_taken"), last=Max("date_taken"))
     from .models import PLANE_ALTITUDE_M
     ground = qs.exclude(altitude__gte=PLANE_ALTITUDE_M)  # a flyover city isn't a place visited (NULL altitude = ground)
     top = lambda field: [{"name": r[field], "count": r["n"]} for r in
@@ -186,7 +186,7 @@ def points(request, south: float, west: float, north: float, east: float, year: 
         if year:
             qs = qs.filter(date_taken__year__lte=year) if until_year else qs.filter(date_taken__year=year)
         if library_id:
-            qs = qs.filter(album_id=library_id)
+            qs = qs.filter(library_id=library_id)
         if max_alt is not None:
             qs = qs.filter(Q(altitude__lte=max_alt) | Q(altitude__isnull=True))
         if not include_planes:
@@ -194,13 +194,13 @@ def points(request, south: float, west: float, north: float, east: float, year: 
             qs = qs.exclude(altitude__gte=PLANE_ALTITUDE_M)
         rows = qs.values("latitude", "longitude").annotate(n=Count("id"))[:20000]
         return [{"lat": round(r["latitude"], 5), "lng": round(r["longitude"], 5), "count": r["n"]} for r in rows]
-    albums = Album_Subscriber.objects.filter(user=request.user).values("album_id")
-    qs = PhotoLocationCache.objects.filter(album_id__in=albums, lat__gte=south, lat__lte=north)
+    libraries = LibraryMember.objects.filter(user=request.user).values("library_id")
+    qs = PhotoLocationCache.objects.filter(library_id__in=libraries, lat__gte=south, lat__lte=north)
     qs = qs.filter(lng__gte=west, lng__lte=east) if west <= east else qs.filter(Q(lng__gte=west) | Q(lng__lte=east))
     if year:
         qs = qs.filter(dt_year__lte=year) if until_year else qs.filter(dt_year=year)
     if library_id:
-        qs = qs.filter(album_id=library_id)
+        qs = qs.filter(library_id=library_id)
     if not include_planes:
         qs = qs.filter(Q(on_plane=False) | Q(on_plane__isnull=True))  # NULL altitude = unknown, not "on a plane"
     rows = qs.values("lat", "lng").annotate(n=Sum("cnt"))[:20000]
@@ -213,7 +213,7 @@ def days(request, start: datetime.date, end: datetime.date):
     rollup = daily(request)
     if rollup is None:
         rows = _day_rows(request, start, end).annotate(
-            photos=Count("id", filter=Q(video=False)), videos=Count("id", filter=Q(video=True)), size_kb=Sum("size_total"))
+            photos=Count("id", filter=Q(video=False)), videos=Count("id", filter=Q(video=True)), size_kb=Sum("size_total_kb"))
     else:
         rows = rollup.filter(day__gte=start, day__lte=end).values("day").annotate(
             photos=Sum("photos"), videos=Sum("videos"), size_kb=Sum("size_total_kb"))
@@ -232,13 +232,13 @@ def have(request, payload: Md5In):
     show as one. Hidden photos and libraries switched off in Sources count too: the question is whether the
     bytes are on the server, not whether they're showing."""
     wanted = {m.lower() for m in payload.md5 if len(m) == 32}
-    mine = Album_Subscriber.objects.filter(user=request.user).values("album_id")
-    return dict(Photo.objects.filter(album_id__in=mine, md5_hash__in=wanted).values_list("md5_hash", "id"))
+    mine = LibraryMember.objects.filter(user=request.user).values("library_id")
+    return dict(Photo.objects.filter(library_id__in=mine, md5_hash__in=wanted).values_list("md5_hash", "id"))
 
 
 class SidebarOut(Schema):
     summary: SummaryOut
-    albums: list[ShareAlbumOut]
+    albums: list[AlbumOut]
     libraries: list[LibraryOut]
     hidden_mode: dict
 
@@ -255,7 +255,7 @@ def sidebar(request):
 def ingest(request):
     from .tasks import ingest_all_photos
     # Any kind of library: the task ingests screenshot libraries too.
-    if not Album_Subscriber.all_kinds.filter(user=request.user, subscribe_type__in=[0, 1]).exists():
+    if not LibraryMember.all_kinds.filter(user=request.user).editing().exists():
         raise HttpError(403, "You don't own or edit any library")
     ingest_all_photos.delay(user_id=request.user.id)
     return 202, {"status": "started"}
@@ -268,7 +268,7 @@ def delete_original(request, photo_id: uuid.UUID):
     from django.db import transaction
     if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Deleting files needs a signed-in browser session")
-    p = Photo.objects.select_related("album").filter(id=photo_id).first()
+    p = Photo.objects.select_related("library").filter(id=photo_id).first()
     if p is None:
         raise HttpError(404, "Not found")
     if not request.user.is_superuser and not _editable_library(request.user).filter(id=p.id).exists():
@@ -276,9 +276,9 @@ def delete_original(request, photo_id: uuid.UUID):
     freed_kb = 0
     # Only a separate original: never the optimized file the app shows (same path, or resolving to it).
     if p.orig_filepath and p.orig_filepath != p.filepath:
-        if p.album and p.album.location:
-            orig = os.path.normpath(os.path.join(p.album.location, p.orig_filepath))
-            shown = os.path.normpath(os.path.join(p.album.location, p.filepath))
+        if p.library and p.library.path:
+            orig = os.path.normpath(os.path.join(p.library.path, p.orig_filepath))
+            shown = os.path.normpath(os.path.join(p.library.path, p.filepath))
             if orig != shown and os.path.exists(orig):
                 try:
                     freed_kb = os.path.getsize(orig) // 1024
@@ -286,12 +286,12 @@ def delete_original(request, photo_id: uuid.UUID):
                 except OSError:
                     pass
         # The original's own row (if it was ever imported as an item); never p itself.
-        Photo.objects.filter(album=p.album, filepath=p.orig_filepath).exclude(id=p.id).delete()
+        Photo.objects.filter(library=p.library, filepath=p.orig_filepath).exclude(id=p.id).delete()
         p.orig_filepath = None
         p.update_file_sizes()
         p.save()
         transaction.on_commit(photo_cache.schedule_matview_refresh)  # sizes per day
-    return {"size": p.size, "size_total": p.size_total, "freed_kb": freed_kb}
+    return {"size_kb": p.size_kb, "size_total_kb": p.size_total_kb, "freed_kb": freed_kb}
 
 
 class ObjectOut(Schema):
@@ -318,7 +318,7 @@ class PhotoDetailOut(PhotoOut):
     altitude: Optional[float]
     framerate: Optional[int]
     bitrate: Optional[int]
-    main_color: Optional[str]
+    colour: str
     has_raw: bool
     has_orig: bool
     blur: Optional[int]
@@ -327,29 +327,25 @@ class PhotoDetailOut(PhotoOut):
     hidden: bool
     mine: bool
 
-    # Camera details come from photo_exif_tags (photofile.EXIF_FIELDS); the names here stay as they were.
+    # Camera details come from exif (photofile.EXIF_FIELDS); the names here stay as they were.
     @staticmethod
-    def resolve_exposure(o): return o.exif("exposure")
+    def resolve_exposure(o): return o.camera_detail("exposure")
     @staticmethod
-    def resolve_fnumber(o): return o.exif("fnumber")
+    def resolve_fnumber(o): return o.camera_detail("fnumber")
     @staticmethod
-    def resolve_isospeed(o): return o.exif("isospeed")
+    def resolve_isospeed(o): return o.camera_detail("isospeed")
     @staticmethod
-    def resolve_shutterspeed(o): return o.exif("shutterspeed")
+    def resolve_shutterspeed(o): return o.camera_detail("shutterspeed")
     @staticmethod
-    def resolve_aperture(o): return o.exif("aperture")
+    def resolve_aperture(o): return o.camera_detail("aperture")
     @staticmethod
-    def resolve_flash(o): return o.exif("flash")
+    def resolve_flash(o): return o.camera_detail("flash")
     @staticmethod
-    def resolve_focallength(o): return o.exif("focallength")
+    def resolve_focallength(o): return o.camera_detail("focallength")
     @staticmethod
     def resolve_filename(o): return o.filepath.rsplit("/", 1)[-1]
     @staticmethod
-    def resolve_library(o): return o.album.name
-    @staticmethod
-    def resolve_size_kb(o): return o.size
-    @staticmethod
-    def resolve_size_total_kb(o): return o.size_total
+    def resolve_library(o): return o.library.name
     @staticmethod
     def resolve_megapixels(o): return o.megapixels if o.megapixels is not None else o.calculate_megapixels()
     @staticmethod
@@ -370,7 +366,7 @@ class PhotoDetailOut(PhotoOut):
 @router.get("/game/round", response=PhotoOut, summary="Geoguessr: a random geotagged photo from your libraries")
 def game_round(request):
     p = (library(request.user, request, listing=True).exclude(latitude__isnull=True).exclude(longitude__isnull=True)
-         .exclude(BROKEN_GPS).filter(video=False).select_related("album"))
+         .exclude(BROKEN_GPS).filter(video=False).select_related("library"))
     p = _random_pick(p)
     if p is None:
         raise HttpError(404, "No geotagged photos yet")
@@ -380,7 +376,7 @@ def game_round(request):
 @router.get("/locate/next", response=PhotoOut, summary="Location entry: the next photo without a location (optionally a year/month)")
 def locate_next(request, year: Optional[int] = None, month: Optional[int] = None, zero: bool = False,
                 exclude: list[uuid.UUID] = Query([], max_length=200, description="Photos skipped this session")):
-    qs = library(request.user, request, listing=True).select_related("album")
+    qs = library(request.user, request, listing=True).select_related("library")
     if exclude:
         qs = qs.exclude(id__in=exclude)
     if year:
@@ -406,7 +402,7 @@ def set_location(request, photo_id: uuid.UUID, payload: LocationIn):
     from django.db import transaction
     if (payload.lat is None) != (payload.lng is None):
         raise HttpError(422, "Give both lat and lng, or both null to clear")
-    p = get_object_or_404(_editable_library(request.user).select_related("album").distinct(), id=photo_id)
+    p = get_object_or_404(_editable_library(request.user).select_related("library").distinct(), id=photo_id)
     p.set_location(payload.lat, payload.lng)
     # Only the heat-map view has locations (photos_photo_daily doesn't change). Queued and coalesced:
     # saving one location after another refreshes the view once per burst, not once per save.
@@ -416,11 +412,11 @@ def set_location(request, photo_id: uuid.UUID, payload: LocationIn):
 
 def _viewable(request, photo_id):
     """One photo from your libraries, or from a shared album you own or were added to."""
-    p = library(request.user, request).select_related("album").filter(id=photo_id).first()
+    p = library(request.user, request).select_related("library").filter(id=photo_id).first()
     if p is None:
-        albums = ShareAlbum.objects.filter(Q(owner=request.user) | Q(sharealbum_users_subscribed__user=request.user))
-        p = hidden_mode.visible(Photo.objects.filter(id=photo_id, photo_in_sharealbum__sharealbum__in=albums), request) \
-            .select_related("album").first()
+        albums = Album.objects.filter(Q(owner=request.user) | Q(members__user=request.user))
+        p = hidden_mode.visible(Photo.objects.filter(id=photo_id, album_entries__album__in=albums), request) \
+            .select_related("library").first()
     if p is None:
         raise HttpError(404, "Not found")
     return p
@@ -455,7 +451,7 @@ def delete_photos(request, payload: IdsIn):
     from . import indeximg
     if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Deleting photos needs a signed-in browser session")
-    photos = list(_editable_library(request.user).filter(id__in=payload.ids).select_related("album").distinct())
+    photos = list(_editable_library(request.user).filter(id__in=payload.ids).select_related("library").distinct())
     indeximg.delete_photos(photos)  # one walk of each library's Ingest folder for them all
     if photos:
         from django.db import transaction

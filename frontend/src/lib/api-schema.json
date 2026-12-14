@@ -269,6 +269,107 @@
         "title": "AlbumIn",
         "type": "object"
       },
+      "AlbumOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PhotoOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "first": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "last": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last"
+          },
+          "mine": {
+            "title": "Mine",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "default": "",
+            "title": "Owner",
+            "type": "string"
+          },
+          "public": {
+            "title": "Public",
+            "type": "boolean"
+          },
+          "size_kb": {
+            "default": 0,
+            "title": "Size Kb",
+            "type": "integer"
+          },
+          "videos": {
+            "default": 0,
+            "title": "Videos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "public",
+          "mine",
+          "owner",
+          "count",
+          "videos",
+          "size_kb",
+          "first",
+          "last",
+          "cover"
+        ],
+        "title": "AlbumOut",
+        "type": "object"
+      },
       "AlbumPatch": {
         "properties": {
           "cover_photo_id": {
@@ -2029,10 +2130,6 @@
       },
       "CandidateOut": {
         "properties": {
-          "album_id": {
-            "title": "Album Id",
-            "type": "integer"
-          },
           "aspect": {
             "title": "Aspect",
             "type": "number"
@@ -2093,6 +2190,17 @@
             ],
             "title": "Date Taken"
           },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
           "has_orig": {
             "default": false,
             "title": "Has Orig",
@@ -2130,16 +2238,9 @@
             ],
             "title": "Lat"
           },
-          "length": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Length"
+          "library_id": {
+            "title": "Library Id",
+            "type": "integer"
           },
           "lon": {
             "anyOf": [
@@ -2238,14 +2339,14 @@
           "aspect",
           "date_taken",
           "video",
-          "length",
+          "duration_s",
           "city",
           "state",
           "country",
           "lat",
           "lon",
           "camera",
-          "album_id",
+          "library_id",
           "size_kb",
           "size_total_kb",
           "megapixels",
@@ -5383,6 +5484,115 @@
         "title": "FaceOut",
         "type": "object"
       },
+      "FacePersonOut": {
+        "properties": {
+          "contact_ref": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Ref"
+          },
+          "cover": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FaceOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "faces": {
+            "title": "Faces",
+            "type": "integer"
+          },
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "photos": {
+            "title": "Photos",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "contact_ref",
+          "hidden",
+          "faces",
+          "photos",
+          "cover"
+        ],
+        "title": "FacePersonOut",
+        "type": "object"
+      },
+      "FacePersonPatch": {
+        "properties": {
+          "contact_ref": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contact Ref"
+          },
+          "cover_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cover Id"
+          },
+          "hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hidden"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "FacePersonPatch",
+        "type": "object"
+      },
       "FacesIn": {
         "properties": {
           "action": {
@@ -8383,10 +8593,6 @@
       },
       "PhotoDetailOut": {
         "properties": {
-          "album_id": {
-            "title": "Album Id",
-            "type": "integer"
-          },
           "altitude": {
             "anyOf": [
               {
@@ -8479,6 +8685,10 @@
             ],
             "title": "City"
           },
+          "colour": {
+            "title": "Colour",
+            "type": "string"
+          },
           "country": {
             "anyOf": [
               {
@@ -8501,6 +8711,17 @@
               }
             ],
             "title": "Date Taken"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
           },
           "exposure": {
             "anyOf": [
@@ -8618,20 +8839,13 @@
             ],
             "title": "Lat"
           },
-          "length": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Length"
-          },
           "library": {
             "title": "Library",
             "type": "string"
+          },
+          "library_id": {
+            "title": "Library Id",
+            "type": "integer"
           },
           "lon": {
             "anyOf": [
@@ -8643,17 +8857,6 @@
               }
             ],
             "title": "Lon"
-          },
-          "main_color": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Main Color"
           },
           "megapixels": {
             "anyOf": [
@@ -8770,14 +8973,14 @@
           "aspect",
           "date_taken",
           "video",
-          "length",
+          "duration_s",
           "city",
           "state",
           "country",
           "lat",
           "lon",
           "camera",
-          "album_id",
+          "library_id",
           "size_kb",
           "size_total_kb",
           "megapixels",
@@ -8799,7 +9002,7 @@
           "altitude",
           "framerate",
           "bitrate",
-          "main_color",
+          "colour",
           "objects",
           "faces",
           "hidden",
@@ -8876,10 +9079,6 @@
       },
       "PhotoOut": {
         "properties": {
-          "album_id": {
-            "title": "Album Id",
-            "type": "integer"
-          },
           "aspect": {
             "title": "Aspect",
             "type": "number"
@@ -8940,6 +9139,17 @@
             ],
             "title": "Date Taken"
           },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
           "has_orig": {
             "default": false,
             "title": "Has Orig",
@@ -8977,16 +9187,9 @@
             ],
             "title": "Lat"
           },
-          "length": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Length"
+          "library_id": {
+            "title": "Library Id",
+            "type": "integer"
           },
           "lon": {
             "anyOf": [
@@ -9081,14 +9284,14 @@
           "aspect",
           "date_taken",
           "video",
-          "length",
+          "duration_s",
           "city",
           "state",
           "country",
           "lat",
           "lon",
           "camera",
-          "album_id",
+          "library_id",
           "size_kb",
           "size_total_kb",
           "megapixels",
@@ -9107,7 +9310,7 @@
           },
           "people": {
             "items": {
-              "$ref": "#/components/schemas/PhotoPersonOut"
+              "$ref": "#/components/schemas/FacePersonOut"
             },
             "title": "People",
             "type": "array"
@@ -9138,115 +9341,6 @@
           "same"
         ],
         "title": "PhotoPeopleOut",
-        "type": "object"
-      },
-      "PhotoPersonOut": {
-        "properties": {
-          "contact_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Contact Id"
-          },
-          "cover": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/FaceOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "faces": {
-            "title": "Faces",
-            "type": "integer"
-          },
-          "hidden": {
-            "title": "Hidden",
-            "type": "boolean"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "photos": {
-            "title": "Photos",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "contact_id",
-          "hidden",
-          "faces",
-          "photos",
-          "cover"
-        ],
-        "title": "PhotoPersonOut",
-        "type": "object"
-      },
-      "PhotoPersonPatch": {
-        "properties": {
-          "contact_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Contact Id"
-          },
-          "cover_id": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Cover Id"
-          },
-          "hidden": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Hidden"
-          },
-          "name": {
-            "anyOf": [
-              {
-                "maxLength": 128,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Name"
-          }
-        },
-        "title": "PhotoPersonPatch",
         "type": "object"
       },
       "PhotosIdsIn": {
@@ -11204,6 +11298,17 @@
             ],
             "title": "Date Taken"
           },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
           "filename": {
             "title": "Filename",
             "type": "string"
@@ -11230,17 +11335,6 @@
           "id": {
             "title": "Id",
             "type": "string"
-          },
-          "length_s": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Length S"
           },
           "library": {
             "title": "Library",
@@ -11299,7 +11393,7 @@
           "date_taken",
           "size_kb",
           "size_total_kb",
-          "length_s",
+          "duration_s",
           "megapixels",
           "width",
           "height",
@@ -11791,6 +11885,17 @@
             "title": "Device",
             "type": "string"
           },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
           "filename": {
             "title": "Filename",
             "type": "string"
@@ -11814,17 +11919,6 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
-          },
-          "length": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Length"
           },
           "library": {
             "title": "Library",
@@ -11908,7 +12002,7 @@
           "aspect",
           "date_taken",
           "video",
-          "length",
+          "duration_s",
           "library_id",
           "library",
           "app",
@@ -11955,6 +12049,17 @@
             "title": "Device",
             "type": "string"
           },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
           "height": {
             "anyOf": [
               {
@@ -11974,17 +12079,6 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
-          },
-          "length": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Length"
           },
           "library": {
             "title": "Library",
@@ -12057,7 +12151,7 @@
           "aspect",
           "date_taken",
           "video",
-          "length",
+          "duration_s",
           "library_id",
           "library",
           "app",
@@ -12220,107 +12314,6 @@
           }
         },
         "title": "SettingsIn",
-        "type": "object"
-      },
-      "ShareAlbumOut": {
-        "properties": {
-          "count": {
-            "title": "Count",
-            "type": "integer"
-          },
-          "cover": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/PhotoOut"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Description"
-          },
-          "first": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "First"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "last": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last"
-          },
-          "mine": {
-            "title": "Mine",
-            "type": "boolean"
-          },
-          "name": {
-            "title": "Name",
-            "type": "string"
-          },
-          "owner": {
-            "default": "",
-            "title": "Owner",
-            "type": "string"
-          },
-          "public": {
-            "title": "Public",
-            "type": "boolean"
-          },
-          "size_kb": {
-            "default": 0,
-            "title": "Size Kb",
-            "type": "integer"
-          },
-          "videos": {
-            "default": 0,
-            "title": "Videos",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "public",
-          "mine",
-          "owner",
-          "count",
-          "videos",
-          "size_kb",
-          "first",
-          "last",
-          "cover"
-        ],
-        "title": "ShareAlbumOut",
         "type": "object"
       },
       "ShotAppIn": {
@@ -12601,7 +12594,7 @@
         "properties": {
           "albums": {
             "items": {
-              "$ref": "#/components/schemas/ShareAlbumOut"
+              "$ref": "#/components/schemas/AlbumOut"
             },
             "title": "Albums",
             "type": "array"
@@ -21053,7 +21046,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "$ref": "#/components/schemas/ShareAlbumOut"
+                    "$ref": "#/components/schemas/AlbumOut"
                   },
                   "title": "Response",
                   "type": "array"
@@ -21097,7 +21090,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShareAlbumOut"
+                  "$ref": "#/components/schemas/AlbumOut"
                 }
               }
             },
@@ -21186,7 +21179,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ShareAlbumOut"
+                  "$ref": "#/components/schemas/AlbumOut"
                 }
               }
             },
@@ -22098,7 +22091,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Library albums (camera folders) you can see",
+        "summary": "Libraries (camera folders) you can see",
         "tags": [
           "photos",
           "photos"
@@ -22214,16 +22207,16 @@
         ]
       }
     },
-    "/api/v3/photos/libraries/{album_id}": {
+    "/api/v3/photos/libraries/{library_id}": {
       "patch": {
         "operationId": "photos_api_v2_update_library",
         "parameters": [
           {
             "in": "path",
-            "name": "album_id",
+            "name": "library_id",
             "required": true,
             "schema": {
-              "title": "Album Id",
+              "title": "Library Id",
               "type": "integer"
             }
           }
@@ -22261,16 +22254,16 @@
         ]
       }
     },
-    "/api/v3/photos/libraries/{album_id}/only": {
+    "/api/v3/photos/libraries/{library_id}/only": {
       "post": {
         "operationId": "photos_api_v2_only_library",
         "parameters": [
           {
             "in": "path",
-            "name": "album_id",
+            "name": "library_id",
             "required": true,
             "schema": {
-              "title": "Album Id",
+              "title": "Library Id",
               "type": "integer"
             }
           }
@@ -22298,16 +22291,16 @@
         ]
       }
     },
-    "/api/v3/photos/libraries/{album_id}/screenshots-to": {
+    "/api/v3/photos/libraries/{library_id}/screenshots-to": {
       "put": {
         "operationId": "photos_api_v2_set_screenshots_to",
         "parameters": [
           {
             "in": "path",
-            "name": "album_id",
+            "name": "library_id",
             "required": true,
             "schema": {
-              "title": "Album Id",
+              "title": "Library Id",
               "type": "integer"
             }
           }
@@ -22669,7 +22662,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PhotoPersonOut"
+                  "$ref": "#/components/schemas/FacePersonOut"
                 }
               }
             },
@@ -22711,7 +22704,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/PhotoPersonPatch"
+                "$ref": "#/components/schemas/FacePersonPatch"
               }
             }
           },
@@ -22722,7 +22715,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PhotoPersonOut"
+                  "$ref": "#/components/schemas/FacePersonOut"
                 }
               }
             },

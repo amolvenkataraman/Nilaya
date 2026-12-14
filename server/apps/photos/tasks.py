@@ -6,7 +6,7 @@ from django.conf import settings
 
 from apps.photos.models import *
 from nilaya.users.models import User
-from apps.photos.indeximg import photo_ingest_for_album
+from apps.photos.indeximg import photo_ingest_for_library
 from nilaya.notifications.service import notify
 
 logger = get_task_logger(__name__)
@@ -28,28 +28,28 @@ def ingest_all_photos(user_id=None):
             logger.error(f"User with ID {user_id} does not exist.")
             return
         # Owner/editor only, of every kind of library: one Ingest brings in photos and screenshots alike.
-        album_subs = Album_Subscriber.all_kinds.filter(user=user, subscribe_type__in=[0, 1]).select_related("album")
-        albums = [i.album for i in album_subs]
+        library_subs = LibraryMember.all_kinds.filter(user=user).editing().select_related("library")
+        libraries = [i.library for i in library_subs]
     else:
-        albums = list(Album.objects.all())  # every kind: Album has no photos-only manager
+        libraries = list(Library.objects.all())  # every kind: Library has no photos-only manager
 
     all_new_photos = []
-    per_user = {}  # who to tell: the user who started it, else each album's owner -> [(album, count)]
-    busy = []  # albums another ingest is working on: left to it
-    for album in albums:
-        logger.info(f"Ingesting photos for album {album.name} (ID: {album.id})")
-        task_user = user if user_id else album.owner
-        new_photos = photo_ingest_for_album(album, task_user, False)
+    per_user = {}  # who to tell: the user who started it, else each library's owner -> [(library, count)]
+    busy = []  # libraries another ingest is working on: left to it
+    for library in libraries:
+        logger.info(f"Ingesting photos for library {library.name} (ID: {library.id})")
+        task_user = user if user_id else library.owner
+        new_photos = photo_ingest_for_library(library, task_user, False)
         if new_photos is None:
-            busy.append(album.name)
+            busy.append(library.name)
             continue
-        if album.kind != SCREENSHOTS:  # screenshots get no AI indexing
+        if library.kind != SCREENSHOTS:  # screenshots get no AI indexing
             all_new_photos.extend(new_photos)
         if new_photos:
-            per_user.setdefault(task_user, []).append((album, len(new_photos)))
+            per_user.setdefault(task_user, []).append((library, len(new_photos)))
 
     logger.info("Refreshing photo location cache materialized view")
-    refresh_photo_location_cache()
+    refresh_photo_matviews()
 
     if getattr(settings, 'PHOTOS_AI_INDEX_ON_INGEST', False) and all_new_photos:
         new_photo_ids = [str(p.id) for p in all_new_photos]
@@ -57,10 +57,10 @@ def ingest_all_photos(user_id=None):
         ai_index_photos.delay(new_photo_ids)
 
     for who, parts in per_user.items():
-        photos = sum(n for album, n in parts if album.kind != SCREENSHOTS)
-        shots = sum(n for album, n in parts if album.kind == SCREENSHOTS)
+        photos = sum(n for library, n in parts if library.kind != SCREENSHOTS)
+        shots = sum(n for library, n in parts if library.kind == SCREENSHOTS)
         counts = [f"{n} new {what}{'s' if n != 1 else ''}" for n, what in ((photos, "photo"), (shots, "screenshot")) if n]
-        notify(who, f"Ingest finished: {' and '.join(counts)}", ", ".join(f"{n} in {album.name}" for album, n in parts),
+        notify(who, f"Ingest finished: {' and '.join(counts)}", ", ".join(f"{n} in {library.name}" for library, n in parts),
                source="Photos", url="/photos" if photos else "/photos/screenshots")
     if user_id and not per_user:
         notify(user, "Ingest finished: nothing new", "No new files were found in your Ingest folders."
@@ -82,7 +82,7 @@ def ai_index_photos(photo_ids):
     (settings CELERY_TASK_ROUTES)."""
     from apps.photos.AI import pipeline
 
-    photos = list(Photo.objects.filter(id__in=photo_ids).select_related("album"))
+    photos = list(Photo.objects.filter(id__in=photo_ids).select_related("library"))
     logger.info(f"Running AI indexing on {len(photos)} photos")
 
     failed = []
@@ -98,17 +98,17 @@ def ai_index_photos(photo_ids):
 
 
 @shared_task
-def find_faces(album_ids=None):
+def find_faces(library_ids=None):
     """Look for faces in the photos and videos not looked at yet, in these libraries (default: every library with
     face scanning on), then group them into each account's people (the step's finish). Nightly (catching up on
     libraries the AI install hadn't seen yet) and when a library's face scanning is switched on. On the "ai" queue."""
     from apps.photos.AI import faces, pipeline
     if faces.missing():
         return
-    albums = Album.objects.filter(faces=True)
-    if album_ids is not None:
-        albums = albums.filter(id__in=album_ids)
-    photos = list(Photo.objects.filter(album__in=albums).filter(faces.not_done()).select_related("album"))
+    libraries = Library.objects.filter(faces=True)
+    if library_ids is not None:
+        libraries = libraries.filter(id__in=library_ids)
+    photos = list(Photo.objects.filter(library__in=libraries).filter(faces.not_done()).select_related("library"))
     if photos:
         pipeline.run(photos, ["faces"])
 

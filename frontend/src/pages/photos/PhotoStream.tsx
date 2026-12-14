@@ -136,7 +136,7 @@ export const Thumb = memo(function Thumb({
       {photo.video && (
         <span className={videoBadge}>
           <Icon name="play" size={10} />
-          {fmtDuration(photo.length)}
+          {fmtDuration(photo.duration_s)}
         </span>
       )}
     </button>

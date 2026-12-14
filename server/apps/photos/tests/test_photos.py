@@ -9,23 +9,23 @@ from django.utils import timezone
 
 from nilaya.users.models import User
 
-from apps.photos.models import Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo
+from apps.photos.models import Album, AlbumPhoto, Library, LibraryMember, Photo
 
 
 class TimelineFilterTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.user = User.objects.create_user("pat", password="pw")
-        album = Album.objects.create(name="Phone", owner=cls.user, location="/tmp/")
-        Album_Subscriber.objects.create(album=album, user=cls.user, subscribe_type=0)
+        album = Library.objects.create(name="Phone", owner=cls.user, path="/tmp/")
+        LibraryMember.objects.create(library=album, user=cls.user, role="owner")
 
         def photo(day, **kw):
             when = timezone.make_aware(datetime.datetime(*day, 12, 0))
-            return Photo.objects.create(owner=cls.user, album=album, filepath=f"{day}.jpg", orientation="",
+            return Photo.objects.create(owner=cls.user, library=album, filepath=f"{day}.jpg",
                                         date_taken=when, **kw)
 
         cls.paris = photo((2024, 3, 10), location_city="Paris", location_country="France", latitude=48.85,
-                          longitude=2.35, camera_make="Canon", camera_model="R6", size_total=300)
+                          longitude=2.35, camera_make="Canon", camera_model="R6", size_total_kb=300)
         cls.toronto = photo((2024, 3, 2), location_city="Toronto", location_country="Canada", latitude=43.65,
                             longitude=-79.38)
         cls.old = photo((2023, 1, 5))
@@ -57,14 +57,14 @@ class TimelineFilterTests(TestCase):
 class SuperlativesTests(TestCase):
     def test_rankings_count_an_imported_original_once_and_rank_days(self):
         user = User.objects.create_user("sup", password="pw")
-        album = Album.objects.create(name="Camera", owner=user, location="/tmp/")
-        Album_Subscriber.objects.create(album=album, user=user, subscribe_type=0)
+        album = Library.objects.create(name="Camera", owner=user, path="/tmp/")
+        LibraryMember.objects.create(library=album, user=user, role="owner")
         day = timezone.make_aware(datetime.datetime(2024, 5, 1, 12))
-        mk = lambda name, **kw: Photo.objects.create(owner=user, album=album, filepath=name, orientation="", date_taken=day, **kw)
-        clip = mk("clip.mp4", video=True, length=90, size=1000, size_total=5000, orig_filepath="clip_orig.mov")
-        mk("clip_orig.mov", video=True, length=90, size=4000, size_total=4000)  # the original, imported again
-        raw = mk("p.jpg", size=200, size_total=900, raw_filepath="p.cr2", megapixels=24.0)
-        mk("p.cr2", size=700, size_total=700)  # the RAW, imported again
+        mk = lambda name, **kw: Photo.objects.create(owner=user, library=album, filepath=name, date_taken=day, **kw)
+        clip = mk("clip.mp4", video=True, duration_s=90, size_kb=1000, size_total_kb=5000, orig_filepath="clip_orig.mov")
+        mk("clip_orig.mov", video=True, duration_s=90, size_kb=4000, size_total_kb=4000)  # the original, imported again
+        raw = mk("p.jpg", size_kb=200, size_total_kb=900, raw_filepath="p.cr2", megapixels=24.0)
+        mk("p.cr2", size_kb=700, size_total_kb=700)  # the RAW, imported again
         self.client.force_login(user)
         get = lambda cat: self.client.get(f"/api/v3/photos/superlatives/{cat}", {"limit": 20}).json()
         self.assertEqual([i["id"] for i in get("biggest-files")["items"]], [str(clip.id), str(raw.id)])
@@ -79,12 +79,12 @@ class YearToDateTests(TestCase):
     def test_ytd_starts_on_the_users_first_day_of_the_year_in_summer_too(self):
         import pytz
         user = User.objects.create_user("ytd", password="pw")  # Canada/Eastern, days begin at 5 am
-        album = Album.objects.create(name="Camera", owner=user, location="/tmp/")
-        Album_Subscriber.objects.create(album=album, user=user, subscribe_type=0)
+        album = Library.objects.create(name="Camera", owner=user, path="/tmp/")
+        LibraryMember.objects.create(library=album, user=user, role="owner")
         tz = pytz.timezone("Canada/Eastern")
         for i, wall in enumerate(((2025, 12, 31, 23, 30), (2026, 1, 1, 3, 0),  # last year's days
                                   (2026, 1, 1, 6, 0), (2025, 1, 1, 6, 0), (2025, 7, 16, 9, 0))):
-            Photo.objects.create(owner=user, album=album, filepath=f"{i}.jpg", orientation="",
+            Photo.objects.create(owner=user, library=album, filepath=f"{i}.jpg",
                                  date_taken=tz.localize(datetime.datetime(*wall)))
         self.client.force_login(user)
         with mock.patch("apps.photos.api_insights.timezone.now", return_value=tz.localize(datetime.datetime(2026, 7, 15, 12))):
@@ -99,14 +99,14 @@ class PublicAlbumTests(TestCase):
     @classmethod
     def setUpTestData(cls):
         cls.owner = User.objects.create_user("ann", password="pw", first_name="Ann")
-        album = Album.objects.create(name="Camera", owner=cls.owner, location="/tmp/")
+        album = Library.objects.create(name="Camera", owner=cls.owner, path="/tmp/")
         when = timezone.make_aware(datetime.datetime(2024, 3, 10, 12))
-        cls.shown = Photo.objects.create(owner=cls.owner, album=album, filepath="a.jpg", orientation="", date_taken=when)
-        secret = Photo.objects.create(owner=cls.owner, album=album, filepath="b.jpg", orientation="", date_taken=when,
+        cls.shown = Photo.objects.create(owner=cls.owner, library=album, filepath="a.jpg", date_taken=when)
+        secret = Photo.objects.create(owner=cls.owner, library=album, filepath="b.jpg", date_taken=when,
                                       hidden=True)
-        cls.album = ShareAlbum.objects.create(owner=cls.owner, name="Trip", public=True, cover_photo=secret)
+        cls.album = Album.objects.create(owner=cls.owner, name="Trip", public=True, cover_photo=secret)
         for p in (cls.shown, secret):
-            ShareAlbum_Photo.objects.create(sharealbum=cls.album, photo=p)
+            AlbumPhoto.objects.create(album=cls.album, photo=p)
 
     def test_public_albums_show_without_hidden_photos_and_private_ones_only_to_members(self):
         info = self.client.get(f"/api/v3/photos/public/albums/{self.album.id}").json()
@@ -114,7 +114,7 @@ class PublicAlbumTests(TestCase):
         self.assertIn(str(self.shown.id), info["cover_url"])  # not the hidden cover
         items = self.client.get(f"/api/v3/photos/public/albums/{self.album.id}/photos").json()["items"]
         self.assertEqual([p["id"] for p in items], [str(self.shown.id)])
-        ShareAlbum.objects.filter(id=self.album.id).update(public=False)
+        Album.objects.filter(id=self.album.id).update(public=False)
         self.assertEqual(self.client.get(f"/api/v3/photos/public/albums/{self.album.id}").status_code, 404)
         self.client.force_login(self.owner)
         self.assertTrue(self.client.get(f"/api/v3/photos/public/albums/{self.album.id}").json()["member"])
@@ -126,10 +126,10 @@ class DeletePermissionTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_user("own", password="pw")
         self.viewer = User.objects.create_user("vie", password="pw")
-        self.album = Album.objects.create(name="Camera", owner=self.owner, location="/nonexistent/")
-        Album_Subscriber.objects.create(album=self.album, user=self.owner, subscribe_type=0)
-        Album_Subscriber.objects.create(album=self.album, user=self.viewer, subscribe_type=2)
-        self.photo = Photo.objects.create(owner=self.owner, album=self.album, filepath="a.jpg", orientation="1",
+        self.library = Library.objects.create(name="Camera", owner=self.owner, path="/nonexistent/")
+        LibraryMember.objects.create(library=self.library, user=self.owner, role="owner")
+        LibraryMember.objects.create(library=self.library, user=self.viewer, role="viewer")
+        self.photo = Photo.objects.create(owner=self.owner, library=self.library, filepath="a.jpg", orientation=1,
                                           date_taken=timezone.now())
 
     def test_viewers_cannot_delete_but_owners_can(self):
@@ -155,7 +155,7 @@ class DeletePermissionTests(TestCase):
         self.assertEqual([c.args for c in refresh.call_args_list], [(("photos_photo_location_cache",),), ()])
 
     def test_add_and_remove_from_a_shared_album(self):
-        sa = ShareAlbum.objects.create(owner=self.owner, name="Best")
+        sa = Album.objects.create(owner=self.owner, name="Best")
         self.client.force_login(self.viewer)  # not an editor of the album
         r = self.client.post(f"/api/v3/photos/albums/{sa.id}/photos", {"ids": [str(self.photo.id)]}, content_type="application/json")
         self.assertEqual(r.status_code, 404)
@@ -173,20 +173,20 @@ class GeoGamesTests(TestCase):
     def setUp(self):
         self.owner = User.objects.create_user("geo1", password="pw")
         self.viewer = User.objects.create_user("geo2", password="pw")
-        album = Album.objects.create(name="Camera", owner=self.owner, location="/nonexistent/")
-        Album_Subscriber.objects.create(album=album, user=self.owner, subscribe_type=0)
-        Album_Subscriber.objects.create(album=album, user=self.viewer, subscribe_type=2)
+        album = Library.objects.create(name="Camera", owner=self.owner, path="/nonexistent/")
+        LibraryMember.objects.create(library=album, user=self.owner, role="owner")
+        LibraryMember.objects.create(library=album, user=self.viewer, role="viewer")
         now = timezone.now()
-        self.tagged = Photo.objects.create(owner=self.owner, album=album, filepath="t.jpg", orientation="1",
+        self.tagged = Photo.objects.create(owner=self.owner, library=album, filepath="t.jpg", orientation=1,
                                            date_taken=now, latitude=43.47, longitude=-80.54)
-        self.untagged = Photo.objects.create(owner=self.owner, album=album, filepath="u.jpg", orientation="1", date_taken=now)
+        self.untagged = Photo.objects.create(owner=self.owner, library=album, filepath="u.jpg", orientation=1, date_taken=now)
 
     def test_game_round_and_next_photo_to_locate(self):
         self.client.force_login(self.viewer)
         self.assertEqual(self.client.get("/api/v3/photos/game/round").json()["id"], str(self.tagged.id))
         self.assertEqual(self.client.get("/api/v3/photos/locate/next").json()["id"], str(self.untagged.id))
         self.assertEqual(self.client.get(f"/api/v3/photos/locate/next?exclude={self.untagged.id}").status_code, 404)  # skipped
-        broken = Photo.objects.create(owner=self.owner, album=self.tagged.album, filepath="b.jpg", orientation="1",
+        broken = Photo.objects.create(owner=self.owner, library=self.tagged.library, filepath="b.jpg", orientation=1,
                                       date_taken=timezone.now(), latitude=43.46, longitude=0.0)  # phone GPS bug
         self.assertEqual(self.client.get("/api/v3/photos/locate/next?zero=true").json()["id"], str(broken.id))
         self.assertEqual(self.client.get("/api/v3/photos/points", {"south": 40, "west": -1, "north": 50, "east": 1}).json(), [])
@@ -214,9 +214,9 @@ class SignedMediaUrlTests(TestCase):
         with tempfile.TemporaryDirectory() as root, override_settings(PHOTOS_ROOT=root + "/", PRIVATE_ROOT=root + "/"):
             name = "Trip 2024/a #1?b%c ü.jpg"
             files = {name: b"photo", "photo_cache/thumbnail/{id}.webp": b"thumb"}
-            album = Album.objects.create(name="Phone", owner=user, location=root + "/")
-            Album_Subscriber.objects.create(album=album, user=user, subscribe_type=0)
-            photo = Photo.objects.create(owner=user, album=album, filepath=name, orientation="", thumb_version=2,
+            album = Library.objects.create(name="Phone", owner=user, path=root + "/")
+            LibraryMember.objects.create(library=album, user=user, role="owner")
+            photo = Photo.objects.create(owner=user, library=album, filepath=name, thumb_version=2,
                                          date_taken=timezone.now())
             for path, body in files.items():
                 path = os.path.join(root, path.format(id=photo.id))
@@ -239,8 +239,8 @@ class SignedMediaUrlTests(TestCase):
 
         from django.conf import settings
         user = User.objects.create_user("kim", password="pw")
-        album = Album.objects.create(name="Phone", owner=user, location=settings.PHOTOS_ROOT + "Camera/")
-        photo = Photo(owner=user, album=album, filepath="2026/7/20260723_000439(1).jpg", thumb_version=3)
+        album = Library.objects.create(name="Phone", owner=user, path=settings.PHOTOS_ROOT + "Camera/")
+        photo = Photo(owner=user, library=album, filepath="2026/7/20260723_000439(1).jpg", thumb_version=3)
         photo.save()
         photo.regen_hashes()
         md5 = lambda s: hashlib.md5((s + settings.SALT).encode()).hexdigest()  # noqa: E731, S324
@@ -259,12 +259,12 @@ class HeifTests(TestCase):
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir)
         cls.user = User.objects.create_user("hana", password="pw")
-        cls.album = Album.objects.create(name="iPhone", owner=cls.user, location=cls.dir + "/")
+        cls.library = Library.objects.create(name="iPhone", owner=cls.user, path=cls.dir + "/")
         # testdata/IMG_0001.HEIC, made once with pillow-heif's encoder (pi-heif only decodes): an upright 300x200
         # (wide) picture as a phone stores it, sideways pixels plus orientation 6; Apple iPhone 15, taken
         # 2024:05:06 07:08:09, GPS 43°28'12"N 80°32'24"W at 331 m.
         shutil.copy(os.path.join(os.path.dirname(__file__), "testdata", "IMG_0001.HEIC"), cls.dir)
-        cls.photo = Photo.objects.create(owner=cls.user, album=cls.album, filepath="IMG_0001.HEIC", orientation="")
+        cls.photo = Photo.objects.create(owner=cls.user, library=cls.library, filepath="IMG_0001.HEIC")
 
     def test_date_camera_location_and_size(self):
         from apps.photos.photofile import _extract_date_taken
@@ -313,10 +313,10 @@ class HeifTests(TestCase):
         self.assertEqual(self.client.get(escape).status_code, 404)
         from PIL import Image
         Image.new("RGB", (8, 8)).save(f"{self.dir}/fake.heic", "PNG")  # not HEIF inside: refused, not decoded
-        fake = Photo(album=self.album, filepath="fake.heic")
+        fake = Photo(library=self.library, filepath="fake.heic")
         self.assertEqual(self.client.get(signed.view_url(fake)).status_code, 404)
 
     def test_other_photos_are_shown_as_they_are(self):
         from apps.photos import signed
-        jpeg = Photo(album=self.album, filepath="2024/5/a.jpg")
+        jpeg = Photo(library=self.library, filepath="2024/5/a.jpg")
         self.assertEqual(signed.view_url(jpeg), signed.file_url(jpeg))

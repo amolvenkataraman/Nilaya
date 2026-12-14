@@ -37,6 +37,12 @@ NAME_FIELDS = ("id", "first_name", "middle_name", "last_name", "display_name", "
 BIRTHDAY_FIELDS = ("birthday_year", "birthday_month", "birthday_day")  # with NAME_FIELDS where birthdays and ages show
 
 
+def named(owner_id, ids):
+    """{id: contact} of the owner's contacts among `ids`, with only their name fields loaded (NAME_FIELDS): for other
+    apps that show a linked contact's name by its ref."""
+    return {c.id: c for c in Contact.objects.filter(owner_id=owner_id, id__in=ids).only(*NAME_FIELDS)}
+
+
 # ------------------------------------------------------------------ validation (API)
 
 def _birthday(v):

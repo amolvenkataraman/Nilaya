@@ -1,5 +1,5 @@
-"""/api/v3/photos/libraries...: the libraries you see, and managing them (Photos › Libraries). A library is an
-Album whose folder (Album.location) holds photos or screenshots, with an Ingest folder that new files arrive in.
+"""/api/v3/photos/libraries...: the libraries you see, and managing them (Photos › Libraries). A library is a
+folder (Library.path) holds photos or screenshots, with an Ingest folder that new files arrive in.
 
 - The photo libraries you see, and showing or hiding them in the timeline and stats (the sidebar's Libraries).
 - Making one (staff, from a signed-in browser): a folder under PHOTOS_ROOT (signed URLs
@@ -7,10 +7,10 @@ Album whose folder (Album.location) holds photos or screenshots, with an Ingest 
   there. A path from the browser is relative to PHOTOS_ROOT and checked one part at a time: no "." or "..", no
   hidden folders and no symlinks (a link could lead out of PHOTOS_ROOT, or give a library's folder a second name).
   The last part may be new: it is made, with its Ingest folder. The picker says which folders are taken and why, and
-  how many files a folder already holds (only what arrives in Ingest is imported). Album.location is unique, so two
+  how many files a folder already holds (only what arrives in Ingest is imported). Library.path is unique, so two
   admins adding the same folder at once get a 409 rather than two libraries.
 - "Screenshots go to" (the photo library's owner): the screenshot library its screenshots are sent to
-  (Album.screenshots_to, photos.screenshots.ingest), or none."""
+  (Library.screenshots_to, photos.screenshots.ingest), or none."""
 
 import os
 import stat
@@ -28,25 +28,24 @@ from . import cache as photo_cache
 from . import hidden as hidden_mode
 from .api_common import LibraryOut
 from .indeximg import ingest_folder
-from .models import PHOTOS, SCREENSHOTS, Album, Album_Subscriber, Photo
+from .models import PHOTOS, SCREENSHOTS, Library, LibraryMember, Photo
 
 router = Router(tags=["photos"])
 LISTED = 500  # subfolders listed per folder
 COUNTED, WALKED = 1000, 200  # the picker counts a folder's files up to this many, in at most this many folders
-ROLES = ("owner", "editor", "viewer")
 
 
-@router.get("/libraries", response=list[LibraryOut], summary="Library albums (camera folders) you can see")
+@router.get("/libraries", response=list[LibraryOut], summary="Libraries (camera folders) you can see")
 def libraries(request):
-    subs = list(Album_Subscriber.objects.filter(user=request.user).select_related("album").order_by("album__name"))
-    ids = sorted(s.album_id for s in subs)
+    subs = list(LibraryMember.objects.filter(user=request.user).select_related("library").order_by("library__name"))
+    ids = sorted(s.library_id for s in subs)
     # Photo counts scan each library: cached (invalidated on photo changes); roles and switches are live.
     # Hidden photos only count in show-hidden mode (which is never cached).
     counts = photo_cache.cached(request, "library-counts", lambda: dict(
-        hidden_mode.visible(Photo.objects.filter(album_id__in=ids), request)
-        .values_list("album_id").annotate(n=Count("id")).order_by()), ids)
-    return [{"id": s.album_id, "name": s.album.name, "role": ROLES[s.subscribe_type],
-             "visible": s.visible, "count": counts.get(s.album_id, 0), "faces": s.album.faces} for s in subs]
+        hidden_mode.visible(Photo.objects.filter(library_id__in=ids), request)
+        .values_list("library_id").annotate(n=Count("id")).order_by()), ids)
+    return [{"id": s.library_id, "name": s.library.name, "role": s.role,
+             "visible": s.visible, "count": counts.get(s.library_id, 0), "faces": s.library.faces} for s in subs]
 
 
 class LibraryPatch(Schema):
@@ -54,31 +53,31 @@ class LibraryPatch(Schema):
     faces: Optional[bool] = None  # the library's: faces looked for in it (owners and editors); off deletes them
 
 
-@router.patch("/libraries/{int:album_id}",
+@router.patch("/libraries/{int:library_id}",
               summary="Show or hide a library in the timeline and stats (Sources); "
                       "switch its face scanning (owners and editors)")
-def update_library(request, album_id: int, payload: LibraryPatch):
+def update_library(request, library_id: int, payload: LibraryPatch):
     from . import people
-    sub = get_object_or_404(Album_Subscriber.objects.select_related("album"), user=request.user, album_id=album_id)
-    faces = payload.faces is not None and payload.faces != sub.album.faces
-    if faces and sub.subscribe_type not in (0, 1):
+    sub = get_object_or_404(LibraryMember.objects.select_related("library"), user=request.user, library_id=library_id)
+    faces = payload.faces is not None and payload.faces != sub.library.faces
+    if faces and not sub.can_edit:
         raise HttpError(403, "Only the library's owners and editors can switch its face scanning")
     if payload.visible is not None:
         sub.visible = payload.visible
         sub.save(update_fields=["visible"])
     if faces:
         with transaction.atomic():
-            people.switch(sub.album, payload.faces)
-    return {"id": album_id, "visible": sub.visible, "faces": sub.album.faces}
+            people.switch(sub.library, payload.faces)
+    return {"id": library_id, "visible": sub.visible, "faces": sub.library.faces}
 
 
-@router.post("/libraries/{int:album_id}/only", summary="Show only this library")
-def only_library(request, album_id: int):
-    sub = get_object_or_404(Album_Subscriber, user=request.user, album_id=album_id)
-    Album_Subscriber.objects.filter(user=request.user).exclude(id=sub.id).update(visible=False)
+@router.post("/libraries/{int:library_id}/only", summary="Show only this library")
+def only_library(request, library_id: int):
+    sub = get_object_or_404(LibraryMember, user=request.user, library_id=library_id)
+    LibraryMember.objects.filter(user=request.user).exclude(id=sub.id).update(visible=False)
     sub.visible = True
     sub.save(update_fields=["visible"])
-    return {"id": album_id, "visible": True}
+    return {"id": library_id, "visible": True}
 
 
 # ---------------------------------------------------------------- managing them
@@ -106,7 +105,7 @@ def folder(rel, new_ok=False):
             raise BadFolder(f"There is no folder {'/'.join(parts[:i + 1])}") from None
         if not stat.S_ISDIR(mode):  # a symlink isn't one either: lstat doesn't follow it
             raise BadFolder(f"{'/'.join(parts[:i + 1])} isn't a folder (links aren't followed)")
-    if len(path) >= Album._meta.get_field("location").max_length:
+    if len(path) >= Library._meta.get_field("path").max_length:
         raise BadFolder("That folder's path is too long for a library")
     real, base = os.path.realpath(path), os.path.realpath(root)
     if real != base and not real.startswith(base + os.sep):  # can't happen after the checks above; never trusted
@@ -114,14 +113,14 @@ def folder(rel, new_ok=False):
     return os.path.join(path, "")
 
 
-def _relative(location):
+def _relative(path):
     """A library folder relative to PHOTOS_ROOT ("Phone/")."""
-    return location.removeprefix(settings.PHOTOS_ROOT)
+    return path.removeprefix(settings.PHOTOS_ROOT)
 
 
 def _used():
     """{folder relative to PHOTOS_ROOT ("Phone/"): library name} of every library, either kind."""
-    return {_relative(loc): name for loc, name in Album.objects.values_list("location", "name")
+    return {_relative(loc): name for loc, name in Library.objects.values_list("path", "name")
             if loc.startswith(settings.PHOTOS_ROOT)}
 
 
@@ -220,17 +219,17 @@ class LibrariesOut(Schema):
 
 
 def _managed(subs):
-    counts = dict(Photo.all_kinds.filter(album_id__in=[s.album_id for s in subs]).values_list("album_id")
+    counts = dict(Photo.all_kinds.filter(library_id__in=[s.library_id for s in subs]).values_list("library_id")
                   .annotate(n=Count("id")).order_by())
-    return [{"id": s.album_id, "name": s.album.name, "kind": s.album.kind, "role": ROLES[s.subscribe_type],
-             "folder": _relative(s.album.location), "count": counts.get(s.album_id, 0),
-             "screenshots_to": s.album.screenshots_to_id} for s in subs]
+    return [{"id": s.library_id, "name": s.library.name, "kind": s.library.kind, "role": s.role,
+             "folder": _relative(s.library.path), "count": counts.get(s.library_id, 0),
+             "screenshots_to": s.library.screenshots_to_id} for s in subs]
 
 
 @router.get("/libraries/manage", response=LibrariesOut,
             summary="Your libraries of either kind, with their folders and where their screenshots go")
 def manage_libraries(request):
-    subs = list(Album_Subscriber.all_kinds.filter(user=request.user).select_related("album").order_by("album__name"))
+    subs = list(LibraryMember.all_kinds.filter(user=request.user).select_related("library").order_by("library__name"))
     return {"base": settings.PHOTOS_ROOT if request.user.is_staff else None, "libraries": _managed(subs)}
 
 
@@ -243,8 +242,8 @@ class LibraryIn(Schema):
 
 def _screenshot_library(user, library_id):
     """The screenshot library `library_id` that `user` owns or edits, or a 400."""
-    target = Album.objects.filter(kind=SCREENSHOTS, id=library_id, users_subscribed__user=user,
-                                  users_subscribed__subscribe_type__in=(0, 1)).first()
+    target = Library.objects.filter(kind=SCREENSHOTS, id=library_id,
+                                    id__in=LibraryMember.all_kinds.filter(user=user).editing().values("library_id")).first()
     if target is None:
         raise HttpError(400, "That isn't a screenshot library you own or edit")
     return target
@@ -258,8 +257,8 @@ def add_library(request, payload: LibraryIn):
     if not name:
         raise HttpError(400, "Give the library a name")
     try:
-        location = folder(payload.path, new_ok=True)
-        problem = why_not(_relative(location), _used())
+        path = folder(payload.path, new_ok=True)
+        problem = why_not(_relative(path), _used())
         if problem:
             raise BadFolder(problem)
     except BadFolder as e:
@@ -269,13 +268,13 @@ def add_library(request, payload: LibraryIn):
         if payload.kind != PHOTOS:
             raise HttpError(400, "Only a photo library sends its screenshots elsewhere")
         target = _screenshot_library(request.user, payload.screenshots_to)
-    os.makedirs(ingest_folder(location), exist_ok=True)  # the folder too, when it's new
+    os.makedirs(ingest_folder(path), exist_ok=True)  # the folder too, when it's new
     try:
         with transaction.atomic():
-            album = Album.objects.create(name=name, owner=request.user, location=location, kind=payload.kind,
+            library = Library.objects.create(name=name, owner=request.user, path=path, kind=payload.kind,
                                          screenshots_to=target)
-            sub = Album_Subscriber.all_kinds.create(album=album, user=request.user, subscribe_type=0)
-    except IntegrityError:  # another admin added a library in this folder since the check (Album.location is unique)
+            sub = LibraryMember.all_kinds.create(library=library, user=request.user, role="owner")
+    except IntegrityError:  # another admin added a library in this folder since the check (Library.path is unique)
         raise HttpError(409, "Another library was just added in that folder") from None
     return 201, _managed([sub])[0]
 
@@ -284,12 +283,12 @@ class ScreenshotsToIn(Schema):
     library_id: Optional[int] = None  # a screenshot library you own or edit; None: screenshots stay photos
 
 
-@router.put("/libraries/{int:album_id}/screenshots-to", response=ManagedLibraryOut,
+@router.put("/libraries/{int:library_id}/screenshots-to", response=ManagedLibraryOut,
             summary="Where a photo library's screenshots go: one of your screenshot libraries, or nowhere (owner)")
-def set_screenshots_to(request, album_id: int, payload: ScreenshotsToIn):
-    sub = get_object_or_404(Album_Subscriber.objects.select_related("album"), user=request.user, album_id=album_id,
-                            subscribe_type=0)  # photo libraries only (the default manager)
+def set_screenshots_to(request, library_id: int, payload: ScreenshotsToIn):
+    sub = get_object_or_404(LibraryMember.objects.select_related("library"), user=request.user, library_id=library_id,
+                            role="owner")  # photo libraries only (the default manager)
     target = payload.library_id
-    sub.album.screenshots_to = None if target is None else _screenshot_library(request.user, target)
-    sub.album.save(update_fields=["screenshots_to"])
+    sub.library.screenshots_to = None if target is None else _screenshot_library(request.user, target)
+    sub.library.save(update_fields=["screenshots_to"])
     return _managed([sub])[0]

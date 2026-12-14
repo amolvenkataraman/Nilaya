@@ -19,8 +19,11 @@ class PhotosConfig(AppConfig):
         from . import imaging
         imaging.register()  # Pillow opens HEIF (.heic, .heif, .hif) everywhere: ingest, thumbnails, AI
         from .cache import bump
-        from .models import Album_Subscriber, Photo
+        from .models import LibraryMember, Photo
         # Any photo change makes the cached library aggregates stale (photos/cache.py).
         post_save.connect(lambda **kw: bump(), sender=Photo, weak=False, dispatch_uid="photos-cache-save")
         post_delete.connect(lambda **kw: bump(), sender=Photo, weak=False, dispatch_uid="photos-cache-delete")
-        post_save.connect(_library_given, sender=Album_Subscriber, dispatch_uid="photos-faces-library-given")
+        post_save.connect(_library_given, sender=LibraryMember, dispatch_uid="photos-faces-library-given")
+
+        from . import receivers
+        receivers.connect()

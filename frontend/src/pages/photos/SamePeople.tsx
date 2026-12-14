@@ -7,7 +7,7 @@ import { cn } from '../../lib/cn'
 import { plural } from '../../lib/format'
 import { PersonFace } from './FaceThumb'
 import { peopleHeading } from './PersonTile'
-import { keeper, type PhotoPerson, personName, type SamePerson, useMergePeople, useNotSame } from './people'
+import { keeper, type FacePerson, personName, type SamePerson, useMergePeople, useNotSame } from './people'
 
 export function SamePeople({
   pairs,
@@ -16,10 +16,10 @@ export function SamePeople({
   onMerged,
 }: {
   pairs: SamePerson[]
-  people: PhotoPerson[]
+  people: FacePerson[]
   /** A person's page: their pairs, showing the other one. */
   of?: number
-  onMerged?: (kept: PhotoPerson) => void
+  onMerged?: (kept: FacePerson) => void
 }) {
   const merge = useMergePeople()
   const no = useNotSame()

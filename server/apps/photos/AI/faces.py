@@ -4,7 +4,7 @@ Runtime). Who is who is worked out per account from those numbers (photos/people
 Part of the server's AI install: it needs onnxruntime and the two model files in PHOTOS_FACE_MODELS (fetched once
 with `manage.py fetch_object_model --faces`; a blank setting switches faces off). Without them, start() logs one
 line and returns None. Faces are looked for in the photos and videos of every library with face scanning on
-(Album.faces, on by default; photos/people.py).
+(Library.faces, on by default; photos/people.py).
 
 The models and every threshold are data: faces.json next to this file.
 - "id": stored with each face (Face.model) and as the photo's done marker (ai_index_info["faces"]).
@@ -268,13 +268,13 @@ class Step:
     name = "faces"
     decode = DATA["decode"]
 
-    def __init__(self, engine, force, albums):
-        self.engine, self.force, self.albums = engine, force, albums
-        self.albums_done = set()
+    def __init__(self, engine, force, libraries):
+        self.engine, self.force, self.libraries = engine, force, libraries
+        self.libraries_done = set()
         self.moved = False  # faces looked at again kept their ids but have new numbers: people need new centroids
 
     def wants(self, photo):
-        if photo.album_id not in self.albums:
+        if photo.library_id not in self.libraries:
             return False
         return self.force or (photo.ai_index_info or {}).get("faces") != MODEL_ID
 
@@ -294,8 +294,8 @@ class Step:
     def save(self, photo, found):
         from django.db import transaction
 
-        from apps.photos.models import Album, Face
-        if not Album.objects.filter(id=photo.album_id, faces=True).exists():
+        from apps.photos.models import Library, Face
+        if not Library.objects.filter(id=photo.library_id, faces=True).exists():
             return  # the library's face scanning was switched off while this batch ran
         rows = [to_row(photo, f) for f in self.embedded(photo, found)]
         with transaction.atomic():
@@ -311,19 +311,19 @@ class Step:
             Face.objects.bulk_create([f for f in rows if not f.id])
         self.moved = self.moved or bool(again)
         photo.merge_ai_index_info(faces=MODEL_ID)
-        self.albums_done.add(photo.album_id)
+        self.libraries_done.add(photo.library_id)
         print(f"Photo {photo.id}{' (video)' if photo.video else ''}: {len(rows)} face{'s' if len(rows) != 1 else ''}")
 
     def finish(self):
         from apps.photos import people
-        if self.albums_done:
-            people.update_for_albums(sorted(self.albums_done), recentre=self.moved)
+        if self.libraries_done:
+            people.update_for_libraries(sorted(self.libraries_done), recentre=self.moved)
 
 
 def start(force=False):
-    from apps.photos.models import Album
-    albums = set(Album.objects.filter(faces=True).values_list("id", flat=True))
-    if not albums:
+    from apps.photos.models import Library
+    libraries = set(Library.objects.filter(faces=True).values_list("id", flat=True))
+    if not libraries:
         return None  # no library has face scanning on: nothing to look at, and the models aren't loaded
     engine = load_engine()
-    return Step(engine, force, albums) if engine is not None else None
+    return Step(engine, force, libraries) if engine is not None else None

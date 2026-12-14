@@ -115,11 +115,14 @@ export async function startIngest(qc: QueryClient) {
 
 // ---------------------------------------------------------------- originals
 /** POST /photos/{id}/delete-original (owners/editors of the library; a viewer gets 403). */
-export function deleteOriginal(id: string): Promise<{ freed_kb: number; size: number; size_total: number }> {
-  return post<{ freed_kb: number; size: number; size_total: number }>(`photos/${encodeURIComponent(id)}/delete-original`).catch((e) => {
-    if (e instanceof ApiError && e.status === 403) throw new ApiError(403, 'Only owners and editors of this library can delete originals.')
-    throw e
-  })
+export function deleteOriginal(id: string): Promise<{ freed_kb: number; size_kb: number; size_total_kb: number }> {
+  return post<{ freed_kb: number; size_kb: number; size_total_kb: number }>(`photos/${encodeURIComponent(id)}/delete-original`).catch(
+    (e) => {
+      if (e instanceof ApiError && e.status === 403)
+        throw new ApiError(403, 'Only owners and editors of this library can delete originals.')
+      throw e
+    },
+  )
 }
 
 // ---------------------------------------------------------------- albums

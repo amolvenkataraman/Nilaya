@@ -1,4 +1,4 @@
-"""Ingest: files dropped in an album's Ingest folder (by sync apps, cameras' cards, other people's phones) become
+"""Ingest: files dropped in an library's Ingest folder (by sync apps, cameras' cards, other people's phones) become
 photos in the library. A file counts as imported only when the library holds the same bytes under its name; another
 file with that name (a second camera's IMG_1234.JPG) is imported under a numbered one, and Ingest only ever loses a
 file proven identical to one in the library."""
@@ -18,13 +18,13 @@ from django.conf import settings
 from django.utils import timezone
 
 from nilaya.utils import cache_lock
-from apps.photos.models import SCREENSHOTS, Album, Photo, refresh_photo_location_cache
+from apps.photos.models import SCREENSHOTS, Library, Photo, refresh_photo_matviews
 from apps.photos.photofile import (PHOTO_EXTENSIONS, RAW_EXTENSIONS, VIDEO_EXTENSIONS, _extension, _extract_date_taken,
                               make_naive)
 
 logger = logging.getLogger(__name__)
 
-# An ingest holds its album's lock this long past its last file (it extends it after each one): far longer than one
+# An ingest holds its library's lock this long past its last file (it extends it after each one): far longer than one
 # file takes (a big video copied to the HDD, then its thumbnail), short enough that a crashed run's lock goes soon.
 INGEST_LOCK_SECONDS = 30 * 60
 # How long a comparison of two files is remembered (same_content), while neither changes.
@@ -35,12 +35,12 @@ CHUNK = 1024 * 1024
 # ---------------------------------------------------------------- files
 
 def ingest_folder(location):
-    """The Ingest folder of the album at `location` (which ends in /), where new files arrive."""
+    """The Ingest folder of the library at `location` (which ends in /), where new files arrive."""
     return f"{location}Ingest"
 
 
 def ingest_files(location):
-    """(path, os.stat_result) of the regular files in the Ingest folder of the album at `location`, at any depth,
+    """(path, os.stat_result) of the regular files in the Ingest folder of the library at `location`, at any depth,
     hidden ones (.name, and in hidden folders) left out. Symlinks, to files or folders, are skipped and never
     followed: Ingest is filled by sync apps and other people's devices, and a link put there must not have ingest
     read, copy or delete what is outside it. (Ingest itself may be a link: the server's owner set it up.)"""
@@ -84,7 +84,7 @@ def delete_photos(photos):
     compared before the library file goes: another photo that happens to have the same name stays."""
     ingest = functools.cache(ingest_by_size)  # each library's Ingest walked once, however many photos go
     for p in photos:
-        location = p.album.location
+        location = p.library.path
         files = [location + f for f in (p.filepath, p.orig_filepath, p.raw_filepath) if f]
         copies = [c for f in files if os.path.isfile(f) for c in copies_in(f, ingest(location))]
 
@@ -95,7 +95,7 @@ def delete_photos(photos):
             if rel is not None:
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(location + rel)
-                Photo.all_kinds.filter(album=p.album, filepath=rel).delete()
+                Photo.all_kinds.filter(library=p.library, filepath=rel).delete()
         for copy in copies:
             with contextlib.suppress(OSError):
                 os.remove(copy)
@@ -187,18 +187,18 @@ def _numbered(filename, n, room):
     return stem[:max(1, room - len(suffix) - len(ext))] + suffix + ext
 
 
-def library_slot(src, album, family, folder, filename):
-    """Where the Ingest file `src` goes in `album`, in `folder` (relative to the album: "2024/5/" or ""):
+def library_slot(src, library, family, folder, filename):
+    """Where the Ingest file `src` goes in `library`, in `folder` (relative to the library: "2024/5/" or ""):
     ("new", relative path) at the first free name (filename, filename_2, ...); ("in library", path) when the file
-    at one of those names has the same bytes; ("unknown", path) when a photo of the album family has one of those
+    at one of those names has the same bytes; ("unknown", path) when a photo of the library family has one of those
     names but its file can't be read to compare (disk offline, file gone): src is left alone then."""
     room = Photo._meta.get_field("filepath").max_length - len(folder)
     for n in itertools.count(1):
         relpath = folder + _numbered(filename, n, room)
-        holders = {p.album.location + relpath
-                   for p in Photo.all_kinds.filter(album__in=family, filepath=relpath).select_related("album")}
-        if os.path.lexists(album.location + relpath):
-            holders.add(album.location + relpath)
+        holders = {p.library.path + relpath
+                   for p in Photo.all_kinds.filter(library__in=family, filepath=relpath).select_related("library")}
+        if os.path.lexists(library.path + relpath):
+            holders.add(library.path + relpath)
         if not holders:
             return "new", relpath
         unreadable = None
@@ -233,31 +233,31 @@ def drop_if_old(path, st, why, days=None):
 
 # ---------------------------------------------------------------- ingest
 
-def ingest_lock(album_id):
+def ingest_lock(library_id):
     """The lock an ingest holds on its library. Whatever else places, replaces or moves files in a library takes it
     too (screenshots routed to it, moves between kinds), so an ingest never compares against or
     imports next to a file mid-change. Not waited for: `with ingest_lock(id) as held:`, held false when it's taken."""
-    return cache_lock(f"photos:ingest:{album_id}", INGEST_LOCK_SECONDS)
+    return cache_lock(f"photos:ingest:{library_id}", INGEST_LOCK_SECONDS)
 
 
-def photo_ingest_for_album(album, user, refresh_matviews=True):
-    """Import the new files of the album's Ingest folder (at any depth): photos and videos as new photos, RAW files
-    next to the photo they go with. Returns the new photos, or None when another ingest of this album is running
+def photo_ingest_for_library(library, user, refresh_matviews=True):
+    """Import the new files of the library's Ingest folder (at any depth): photos and videos as new photos, RAW files
+    next to the photo they go with. Returns the new photos, or None when another ingest of this library is running
     (the owner and an editor both pressing Ingest, or the Maintenance job): it is left to that one, as two at once
     would both import the same files."""
-    with ingest_lock(album.pk) as lock:
+    with ingest_lock(library.pk) as lock:
         if not lock:
-            print(f"Album ID {album.id} ({album.name}) is being ingested already; skipped.")
+            print(f"Library ID {library.id} ({library.name}) is being ingested already; skipped.")
             return None
-        new_photos = _ingest(album, user, lock)
+        new_photos = _ingest(library, user, lock)
     if refresh_matviews:
-        refresh_photo_location_cache()
+        refresh_photo_matviews()
     return new_photos
 
 
-def _ingest(album, user, lock):
+def _ingest(library, user, lock):
     normal_files, raw_files = [], []
-    for path, st in ingest_files(album.location):
+    for path, st in ingest_files(library.path):
         if "\n" in path or "\r" in path:  # would pass options to exiftool (photofile.read_exiftool)
             logger.warning("Skipped %r: line break in its name", path)
             continue
@@ -267,24 +267,24 @@ def _ingest(album, user, lock):
         elif ext in RAW_EXTENSIONS:
             raw_files.append((path, st))
 
-    family = [album] + list(Album.objects.filter(parent_album=album))
-    print(f"Starting ingestion for Album ID {album.id} ({album.name})")
+    family = [library]  # the libraries whose photos' names count as taken (the screenshot router adds its target)
+    print(f"Starting ingestion for Library ID {library.id} ({library.name})")
     print(f"Found {len(normal_files)} normal files and {len(raw_files)} RAW files.")
 
     from apps.photos.screenshots import ingest as screenshots
-    if album.kind == SCREENSHOTS:  # dated by name first; screenshots have no RAWs
+    if library.kind == SCREENSHOTS:  # dated by name first; screenshots have no RAWs
         steps = ((screenshots.ingest_file, normal_files),)
     else:  # photos; a library that names a screenshot library sends the screenshots among them there
-        one = screenshots.Router(album).photo_or_screenshot if album.screenshots_to_id else import_file
+        one = screenshots.Router(library).photo_or_screenshot if library.screenshots_to_id else import_file
         steps = ((one, normal_files), (_ingest_raw, raw_files))
     new_photos = []
     for ingest_one, files in steps:
         for path, st in files:
             if not lock.extend():
-                logger.error("Album %s: the ingest lock expired and was taken by another run; stopping", album.id)
+                logger.error("Library %s: the ingest lock expired and was taken by another run; stopping", library.id)
                 return new_photos
             try:
-                photo = ingest_one(album, user, family, path, st)
+                photo = ingest_one(library, user, family, path, st)
             except Exception:  # one bad file mustn't stop the others
                 logger.exception("Couldn't ingest %s; carrying on", path)
                 continue
@@ -293,18 +293,18 @@ def _ingest(album, user, lock):
     return new_photos
 
 
-def date_folder(album, dt):
+def date_folder(library, dt):
     """Where in a library a file taken at dt goes: its year and month folder, or the top when it isn't split."""
-    return f"{dt.year}/{dt.month}/" if album.split else ""
+    return f"{dt.year}/{dt.month}/" if library.split else ""
 
 
-def import_file(album, user, family, path, st, dt=None):
-    """Put the Ingest file `path` in `album`, in the folder of its date (date_folder): `dt` (naive local wall time),
+def import_file(library, user, family, path, st, dt=None):
+    """Put the Ingest file `path` in `library`, in the folder of its date (date_folder): `dt` (naive local wall time),
     else what the file says. A new Photo with its details and thumbnail, or None when the library holds it already
     (then the Ingest copy goes once it is old: drop_if_old) or can't be compared."""
     dt = dt or _extract_date_taken(path)
     name = os.path.basename(path)
-    state, where = library_slot(path, album, family, date_folder(album, dt), name)
+    state, where = library_slot(path, library, family, date_folder(library, dt), name)
     if state == "in library":
         drop_if_old(path, st, f"File {name} is already ingested (as {where})")
         return None
@@ -312,12 +312,12 @@ def import_file(album, user, family, path, st, dt=None):
         print(f"  -> File {name}: {where} has its name but can't be read to compare. Retaining in Ingest.")
         return None
 
-    dest = album.location + where
+    dest = library.path + where
     print(f"  -> Ingesting new file: {name} -> {dest}")
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     place(path, dest)
     # EXIF/filename dates are local wall time: store them as such, explicitly.
-    p = Photo(owner=user, album=album, filepath=where, video=_extension(name) in VIDEO_EXTENSIONS,
+    p = Photo(owner=user, library=library, filepath=where, video=_extension(name) in VIDEO_EXTENSIONS,
               date_taken=timezone.make_aware(dt))
     try:
         p.save()
@@ -333,7 +333,7 @@ def import_file(album, user, family, path, st, dt=None):
     return p
 
 
-def _ingest_raw(album, user, family, raw_filepath, st):
+def _ingest_raw(library, user, family, raw_filepath, st):
     """A RAW file: put next to the photo it goes with (same name, or same YYYYMMDD_HHMMSS, nearest in time). One
     that matches no photo stays in Ingest: it may be the only copy of that picture."""
     raw_dt = _extract_date_taken(raw_filepath)
@@ -344,7 +344,7 @@ def _ingest_raw(album, user, family, raw_filepath, st):
     raw_match = re.search(r'\d{8}_\d{6,}', raw_base_name)
 
     search_term = raw_match.group() if raw_match else raw_base_name
-    potential_photos = list(Photo.all_kinds.filter(album__in=family, filepath__icontains=search_term).select_related("album"))
+    potential_photos = list(Photo.all_kinds.filter(library__in=family, filepath__icontains=search_term).select_related("library"))
 
     matched_photos = []
     for p in potential_photos:
@@ -364,7 +364,7 @@ def _ingest_raw(album, user, family, raw_filepath, st):
     chosen_photo = min(matched_photos, key=lambda p: abs(make_naive(p.date_taken) - naive_raw_date) if make_naive(p.date_taken) and naive_raw_date else datetime.timedelta.max)
 
     folder = os.path.dirname(chosen_photo.filepath)
-    state, where = library_slot(raw_filepath, chosen_photo.album, family, f"{folder}/" if folder else "",
+    state, where = library_slot(raw_filepath, chosen_photo.library, family, f"{folder}/" if folder else "",
                                 os.path.basename(raw_filepath))
     if state == "in library":
         drop_if_old(raw_filepath, st, f"RAW file {raw_base_name} is already associated (as {where})",
@@ -375,11 +375,11 @@ def _ingest_raw(album, user, family, raw_filepath, st):
         return None
 
     print(f"  -> Associating RAW file {raw_base_name} with Photo ID {chosen_photo.id}")
-    dest = chosen_photo.album.location + where
+    dest = chosen_photo.library.path + where
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     place(raw_filepath, dest)
 
     chosen_photo.raw_filepath = where
     chosen_photo.update_file_sizes()
-    chosen_photo.save_fields(["raw_filepath", "size", "size_total"])
+    chosen_photo.save_fields(["raw_filepath", "size_kb", "size_total_kb"])
     return None

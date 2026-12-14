@@ -11,7 +11,7 @@ from ninja import Field, Schema
 
 from . import hidden as hidden_mode
 from . import signed
-from .models import Album_Subscriber, Photo
+from .models import LibraryMember, Photo
 
 
 class PhotoOut(Schema):
@@ -24,14 +24,14 @@ class PhotoOut(Schema):
     aspect: float
     date_taken: Optional[datetime.datetime]
     video: bool
-    length: Optional[int]
+    duration_s: Optional[int]
     city: Optional[str]  # the place: the city, or the national park (geo.naming)
     state: Optional[str]
     country: Optional[str]
     lat: Optional[float]
     lon: Optional[float]
     camera: Optional[str]
-    album_id: int
+    library_id: int
     size_kb: Optional[int] = None        # optimized file (what the app serves)
     size_total_kb: Optional[int] = None  # including originals/RAW
     megapixels: Optional[float] = None
@@ -80,14 +80,6 @@ class PhotoOut(Schema):
         return " ".join(filter(None, (obj.camera_make, obj.camera_model))) or None
 
     @staticmethod
-    def resolve_size_kb(obj):
-        return obj.size
-
-    @staticmethod
-    def resolve_size_total_kb(obj):
-        return obj.size_total
-
-    @staticmethod
     def resolve_has_raw(obj):
         return bool(obj.raw_filepath)
 
@@ -116,7 +108,7 @@ class LibraryOut(Schema):
     faces: bool  # faces are looked for in it (Photos › People); owners and editors switch it
 
 
-class ShareAlbumOut(Schema):
+class AlbumOut(Schema):
     id: uuid.UUID
     name: str
     description: Optional[str]
@@ -148,16 +140,16 @@ class SummaryOut(Schema):
 
 
 def library(user, request=None, listing=False):
-    """Every photo the user can see through the library albums they subscribe to.
+    """Every photo the user can see through the libraries they are members of.
     Hidden photos are left out unless the owner has show-hidden mode on (pass the request).
     listing=True also leaves out libraries switched off in Sources (the timeline and other listings);
     direct access to a photo ignores that switch."""
-    subs = Album_Subscriber.objects.filter(user=user)
+    subs = LibraryMember.objects.filter(user=user)
     if listing:
         subs = subs.filter(visible=True)
     # file_not_available is a stale flag from old scripts; those files exist (owner, 2026-11-05), so they
     # count and show like any other photo.
-    qs = Photo.objects.filter(album_id__in=subs.values("album_id"))
+    qs = Photo.objects.filter(library_id__in=subs.values("library_id"))
     return hidden_mode.visible(qs, request)
 
 
@@ -175,8 +167,8 @@ def daily(request):
         return None
     if day_offset(request.user) != PhotoDaily.DAY_OFFSET:
         return None
-    albums = Album_Subscriber.objects.filter(user=request.user, visible=True).values("album_id")  # Sources switch, like listing=True
-    return PhotoDaily.objects.filter(album_id__in=albums)
+    libraries = LibraryMember.objects.filter(user=request.user, visible=True).values("library_id")  # Sources switch, like listing=True
+    return PhotoDaily.objects.filter(library_id__in=libraries)
 
 
 def _random_pick(qs):
@@ -198,7 +190,7 @@ def _page(qs, before, limit, before_id=None, oldest=False):
         qs = qs.filter(**{f"date_taken__{past}": before})
     limit = max(1, min(limit, 300))
     order = ("date_taken", "id") if oldest else ("-date_taken", "-id")
-    items = list(qs.select_related("album").order_by(*order)[: limit + 1])
+    items = list(qs.select_related("library").order_by(*order)[: limit + 1])
     more = len(items) > limit
     items = items[:limit]
     last = items[-1] if more and items else None
@@ -207,7 +199,7 @@ def _page(qs, before, limit, before_id=None, oldest=False):
 
 def _editable_library(user):
     """Photos in libraries the user owns or edits (viewers can't change or delete)."""
-    return Photo.objects.filter(album__users_subscribed__user=user, album__users_subscribed__subscribe_type__in=[0, 1])
+    return Photo.objects.filter(library_id__in=LibraryMember.objects.filter(user=user).editing().values("library_id"))
 
 
 class IdsIn(Schema):

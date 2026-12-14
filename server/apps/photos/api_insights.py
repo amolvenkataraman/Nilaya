@@ -21,7 +21,7 @@ from . import browse, signed
 from . import cache as photo_cache
 from .api_common import PhotoOut, daily, library
 from .days import photo_day, user_tz
-from .models import Album_Subscriber, Photo
+from .models import LibraryMember, Photo
 
 router = Router()  # tags come from photos.api_v2.router
 
@@ -43,7 +43,7 @@ class RankedItem(Schema):
     date_taken: Optional[datetime.datetime]
     size_kb: int  # the optimized file
     size_total_kb: int  # with the original/RAW kept next to it
-    length_s: Optional[int]
+    duration_s: Optional[int]
     megapixels: Optional[float]
     width: Optional[int]
     height: Optional[int]
@@ -82,33 +82,33 @@ def _pool(request):
     once, as its main photo; a copy of a hidden photo stays out too). Two equality tests, not one OR: Postgres
     runs each as a hash anti-join, where the OR was a subquery per photo over its whole library."""
     qs = library(request.user, request, listing=True)
-    twin = lambda field: Exists(Photo.objects.filter(album_id=OuterRef("album_id"), **{field: OuterRef("filepath")}))  # noqa: E731
+    twin = lambda field: Exists(Photo.objects.filter(library_id=OuterRef("library_id"), **{field: OuterRef("filepath")}))  # noqa: E731
     return qs.exclude(twin("orig_filepath")).exclude(twin("raw_filepath"))
 
 
 def _items(qs, category, limit):
-    big = (F("size_total").desc(nulls_last=True), F("size").desc(nulls_last=True))
+    big = (F("size_total_kb").desc(nulls_last=True), F("size_kb").desc(nulls_last=True))
     qs = {
         "biggest-files": lambda: qs.order_by(*big),
-        "longest-videos": lambda: qs.filter(video=True, length__isnull=False).order_by(F("length").desc()),
+        "longest-videos": lambda: qs.filter(video=True, duration_s__isnull=False).order_by(F("duration_s").desc()),
         "biggest-orig-videos": lambda: qs.filter(video=True).exclude(orig_filepath__isnull=True).exclude(orig_filepath="").order_by(*big),
         "biggest-resolution": lambda: qs.filter(megapixels__isnull=False).order_by(F("megapixels").desc()),
         "biggest-photos": lambda: qs.filter(video=False).order_by(*big),
-        "biggest-overhead": lambda: qs.annotate(gap=F("size_total") - F("size")).filter(gap__gt=0).order_by(F("gap").desc()),
+        "biggest-overhead": lambda: qs.annotate(gap=F("size_total_kb") - F("size_kb")).filter(gap__gt=0).order_by(F("gap").desc()),
         "biggest-raw": lambda: qs.exclude(raw_filepath__isnull=True).exclude(raw_filepath="").order_by(*big),
     }[category]()
-    rows = list(qs.select_related("album", "owner")[:limit])
+    rows = list(qs.select_related("library", "owner")[:limit])
     items = [{
         "id": str(p.id), "thumb_url": signed.thumb_url(p),
-        "filename": p.filepath.rsplit("/", 1)[-1], "library": p.album.name, "owner": p.owner.username,
-        "video": p.video, "date_taken": p.date_taken, "size_kb": p.size or p.size_total or 0,
-        "size_total_kb": p.size_total or p.size or 0, "length_s": p.length, "megapixels": p.megapixels,
+        "filename": p.filepath.rsplit("/", 1)[-1], "library": p.library.name, "owner": p.owner.username,
+        "video": p.video, "date_taken": p.date_taken, "size_kb": p.size_kb or p.size_total_kb or 0,
+        "size_total_kb": p.size_total_kb or p.size_kb or 0, "duration_s": p.duration_s, "megapixels": p.megapixels,
         "width": p.width, "height": p.height, "has_raw": bool(p.raw_filepath), "has_orig": bool(p.orig_filepath),
     } for p in rows]
     summary = {
         "count": len(items), "photos": sum(not i["video"] for i in items), "videos": sum(i["video"] for i in items),
         "size_kb": sum(i["size_kb"] for i in items), "size_total_kb": sum(i["size_total_kb"] for i in items),
-        "length_s": sum(i["length_s"] or 0 for i in items if i["video"]),
+        "length_s": sum(i["duration_s"] or 0 for i in items if i["video"]),
         "max_megapixels": max((i["megapixels"] for i in items if i["megapixels"]), default=None),
     }
     return {"items": items, "summary": summary}
@@ -122,12 +122,12 @@ def _days(qs, category, limit, day):
     elif category == "day-most-videos":
         qs, order = qs.filter(video=True), "videos"
     elif category == "day-longest-video-time":
-        qs, order = qs.filter(video=True, length__gt=0), "length_s"
+        qs, order = qs.filter(video=True, duration_s__gt=0), "length_s"
     else:
         order = "size_kb"
     rows = (qs.values(day=day)
             .annotate(photos=Count("id", filter=Q(video=False)), videos=Count("id", filter=Q(video=True)),
-                      size_kb=Sum("size_total"), length_s=Sum("length", filter=Q(video=True)))
+                      size_kb=Sum("size_total_kb"), length_s=Sum("duration_s", filter=Q(video=True)))
             .order_by(F(order).desc(nulls_last=True), "-day")[:limit])
     return {"days": [{"date": r["day"], "photos": r["photos"], "videos": r["videos"], "size_kb": r["size_kb"] or 0,
                       "length_s": r["length_s"] or 0} for r in rows]}
@@ -206,12 +206,12 @@ def _stats(request):
         return Count("id", filter=Q(date_taken__gte=lo) & (Q(date_taken__lt=hi) if hi else Q()))
 
     agg = qs.aggregate(total=Count("id"), videos=Count("id", filter=Q(video=True)), mp=Avg("megapixels", filter=Q(video=False)),
-                       length_s=Sum("length", filter=Q(video=True)), first=Min("date_taken"), last=Max("date_taken"),
+                       length_s=Sum("duration_s", filter=Q(video=True)), first=Min("date_taken"), last=Max("date_taken"),
                        **{f"{k}_{n}": between(*span) for k, pair in spans.items() for n, span in zip(("cur", "prev"), pair)})
     periods = {k: {"count": agg[f"{k}_cur"], "previous": agg[f"{k}_prev"]} for k in spans}
     dated = qs.exclude(date_taken__isnull=True)
     live = dict(photos=Count("id", filter=Q(video=False)), videos=Count("id", filter=Q(video=True)),
-                length_s=Sum("length", filter=Q(video=True)))
+                length_s=Sum("duration_s", filter=Q(video=True)))
     # Hour of day needs the live table (the rollup is per day); in the viewer's time zone.
     by_hour = _by_type(dated.annotate(h=ExtractHour("date_taken", tzinfo=tz)).values("h").annotate(**live), "h", 24)
     rollup = daily(request)
@@ -245,14 +245,14 @@ def _stats(request):
     }
 
 
-# Storage breakdown: optimized = size, total = size_total (KB),
-# RAW = photos' total - optimized, originals = videos' total - optimized, duration = sum of video length (s).
+# Storage breakdown: optimized = size_kb, total = size_total_kb,
+# RAW = photos' total - optimized, originals = videos' total - optimized, duration = sum of video duration_s.
 _P, _V = Q(video=False), Q(video=True)
 
 
-_BREAKDOWN = dict(photo_count=Count("id", filter=_P), photo_kb=Sum("size", filter=_P), photo_total=Sum("size_total", filter=_P),
-                  video_count=Count("id", filter=_V), video_kb=Sum("size", filter=_V), video_total=Sum("size_total", filter=_V),
-                  video_s=Sum("length", filter=_V))
+_BREAKDOWN = dict(photo_count=Count("id", filter=_P), photo_kb=Sum("size_kb", filter=_P), photo_total=Sum("size_total_kb", filter=_P),
+                  video_count=Count("id", filter=_V), video_kb=Sum("size_kb", filter=_V), video_total=Sum("size_total_kb", filter=_V),
+                  video_s=Sum("duration_s", filter=_V))
 
 
 def _breakdown(r):
@@ -282,8 +282,8 @@ def _storage(request):
     bucket = lambda count, opt, total, length=0: {"count": count, "optimized_kb": opt, "total_kb": total,
                                                   "overhead_kb": total - opt, "length_s": length}
     # By library: every visible library (empty ones too), biggest first.
-    libs = {r["album_id"]: r for r in qs.values("album_id").annotate(**_BREAKDOWN)}
-    subs = Album_Subscriber.objects.filter(user=request.user, visible=True).values_list("album_id", "album__name")
+    libs = {r["library_id"]: r for r in qs.values("library_id").annotate(**_BREAKDOWN)}
+    subs = LibraryMember.objects.filter(user=request.user, visible=True).values_list("library_id", "library__name")
     by_library = sorted(({"id": aid, "name": name, **_breakdown(libs.get(aid, {}))} for aid, name in subs),
                         key=lambda r: (-r["total_kb"], r["name"].lower()))
     # By month in the viewer's time zone (one grouped query); years are sums of their months. No limit.
@@ -300,18 +300,18 @@ def _storage(request):
     def group(field, n=12):
         """Top n by total size; blank and missing values are one "not recorded" row (name None), with its photo/video split."""
         rows = (qs.annotate(g=NullIf(field, Value(""))).values("g")
-                .annotate(count=Count("id"), videos=Count("id", filter=_V), total=Sum("size_total"), opt=Sum("size"))
+                .annotate(count=Count("id"), videos=Count("id", filter=_V), total=Sum("size_total_kb"), opt=Sum("size_kb"))
                 .order_by(F("total").desc(nulls_last=True))[:n])  # Postgres sorts NULL first
         return [{"name": r["g"], "count": r["count"], "videos": r["videos"], "total_kb": r["total"] or 0,
                  "optimized_kb": r["opt"] or 0} for r in rows]
-    largest = list(qs.filter(size_total__gt=0).select_related("album").order_by("-size_total")[:12])
+    largest = list(qs.filter(size_total_kb__gt=0).select_related("library").order_by("-size_total_kb")[:12])
     return {"all": bucket(t["count"], t["optimized_kb"], t["total_kb"], t["video_s"]),
             "photo": bucket(t["photo_count"], t["photo_kb"], t["photo_kb"] + t["raw_kb"]),
             "video": bucket(t["video_count"], t["video_kb"], t["video_kb"] + t["original_kb"], t["video_s"]),
             "by_library": by_library, "by_year": by_year, "by_month": by_month,
             "undated": undated if undated["count"] else None,
             "by_camera": group("camera_model"), "by_type": group("mimetype"),
-            "largest": [{"id": str(p.id), "thumb_url": PhotoOut.resolve_thumb_url(p), "size_kb": p.size_total or 0,
+            "largest": [{"id": str(p.id), "thumb_url": PhotoOut.resolve_thumb_url(p), "size_kb": p.size_total_kb or 0,
                          "video": p.video, "date_taken": p.date_taken} for p in largest]}
 
 

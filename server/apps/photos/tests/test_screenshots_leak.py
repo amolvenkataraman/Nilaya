@@ -22,8 +22,8 @@ from nilaya.api import api
 from apps.places.models import Group, Place
 from nilaya.users.models import User
 
-from apps.photos.models import (Album, Album_Subscriber, Face, FaceAssignment, Person, Photo, ShareAlbum, ShareAlbum_Photo,
-                     ShareAlbum_Subscriber, refresh_photo_matviews)
+from apps.photos.models import (SCREENSHOT, Album, AlbumMember, AlbumPhoto, Face, FaceAssignment, FacePerson, Library,
+                                LibraryMember, Photo, refresh_photo_matviews)
 from apps.photos.screenshots.models import Screenshot
 
 PREFIXES = ("/api/v3/photos", "/api/v3/places", "/api/v3/calendar/insights")
@@ -52,38 +52,38 @@ class ScreenshotLeakTests(TestCase):
         self.me = User.objects.create_user("sam", password="pw")
         now = timezone.now()
         self.year_ago = now.replace(year=now.year - 1)  # "on this day"
-        lib = Album.objects.create(name="Camera", owner=self.me, location="/tmp/leak/photos/")
-        Album_Subscriber.objects.create(album=lib, user=self.me, subscribe_type=0)
+        lib = Library.objects.create(name="Camera", owner=self.me, path="/tmp/leak/photos/")
+        LibraryMember.objects.create(library=lib, user=self.me, role="owner")
         self.photo = Photo.objects.create(**self.alike(lib, "IMG_1.jpg"))
-        self.shared = ShareAlbum.objects.create(owner=self.me, name="Trip", public=True, cover_photo=self.photo)
-        ShareAlbum_Subscriber.objects.create(album=self.shared, user=self.me, subscribe_type=0)
-        ShareAlbum_Photo.objects.create(sharealbum=self.shared, photo=self.photo)
+        self.shared = Album.objects.create(owner=self.me, name="Trip", public=True, cover_photo=self.photo)
+        AlbumMember.objects.create(album=self.shared, user=self.me, role="owner")
+        AlbumPhoto.objects.create(album=self.shared, photo=self.photo)
         group = Group.objects.create(name="Mine", owner=self.me)
         self.place = Place.objects.create(name="Home", group=group, latitude=LAT, longitude=LON)
         self.face = Face.objects.create(photo=self.photo, x=0, y=0, w=10, h=10, score=900, model=1,
                                         embedding=bytes(512), quality=100)
-        self.person = Person.objects.create(owner=self.me, name="Ann", centroid=bytes(512), cover=self.face)
-        FaceAssignment.objects.create(account=self.me, face=self.face, person=self.person,
+        self.person = FacePerson.objects.create(owner=self.me, name="Ann", centroid=bytes(512), cover=self.face)
+        FaceAssignment.objects.create(user=self.me, face=self.face, person=self.person,
                                       source=FaceAssignment.CONFIRMED)
         self.client.force_login(self.me)
 
     def alike(self, album, name):
         """A photo or screenshot that every photo page would pick up."""
-        return dict(owner=self.me, album=album, filepath=name, orientation="1", date_taken=self.year_ago,
+        return dict(owner=self.me, library=album, filepath=name, orientation=1, date_taken=self.year_ago,
                     latitude=LAT, longitude=LON, altitude=300, location_city="Waterloo", location_admin1="Ontario",
-                    location_country="Canada", camera_make="Google", camera_model="Pixel 9", size=900,
-                    size_total=900, width=1080, height=2400, megapixels=2.6, md5_hash=name.ljust(32, "0")[:32],
+                    location_country="Canada", camera_make="Google", camera_model="Pixel 9", size_kb=900,
+                    size_total_kb=900, width=1080, height=2400, megapixels=2.6, md5_hash=name.ljust(32, "0")[:32],
                     mimetype="image/png", ai_index_info={"objects": [0], "blur_score": 50.0},
                     thumbnail_width=88, thumbnail_height=200)
 
     def add_screenshot(self, shot_id=None, **extra):
-        screens = Album.objects.create(name="Screens", owner=self.me, location="/tmp/leak/screens/", kind="screenshots")
-        Album_Subscriber.all_kinds.create(album=screens, user=self.me, subscribe_type=0)
+        screens = Library.objects.create(name="Screens", owner=self.me, path="/tmp/leak/screens/", kind="screenshots")
+        LibraryMember.all_kinds.create(library=screens, user=self.me, role="owner")
         shot = Photo.objects.create(id=shot_id or uuid.uuid4(), **self.alike(screens, "Pixel/Screenshot_1.png"),
                                     **extra)  # its kind comes from the library
         # Behind the API's back: in the shared album, and its cover.
-        ShareAlbum_Photo.objects.create(sharealbum=self.shared, photo=shot)
-        ShareAlbum.objects.filter(id=self.shared.id).update(cover_photo=shot)
+        AlbumPhoto.objects.create(album=self.shared, photo=shot)
+        Album.objects.filter(id=self.shared.id).update(cover_photo=shot)
         return shot
 
     def urls(self, shot_id):
@@ -139,7 +139,7 @@ class ScreenshotLeakTests(TestCase):
         shot_id = uuid.uuid4()  # asked for in both runs (a 404 before it exists), so they ask the same URLs
         before = self.snapshot(shot_id)
         shot = self.add_screenshot(shot_id)
-        self.assertEqual((shot.kind, Screenshot.objects.count()), (1, 1))
+        self.assertEqual((shot.kind, Screenshot.objects.count()), (SCREENSHOT, 1))
         self.compare(before, self.snapshot(shot_id), shot)
 
     def test_nor_in_show_hidden_mode(self):
@@ -159,7 +159,7 @@ class ScreenshotLeakTests(TestCase):
         self.assertEqual(post(f"/api/v3/photos/{shot.id}/location", {"lat": 1, "lng": 1}).status_code, 404)
         self.assertEqual(post(f"/api/v3/photos/{shot.id}/delete-original", {}).status_code, 404)
         self.assertEqual(post("/api/v3/photos/have", {"md5": [shot.md5_hash]}).json(), {})
-        screens = shot.album_id
+        screens = shot.library_id
         self.assertEqual(post(f"/api/v3/photos/libraries/{screens}/only", {}).status_code, 404)
         self.assertEqual(self.client.patch(f"/api/v3/photos/libraries/{screens}", {"visible": False},
                                            content_type="application/json").status_code, 404)
@@ -167,12 +167,12 @@ class ScreenshotLeakTests(TestCase):
         self.assertEqual((shot.hidden, shot.latitude), (False, LAT))
 
     def test_a_photo_saved_into_a_screenshot_library_is_a_screenshot(self):
-        screens = Album.objects.create(name="Screens", owner=self.me, location="/s/", kind="screenshots")
-        made = Photo(owner=self.me, album=screens, filepath="a.png", orientation="1")
+        screens = Library.objects.create(name="Screens", owner=self.me, path="/s/", kind="screenshots")
+        made = Photo(owner=self.me, library=screens, filepath="a.png", orientation=1)
         made.save()
-        self.assertEqual(made.kind, 1)
+        self.assertEqual(made.kind, SCREENSHOT)
         self.assertFalse(Photo.objects.filter(id=made.id).exists())
-        self.assertFalse(self.me.album_subscribed.filter(album=screens).exists())
+        self.assertFalse(LibraryMember.objects.filter(user=self.me, library=screens).exists())
 
 
 ROOT = pathlib.Path(settings.BASE_DIR)  # server/
@@ -188,9 +188,10 @@ ALLOWED = {
     "apps/photos/api_v2.py": 1,          # ...and so may start for a user whose only library holds screenshots
     "apps/photos/screenshots/moves.py": 2,
     "apps/photos/screenshots/ingest.py": 1,  # held_in: an Ingest file already a photo or a screenshot isn't routed again
-    "apps/photos/screenshots/api.py": 2,  # the user's libraries of one kind (subscriptions filtered by album kind)
+    "apps/photos/screenshots/api.py": 2,  # the user's libraries of one kind (memberships filtered by library kind)
     "apps/photos/people.py": 2,          # writes only: a library's or a moved screenshot's faces markers dropped
-    "apps/photos/api_libraries.py": 3,   # Photos › Libraries: either kind's libraries, their counts; a new one's owner
+    "apps/photos/api_libraries.py": 4,   # Photos › Libraries: either kind's libraries, their counts; a new one's owner;
+                                         # the screenshot libraries a photo library may send its screenshots to
     "nilaya/analytics/middleware.py": 1,   # its own table
     "nilaya/port/core.py": 4,              # the v2 copy: bulk saves of every kind, sequence resets
 }

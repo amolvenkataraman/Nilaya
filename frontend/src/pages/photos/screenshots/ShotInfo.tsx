@@ -39,7 +39,7 @@ export function ShotInfo({ shot, onClose }: { shot: Shot; onClose: () => void })
             {d.filename || 'Screenshot'}
           </div>
           <div className="text-muted tabular-nums">
-            {[d.size_kb ? fmtBytes(d.size_kb) : '', d.video && d.length ? fmtDuration(d.length) : ''].filter(Boolean).join(' · ')}
+            {[d.size_kb ? fmtBytes(d.size_kb) : '', d.video && d.duration_s ? fmtDuration(d.duration_s) : ''].filter(Boolean).join(' · ')}
           </div>
           <div className={badges}>
             {d.width && d.height && (

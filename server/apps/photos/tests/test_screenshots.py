@@ -13,7 +13,8 @@ from PIL import Image
 
 from nilaya.users.models import User
 
-from apps.photos.models import Album, Album_Subscriber, Face, FaceAssignment, Person, Photo, ShareAlbum, ShareAlbum_Photo
+from apps.photos.models import (PHOTO, SCREENSHOT, Album, AlbumPhoto, Face, FaceAssignment, FacePerson, Library,
+                                LibraryMember, Photo)
 from apps.photos.screenshots import detect, moves, screens
 from apps.photos.screenshots.models import Screenshot, ScreenshotCandidate
 from .test_ingest import IngestCase, jpeg
@@ -52,19 +53,19 @@ def monitors_png(path, layout):
 class ScreenshotCase(IngestCase):
     def setUp(self):
         super().setUp()
-        Album_Subscriber.objects.create(album=self.album, user=self.user, subscribe_type=0)
+        LibraryMember.objects.create(library=self.library, user=self.user, role="owner")
         self.shots_dir = os.path.join(self.dir, "screens") + "/"
         os.makedirs(self.shots_dir + "Ingest")
-        self.screens = Album.objects.create(name="Screens", owner=self.user, location=self.shots_dir,
+        self.screens = Library.objects.create(name="Screens", owner=self.user, path=self.shots_dir,
                                             kind="screenshots")
-        Album_Subscriber.all_kinds.create(album=self.screens, user=self.user, subscribe_type=0)
-        self.album.screenshots_to = self.screens  # the photo library sends its screenshots there
-        self.album.save()
+        LibraryMember.all_kinds.create(library=self.screens, user=self.user, role="owner")
+        self.library.screenshots_to = self.screens  # the photo library sends its screenshots there
+        self.library.save()
 
     def ingest_screens(self, **settings):
-        from apps.photos.indeximg import photo_ingest_for_album
+        from apps.photos.indeximg import photo_ingest_for_library
         with override_settings(**settings):
-            return photo_ingest_for_album(self.screens, self.user, refresh_matviews=False)
+            return photo_ingest_for_library(self.screens, self.user, refresh_matviews=False)
 
 
 class DetectTests(ScreenshotCase):
@@ -165,7 +166,7 @@ class ScreenshotIngestTests(ScreenshotCase):
         self.assertEqual(set(shots), {"2025/4/Screenshot_20250409-014028_Chrome.png",
                                       "2024/8/Screenshot from 2024-08-13 16-42-57.png", f"{THIS_MONTH}loose.png"})
         pixel = shots["2025/4/Screenshot_20250409-014028_Chrome.png"]
-        self.assertEqual((detect.app_from_name(pixel.filepath), pixel.kind), ("Chrome", 1))
+        self.assertEqual((detect.app_from_name(pixel.filepath), pixel.kind), ("Chrome", SCREENSHOT))
         self.assertEqual(pixel.thumbnail_height, 480)  # the taller screenshot box
         self.assertEqual(Photo.objects.count(), 0)
         self.assertEqual(self.ingest_screens(), [])  # known by content: nothing new
@@ -206,7 +207,7 @@ class RoutingTests(ScreenshotCase):
             png(self.ingest + name, colour=(colour,) * 3)
             os.makedirs(self.lib + "2019/3", exist_ok=True)
             os.link(self.ingest + name, self.lib + filed)
-            Photo.objects.create(owner=self.user, album=self.album, filepath=filed, orientation="1",
+            Photo.objects.create(owner=self.user, library=self.library, filepath=filed, orientation=1,
                                  md5_hash=md5_hash(self.lib + filed) if "renamed" in filed else None)
         self.assertEqual(self.run_ingest(), [])
         self.assertEqual((Photo.objects.count(), Screenshot.objects.count()), (2, 0))  # not duplicated
@@ -223,8 +224,8 @@ class RoutingTests(ScreenshotCase):
         self.assertEqual(Screenshot.objects.count(), 1)
 
     def test_a_library_that_names_no_screenshot_library_routes_and_lists_nothing(self):
-        self.album.screenshots_to = None
-        self.album.save()
+        self.library.screenshots_to = None
+        self.library.save()
         png(self.ingest + "Screenshot_20250409-014028.png")
         png(self.ingest + "wallpaper.png", size=(1080, 2400), colour=(5, 5, 5))
         with mock.patch.object(detect, "classify") as classify:
@@ -236,7 +237,7 @@ class RoutingTests(ScreenshotCase):
     def test_medium_ones_are_photos_on_the_review_list(self):
         png(self.ingest + "wallpaper.png", size=(1080, 2400))
         photo = self.run_ingest()[0]
-        self.assertEqual(photo.kind, 0)
+        self.assertEqual(photo.kind, PHOTO)
         self.assertEqual(ScreenshotCandidate.objects.get().reason, "screen-sized png")
 
 
@@ -244,22 +245,22 @@ class MoveTests(ScreenshotCase):
     def test_move_to_screenshots_and_back(self):
         png(self.ingest + "wallpaper.png", size=(1080, 2400))
         photo = self.run_ingest()[0]
-        album = ShareAlbum.objects.create(owner=self.user, name="Trip", cover_photo=photo)
-        ShareAlbum_Photo.objects.create(sharealbum=album, photo=photo)
+        album = Album.objects.create(owner=self.user, name="Trip", cover_photo=photo)
+        AlbumPhoto.objects.create(album=album, photo=photo)
         moved, failed = moves.move_many([photo], self.screens)
         self.assertEqual((moved, failed), ([photo.id], {}))
         shot = Screenshot.objects.get()
         self.assertEqual((shot.id, shot.filepath), (photo.id, f"{THIS_MONTH}wallpaper.png"))
         self.assertTrue(os.path.isfile(shot.get_filepath()))
         self.assertFalse(os.path.exists(self.lib + photo.filepath))
-        self.assertFalse(ShareAlbum_Photo.objects.exists())
+        self.assertFalse(AlbumPhoto.objects.exists())
         album.refresh_from_db()
         self.assertIsNone(album.cover_photo_id)
-        self.assertEqual(ScreenshotCandidate.objects.get().verdict, 1)
+        self.assertEqual(ScreenshotCandidate.objects.get().verdict, SCREENSHOT)
         self.assertFalse(os.path.exists(self.ingest + "wallpaper.png"))  # its Ingest copy went with it
         self.assertEqual(self.run_ingest(), [])
 
-        moved, _ = moves.move_many([Photo.all_kinds.get(id=photo.id)], self.album)
+        moved, _ = moves.move_many([Photo.all_kinds.get(id=photo.id)], self.library)
         back = Photo.objects.get()
         self.assertEqual((back.id, back.filepath, back.thumbnail_height <= 200), (photo.id, photo.filepath, True))
         self.assertEqual(self.ingest_screens(), [])
@@ -270,8 +271,8 @@ class MoveTests(ScreenshotCase):
         Photo.objects.filter(id=photo.id).update(ai_index_info={"faces": 1, "blur_score": 9.0})
         face = Face.objects.create(photo=photo, x=0, y=0, w=10, h=10, score=900, model=1, embedding=bytes(512),
                                    quality=100)
-        ann = Person.objects.create(owner=self.user, name="Ann", centroid=bytes(512), cover=face)
-        FaceAssignment.objects.create(account=self.user, face=face, person=ann, source=FaceAssignment.CONFIRMED)
+        ann = FacePerson.objects.create(owner=self.user, name="Ann", centroid=bytes(512), cover=face)
+        FaceAssignment.objects.create(user=self.user, face=face, person=ann, source=FaceAssignment.CONFIRMED)
         self.assertEqual(moves.move_many([Photo.objects.get(id=photo.id)], self.screens), ([photo.id], {}))
         self.assertFalse(Face.objects.exists())
         ann.refresh_from_db()  # named: kept, with no face to show
@@ -281,7 +282,7 @@ class MoveTests(ScreenshotCase):
     def test_moving_to_photos_deletes_the_copy_in_the_screenshot_librarys_ingest(self):
         png(self.shots_dir + "Ingest/Pixel/chart.png", size=(800, 600))
         shot = self.ingest_screens()[0]
-        self.assertEqual(moves.move_many([shot], self.album), ([shot.id], {}))
+        self.assertEqual(moves.move_many([shot], self.library), ([shot.id], {}))
         self.assertFalse(os.path.exists(self.shots_dir + "Ingest/Pixel/chart.png"))
         self.assertEqual(Photo.objects.get().filepath, f"{THIS_MONTH}chart.png")
         self.assertEqual(self.ingest_screens(), [])
@@ -296,11 +297,11 @@ class MoveTests(ScreenshotCase):
 
 class FindTests(ScreenshotCase):
     def test_report_only_unless_asked_to_list(self):
-        make = lambda name, **kw: Photo.objects.create(owner=self.user, album=self.album, filepath=name,  # noqa: E731
-                                                       orientation="1", **kw)
+        make = lambda name, **kw: Photo.objects.create(owner=self.user, library=self.library, filepath=name,  # noqa: E731
+                                                       orientation=1, **kw)
         make("2024/1/Screenshot_20240101-101010.png")
         make("2024/1/x.png", width=1080, height=2400)
-        make("2024/1/y.jpg", photo_exif_tags={"Software": "Android 14"})
+        make("2024/1/y.jpg", exif={"Software": "Android 14"})
         make("2024/1/z.png", width=1080, height=2400, camera_make="Google")
         found = moves.find_in_photo_libraries()
         self.assertEqual(found["by_reason"], {"strong: name": 1, "medium: screen-sized png": 1, "strong: android exif": 1})
@@ -374,7 +375,7 @@ class ApiTests(ScreenshotCase):
 
         # Someone who only views the library can't name apps or pick monitors.
         viewer = User.objects.create_user("viewer", password="pw")
-        Album_Subscriber.all_kinds.create(album=self.screens, user=viewer, subscribe_type=2)
+        LibraryMember.all_kinds.create(library=self.screens, user=viewer, role="viewer")
         self.client.force_login(viewer)
         self.assertEqual(self.post("/app", {"ids": untagged, "app": "X"}), {"changed": 0, "app": "X"})
         r = self.client.post(f"/api/v3/photos/screenshots/{wide['id']}/monitor", {"monitor": 0},
@@ -386,12 +387,12 @@ class ApiTests(ScreenshotCase):
         from apps.photos.tasks import ingest_all_photos
         png(self.shots_dir + "Ingest/Pixel/Screenshot_20250411-101010.png", colour=(9, 9, 9))
         jpeg(self.ingest + "IMG_20250411_101010.jpg")
-        with mock.patch("apps.photos.tasks.notify") as told, mock.patch("apps.photos.tasks.refresh_photo_location_cache"):
+        with mock.patch("apps.photos.tasks.notify") as told, mock.patch("apps.photos.tasks.refresh_photo_matviews"):
             ingest_all_photos(self.user.id)  # what the sidebar's "Ingest new photos" runs
         self.assertEqual(len(self.get()["items"]), 4)
         self.assertEqual(told.call_args.args[1], "Ingest finished: 1 new photo and 1 new screenshot")
         # A user whose only library holds screenshots may start it.
-        Album_Subscriber.objects.filter(user=self.user).delete()
+        LibraryMember.objects.filter(user=self.user).delete()
         with mock.patch("apps.photos.tasks.ingest_all_photos.delay") as delay:
             self.assertEqual(self.client.post("/api/v3/photos/ingest").status_code, 202)
         delay.assert_called_once()
@@ -429,19 +430,19 @@ class ApiTests(ScreenshotCase):
         self.assertEqual(self.post("/review/keep", {"ids": [a["id"]]}), {"kept": 1})
         # "Screenshot" moves it to the library its photo library names (not the user's first).
         os.makedirs(self.dir + "/other/Ingest")
-        other = Album.objects.create(name="Other", owner=self.user, location=self.dir + "/other/", kind="screenshots")
-        Album_Subscriber.all_kinds.create(album=other, user=self.user, subscribe_type=1)
-        Album.objects.filter(id=self.album.id).update(screenshots_to=other)
+        other = Library.objects.create(name="Other", owner=self.user, path=self.dir + "/other/", kind="screenshots")
+        LibraryMember.all_kinds.create(library=other, user=self.user, role="editor")
+        Library.objects.filter(id=self.library.id).update(screenshots_to=other)
         self.assertEqual(self.post("/review/move", {"ids": [b["id"]]})["moved"], [b["id"]])
-        self.assertEqual(Screenshot.objects.get(id=b["id"]).album_id, other.id)
+        self.assertEqual(Screenshot.objects.get(id=b["id"]).library_id, other.id)
         self.assertEqual(self.client.get("/api/v3/photos/screenshots/review").json(), [])
         self.assertEqual(self.get("/summary")["count"], 4)
         # And back to the photo library that sends its screenshots there.
         back = self.post("/move-to-photos", {"ids": [b["id"]]})
         self.assertEqual(back["moved"], [b["id"]])
-        self.assertEqual(Photo.objects.get(id=b["id"]).album_id, self.album.id)
+        self.assertEqual(Photo.objects.get(id=b["id"]).library_id, self.library.id)
         # A library that names none has no review list, and its photos can't be sent anywhere.
-        Album.objects.filter(id=self.album.id).update(screenshots_to=None)
+        Library.objects.filter(id=self.library.id).update(screenshots_to=None)
         ScreenshotCandidate.objects.update(verdict=None)
         self.assertEqual(self.client.get("/api/v3/photos/screenshots/review").json(), [])
         self.assertEqual(self.post("/review/move", {"ids": [a["id"]]})["moved"], [])
@@ -500,10 +501,10 @@ class LibraryTests(ScreenshotCase):
     def test_making_a_library(self):
         r = self.create("family/kids/")
         self.assertEqual(r.status_code, 201)
-        album = Album.objects.get(id=r.json()["id"])
-        self.assertEqual((album.location, album.kind, r.json()["role"]), (self.dir + "/family/kids/", "photos", "owner"))
+        album = Library.objects.get(id=r.json()["id"])
+        self.assertEqual((album.path, album.kind, r.json()["role"]), (self.dir + "/family/kids/", "photos", "owner"))
         self.assertTrue(os.path.isdir(self.dir + "/family/kids/Ingest"))
-        self.assertTrue(Album_Subscriber.objects.filter(album=album, user=self.user, subscribe_type=0).exists())
+        self.assertTrue(LibraryMember.objects.filter(library=album, user=self.user, role="owner").exists())
         # A new last folder is made; one deeper isn't. None of the others may be used.
         self.assertEqual(self.create("family/Screens", kind="screenshots").status_code, 201)
         self.assertTrue(os.path.isdir(self.dir + "/family/Screens/Ingest"))
@@ -518,8 +519,8 @@ class LibraryTests(ScreenshotCase):
         r = self.create("family/kids", screenshots_to=self.screens.id)
         self.assertEqual((r.status_code, r.json()["screenshots_to"]), (201, self.screens.id))
         self.assertEqual(self.create("family/a", kind="screenshots", screenshots_to=self.screens.id).status_code, 400)
-        self.assertEqual(self.create("family/b", screenshots_to=self.album.id).status_code, 400)  # a photo library
-        Album_Subscriber.all_kinds.filter(album=self.screens).update(subscribe_type=2)
+        self.assertEqual(self.create("family/b", screenshots_to=self.library.id).status_code, 400)  # a photo library
+        LibraryMember.all_kinds.filter(library=self.screens).update(role="viewer")
         self.assertEqual(self.create("family/c", screenshots_to=self.screens.id).status_code, 400)  # only viewed
         self.assertEqual(sorted(os.listdir(self.dir + "/family")), ["away", "kids"])  # nothing made for those refused
 
@@ -528,8 +529,8 @@ class LibraryTests(ScreenshotCase):
         with mock.patch("apps.photos.api_libraries._used", return_value={}):  # the second checked before the first saved
             r = self.create("family/kids", name="Kids again")
         self.assertEqual(r.status_code, 409)
-        self.assertEqual(Album.objects.filter(location=self.dir + "/family/kids/").count(), 1)
-        self.assertFalse(Album.objects.filter(name="Kids again").exists())
+        self.assertEqual(Library.objects.filter(path=self.dir + "/family/kids/").count(), 1)
+        self.assertFalse(Library.objects.filter(name="Kids again").exists())
 
     def test_only_staff_and_only_in_a_browser(self):
         from nilaya.apikeys.models import ApiKey
@@ -547,16 +548,16 @@ class LibraryTests(ScreenshotCase):
         self.assertFalse(os.path.exists(self.dir + "/family/x"))
 
     def test_screenshots_go_to(self):
-        url = f"/api/v3/photos/libraries/{self.album.id}/screenshots-to"
+        url = f"/api/v3/photos/libraries/{self.library.id}/screenshots-to"
         put = lambda target, u=url: self.client.put(u, {"library_id": target}, content_type="application/json")  # noqa: E731
         self.assertEqual(put(None).json()["screenshots_to"], None)
         self.assertEqual(put(self.screens.id).json()["screenshots_to"], self.screens.id)
         listed = {lib["id"]: lib for lib in self.client.get("/api/v3/photos/libraries/manage").json()["libraries"]}
-        self.assertEqual((listed[self.album.id]["screenshots_to"], listed[self.screens.id]["kind"]),
+        self.assertEqual((listed[self.library.id]["screenshots_to"], listed[self.screens.id]["kind"]),
                          (self.screens.id, "screenshots"))
-        self.assertEqual(put(self.album.id).status_code, 400)  # not a screenshot library
-        Album_Subscriber.all_kinds.filter(album=self.screens).update(subscribe_type=2)
+        self.assertEqual(put(self.library.id).status_code, 400)  # not a screenshot library
+        LibraryMember.all_kinds.filter(library=self.screens).update(role="viewer")
         self.assertEqual(put(self.screens.id).status_code, 400)  # one they only view
         self.assertEqual(put(None, f"/api/v3/photos/libraries/{self.screens.id}/screenshots-to").status_code, 404)
-        Album_Subscriber.objects.filter(album=self.album).update(subscribe_type=1)
+        LibraryMember.objects.filter(library=self.library).update(role="editor")
         self.assertEqual(put(None).status_code, 404)  # an editor can't change it

@@ -140,4 +140,4 @@ export interface PhotoSummary {
   per_year: { year: number; count: number }[]
 }
 export type Library = S['LibraryOut']
-export type Album = S['ShareAlbumOut']
+export type Album = S['AlbumOut']

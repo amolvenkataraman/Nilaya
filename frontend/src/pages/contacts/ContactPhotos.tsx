@@ -10,7 +10,7 @@ import { SectionLabel } from './SectionLabel'
 const SHOWN = 8
 
 export function ContactPhotos({ contactId }: { contactId: string }) {
-  const person = usePeople().data?.people.find((p) => p.contact_id === contactId)
+  const person = usePeople().data?.people.find((p) => p.contact_ref === contactId)
   const photos = useQuery({ ...latestPhotosQuery(person?.id ?? 0, SHOWN), enabled: !!person }).data
   if (!person) return null
   const to = `/photos/people/${person.id}`
