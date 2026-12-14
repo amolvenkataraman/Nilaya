@@ -1,6 +1,8 @@
 # Calendar kinds
 
-Every calendar has a `kind` (`Calendar.kind`, `CalendarOut.kind`). Constants live in `scheduler/calendar_kinds.json`.
+Every calendar has a `kind` (`Calendar.kind`, `CalendarOut.kind`). Constants live in
+`server/apps/calendar/calendar_kinds.json`. API paths below are under `/api/v3`; the model is in
+[DATA_MODEL.md](DATA_MODEL.md) and the syncs in [ETL_PIPELINES.md](ETL_PIPELINES.md).
 
 | Kind | Events come from | Events can be | Listed in |
 |------|------------------|---------------|-----------|
@@ -49,11 +51,11 @@ class Provider:
         # what falls on the local days first..last (inclusive) in tz, the calendar's zone
 ```
 
-`Occurrence` (`scheduler/generators.py`): `uid` (stable, unique in the calendar, starting with its local date
+`Occurrence` (`apps/calendar/generators.py`): `uid` (stable, unique in the calendar, starting with its local date
 `YYYY-MM-DD`), `name`, `start`/`end` (dates for all-day, end exclusive; aware datetimes for timed, no end = a
 deadline), optional `description`, `colour` (#rrggbb), `icon`, `tags`, `busy`. Something that needs a place
-(sunrise, a region's holidays) takes it from its spec; the calendar's `time_zone` is set from the account's on
-creation.
+(sunrise, a region's holidays) takes it from its spec. Days are the calendar's `time_zone`'s: send one when
+creating the calendar, or it's the server's.
 
 `generate` must be pure: results are cached per provider, version, spec, zone and days for
 `generated.cache_seconds`. Event ids are `gen:<calendar id>:<uid>`; `GET /calendar/events/gen:…` regenerates that day
@@ -70,9 +72,8 @@ providers to come.
 asks for its fast generated calendars in one request and for each slow one separately, alongside the main events
 request, so each arrives when ready.
 
-## Migration (0041)
+## Where kinds came from
 
-Existing calendars stay `own`, except clear mirrors of a source, which become `subscribed`: a source of any kind that
-syncs automatically, where every event came from it and none was changed in a field a sync doesn't write, is
-cancelled or has left the source. Nothing is deleted by the migration; each synced calendar's outcome and reason is
-recorded in `CalendarMigrationLog` (step `0041_calendar_kinds`, see `manage.py calendar_migration_report`).
+Kinds arrived in v2 (its migration 0041 sorted existing calendars into `own` and `subscribed`: a calendar became
+`subscribed` only when it was a clear mirror of an auto-synced source that nobody had changed). 3.0 keeps each
+calendar's kind as v2 left it.

@@ -1,5 +1,10 @@
 # Upgrade: object detection without ultralytics
 
+> **A v2 upgrade (9 December 2026), part of v2-final.** A 3.0 server already runs this model: there's nothing to
+> do. The steps below are for a v2 server older than that, on its way to v2-final before
+> [the move to 3.0](v3/CUTOVER.md); they use v2's paths (`/opt/Comptech`, `Comptech.sh`). How object detection works
+> and is installed today: [photos/ETL_PIPELINES.md](photos/ETL_PIPELINES.md#object-detection).
+
 Photos' object tags now come from **D-FINE-N trained on COCO** (Apache-2.0 weights, COCO annotations CC BY 4.0)
 run with **ONNX Runtime** (MIT) instead of ultralytics' YOLO11n trained on Objects365 (AGPL-3.0 code, academic-only
 training data). PyTorch goes too. Object detection becomes an optional install, the three AI indexing steps

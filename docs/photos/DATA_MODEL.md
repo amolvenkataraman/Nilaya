@@ -1,337 +1,208 @@
-# Photos App — Data Model
+# Photos data model
 
-The Photos app (Django app: `photos`) is a self-hosted photo and video library. It organizes media into albums, extracts rich metadata from files, and supports sharing and AI-powered object indexing.
+The Photos app (`apps.photos`, label `photos`): libraries of photos and videos on disk, the photos themselves,
+shared albums, faces and people, screenshots, and two materialized views. Models are in
+`server/apps/photos/models.py` and `screenshots/models.py`; the migrations are `0001_initial` (written from the
+models) and `0002_views` (the views, from `sql/`). How files become photos: [ETL_PIPELINES.md](ETL_PIPELINES.md).
+Coming from v2: [../v3/DATA_MODEL.md](../v3/DATA_MODEL.md) has the renames, table by table.
 
----
-
-## Entity Overview
-
-```
-ComptechUser
-    │
-    ├── Album (owner) ◄──────────── Album_Subscriber (user, album)
-    │       │
-    │       └── Photo (UUID PK)
-    │               │
-    │               └── ShareAlbum_Photo ──► ShareAlbum (UUID PK)
-    │                                              │
-    │                                    ShareAlbum_Subscriber (user)
-    │
-    ├── PhotoLocationCache  (materialized view: heat map and place lists)
-    └── PhotoDaily          (materialized view: per-library, per-day counts and sizes)
-```
-
----
-
-## Models
-
-### `Album`
-
-Represents a named collection of photos stored at a filesystem path.
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `id` | Auto PK | |
-| `name` | CharField(64) | Display name |
-| `owner` | FK → ComptechUser | CASCADE delete; `related_name='album_owner'` |
-| `oldestdate` | DateTimeField | Nullable; updated during ingest |
-| `newestdate` | DateTimeField | Nullable; updated during ingest |
-| `picture` | ImageField | Cover photo stored at `photos/album/{id}/` |
-| `location` | CharField(128) | Absolute filesystem path to the album root (e.g. `/mnt/data/Photos/MyAlbum/`) |
-| `split` | BooleanField | If true, photos are organized in `{year}/{month}/` subdirectories |
-| `faces` | BooleanField | Default true: faces are looked for in it (Photos › Browse › People); off deletes its faces |
-
----
-
-### `Album_Subscriber`
-
-Connects a user to an album with an access role.
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `id` | Auto PK | |
-| `album` | FK → Album | CASCADE delete; `related_name='users_subscribed'` |
-| `user` | FK → ComptechUser | CASCADE delete; `related_name='album_subscribed'` |
-| `subscribe_type` | PositiveSmallIntegerField | 0=Owner, 1=Editor, 2=Viewer |
-| `visible` | BooleanField | Whether this album appears in the user's view |
-
----
-
-### `Photo`
-
-The central model. Represents a single photo or video file with full EXIF and GPS metadata.
-
-#### Identity & File
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `id` | UUIDField (PK) | Auto-generated, non-editable |
-| `owner` | FK → ComptechUser | CASCADE delete; `related_name='photo_owner'` |
-| `album` | FK → Album | PROTECT (cannot delete album while photos exist); `related_name='photo_album'` |
-| `filepath` | CharField(128) | Path relative to `album.location` |
-| `raw_filepath` | CharField(128) | Path to RAW file if present (nullable) |
-| `orig_filepath` | CharField(128) | Path to original before any processing (nullable) |
-| `photo_hash` | CharField(32) | MD5 of `filepath + SALT` (legacy; the API signs URLs per request, `photos/signed.py`) |
-| `thumbnail_hash` | CharField(32) | MD5 of thumbnail path + SALT (legacy, as above) |
-
-#### Image Dimensions & Appearance
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `width` | IntegerField | Original image width in pixels |
-| `height` | IntegerField | Original image height in pixels |
-| `thumbnail_width` | IntegerField | Thumbnail width after resizing |
-| `thumbnail_height` | IntegerField | Thumbnail height after resizing |
-| `thumb_version` | PositiveIntegerField | Bumped when an existing thumbnail is made again; `thumb_url` carries it as `?v=` so thumbnails can be cached forever (0: never remade, no `?v=`) |
-| `main_color` | CharField(7) | Dominant color as hex (e.g. `#a3c4f5`), computed from 1×1 pixel resize |
-| `orientation` | CharField(32) | EXIF orientation value |
-
-#### GPS & Location
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `latitude` | FloatField | Decimal degrees, nullable |
-| `longitude` | FloatField | Decimal degrees, nullable |
-| `altitude` | FloatField | Meters above sea level, nullable |
-| `location_city` | CharField(128) | Reverse-geocoded city name |
-| `location_country` | CharField(32) | Reverse-geocoded country code/name |
-
-#### Timestamp
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `date_taken` | DateTimeField | From EXIF DateTimeOriginal; falls back to filename pattern or file mtime |
-
-#### Video-Specific
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `video` | BooleanField | True if the file is a video |
-| `length` | IntegerField | Duration in seconds |
-| `framerate` | IntegerField | Frames per second |
-| `mimetype` | CharField(32) | MIME type (e.g. `video/mp4`) |
-| `bitrate` | IntegerField | Average bitrate in kbps |
-
-#### Camera & Exposure (EXIF)
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `camera_make` | CharField(32) | Camera manufacturer |
-| `camera_model` | CharField(32) | Camera model |
-| `exposure` | CharField(32) | Exposure time (e.g. `1/500`) |
-| `fnumber` | CharField(32) | F-number (e.g. `f/2.8`) |
-| `isospeed` | CharField(32) | ISO speed rating |
-| `shutterspeed` | CharField(32) | Shutter speed value |
-| `aperture` | CharField(32) | Aperture value |
-| `flash` | CharField(32) | Flash fired/not fired |
-| `focallength` | CharField(32) | Focal length in mm |
-
-#### File Size
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `megapixels` | FloatField | Computed from width × height |
-| `size` | IntegerField | Size of the main file in KB |
-| `size_total` | IntegerField | Total size including RAW and original files in KB |
-
-#### Metadata & AI
-
-| Field | Type | Notes |
-|-------|------|-------|
-| `metadata` | JSONField | Raw EXIF metadata dump (nullable) |
-| `ai_index_info` | JSONField | AI analysis results; `ai_index_info.objects` holds the detected object ids (Objects365 class indexes; `photos/AI/objects.json` names them), `objects_model` the model that found them, `blur_score` the sharpness |
-| `file_not_available` | BooleanField | Set when the file is missing from disk |
-
-#### Database Index
-
-```python
-GinIndex(fields=['ai_index_info__objects'], name='idx_objects_gin')
+```mermaid
+erDiagram
+    User ||--o{ Library : owns
+    Library ||--o{ LibraryMember : "shared with"
+    Library ||--o{ Photo : holds
+    Library |o--o{ Library : "screenshots go to"
+    User ||--o{ Album : owns
+    Album ||--o{ AlbumMember : "shared with"
+    Album ||--o{ AlbumPhoto : ""
+    Photo ||--o{ AlbumPhoto : ""
+    Photo ||--o{ Face : ""
+    Face ||--o{ FaceAssignment : ""
+    FacePerson ||--o{ FaceAssignment : ""
+    Photo ||--o| ScreenshotCandidate : ""
 ```
 
-The GIN index on the `objects` key inside `ai_index_info` enables fast filtering like:
-```sql
-WHERE ai_index_info->'objects' @> '[{"name": "dog"}]'
-```
+A **library** is a folder of files on the server (a camera, a phone), which owners and editors fill through its
+Ingest folder. An **album** is a hand-picked set of photos from libraries, shared with people or by link. Roles in
+both are `owner`, `editor` (changes what's in it) and `viewer` (`ROLES`, `EDITORS`).
 
----
+## Photos and screenshots
 
-### `ShareAlbum`
+Screenshots live in libraries of their own (`Library.kind = "screenshots"`) and never show next to photos. Each
+item's `Photo.kind` is copied from its library, and the default managers hide screenshots:
 
-A curated collection of photos shared with specific users or publicly.
+- `Photo.objects` returns photos only; `Photo.all_kinds` returns both (ingest's name checks, deletes).
+- `LibraryMember.objects` returns memberships of photo libraries only; `LibraryMember.all_kinds` both.
+- `Screenshot` is a proxy of `Photo` (same table, files and thumbnails) whose manager returns screenshots only.
 
-| Field | Type | Notes |
-|-------|------|-------|
-| `id` | UUIDField (PK) | |
-| `owner` | FK → ComptechUser | CASCADE; `related_name='sharealbum_owner'` |
-| `name` | CharField(64) | |
-| `description` | TextField | Nullable |
-| `public` | BooleanField | If true, accessible without login |
+So every photo page, count, map and album leaves screenshots out without having to remember to.
 
----
-
-### `ShareAlbum_Photo`
-
-Junction table linking individual photos into a share album.
+## `Library`
 
 | Field | Type | Notes |
-|-------|------|-------|
-| `sharealbum` | FK → ShareAlbum | CASCADE; `related_name='sharealbum_photos'` |
-| `photo` | FK → Photo | CASCADE; `related_name='photo_in_sharealbum'` |
+|---|---|---|
+| `id` | bigint | |
+| `name` | char(64) | |
+| `owner` | FK → User | CASCADE; `related_name='photo_libraries'` |
+| `path` | char(128), unique | the folder, ending in `/`, under `[paths] photos`; two libraries never share one |
+| `split` | bool | default true: files go in `<year>/<month>/` folders; false: at the top |
+| `kind` | text choice | `photos` or `screenshots` |
+| `screenshots_to` | FK → Library, null | SET_NULL; a photo library's screenshot library: screenshots arriving in its Ingest go there, and photos that may be screenshots are listed for review |
+| `faces` | bool | default true: faces are looked for in it; switching it off deletes its faces |
 
----
+## `LibraryMember`
 
-### `ShareAlbum_Subscriber`
+Subclasses the SDK's `Member` (`user`, `role`, `visible`), with `library` (CASCADE). The owner has a row too.
+`visible`: shown in this person's timeline and stats (Sources). Unique (`library`, `user`). `.editing()` gives owners
+and editors; a new row queues `group_faces` for the person (`receivers.library_given`).
 
-Connects a user to a share album with an access role.
+## `Photo`
 
-| Field | Type | Notes |
-|-------|------|-------|
-| `album` | FK → ShareAlbum | CASCADE; `related_name='sharealbum_users_subscribed'` |
-| `user` | FK → ComptechUser | CASCADE; `related_name='sharealbum_subscribed'` |
-| `subscribe_type` | PositiveSmallIntegerField | 0=Owner, 1=Editor, 2=Viewer |
-| `visible` | BooleanField | |
+A photo or video file in a library. Its methods for reading the file and making the thumbnail are in `photofile.py`.
 
----
-
-### `Face`, `Person`, `FaceAssignment` (Photos › Browse › People)
-
-Faces found in photos and videos (`photos/AI/faces.py`) and who they are, per account (`photos/people.py`). Only
-made in libraries with face scanning on (`Album.faces`), and deleted when it's switched off.
-
-| Model | Field | Type | Notes |
-|-------|-------|------|-------|
-| `Face` | `photo` | FK → Photo | CASCADE; one row per face, shared by every account (never copied per account) |
-| | `frame` | PositiveIntegerField | a video's: the frame it was found in (its picture is read from there); null for a photo |
-| | `x`, `y`, `w`, `h` | PositiveSmallIntegerField | the box in the upright photo or frame, 1/10000ths of its width/height (a photo's thumbnail's too) |
-| | `score` | PositiveSmallIntegerField | detector confidence × 1000 |
-| | `model` | PositiveSmallIntegerField | `photos/AI/faces.json` "id" |
-| | `embedding` | BinaryField | 512 int8 (AuraFace) |
-| | `quality` | PositiveSmallIntegerField | sharpness of the aligned face (picks covers) |
-| `Person` | `owner` | FK → ComptechUser | CASCADE; per account, never shared |
-| | `contact` | FK → contacts.Person | SET_NULL; one of the owner's contacts: its name wins |
-| | `name` | CharField(128) | blank = unnamed |
-| | `cover` | FK → Face | SET_NULL |
-| | `hidden` | BooleanField | left off People (strangers) |
-| | `centroid` | BinaryField | 512 int8, the direction of its faces' mean |
-| | `not_same` | JSONField | ids of the owner's people it isn't ("No" to *Same person?*), kept on both; merging carries them over |
-| `FaceAssignment` | `account`, `face`, `person` | FKs | CASCADE; unique (account, face); `person` null for a hidden face |
-| | `source` | PositiveSmallIntegerField | 0 auto (grouping), 1 confirmed, 2 rejected ("not this person": never placed there again), 3 hidden (nobody, never placed) |
-
----
-
-### `PhotoLocationCache` (Materialized View)
-
-A PostgreSQL materialized view with pre-aggregated GPS points for the heat map and place lists. Django doesn't manage the table (`managed = False`); migrations create it (`0025`, changed in `0027` and `0029`). On SQLite (local testing) it's a plain view.
+**Identity and files**
 
 | Field | Type | Notes |
-|-------|------|-------|
-| `album_id` | IntegerField | Library album (not enforced at DB level) |
-| `lat` | FloatField | Latitude rounded to 5 decimal places |
-| `lng` | FloatField | Longitude rounded to 5 decimal places |
-| `on_plane` | BooleanField | True if altitude ≥ 2,000 m (`PLANE_ALTITUDE_M`); left out of heat maps and place lists |
-| `dt_year` | IntegerField | Year of `date_taken` |
-| `cnt` | IntegerField | Number of photos at this point |
+|---|---|---|
+| `id` | UUID | random (uuid4), not time-ordered: the photo games pick at random by id |
+| `owner` | FK → User | CASCADE; who imported it |
+| `library` | FK → Library | PROTECT: a library can't be deleted while it holds photos |
+| `filepath` | char(512) | relative to the library's `path` |
+| `orig_filepath`, `raw_filepath` | char(512), null | an original and a RAW kept next to it |
+| `photo_hash`, `thumbnail_hash` | char(32), null | the file's and the thumbnail's URL signatures as written (`signed.stored_signature`), for clients that build URLs from them; the API signs URLs itself |
+| `md5_hash` | char(32), null | MD5 of the file's bytes: exact duplicates |
+| `file_not_available` | bool | a stale flag kept from v2; the views count these photos |
+| `hidden` | bool, indexed | hidden from everyone; the owner sees it only in show-hidden mode |
+| `kind` | text choice | `photo` or `screenshot`: always its library's |
 
-**Current definition** (migration `0029`):
-```sql
-CREATE MATERIALIZED VIEW photos_photo_location_cache AS
-SELECT album_id,
-       round(latitude::numeric, 5)  AS lat,
-       round(longitude::numeric, 5) AS lng,
-       altitude >= 2000             AS on_plane,
-       EXTRACT(year FROM date_taken) AS dt_year,
-       count(*) AS cnt
-FROM photos_photo
-WHERE NOT hidden
-  AND latitude IS NOT NULL AND longitude IS NOT NULL
-  AND latitude <> 0 AND longitude <> 0          -- a coordinate of exactly 0 is broken GPS
-GROUP BY album_id, lat, lng, on_plane, dt_year
-WITH DATA;
-CREATE UNIQUE INDEX photos_location_cache_uniq
-    ON photos_photo_location_cache (album_id, lat, lng, on_plane, dt_year);
-```
-
-Hidden photos and broken GPS (a latitude or longitude of exactly 0) are left out.
-
----
-
-### `PhotoDaily` (Materialized View)
-
-One row per library album and local day, used for timeline day badges, Stats and Storage. Created by migration `0026`; since `0032` it counts every photo that isn't hidden, including ones flagged `file_not_available` (a stale flag: the files exist).
+**Picture and thumbnail**
 
 | Field | Type | Notes |
-|-------|------|-------|
-| `id` | CharField (PK) | `"<album_id>-<day>"` |
-| `album_id` | IntegerField | Library album |
-| `day` | DateField | `date_taken` in the server's time zone |
-| `photos` / `videos` | IntegerField | Counts |
-| `size_kb` / `size_total_kb` | BigIntegerField | Optimized and original sizes |
-| `length_s` | BigIntegerField | Total video length |
+|---|---|---|
+| `width`, `height` | int | as displayed (a photo turned by EXIF orientation 5–8 has them swapped) |
+| `megapixels` | float | |
+| `orientation` | small int, null | EXIF orientation 1–8 (photos only) |
+| `thumbnail_width`, `thumbnail_height` | int | |
+| `thumb_version` | positive int | bumped when a thumbnail is made again; the thumbnail URL carries it as `?v=`, so it can be cached forever (0: no `?v=`) |
+| `colour` | char(7) | the thumbnail's average colour, `#rrggbb` |
 
-**Refresh (both views):** `REFRESH MATERIALIZED VIEW CONCURRENTLY`. Edits, hiding and deletes made in the app queue a coalesced refresh through the Celery task `refresh_photo_views` (`photos/cache.py`), so a burst of changes causes one refresh; ingest refreshes both views when it finishes.
+**When and where**
 
----
+| Field | Type | Notes |
+|---|---|---|
+| `date_taken` | datetime, null | the camera's wall clock, stored as if in the server's time zone ([ARCHITECTURE.md](../ARCHITECTURE.md#quirks-that-stay)) |
+| `latitude`, `longitude`, `altitude` | float, null | a coordinate of exactly 0 is broken GPS (`BROKEN_GPS`), treated as no location |
+| `location_city`, `location_admin1`, `location_country` | char, null | named by placewise from the coordinates (`place_names.py`): the city people would say, its state or province, the country |
 
-## Relationships Diagram
+**Video and camera**
 
-```
-┌────────────────┐        ┌──────────────────────┐
-│ ComptechUser   │        │       Album          │
-│                │◄───────│  owner (FK)          │
-└────────────────┘        │  location (fs path)  │
-        │                 │  split (bool)        │
-        │                 └──────────┬───────────┘
-        │                            │
-        │  ┌─────────────────────────┤
-        │  │                         │
-        │  ▼                         ▼
-        │ ┌──────────────┐     ┌────────────────────────────────────┐
-        │ │Album_Subscriber│   │              Photo                 │
-        │ │ subscribe_type│   │  UUID PK                           │
-        │ └──────────────┘    │  filepath, raw_filepath            │
-        │                     │  latitude, longitude, altitude     │
-        │                     │  date_taken (EXIF / filename / fs) │
-        │                     │  ai_index_info (JSON + GIN index)  │
-        │                     └───────────────┬────────────────────┘
-        │                                     │
-        │                             ┌───────┘
-        │                             ▼
-        │                    ┌─────────────────┐
-        │                    │ ShareAlbum_Photo │
-        │                    └────────┬────────┘
-        │                             │
-        │                             ▼
-        │                    ┌──────────────────────┐
-        │                    │      ShareAlbum      │
-        │                    │  UUID PK             │
-        │                    │  public (bool)       │
-        └────────────────────┤  owner (FK)          │
-                             └──────────────────────┘
-                                      │
-                                      ▼
-                             ┌──────────────────────┐
-                             │ ShareAlbum_Subscriber│
-                             └──────────────────────┘
-```
+| Field | Type | Notes |
+|---|---|---|
+| `video` | bool | |
+| `duration_s`, `framerate`, `bitrate` | int, null | a video's |
+| `mimetype` | char(32) | |
+| `size_kb` | int | the file the app shows |
+| `size_total_kb` | int | with its original and RAW |
+| `camera_make`, `camera_model` | char(32) | |
+| `exif` | JSON | every plain EXIF tag by name, as text; the camera details the API shows (exposure, f-number, ISO, shutter speed, aperture, flash, focal length) are read from it (`EXIF_FIELDS`) |
+| `ai_index_info` | JSON | `objects` (stored object ids), `objects_model`, `blur_score`, `faces` (the face model id: looked at) |
 
----
+**Screenshots only** (kept if it becomes a photo)
 
-## Thumbnail Storage
+| Field | Type | Notes |
+|---|---|---|
+| `app` | char(64), indexed | the app it was taken in, from its name or given by hand |
+| `device` | text choice | `''` (unknown), `phone`, `tablet`, `computer` |
+| `monitors` | JSON, null | a capture of several monitors: `{"boxes": [[x, y, w, h], ...]` in 1/10000ths, `"shown": ...}` |
 
-Thumbnails are stored outside the Django media root:
+**Indexes**
 
-- **Path:** `/www/private/photo_cache/thumbnail/{photo_id}.webp`
-- **Dimensions:** Max 500×200 px (aspect ratio preserved)
-- **Videos:** First frame is extracted
-- **Access:** the `thumb_url` of a photo in the API: `/private/<signature>/photo_cache/thumbnail/{photo_id}.webp`, plus `?v=<thumb_version>` once remade. Library files are `url`: `/photo_cdn/<signature>/<path>`. Paths are percent-encoded and the signature is MD5 of everything after it as sent (query included) + SALT, which is what nginx's `secure_link_secret` checks; nginx then serves the decoded path with `Cache-Control: public, max-age=31536000, immutable` (`nginx.conf`; `server/apps/photos/localfiles.py` does the same locally)
+| Index | For |
+|---|---|
+| `photo_date_taken_idx` (`date_taken`, `id`) | the timeline, newest first, keyset paging; date-range counts |
+| `photo_kind_date_idx` (`kind`, `date_taken`, `id`) | the screenshot pages |
+| `photo_lat_lng_idx` (`latitude`, `longitude`) | photos near a place (a bounding box) |
+| `idx_objects_gin` GIN on `ai_index_info` | object search (`ai_index_info @> '{"objects": [92]}'`); Postgres only, SQLite searches with `json_each` |
 
----
+`Photo.save` copies the library's kind into a new row and cuts text read from files to fit its column. Background
+jobs save only the fields they change (`save_fields`, `merge_ai_index_info`), so an edit made meanwhile (a
+location, hiding) isn't undone.
 
-## Database Notes
+## `Album`, `AlbumPhoto`, `AlbumMember`
 
-- Database: PostgreSQL (`Comptech`)
-- Migrations in `photos/migrations/` (32 migrations)
-- `Photo.album` uses `on_delete=PROTECT` — an album cannot be deleted while it has photos
-- Both materialized views are created by migrations; nothing has to be run by hand
-- Indexes: `photo_date_taken_idx (date_taken, id)` for the timeline and keyset paging, `photo_lat_lng_idx (latitude, longitude)` for photos near a place
-- The GIN index on `ai_index_info__objects` must exist for AI object filtering to be performant
+| Model | Field | Notes |
+|---|---|---|
+| `Album` | `id` | UUID |
+| | `owner` | FK → User, CASCADE |
+| | `name`, `description` | char(64); text, null |
+| | `public` | anyone with the link sees it (`/api/v3/photos/public/albums/{id}`) |
+| | `cover_photo` | FK → Photo, null, SET_NULL |
+| | `created_at`, `updated_at` | |
+| `AlbumPhoto` | `album`, `photo` | CASCADE both; unique (`album`, `photo`) |
+| | `added_at`, `position` | |
+| `AlbumMember` | `album`, `user`, `role`, `visible` | the SDK's `Member`; the owner has a row too; unique (`album`, `user`) |
+
+## Faces and people
+
+Faces found in photos and videos (`AI/faces.py`) and who they are, per account (`people.py`). Only kept in
+libraries with `faces` on.
+
+| Model | Field | Notes |
+|---|---|---|
+| `Face` | `photo` | FK → Photo, CASCADE. One row per face, shared by every account that can see the photo |
+| | `frame` | a video's frame the face was found in; null for a photo |
+| | `x`, `y`, `w`, `h` | the box in the upright photo or frame, in 1/10000ths of its width and height (so the thumbnail's too: face pictures are cut from it) |
+| | `score` | the detector's confidence, in thousandths |
+| | `model` | `AI/faces.json` `id`: which detector and recognizer |
+| | `embedding` | binary: the recognizer's 512 numbers as a direction, int8 |
+| | `quality` | sharpness of the aligned face (picks covers) |
+| `FacePerson` | `owner` | FK → User, CASCADE. One account's person; never shared, nor through albums or links |
+| | `contact_ref` | UUID, null: one of the owner's contacts, whose name wins while the `photos.contacts` integration is on (`receivers.py` clears or moves it) |
+| | `name` | blank = unnamed |
+| | `cover`, `cover_chosen` | FK → Face, SET_NULL; chosen by the account (kept) or the best face |
+| | `hidden` | left off People (strangers); still gets their faces |
+| | `centroid` | binary: the direction of the mean of its faces, int8 |
+| | `not_same` | JSON list of ids of the account's people it isn't, kept on both |
+| `FaceAssignment` | `user`, `face`, `person` | CASCADE; unique (`user`, `face`); `person` null for a hidden face |
+| | `source` | `auto` (grouping), `confirmed`, `rejected` (never placed there again), `hidden` (nobody, never grouped) |
+
+## `ScreenshotCandidate`
+
+A photo that looks like a screenshot on a medium signal only: imported as a photo and listed for its owner to
+decide. `photo` (one-to-one, the primary key, CASCADE), `reason`, `verdict` (null: undecided; `photo`: kept;
+`screenshot`: moved), kept so a photo isn't asked about again.
+
+## Materialized views
+
+Both are made by `0002_views` from `apps/photos/sql/`: materialized views on PostgreSQL, plain views on SQLite (the
+local test instance). Django doesn't manage them (`managed = False`). Screenshots and hidden photos are left out of
+both; photos flagged `file_not_available` are counted.
+
+**`PhotoLocationCache`** (`photos_photo_location_cache`): the photo heat map and place lists. One row per library,
+rounded spot (5 decimals), year and "on a plane": `library_id`, `lat`, `lng`, `on_plane` (altitude at or above
+2,000 m, `PLANE_ALTITUDE_M`: left out of heat maps and place lists), `dt_year`, `cnt`. Broken GPS (a coordinate of
+exactly 0) is left out. Unique index on (`library_id`, `lat`, `lng`, `on_plane`, `dt_year`).
+
+**`PhotoDaily`** (`photos_photo_daily`): timeline day headers, Stats and Storage. One row per library and day:
+`id` (`"<library_id>-<day>"`), `library_id`, `day`, `photos`, `videos`, `size_kb`, `size_total_kb`, `length_s`
+(video seconds). A day is `date_taken` in the server's time zone, starting at 5:00 (`DAY_OFFSET`, the default day
+start in preferences); the zone is written into the view when the migration runs. Unique index on (`library_id`,
+`day`).
+
+**Refreshing.** `refresh_photo_matviews()` runs `REFRESH MATERIALIZED VIEW CONCURRENTLY` (plain `REFRESH` the first
+time) and clears the cached photo stats. Ingest refreshes both views once at the end. Edits, hiding and deletes made
+in the app go through `cache.schedule_matview_refresh`, which queues one Celery `refresh_photo_views` for a burst of
+changes. Settings › Maintenance › Refresh photo caches does it by hand.
+
+## Files on disk
+
+| What | Where | URL |
+|---|---|---|
+| Library files | `<library path><filepath>`, under `[paths] photos` | `/photo_cdn/<signature>/<path>` (`url`) |
+| HEIF shown in a browser | made when asked for, never stored | `/photo_view/<signature>/<path>` (`view_url`) |
+| Thumbnails | `<[paths] private>/photo_cache/thumbnail/<id>.webp`: at most 500 × 200 (screenshots larger), a video's from its first frame | `/private/<signature>/photo_cache/thumbnail/<id>.webp`, plus `?v=<thumb_version>` once remade (`thumb_url`) |
+
+Paths are percent-encoded and the signature is the MD5 of everything after it as sent (query included) plus the
+salt (`salt.txt`): what nginx's `secure_link_secret` checks (`apps/photos/signed.py`). nginx then serves the file
+with `Cache-Control: public, max-age=31536000, immutable`; with `[photos] serve_files` (the local test instance)
+Django does the same (`localfiles.py`).

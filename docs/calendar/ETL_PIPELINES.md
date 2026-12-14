@@ -1,200 +1,120 @@
-# Calendar App — ETL Pipelines
+# Calendar sync
 
-The Calendar app synchronizes events from three external sources: ICalendar feeds, Google Calendar, and the University of Waterloo WCMS API. All sync logic lives in `scheduler/sync.py`. Periodic execution is handled by Celery Beat via `scheduler/tasks.py`.
+A calendar with a `source` copies events in from it: an iCalendar link, a public Google calendar or a UWaterloo
+WCMS site. Nothing is ever written back. The code is `server/apps/calendar/sync.py`; the Celery tasks are in
+`tasks.py`. What a sync may change on an event, and what stays the person's, is in [KINDS.md](KINDS.md); the
+`Calendar` and `Event` fields are in [DATA_MODEL.md](DATA_MODEL.md).
 
----
+| `source` | `calendar_url` holds | Fetched with |
+|---|---|---|
+| `ics` | an `.ics` link (`webcal://` and `webcals://` are read as `https://`) | `fetch_feed`, through `nilaya.netguard` |
+| `google` | a public Google calendar's id | Google Calendar API v3 `events.list`, with the key in `google_api_key.txt` |
+| `wcms` | a UWaterloo WCMS site name | `openapi.data.uwaterloo.ca/v3/Wcms/<site>/events`, with the key in `uwaterloo_api_key.txt` |
 
-## Overview
+The keys are optional files in the `[paths] secrets` folder. With `[site] online = false` (`ONLINE_MODE`) nothing
+syncs: the automatic run stops at once, and *Sync now* and link previews answer 503.
 
-```
-External Sources                  sync.py                    Database
-─────────────────                 ───────                    ────────
-ICalendar URL       ──► sync_ical()        ──►  Event.objects (upsert via sync_id)
-Google Calendar API ──► sync_google()      ──►  Event.objects (upsert via sync_id)
-UWaterloo WCMS API  ──► sync_uwaterloo()   ──►  Event.objects (upsert via sync_id)
-
-Celery Beat (periodic) ──► autosync_calendars() ──► dispatches to above functions
-```
-
-All three pipelines share the same **upsert pattern**: look up an existing `Event` by `sync_id`; if found, update it; if not, create it. Cancelled/deleted events from the source are removed from the database.
-
----
-
-## 1. ICalendar Sync — `sync_ical()`
-
-**Source:** Any `.ics` URL (e.g. iCloud, Outlook, Fastmail)  
-**File:** `scheduler/sync.py`  
-**Library:** `ics`, `dateutil`, `pytz`
-
-### Pipeline Steps
-
-```
-1. HTTP GET  calendar.calendar_url  (requests)
-2. Parse ICS text with ics.Calendar()
-3. For each event in the feed:
-   a. Extract begin/end datetimes (with timezone info)
-   b. Detect all-day events:
-      - ics flag:  i.all_day == True
-      - Heuristic: same calendar date, time == 00:00 UTC
-   c. Apply America/Toronto timezone for all-day events
-   d. Extend single-day all-day events by +1 day (exclusive end)
-   e. Filter to requested [start, end] window
-   f. If status == "CANCELLED":
-        → Delete matching Event (by sync_id)
-      Else:
-        → Upsert Event (sync_id = i.uid)
-          Fields set: name, calendar, description, allday, sync_id, startdate, enddate
-4. Return True on success
+```mermaid
+flowchart LR
+    B["beat: calendar-autosync<br/>every 30 min"] --> A["autosync_calendars"]
+    A -->|one task per calendar| C["autosync_calendar(id)"]
+    N["POST /api/v3/calendar/calendars/{id}/sync"] --> S
+    C --> S["sync_calendar<br/>(one at a time per calendar)"]
+    S --> I["sync_ical"] --> P1["parse_ics"] --> G["_ingest"]
+    S --> O["sync_google"] --> P2["parse_google"] --> G
+    S --> U["sync_uwaterloo"]
+    G --> E[("Event rows")]
+    U --> E
 ```
 
-### Key Fields Mapped
+## When a sync runs
 
-| ICS Field | Event Field |
-|-----------|-------------|
-| `i.uid` | `sync_id` |
-| `i.name` | `name` |
-| `i.description` | `description` |
-| `i.begin` | `startdate` |
-| `i.end` | `enddate` |
-| `i.all_day` | `allday` |
+- **Automatically.** Beat runs `autosync_calendars` every 30 minutes (`calendar-autosync` in the calendar's
+  manifest; the interval is in `CELERY_BEAT_SCHEDULE`). It queues one `autosync_calendar` task for each active
+  calendar with a source and `auto_sync` on, so a slow source holds up one worker, not every calendar. ICS feeds are
+  fetched with a conditional GET. When a calendar starts failing, its owner gets one notification for the streak.
+- **Now.** `POST /api/v3/calendar/calendars/{id}/sync` (owners and admins; the calendar's settings › Sync now). The
+  optional body `{start, end, token}` syncs a chosen range of months instead of the window (up to three years; not
+  for a subscribed calendar), and `token` is a Google OAuth access token for a private Google calendar. No
+  conditional GET. 409 if the calendar is syncing already.
+- **Preview.** `POST /api/v3/calendar/preview-source` reads a link without saving anything: its name, colour, how many
+  events and series it has, and the next few. One message for every failure of an ICS link, so the answers can't be
+  used to map what responds on the LAN.
 
-### Notes
-- Timezone handling is hardcoded to `America/Toronto` for all-day events
-- Events outside the requested date window are silently skipped
-- Exceptions per-event are caught and logged; one bad event does not abort the sync
+`sync_calendar` holds a cache lock per calendar (15 minutes, so a crashed run's lock goes by itself); a second sync
+of the same calendar gets `"busy"`. It returns `True`, `False` or `"not_modified"`, and records the outcome on the
+calendar: `last_synced_at` when it worked, `last_sync_error` (`''` when it worked), `sync_etag` and
+`sync_last_modified`.
 
----
+## The window
 
-## 2. Google Calendar Sync — `sync_google()`
+- An **own** calendar syncs `[first of this month − sync_past_months, first of this month + sync_future_months)`,
+  in the calendar's zone (`service.sync_window`). A one-off event is imported when it lies wholly inside; a series
+  when its first occurrence is before the window's end.
+- A **subscribed** calendar syncs all of the source, with no window.
 
-**Source:** Google Calendar API v3 (public calendars or OAuth-authorized)  
-**File:** `scheduler/sync.py`  
-**API:** `https://www.googleapis.com/calendar/v3/`
+A conditional GET is used only while the window hasn't moved since the last sync (same month, or a subscribed
+calendar) and the last sync worked, because a 304 says nothing about months the last sync didn't ask for.
 
-### Pipeline Steps
+## Fetching
 
-```
-1. Build API request:
-   GET /calendars/{calendar_url}/events
-   Params: key, timeMin, timeMax, singleEvents=true, orderBy=startTime, showDeleted=true
-   Headers: Authorization: Bearer {token}  (if token provided)
-2. Parse JSON response → res["items"]
-3. For each event item:
-   a. If status == "confirmed":
-        → Upsert Event (sync_id = i['id'])
-          Fields set: calendar, name, description, sync_id, startdate, enddate, allday
-        → All-day detection: use i['start']['date'] key (no 'dateTime')
-      If status != "confirmed" (cancelled/tentative):
-        → Delete matching Event queryset
-4. Return True on success
-```
+- Every request has a 30-second timeout for connecting and for each read (`SYNC_TIMEOUT`). An ICS download must be
+  done in 60 seconds (`SYNC_DEADLINE`, checked between chunks); Google's pages likewise, checked before each page.
+- An ICS feed is read in chunks up to 20 MB (`FEED_MAX_BYTES`). `nilaya.netguard` refuses links that point at this
+  server or a reserved address, and checks every redirect and the address it connects to.
+- Google: `singleEvents=false` (series come back as one event with their recurrence, changed and cancelled
+  occurrences as exceptions), `showDeleted=true`, 2,500 per page, every page; `timeMin`/`timeMax` unless the calendar
+  is subscribed.
 
-### Key Fields Mapped
+## From source events to events (ICS and Google)
 
-| Google API Field | Event Field |
-|-----------------|-------------|
-| `i['id']` | `sync_id` |
-| `i['summary']` | `name` |
-| `i['description']` | `description` |
-| `i['start']['dateTime']` or `i['start']['date']` | `startdate` |
-| `i['end']['dateTime']` or `i['end']['date']` | `enddate` |
-| presence of `'date'` key (no `'dateTime'`) | `allday = True` |
+`parse_ics` and `parse_google` turn the source into items, and `_ingest` writes them, all in one transaction.
 
-### Authentication
-- Public calendars: API key only (`GOOGLE_API_KEY` in `Comptech/api.py`, read from the untracked `Comptech/google_api_key.txt`)
-- Private calendars: OAuth Bearer token passed as `token` parameter
+| Event field | ICS | Google |
+|---|---|---|
+| `sync_id` | `UID` | `id`, or `recurringEventId` for an occurrence |
+| `name` | `SUMMARY` (plain text, "Untitled" when empty) | `summary` |
+| `description` | `DESCRIPTION` (HTML becomes plain text) | `description` |
+| `location` | `LOCATION` | `location` |
+| `status` | `STATUS` | `status` |
+| `transparency` | `TRANSP: TRANSPARENT` → `free` | `transparency: transparent` → `free` |
+| `kind`, times, dates | `DTSTART`, `DTEND` or `DURATION`: a date is all-day (one day without an end); a timed event without an end ends when it starts | `start`, `end`: `date` is all-day, `dateTime` timed; no end is a deadline |
+| `time_zone` | the `DTSTART` zone (`''` for all-day) | `start.timeZone` |
+| `rrule`, `exdates`, `rdates` | `RRULE`, `EXDATE`, `RDATE` | `recurrence[]` |
+| `original_start` | `RECURRENCE-ID` | `originalStartTime` |
 
----
+- **Repeats.** A repeating event is one series row. Its rule is checked and normalised (`recurrence.normalize_rrule`);
+  one that can't be handled is kept as its first occurrence only, with the rule in `custom_info.unsupported_rrule`.
+- **Changed occurrences** become override rows of their series (`recurrence_parent`, `original_start`, `sync_id`
+  `<uid>|<original start key>`) and take the series' category. **Cancelled occurrences** become `exdates` of their
+  series. An occurrence whose series isn't in the calendar is kept as a one-off event.
+- **Zones.** Outlook's Windows zone names are mapped to IANA ones (`WINDOWS_ZONES`); times with no zone are read in
+  the calendar's zone.
+- **Only changes are written.** A row is saved only when the source changed something, so an unchanged feed writes
+  nothing and the events' ETag stays the same. Each write has its own savepoint: one bad item is skipped and
+  counted, and the rest of the sync stands.
+- **Gone from the source.** A cancelled event becomes `status = cancelled`. An event that is no longer listed: an
+  override is deleted (the occurrence goes back to the rule); in an own calendar any other event inside the window
+  is marked cancelled with `custom_info.removed_from_source` and comes back if the source lists it again; in a
+  subscribed calendar it's deleted.
 
-## 3. UWaterloo WCMS Sync — `sync_uwaterloo()`
+`_ingest` returns counts (`saved`, `series`, `overrides`, `cancelled_occurrences`, `removed`, `skipped`), which the
+worker prints.
 
-**Source:** University of Waterloo Web Content Management System (WCMS) public events API  
-**File:** `scheduler/sync.py`  
-**API:** `https://openapi.data.uwaterloo.ca/v3/Wcms/{calendar_url}/events`
+## UWaterloo WCMS
 
-### Pipeline Steps
+`sync_uwaterloo` is simpler: each listed event inside the window is saved by its `uniqueKey` (`title` → `name`,
+`content` → `description`, `eventStartDate`/`eventEndDate` → times). No repeats, and nothing is marked cancelled; in
+a subscribed calendar, events the site no longer lists are deleted. The window check reads the times as
+America/Toronto; the saved event reads a time without an offset in the calendar's zone.
 
-```
-1. HTTP GET  openapi.data.uwaterloo.ca/v3/Wcms/{url}/events
-   Headers: x-api-key: {UWATERLOO_API_KEY}
-2. Parse JSON array response
-3. For each event item:
-   a. Parse eventStartDate and eventEndDate with dateutil.parser
-   b. Apply America/Toronto timezone
-   c. Filter to requested [start, end] window
-   d. Upsert Event (sync_id = i['uniqueKey'])
-      Fields set: name, calendar, description, sync_id, startdate, enddate
-4. Return True on success
-```
+## Errors
 
-### Key Fields Mapped
+| What fails | What happens |
+|---|---|
+| The fetch or the parse (HTTP error, timeout, too large, not ICS, a blocked link) | The sync returns `False`; no event changes; `last_sync_error` is set and the owner is notified once |
+| One item | Skipped and counted in `skipped`; the rest are saved |
+| A source that answers slowly | Stopped at the 60-second deadline, as a failure |
+| Another sync of the same calendar running | `"busy"`: the automatic run skips it, *Sync now* answers 409 |
 
-| WCMS API Field | Event Field |
-|---------------|-------------|
-| `i['uniqueKey']` | `sync_id` |
-| `i['title']` | `name` |
-| `i['content']` | `description` |
-| `i['eventStartDate']` | `startdate` |
-| `i['eventEndDate']` | `enddate` |
-
-### Notes
-- No deletion logic: removed WCMS events are not cleaned up automatically
-- Timezone is hardcoded to `America/Toronto`
-
----
-
-## 4. Periodic Sync — `autosync_calendars()` Celery Task
-
-**File:** `scheduler/tasks.py`  
-**Decorator:** `@shared_task`  
-**Scheduler:** Django Celery Beat (database-backed)
-
-### Logic
-
-```
-1. Check ONLINE_MODE setting — skip entirely if offline
-2. Query: Calendar.objects.filter(calendar_type__gt=0, auto_sync=True, active=True)
-3. For each eligible calendar:
-   a. Determine time zone offset (system local timezone)
-   b. Build start_time:
-        - If auto_sync_sy == -1 and auto_sync_sm == -1 → use current month
-        - Else → use configured auto_sync_sy / auto_sync_sm
-   c. Build end_time from auto_sync_ey / auto_sync_em
-   d. Dispatch to appropriate sync function:
-        - type 1  → sync_ical(cal, start_time, end_time)
-        - type 2  → sync_google(cal, start_time, end_time, token=None)
-        - type 50 → sync_uwaterloo(cal, start_time, end_time)
-4. Exceptions per-calendar are caught; one failure does not abort other calendars
-```
-
-### Auto-Sync Configuration (Calendar fields)
-
-| Field | Value | Meaning |
-|-------|-------|---------|
-| `auto_sync` | True | Include this calendar in periodic sync |
-| `auto_sync_sy` / `auto_sync_sm` | -1 / -1 | Always sync from current month |
-| `auto_sync_sy` / `auto_sync_sm` | year / month | Sync from fixed start date |
-| `auto_sync_ey` / `auto_sync_em` | year / month | Sync up to this end date |
-
----
-
-## Manual Sync API
-
-Users can also trigger sync on demand (the calendar's settings → Sync → Sync now, or a range of months):
-
-```
-POST /api/v2/calendar/calendars/<id>/sync
-```
-
-This calls the same `sync_ical` / `sync_google` / `sync_uwaterloo` functions directly.
-
----
-
-## Error Handling Summary
-
-| Layer | Strategy |
-|-------|----------|
-| Per-event errors (sync_ical) | `try/except Exception`, log and continue |
-| Per-event errors (sync_google) | `try/except Exception`, return early with print |
-| Per-calendar errors (autosync_calendars) | `try/except`, log and continue to next calendar |
-| Network failures | Not retried; rely on Celery Beat's next scheduled run |
+Nothing retries by itself: the next automatic run, 30 minutes later, tries again.
