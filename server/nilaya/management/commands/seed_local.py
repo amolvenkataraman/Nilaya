@@ -21,7 +21,7 @@ from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 
-from apps.places.models import Location, LocationGroup
+from apps.places.models import Group, Place
 from apps.photos.models import Album, Album_Subscriber, Photo, ShareAlbum, ShareAlbum_Photo, ShareAlbum_Subscriber
 from apps.calendar.models import Calendar, Event, Invite, Subscriber, Todo
 from nilaya.users.models import User, UserGroup
@@ -213,9 +213,9 @@ class Command(BaseCommand):
 
     # ------------------------------------------------------------------ places
     def _places(self, users):
-        fav = LocationGroup.objects.create(name="Favourites", owner=users["amol"], description="Go-to spots")
-        food = LocationGroup.objects.create(name="Food", owner=users["amol"], is_public=True)
-        LocationGroup.objects.create(name="Alex's places", owner=users["alex"])
+        fav = Group.objects.create(name="Favourites", owner=users["amol"], description="Go-to spots")
+        food = Group.objects.create(name="Food", owner=users["amol"], public=True)
+        Group.objects.create(name="Alex's places", owner=users["alex"])
         spots = [
             (fav, "Home", "house", 43.4723, -80.5449, 5, "Waterloo, ON"),
             (fav, "Davis Centre", "university", 43.4723, -80.5422, 4, "200 University Ave W"),
@@ -226,8 +226,8 @@ class Command(BaseCommand):
             (food, "Conestoga Mall", "mall", 43.4986, -80.5280, 3, ""),
         ]
         for group, name, category, lat, lng, rating, address in spots:
-            Location.objects.create(group=group, name=name, category=category, latitude=lat,
-                                    longitude=lng, rating=rating, address=address, notes="Dummy place")
+            Place.objects.create(group=group, name=name, category=category, latitude=lat,
+                                 longitude=lng, rating=rating, address=address, notes="Dummy place")
         self.stdout.write(f"Places: {len(spots)} in 2 groups")
 
     # ------------------------------------------------------------------ photos

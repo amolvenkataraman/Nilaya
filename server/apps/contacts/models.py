@@ -1,17 +1,17 @@
 """Contacts: a private personal CRM per user.
 
-A Person is someone the owner knows (not a site account, though it can link to one).
+A Contact is someone the owner knows (not a site account, though it can link to one).
 Multi-value fields (emails, phones, addresses, links, custom fields) are JSON lists of
 small dicts; developer/social profiles are a JSON dict {network: handle} normalised by
 contacts.profiles. Tags and groups share one per-owner Tag table (kind tag|group).
 """
 
 import datetime
-import uuid
 
 from django.db import models
 from django.utils import timezone
 
+from nilaya.sdk.models import uuid_pk
 from nilaya.users.models import User
 
 from . import profiles as profile_mod
@@ -19,6 +19,7 @@ from . import profiles as profile_mod
 
 class Tag(models.Model):
     TAG, GROUP = "tag", "group"
+    id = uuid_pk()
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
     kind = models.CharField(max_length=8, choices=[(TAG, "Tag"), (GROUP, "Group")], default=TAG)
     name = models.CharField(max_length=64)
@@ -31,11 +32,11 @@ class Tag(models.Model):
         return self.name
 
 
-class Person(models.Model):
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+class Contact(models.Model):
+    id = uuid_pk()
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="contacts")
-    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
-                             help_text="The site account of this person, if they have one")
+    account = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name="+",
+                                help_text="The site account of this person, if they have one")
 
     prefix = models.CharField(max_length=32, blank=True)
     first_name = models.CharField(max_length=128, blank=True)
@@ -59,11 +60,11 @@ class Person(models.Model):
     birthday_year = models.PositiveSmallIntegerField(null=True, blank=True)
     birthday_month = models.PositiveSmallIntegerField(null=True, blank=True)
     birthday_day = models.PositiveSmallIntegerField(null=True, blank=True)
-    anniversary = models.DateField(null=True, blank=True)
+    anniversary_on = models.DateField(null=True, blank=True)
     how_met = models.TextField(blank=True)
     notes = models.TextField(blank=True)
     favorite = models.BooleanField(default=False)
-    tags = models.ManyToManyField(Tag, blank=True, related_name="people")
+    tags = models.ManyToManyField(Tag, blank=True, related_name="contacts")
 
     last_contacted = models.DateField(null=True, blank=True)
     keep_in_touch_days = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -73,13 +74,13 @@ class Person(models.Model):
     avatar = models.BinaryField(null=True, blank=True, editable=False)  # uploaded only; 256px JPEG
     sort_name = models.CharField(max_length=200, blank=True, editable=False)
     search = models.TextField(blank=True, editable=False)  # lowercased haystack for q=
-    created_on = models.DateTimeField(auto_now_add=True)
-    updated_on = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["sort_name", "created_on"]
+        ordering = ["sort_name", "created_at"]
         indexes = [models.Index(fields=["owner", "sort_name"]), models.Index(fields=["owner", "next_due"]),
-                   models.Index(fields=["owner", "created_on"])]
+                   models.Index(fields=["owner", "created_at"])]
 
     def __str__(self):
         return self.name
@@ -132,7 +133,7 @@ class Person(models.Model):
     def save(self, *args, **kwargs):
         self.refresh_derived()
         if kwargs.get("update_fields"):
-            kwargs["update_fields"] = set(kwargs["update_fields"]) | {"kit_start", "next_due", "sort_name", "search", "updated_on"}
+            kwargs["update_fields"] = set(kwargs["update_fields"]) | {"kit_start", "next_due", "sort_name", "search", "updated_at"}
         super().save(*args, **kwargs)
 
     def refresh_last_contacted(self):
@@ -150,16 +151,16 @@ def _leap(y):
 
 class Interaction(models.Model):
     KINDS = [("call", "Call"), ("meeting", "Meeting"), ("message", "Message"), ("email", "Email"), ("note", "Note")]
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="interactions")
+    id = uuid_pk()
+    contact = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="interactions")
     kind = models.CharField(max_length=16, choices=KINDS, default="note")
     date = models.DateField()
     summary = models.CharField(max_length=500)
     notes = models.TextField(blank=True)
-    created_on = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        ordering = ["-date", "-created_on"]
+        ordering = ["-date", "-created_at"]
 
 
 class Relationship(models.Model):
@@ -171,21 +172,20 @@ class Relationship(models.Model):
         "roommate": "roommate", "neighbor": "neighbor", "introduced_by": "introduced", "introduced": "introduced_by",
         "other": "other",
     }
-    person = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="relationships")
-    other = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="+")
+    contact = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="relationships")
+    other = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="+")
     kind = models.CharField(max_length=16)
-    created_on = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
-        unique_together = [("person", "other", "kind")]
+        unique_together = [("contact", "other", "kind")]
         ordering = ["kind", "other__sort_name"]
 
 
 class DismissedDuplicate(models.Model):
-    """The owner said these two are different people (a_id < b_id)."""
-    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
-    a = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="+")
-    b = models.ForeignKey(Person, on_delete=models.CASCADE, related_name="+")
+    """The owner (a.owner) said these two are different people (a_id < b_id)."""
+    a = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="+")
+    b = models.ForeignKey(Contact, on_delete=models.CASCADE, related_name="+")
 
     class Meta:
         unique_together = [("a", "b")]

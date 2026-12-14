@@ -9,7 +9,7 @@ from nilaya.notifications.models import Notification
 from nilaya.users.models import User
 
 from apps.contacts import importers, profiles
-from apps.contacts.models import Interaction, Person, Relationship
+from apps.contacts.models import Contact, DismissedDuplicate, Interaction, Relationship
 from apps.contacts.reminders import run as run_reminders
 from apps.contacts.vcard import parse_vcards
 
@@ -206,7 +206,7 @@ class ApiTests(Base):
                   self.post("merge", {"keep_id": theirs["id"], "other_id": mine["id"], "fields": {}}),
                   self.post(f"{mine['id']}/interactions", {"kind": "call", "date": "2026-01-01", "summary": "x"})):
             self.assertEqual(r.status_code, 404)
-        self.assertEqual(Person.objects.get(id=mine["id"]).first_name, "Test")
+        self.assertEqual(Contact.objects.get(id=mine["id"]).first_name, "Test")
 
     def test_search_and_filters(self):
         self.make(first_name="Ada", company="Engines", profiles={"github": "adal"}, tags=["math"], favorite=True)
@@ -248,17 +248,17 @@ class ApiTests(Base):
         p = self.client.post(API + "import/preview", {"file": upload("g.csv", text)}).json()
         self.assertEqual((p["format"], p["total"], p["new"], p["updated"], p["duplicates"], p["possible"]),
                          ("google", 3, 1, 1, 1, 0))
-        self.assertEqual(Person.objects.count(), 2)
+        self.assertEqual(Contact.objects.count(), 2)
         r = self.client.post(API + "import/commit", {"file": upload("g.csv", text)}).json()
         self.assertEqual((r["created"], r["updated"]), (1, 1))
-        linus = Person.objects.get(first_name="Linus")
+        linus = Contact.objects.get(first_name="Linus")
         self.assertEqual(linus.profiles, {"github": "torvalds"})
         self.assertIn("google", linus.sources)
         many = "Name,E-mail 1 - Value," + ",".join(f"Custom Field {i} - Label,Custom Field {i} - Value" for i in range(1, 51))
         many += "\r\nMany,many@example.com," + ",".join(f"k{i},v{i}" for i in range(1, 51)) + "\r\n"
         for _ in range(2):  # re-importing used to cut the 50 imported custom fields to 20
             self.client.post(API + "import/commit", {"file": upload("m.csv", many)})
-            self.assertEqual(len(Person.objects.get(first_name="Many").custom_fields), 50)
+            self.assertEqual(len(Contact.objects.get(first_name="Many").custom_fields), 50)
         # Bill's number is Other's: a different name makes that a possible duplicate; ticked, skip leaves it.
         [bill] = self.client.post(API + "import/preview", {"file": upload("o.csv", OUTLOOK_CSV)}).json()["sample"]
         self.assertEqual((bill["status"], bill["match"]), ("possible", "Other"))
@@ -290,9 +290,45 @@ class ApiTests(Base):
         r = self.post("merge", {"keep_id": a["id"], "other_id": b["id"], "fields": {"first_name": "other"}}).json()
         self.assertEqual((r["first_name"], r["notes"]), ("Ada L", "A\n\nB"))  # both notes kept
         self.assertEqual([e["value"] for e in r["emails"]], ["ada@x.io", "b@x.io"])
-        self.assertFalse(Person.objects.filter(id=b["id"]).exists())
-        self.assertEqual(Interaction.objects.get().person_id.hex, a["id"].replace("-", ""))
+        self.assertFalse(Contact.objects.filter(id=b["id"]).exists())
+        self.assertEqual(Interaction.objects.get().contact_id.hex, a["id"].replace("-", ""))
         self.assertEqual(self.client.get(API + "duplicates").json(), [])
+
+    def test_deletes_and_merges_tell_other_apps(self):
+        from nilaya.sdk.signals import contact_deleted, contacts_merged
+        heard = []
+
+        def deleted(sender, owner, ids, **kw):
+            heard.append(("deleted", sender, owner, sorted(str(i) for i in ids)))
+
+        def merged(sender, owner, ids, into, **kw):
+            heard.append(("merged", sender, owner, [str(i) for i in ids], str(into)))
+
+        contact_deleted.connect(deleted)
+        contacts_merged.connect(merged)
+        self.addCleanup(contact_deleted.disconnect, deleted)
+        self.addCleanup(contacts_merged.disconnect, merged)
+        a, b, c, d = (self.make(first_name=n) for n in ("Ann", "Bo", "Cy", "Di"))
+        self.assertEqual(self.client.delete(API + a["id"]).status_code, 204)
+        self.assertEqual(self.post("bulk-delete", {"ids": [b["id"], c["id"]]}).status_code, 204)
+        self.post("merge", {"keep_id": d["id"], "other_id": self.make(first_name="Di")["id"], "fields": {}})
+        self.assertEqual(heard[:2], [("deleted", Contact, self.me, [a["id"]]),
+                                     ("deleted", Contact, self.me, sorted([b["id"], c["id"]]))])
+        self.assertEqual(heard[2][:3], ("merged", Contact, self.me))
+        self.assertEqual(heard[2][4], d["id"])
+        self.assertEqual(self.post("bulk-delete", {"ids": [a["id"]]}).status_code, 204)  # already gone: no signal
+        self.assertEqual(len(heard), 3)
+
+    def test_dismissed_duplicates_stay_dismissed_for_their_owner_only(self):
+        a = self.make(first_name="Ada", last_name="King")
+        b = self.make(first_name="Ada", last_name="King")
+        self.assertEqual(len(self.client.get(API + "duplicates").json()), 1)
+        self.assertEqual(self.post("duplicates/dismiss", {"a_id": b["id"], "b_id": a["id"]}).status_code, 204)
+        self.assertEqual(self.client.get(API + "duplicates").json(), [])
+        pair = DismissedDuplicate.objects.get()
+        self.assertLess(str(pair.a_id), str(pair.b_id))
+        self.client.force_login(self.other)  # someone else can't dismiss (or see) my contacts
+        self.assertEqual(self.post("duplicates/dismiss", {"a_id": a["id"], "b_id": b["id"]}).status_code, 404)
 
     def test_a_tag_cant_be_renamed_to_blank(self):
         self.make(tags=["friends"])
@@ -304,13 +340,13 @@ class ApiTests(Base):
         from apps.contacts.service import duplicates
         for i in range(4):
             for name in ("Ann", "Anne"):
-                Person.objects.create(owner=self.me, first_name=name, middle_name="Q", emails=[{"label": "", "value": f"a{i}@x.io"}])
+                Contact.objects.create(owner=self.me, first_name=name, middle_name="Q", emails=[{"label": "", "value": f"a{i}@x.io"}])
         with self.assertNumQueries(2):  # the people, the dismissed pairs
             self.assertEqual(len(duplicates(self.me)), 4)
 
     def test_merge_keeps_calendar_attendance(self):
         from apps.calendar.models import Calendar, Event, EventAttendee
-        a, b = Person.objects.create(owner=self.me, first_name="Ada"), Person.objects.create(owner=self.me, first_name="Ada L")
+        a, b = Contact.objects.create(owner=self.me, first_name="Ada"), Contact.objects.create(owner=self.me, first_name="Ada L")
         cal = Calendar.objects.create(name="Mine", owner=self.me)
         at = timezone.now()
         lunch, talk = (Event.objects.create(calendar=cal, name=n, startdate=at, enddate=at) for n in ("Lunch", "Talk"))
@@ -345,8 +381,8 @@ class ImportMatchingTests(Base):
         bob = self.preview("Bob Smith,,416 555 0100\n")["Bob Smith"]
         self.assertEqual((bob["status"], bob["match"], bob["reason"]), ("possible", "Alice Smith", "Same phone, different name"))
         self.commit("Bob Smith,,416 555 0100\n")
-        self.assertEqual(Person.objects.count(), 2)
-        self.assertEqual(Person.objects.get(id=alice["id"]).first_name, "Alice")
+        self.assertEqual(Contact.objects.count(), 2)
+        self.assertEqual(Contact.objects.get(id=alice["id"]).first_name, "Alice")
 
     def test_initials_and_nameless_rows(self):
         self.make(first_name="Jane", last_name="Doe", emails=[{"label": "", "value": "jane@x.io"}])
@@ -367,7 +403,7 @@ class ImportMatchingTests(Base):
         # The family email is shared (Tom and Ann), so the nameless row can't join either; A Lee joins Ann on her own email.
         r = self.commit("Tom Lee,fam@x.io,\nAnn Lee,fam@x.io,\n,fam@x.io,\nAnn Lee,ann@x.io,\nA Lee,ann@x.io,\n")
         self.assertEqual((r["created"], r["duplicates"]), (4, 1))
-        self.assertEqual(Person.objects.filter(first_name="Ann").count(), 2)
+        self.assertEqual(Contact.objects.filter(first_name="Ann").count(), 2)
 
     def test_ticking_a_possible_duplicate_merges_it(self):
         bob = self.make(first_name="Robert", last_name="Smith", emails=[{"label": "", "value": "bob@x.io"}])
@@ -375,7 +411,7 @@ class ImportMatchingTests(Base):
         self.assertEqual((rows["Bobby Smith"]["status"], rows["Bobby Smith"]["if_accepted"]), ("possible", "update"))
         r = self.commit("Bobby Smith,bob@x.io,416 555 0133\nNew Person,new@x.io,\n", accept=str(rows["Bobby Smith"]["id"]))
         self.assertEqual((r["created"], r["updated"]), (1, 1))
-        self.assertEqual(Person.objects.get(id=bob["id"]).phones, [{"label": "", "value": "416 555 0133"}])
+        self.assertEqual(Contact.objects.get(id=bob["id"]).phones, [{"label": "", "value": "416 555 0133"}])
         self.assertEqual(self.client.post(API + "import/commit", {"file": upload("p.csv", "Name\nX\n"), "accept": "1,x"}).status_code, 400)
 
     def test_a_ticked_row_keeps_its_id_when_the_address_book_changes_before_the_commit(self):
@@ -388,7 +424,7 @@ class ImportMatchingTests(Base):
         self.make(first_name="Kim", last_name="Roe", emails=[{"label": "", "value": "jd@x.io"}])
         r = self.commit(rows, accept=str(preview["Bobby Smith"]["id"]))
         self.assertEqual((r["created"], r["updated"]), (2, 1))
-        self.assertEqual(Person.objects.get(id=bob["id"]).phones, [{"label": "", "value": "416 555 0133"}])
+        self.assertEqual(Contact.objects.get(id=bob["id"]).phones, [{"label": "", "value": "416 555 0133"}])
 
     def test_a_ticked_possible_duplicate_with_nothing_new_is_a_duplicate(self):
         self.make(first_name="Robert", last_name="Smith", emails=[{"label": "", "value": "bob@x.io"}])
@@ -405,7 +441,7 @@ class ImportMatchingTests(Base):
         self.assertEqual(commit("Tom")["created"], 1)
         self.assertEqual(commit("Sue")["updated"], 1)  # a second child, not a changed one
         self.assertEqual(commit("Tom")["duplicates"], 1)
-        self.assertEqual(Person.objects.get().custom_fields, [{"key": "Child", "value": "Tom"}, {"key": "Child", "value": "Sue"}])
+        self.assertEqual(Contact.objects.get().custom_fields, [{"key": "Child", "value": "Tom"}, {"key": "Child", "value": "Sue"}])
 
     def test_merging_keeps_custom_fields_with_the_same_key(self):
         a = self.make(first_name="Ann", custom_fields=[{"key": "Child", "value": "Tom"}])
@@ -417,18 +453,18 @@ class ReminderTests(Base):
     def test_birthdays_and_keep_in_touch_notify_once(self):
         today = datetime.date(2026, 11, 4)
         tomorrow = today + datetime.timedelta(days=1)
-        Person.objects.create(owner=self.me, first_name="Bday", birthday_month=tomorrow.month, birthday_day=tomorrow.day,
+        Contact.objects.create(owner=self.me, first_name="Bday", birthday_month=tomorrow.month, birthday_day=tomorrow.day,
                               birthday_year=1990)
         for i in range(2):
-            p = Person(owner=self.me, first_name=f"Late{i}", keep_in_touch_days=7, last_contacted=today - datetime.timedelta(days=30))
+            p = Contact(owner=self.me, first_name=f"Late{i}", keep_in_touch_days=7, last_contacted=today - datetime.timedelta(days=30))
             p.save()
-        Person.objects.create(owner=self.other, first_name="NotMine", birthday_month=tomorrow.month, birthday_day=tomorrow.day)
+        Contact.objects.create(owner=self.other, first_name="NotMine", birthday_month=tomorrow.month, birthday_day=tomorrow.day)
         run_reminders(today=today)
         run_reminders(today=today)
         titles = sorted(Notification.objects.filter(user=self.me).values_list("title", flat=True))
         self.assertEqual(titles, ["Bday turns 36 tomorrow", "Catch up with Late0", "Catch up with Late1"])
         for i in range(4):  # a batch of newly-overdue people becomes one digest
-            Person(owner=self.me, first_name=f"Batch{i}", keep_in_touch_days=1, last_contacted=today - datetime.timedelta(days=9)).save()
+            Contact(owner=self.me, first_name=f"Batch{i}", keep_in_touch_days=1, last_contacted=today - datetime.timedelta(days=9)).save()
         run_reminders(today=today)
         self.assertEqual(Notification.objects.filter(user=self.me, title="4 people to catch up with").count(), 1)
 
@@ -436,9 +472,9 @@ class ReminderTests(Base):
 class BirthdaysTests(TestCase):
     def test_birthdays_in_range_with_age_and_leap_day(self):
         user = User.objects.create_user("bday", password="pw")
-        Person.objects.create(owner=user, first_name="Ada", birthday_year=1990, birthday_month=3, birthday_day=10)
-        Person.objects.create(owner=user, first_name="Leap", birthday_month=2, birthday_day=29)
-        Person.objects.create(owner=User.objects.create_user("other", password="pw"), first_name="Nope",
+        Contact.objects.create(owner=user, first_name="Ada", birthday_year=1990, birthday_month=3, birthday_day=10)
+        Contact.objects.create(owner=user, first_name="Leap", birthday_month=2, birthday_day=29)
+        Contact.objects.create(owner=User.objects.create_user("other", password="pw"), first_name="Nope",
                               birthday_month=3, birthday_day=10)
         self.client.force_login(user)
         r = self.client.get("/api/v3/contacts/birthdays?start=2027-02-01&end=2027-03-31").json()

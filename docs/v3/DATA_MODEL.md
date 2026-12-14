@@ -47,10 +47,10 @@ from a v2 database. This page is the rule book and the field-by-field list; the 
 | v2 | 3.0 | Changes |
 |---|---|---|
 | `Calendar` | same | UUID id; + `legacy_id` (v2's integer, for old public links; null for new). `calendar_type` 0/1/2/50 → `source` `''`/`ics`/`google`/`wcms`. `calendar_url` never NULL (`''` for none). `colour` default `''`. |
-| `Subscriber` | `Member` | `subscribe_type` → `role` (`admin`, `viewer`; v2's 0 and 1 become admin). `display_busy` 0/1/2 → `busy_detail` `none`/`type`/`all`. `colour` NULL → `''`. Unique (calendar, user). The owner has no member row (`Calendar.owner`). |
-| `Invite` | same | `role` text (`admin`, `viewer`). `expires_on` → `expires_at`. |
-| `EventCategory` | `Category` | UUID id. Dropped `legacy_id` (the copy maps v2's numbers). |
-| `Event` | same | `startdate`/`enddate` → `start_at`/`end_at`; `start_date`/`end_date` → `start_on`/`end_on`; `event_category` → `category`; `place` FK → `place_ref` UUID; + `priority` (0–20, default 10: the reminder urgency, from v2's `custom_info.legacy_priority`); `created_on`/`updated_on` → `_at`; `colour`/`icon`/`description` never NULL. Dropped `allday`, the numeric `category`, `custom_info`'s `legacy_*` keys. |
+| `Subscriber` | `Member` | `subscribe_type` 0/1/2 → `role` `owner`/`admin`/`viewer` (the owner keeps a member row: it holds their colour, visibility and reminder switch). `display_busy` 0/1/2 → `busy_detail` `none`/`type`/`all`. `colour` NULL → `''`. Unique (calendar, user). |
+| `Invite` | same | `role` 1/2 → `admin`/`viewer`. `expires_on` → `expires_at`. |
+| `EventCategory` | `Category` | UUID id. `legacy_id` → `default` (true for the owner's "Uncategorized", legacy 0: one per owner, can't be deleted, left out of exported CATEGORIES). The fixed v2 list survives only as the starter set made for a new person. |
+| `Event` | same | `startdate`/`enddate` → `start_at`/`end_at`; `start_date`/`end_date` → `start_on`/`end_on`; `event_category` → `category`; `place` FK → `place_ref` UUID; + `priority` (0–20, default 10: the reminder urgency, from v2's `custom_info.legacy_priority`); `created_on`/`updated_on` → `_at`; `colour`/`icon`/`description` never NULL. Dropped `allday`, the numeric `category` (and the API's `legacy_category`), `custom_info`'s `legacy_*` keys. |
 | `EventReminder` | same | |
 | `EventAttendee` | `Attendee` | `contact` FK → `contact_ref` UUID |
 | `CalendarMigrationLog` | dropped | |
@@ -61,7 +61,7 @@ from a v2 database. This page is the rule book and the field-by-field list; the 
 
 | v2 | 3.0 | Changes |
 |---|---|---|
-| `calendar.Todo` | `tasks.Task` | `user` → `owner`; `name` → `title`; `complete_by` → `due_at`; `start_on` → `start_at`; `completed`/`completed_on` → `done`/`done_at`; `repeat_mode` 0–3 → `repeat` `''`/`after_due`/`monthly`/`after_done`; `repeat_every` → `repeat_every_s`; `time_spent` → `time_spent_min`; `custom_info.event_id` → `event_ref` (text: an event UUID or `<series uuid>:<occurrence>`), the other keys → `repeat_state` JSON; `created_on`/`updated_on` → `_at`; `description` never NULL. Dropped `status`. |
+| `calendar.Todo` | `tasks.Task` | `user` → `owner`; `name` → `title`; `complete_by` → `due_at`; `start_on` → `start_at`; `completed`/`completed_on` → `done`/`done_at`; `repeat_mode` 0–3 → `repeat` `''`/`after_due`/`monthly`/`after_done`; `repeat_every` → `repeat_every_s`; `time_spent` → `time_spent_min`; `custom_info.event_id` → `event_ref` (text: an event UUID or `<series uuid>:<occurrence>`), `.end` → `end_at`, `.ref` → `import_ref` (the original app's id), the repeat keys (`repeat_day`, `last_shift_s`, `last_done`, `times_done`) → `repeat_state` JSON, `.calendar` dropped (the event has it); `created_on`/`updated_on` → `_at`; `description` never NULL. Dropped `status`. |
 | `Project` | same | `created_on`/`updated_on` → `_at` |
 | `ProjectMember` | `Member` | `role` 0/1/2 → `read`/`write`/`admin` |
 | `Bucket`, `Label` | same | UUID ids (saved-view filters follow) |

@@ -65,7 +65,7 @@ def week_start(h):
     """The weekday (Monday = 0) a habit's weeks begin on: its owner's week start (Settings › Preferences), so a weekly
     goal covers the same week the calendar and Insights show."""
     if not hasattr(h, "_week_start"):
-        h._week_start = preferences.first_weekday(h.user)
+        h._week_start = preferences.first_weekday(h.owner)
     return h._week_start
 
 
@@ -98,7 +98,7 @@ def matches_rule(h, day):
     if h.schedule == Habit.Schedule.WEEKDAYS:
         return bool((h.weekdays >> day.weekday()) & 1)
     if h.schedule == Habit.Schedule.INTERVAL:
-        return (day - h.start_date).days % max(1, h.interval) == 0
+        return (day - h.start_on).days % max(1, h.interval) == 0
     return True
 
 
@@ -109,12 +109,12 @@ def weekday_counts(h, a, b):
         return [0] * 7
     if h.schedule == Habit.Schedule.INTERVAL:
         k = max(1, h.interval)
-        lo, hi = -((a - h.start_date).days // -k), (b - h.start_date).days // k  # multiples of k in range
+        lo, hi = -((a - h.start_on).days // -k), (b - h.start_on).days // k  # multiples of k in range
         m = hi - lo + 1
         out = [0] * 7
         if m <= 0:
             return out
-        wd0, p = (h.start_date + dt.timedelta(days=lo * k)).weekday(), 7 // math.gcd(k, 7)
+        wd0, p = (h.start_on + dt.timedelta(days=lo * k)).weekday(), 7 // math.gcd(k, 7)
         for r in range(min(p, m)):
             out[(wd0 + r * k) % 7] += m // p + (1 if r < m % p else 0)
         return out
@@ -129,7 +129,7 @@ def count_rule(h, a, b):
 
 
 def is_scheduled(h, day):
-    if day < h.start_date or (h.end_date and day > h.end_date):
+    if day < h.start_on or (h.end_on and day > h.end_on):
         return False
     return matches_rule(h, day)
 
@@ -174,8 +174,8 @@ class Unit:
 
 def evaluate(h, entries, today, since=None):
     """Judge every unit from the habit's start (or `since`) up to today. entries: {date: (value, skipped)}."""
-    last = min(today, h.end_date) if h.end_date else today
-    first = max(h.start_date, since) if since else h.start_date
+    last = min(today, h.end_on) if h.end_on else today
+    first = max(h.start_on, since) if since else h.start_on
     if first > last:
         return []
     if h.period == Habit.Period.DAY:
@@ -247,13 +247,13 @@ def _evaluate_periods(h, entries, today, first, last):
         i = bisect.bisect_left(dates, ps)
         if i == len(dates) or dates[i] > pe:  # nothing logged: count the schedule instead of walking it
             full = count_rule(h, ps, pe)
-            lo, hi = max(ps, h.start_date), min(pe, h.end_date) if h.end_date else pe
+            lo, hi = max(ps, h.start_on), min(pe, h.end_on) if h.end_on else pe
             if paused:
                 hi = min(hi, paused - ONE_DAY)
             avail = count_rule(h, lo, hi)
         else:
             for d in _days(ps, pe):
-                in_range = h.start_date <= d and (not h.end_date or d <= h.end_date)
+                in_range = h.start_on <= d and (not h.end_on or d <= h.end_on)
                 value, skipped = entries.get(d, (0.0, False))
                 if in_range and not skipped:
                     total += value
@@ -340,7 +340,7 @@ def fetch_entries(habits, since=None, until=None):
 def _units_with_streak(h, entries, today, since):
     """Units since `since`, re-evaluated from the start if the current streak may reach further back."""
     units = evaluate(h, entries, today, since)
-    if since > h.start_date and not any(u.status == MISSED for u in units):
+    if since > h.start_on and not any(u.status == MISSED for u in units):
         entries = fetch_entries([h])[h.pk]
         units = evaluate(h, entries, today)
     return units, entries
@@ -357,8 +357,8 @@ def today_state(h, entries, today, units=None):
     """
     units = evaluate(h, entries, today, period_start(h.period, today, week_start(h))) if units is None else units
     value, skipped = entries.get(today, (0.0, False))
-    live = (not h.archived and not h.paused and h.start_date <= today
-            and (not h.end_date or today <= h.end_date))
+    live = (not h.archived and not h.paused and h.start_on <= today
+            and (not h.end_on or today <= h.end_on))
     cur = units[-1] if units and units[-1].end >= today else None
     at_most = h.goal == Habit.Goal.AT_MOST
     goal_met = bool(cur and cur.status == DONE) and not skipped
@@ -426,10 +426,10 @@ def today_summary(user, now=None, habits=None):
     """Every non-archived habit with today's status and current streak. Three small queries usually."""
     today = local_today(user, now)
     if habits is None:
-        habits = list(Habit.objects.filter(user=user, archived=False))
+        habits = list(Habit.objects.filter(owner=user, archived=False))
     for h in habits:  # week_start reads their owner's preferences: no query per habit
-        if h.user_id == user.id:
-            h.user = user
+        if h.owner_id == user.id:
+            h.owner = user
     entries = fetch_entries(habits, fetch_since(today))
     notes = dict(Entry.objects.filter(habit__in=habits, date=today).exclude(note="").values_list("habit_id", "note"))
     rows = [today_row(h, entries[h.pk], today, notes.get(h.pk, "")) for h in habits]
@@ -448,7 +448,7 @@ HEAT_WEEKS = 53
 
 def _heat_char(h, u_by_day, d, entries):
     """One heatmap cell: '0'-'4' intensity, 's' skipped, 'o' off/not scheduled, '-' outside the habit's dates."""
-    if d < h.start_date or (h.end_date and d > h.end_date):
+    if d < h.start_on or (h.end_on and d > h.end_on):
         return "-"
     value, skipped = entries.get(d, (0.0, False))
     if skipped:
@@ -483,7 +483,7 @@ def habit_stats(h, today):
         while i < len(series) and series[i][0] <= point:
             s = series[i][1]
             i += 1
-        if point >= h.start_date - dt.timedelta(days=7):
+        if point >= h.start_on - dt.timedelta(days=7):
             trend.append({"date": point, "score": round(s, 1)})
 
     heat_start = period_start(Habit.Period.WEEK, today, week_start(h)) - dt.timedelta(weeks=HEAT_WEEKS - 1)
@@ -506,12 +506,12 @@ def habit_stats(h, today):
                     weekdays[n]["judged"] += c
                     weekdays[n]["done"] += c if u.status == DONE else 0
     else:  # week/month goals aren't judged per day: the share of scheduled days with something logged
-        paused, hi = _paused_from(h), min(today, h.end_date) if h.end_date else today
+        paused, hi = _paused_from(h), min(today, h.end_on) if h.end_on else today
         hi = min(hi, paused - ONE_DAY) if paused else hi
-        for n, c in enumerate(weekday_counts(h, h.start_date, hi)):
+        for n, c in enumerate(weekday_counts(h, h.start_on, hi)):
             weekdays[n]["judged"] = c
         for d, (v, sk) in entries.items():
-            if h.start_date <= d <= hi and matches_rule(h, d):
+            if h.start_on <= d <= hi and matches_rule(h, d):
                 if sk:
                     weekdays[d.weekday()]["judged"] -= 1  # excused
                 elif v > 0:
@@ -536,7 +536,7 @@ def habit_stats(h, today):
         "habit_id": h.pk, "today": today, "streak_unit": h.period,
         "current_streak": current, "best_streak": best,
         "score": round(series[-1][1], 1) if series else 0.0,
-        "rates": completion_rates(units, today, h.start_date),
+        "rates": completion_rates(units, today, h.start_on),
         "period_value": cur.total if cur else 0.0, "period_required": cur.required if cur else h.target,
         "score_trend": trend, "heatmap": heat, "weekdays": weekdays, "totals": totals,
         "notes": [{"date": d, "note": n, "value": v, "skipped": sk}
@@ -572,10 +572,10 @@ def overview(user, now=None):
 def check_day(h, day, today):
     if day > today:
         raise RuleError("Future days can't be logged yet")
-    if day < h.start_date:
-        raise RuleError(f"This habit starts on {h.start_date.isoformat()}")
-    if h.end_date and day > h.end_date:
-        raise RuleError(f"This habit ended on {h.end_date.isoformat()}")
+    if day < h.start_on:
+        raise RuleError(f"This habit starts on {h.start_on.isoformat()}")
+    if h.end_on and day > h.end_on:
+        raise RuleError(f"This habit ended on {h.end_on.isoformat()}")
 
 
 def check_value(h, value):
@@ -598,7 +598,7 @@ def save_entry(h, day, today, *, value=None, note=None, skipped=None):
                 if not created and fields:
                     for k, v in fields.items():
                         setattr(entry, k, v)
-                    entry.save(update_fields=[*fields, "updated_on"])
+                    entry.save(update_fields=[*fields, "updated_at"])
                 if not entry.value and not entry.skipped and not entry.note:  # nothing left: keep the table lean
                     entry.delete()
                     return Entry(habit=h, date=day, value=0)
@@ -646,11 +646,11 @@ def set_paused(h, paused, today):
     if paused and not h.paused:
         h.paused, h.paused_on = True, today
     elif not paused and h.paused:
-        start = max(h.paused_on or today, h.start_date)
-        end = min(today - ONE_DAY, h.end_date) if h.end_date else today - ONE_DAY
+        start = max(h.paused_on or today, h.start_on)
+        end = min(today - ONE_DAY, h.end_on) if h.end_on else today - ONE_DAY
         days = [d for d in _days(start, end) if matches_rule(h, d)] if start <= end else []
         Entry.objects.bulk_create([Entry(habit=h, date=d, skipped=True) for d in days], ignore_conflicts=True)
         # A day that only got a note while paused is excused too, rather than turning into a miss now.
         Entry.objects.filter(habit=h, date__in=days, value=0, skipped=False).update(skipped=True)
         h.paused, h.paused_on = False, None
-    h.save(update_fields=["paused", "paused_on", "updated_on"])
+    h.save(update_fields=["paused", "paused_on", "updated_at"])

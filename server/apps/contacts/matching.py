@@ -32,7 +32,7 @@ def _norm(s):
 
 def name_of(x):
     """(first word of the first name, last name), case, accents and punctuation folded, of an import record or a
-    Person. Without either it falls back on the display name, then the nickname ('Mom' is a first name)."""
+    Contact. Without either it falls back on the display name, then the nickname ('Mom' is a first name)."""
     first, last, display, nick = ((x.get(f) if isinstance(x, dict) else getattr(x, f)) or "" for f in MATCH_NAME_FIELDS)
     if not (first.strip() or last.strip()):
         words = (display.strip() or nick).split()

@@ -184,7 +184,7 @@ def _check_password(user, password):
 class TwoFactorOut(Schema):
     available: bool  # false while the server has no totp_key.txt
     enabled: bool
-    enabled_on: Optional[datetime.datetime]
+    enabled_at: Optional[datetime.datetime]
     recovery_codes_left: int
     trust_days: int  # how long a browser told to remember you skips the code
 
@@ -221,7 +221,7 @@ def _two_factor_is(user, on):
 def two_factor_status(request):
     account = two_factor.of(request.user)
     return {"available": two_factor.available(), "enabled": account is not None,
-            "enabled_on": account and account.enabled_on,
+            "enabled_at": account and account.enabled_at,
             "recovery_codes_left": len(account.recovery_codes) if account else 0,
             "trust_days": two_factor.conf("trust_days")}
 

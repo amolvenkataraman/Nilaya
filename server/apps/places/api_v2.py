@@ -24,11 +24,12 @@ from ninja.errors import HttpError
 from ninja.files import UploadedFile
 from placewise.geo import distance as _distance
 
-from nilaya.apikeys.auth import allows_also
 from nilaya import registry
+from nilaya.apikeys.auth import allows_also
+from nilaya.sdk.signals import place_deleted
 
 from .importers import ALTITUDE_LIMIT, CATEGORIES, STATUSES, _parse_geojson, _parse_kml
-from .models import Location, LocationGroup
+from .models import Group, Place
 
 router = Router(tags=["places"])
 Status = Literal["saved", "want_to_go", "visited"]
@@ -40,10 +41,10 @@ MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
 
 class GroupOut(Schema):
-    id: int
+    id: uuid.UUID
     name: str
     description: str
-    is_public: bool
+    public: bool
     mine: bool
     count: int
     visible: bool = False   # shown on my map (per person; hidden by default)
@@ -53,13 +54,13 @@ class GroupOut(Schema):
 class GroupIn(Schema):
     name: str = Field(..., min_length=1, max_length=200)
     description: str = ""
-    is_public: bool = False
+    public: bool = False
 
 
 class GroupPatch(Schema):
     name: Optional[str] = Field(None, min_length=1, max_length=200)
     description: Optional[str] = None
-    is_public: Optional[bool] = None
+    public: Optional[bool] = None
     archived: Optional[bool] = None
 
 
@@ -69,30 +70,30 @@ class VisibilityIn(Schema):
 
 class PlaceOut(Schema):
     id: uuid.UUID
-    group_id: int
+    group_id: uuid.UUID
     name: str
     description: str
     latitude: float
     longitude: float
     altitude: Optional[float]
     category: str
-    address: Optional[str]
+    address: str
     rating: Optional[int]
     notes: str
     status: Status
     visited_on: Optional[datetime.date]
-    updated_on: datetime.datetime
+    updated_at: datetime.datetime
 
 
 class PlaceIn(Schema):
-    group_id: int
+    group_id: uuid.UUID
     name: str = Field(..., min_length=1, max_length=200)
     latitude: float = Field(..., ge=-90, le=90)
     longitude: float = Field(..., ge=-180, le=180)
     altitude: Optional[float] = Field(None, ge=-ALTITUDE_LIMIT, le=ALTITUDE_LIMIT)
     category: str = "other"
     description: str = ""
-    address: Optional[str] = None
+    address: str = ""
     rating: Optional[int] = Field(None, ge=1, le=5)
     notes: str = ""
     status: Status = "saved"
@@ -100,7 +101,7 @@ class PlaceIn(Schema):
 
 
 class PlacePatch(Schema):
-    group_id: Optional[int] = None
+    group_id: Optional[uuid.UUID] = None
     name: Optional[str] = Field(None, min_length=1, max_length=200)
     latitude: Optional[float] = Field(None, ge=-90, le=90)
     longitude: Optional[float] = Field(None, ge=-180, le=180)
@@ -148,11 +149,11 @@ class ImportOut(Schema):
 # ---------- helpers ----------
 
 def _visible_groups(user):
-    return LocationGroup.objects.filter(Q(owner=user) | Q(is_public=True))
+    return Group.objects.filter(Q(owner=user) | Q(public=True))
 
 
 def _own_group(user, group_id):
-    return get_object_or_404(LocationGroup, id=group_id, owner=user)
+    return get_object_or_404(Group, id=group_id, owner=user)
 
 
 def _clean(data):
@@ -199,17 +200,17 @@ def _near(idx, lat, lon, r):
 
 @router.get("/categories", summary="Place categories")
 def categories(request):
-    return [{"key": k, "label": v} for k, v in Location.CATEGORY_CHOICES]
+    return [{"key": k, "label": v} for k, v in Place.CATEGORY_CHOICES]
 
 
 @router.get("/groups", response=list[GroupOut])
 def list_groups(request, include_archived: bool = False):
     from .models import GroupPreference
-    groups = _visible_groups(request.user).annotate(count=Count("locations")).order_by("name")
+    groups = _visible_groups(request.user).annotate(count=Count("places")).order_by("name")
     if not include_archived:
         groups = groups.filter(archived=False)
     shown = set(GroupPreference.objects.filter(user=request.user, visible=True).values_list("group_id", flat=True))
-    return [{**{f: getattr(g, f) for f in ("id", "name", "description", "is_public", "count", "archived")},
+    return [{**{f: getattr(g, f) for f in ("id", "name", "description", "public", "count", "archived")},
              "mine": g.owner_id == request.user.id, "visible": g.id in shown} for g in groups]
 
 
@@ -219,14 +220,14 @@ def _set_visible(user, group_id, visible):
     GroupPreference.objects.update_or_create(user=user, group_id=group_id, defaults={"visible": visible})
 
 
-@router.put("/groups/{int:group_id}/visibility", summary="Show or hide a group's places on your map")
-def set_group_visibility(request, group_id: int, payload: VisibilityIn):
+@router.put("/groups/{uuid:group_id}/visibility", summary="Show or hide a group's places on your map")
+def set_group_visibility(request, group_id: uuid.UUID, payload: VisibilityIn):
     _set_visible(request.user, group_id, payload.visible)
     return {"id": group_id, "visible": payload.visible}
 
 
-@router.post("/groups/{int:group_id}/only", summary="Show only this group on your map")
-def only_group(request, group_id: int):
+@router.post("/groups/{uuid:group_id}/only", summary="Show only this group on your map")
+def only_group(request, group_id: uuid.UUID):
     from .models import GroupPreference
     _set_visible(request.user, group_id, True)
     GroupPreference.objects.filter(user=request.user).exclude(group_id=group_id).update(visible=False)
@@ -236,13 +237,13 @@ def only_group(request, group_id: int):
 @router.post("/groups", response={201: GroupOut})
 def create_group(request, payload: GroupIn):
     from .models import GroupPreference
-    g = LocationGroup.objects.create(owner=request.user, **payload.dict())
+    g = Group.objects.create(owner=request.user, **payload.dict())
     GroupPreference.objects.create(user=request.user, group=g, visible=True)  # a new group shows on its creator's map
     return 201, {**payload.dict(), "id": g.id, "mine": True, "count": 0, "visible": True}
 
 
-@router.patch("/groups/{int:group_id}", response=GroupOut)
-def update_group(request, group_id: int, payload: GroupPatch):
+@router.patch("/groups/{uuid:group_id}", response=GroupOut)
+def update_group(request, group_id: uuid.UUID, payload: GroupPatch):
     g = _own_group(request.user, group_id)
     for key, value in payload.dict(exclude_unset=True).items():
         if value is not None:  # every field is required: null leaves it as it is
@@ -250,26 +251,31 @@ def update_group(request, group_id: int, payload: GroupPatch):
     g.save()
     from .models import GroupPreference
     shown = GroupPreference.objects.filter(user=request.user, group=g, visible=True).exists()
-    return {**{f: getattr(g, f) for f in ("id", "name", "description", "is_public", "archived")},
-            "mine": True, "count": g.locations.count(), "visible": shown}
+    return {**{f: getattr(g, f) for f in ("id", "name", "description", "public", "archived")},
+            "mine": True, "count": g.places.count(), "visible": shown}
 
 
-@router.delete("/groups/{int:group_id}", response={204: None})
-def delete_group(request, group_id: int):
-    _own_group(request.user, group_id).delete()
+@router.delete("/groups/{uuid:group_id}", response={204: None})
+def delete_group(request, group_id: uuid.UUID):
+    group = _own_group(request.user, group_id)
+    with transaction.atomic():
+        ids = list(group.places.values_list("id", flat=True))
+        group.delete()
+        if ids:
+            place_deleted.send(sender=Place, owner=request.user, ids=ids)
     return 204, None
 
 
-@router.get("/groups/{int:group_id}/export", summary="Download a group as GeoJSON")
-def export_group(request, group_id: int):
+@router.get("/groups/{uuid:group_id}/export", summary="Download a group as GeoJSON")
+def export_group(request, group_id: uuid.UUID):
     group = get_object_or_404(_visible_groups(request.user), id=group_id)
     features = []
-    for p in group.locations.all():
+    for p in group.places.all():
         coords = [float(p.longitude), float(p.latitude)] + ([float(p.altitude)] if p.altitude is not None else [])
         features.append({"type": "Feature", "geometry": {"type": "Point", "coordinates": coords}, "properties": {
             "name": p.name, "category": p.category, "status": p.status,
             "visited_on": p.visited_on.isoformat() if p.visited_on else None, "rating": p.rating,
-            "address": p.address, "description": p.description, "notes": p.notes}})
+            "address": p.address or None, "description": p.description, "notes": p.notes}})
     body = json.dumps({"type": "FeatureCollection", "name": group.name, "features": features},
                       ensure_ascii=False, indent=1)
     response = HttpResponse(body, content_type="application/geo+json")
@@ -281,7 +287,7 @@ def export_group(request, group_id: int):
 
 @router.post("/import", response=ImportOut,
              summary="Import GeoJSON, Google Takeout 'Saved Places.json' or KML into one of your groups")
-def import_places(request, file: File[UploadedFile], group_id: Form[int], dry_run: Form[bool] = False):
+def import_places(request, file: File[UploadedFile], group_id: Form[uuid.UUID], dry_run: Form[bool] = False):
     group = _own_group(request.user, group_id)
     if file.size > MAX_IMPORT_BYTES:
         raise HttpError(413, f"File is too large (the limit is {MAX_IMPORT_BYTES // (1024 * 1024)} MB)")
@@ -297,7 +303,7 @@ def import_places(request, file: File[UploadedFile], group_id: Form[int], dry_ru
             raise HttpError(400, "The file must be UTF-8 text")
     norm = lambda s: " ".join(s.lower().split())  # noqa: E731
     seen = _index((float(la), float(lo), norm(n)) for n, la, lo in
-                  group.locations.values_list("name", "latitude", "longitude"))
+                  group.places.values_list("name", "latitude", "longitude"))
     new, duplicates = [], 0
     for it in filter(None, items):
         lat, lon, key = float(it["latitude"]), float(it["longitude"]), norm(it["name"])
@@ -309,7 +315,7 @@ def import_places(request, file: File[UploadedFile], group_id: Form[int], dry_ru
     created = 0
     if not dry_run and new:
         with transaction.atomic():
-            created = len(Location.objects.bulk_create([Location(group=group, **it) for it in new]))
+            created = len(Place.objects.bulk_create([Place(group=group, **it) for it in new]))
     return {"format": fmt, "found": len(items), "new": len(new), "duplicates": duplicates,
             "invalid": sum(1 for it in items if it is None), "created": created,
             "sample": [it["name"] for it in new[:8]]}
@@ -318,7 +324,7 @@ def import_places(request, file: File[UploadedFile], group_id: Form[int], dry_ru
 @router.get("/stats", response=StatsOut, summary="Your places by category and status, and the most visited "
             "(an API key needs photos access too for most visited, else it's empty)")
 def stats(request):
-    own = Location.objects.filter(group__owner=request.user)
+    own = Place.objects.filter(group__owner=request.user)
     by_status = dict.fromkeys(STATUSES, 0)
     by_status.update({r["status"]: r["n"] for r in own.values("status").annotate(n=Count("id")).order_by()})
     by_category = [{"key": r["category"], "label": CATEGORIES.get(r["category"], r["category"]), "count": r["n"]}
@@ -334,19 +340,19 @@ def stats(request):
 class PinOut(Schema):
     """Just what the map draws; the rest comes from GET /places/{id} when a place is opened."""
     id: uuid.UUID
-    group_id: int
+    group_id: uuid.UUID
     name: str
     latitude: float
     longitude: float
     category: str
     status: Status
     rating: Optional[int]
-    address: Optional[str]  # list rows show it
+    address: str  # list rows show it
     visited_on: Optional[datetime.date]
 
 
 @router.get("/pins", response=list[PinOut], summary="Map pins: like the list (same filters) with only the fields a map needs")
-def list_pins(request, group: Optional[int] = None, category: Optional[str] = None, q: str = "",
+def list_pins(request, group: Optional[uuid.UUID] = None, category: Optional[str] = None, q: str = "",
               status: Optional[Status] = None, min_rating: Optional[int] = Query(None, ge=1, le=5),
               south: Optional[float] = None, west: Optional[float] = None,
               north: Optional[float] = None, east: Optional[float] = None, visible: bool = False):
@@ -356,7 +362,7 @@ def list_pins(request, group: Optional[int] = None, category: Optional[str] = No
 
 
 @router.get("", response=list[PlaceOut], summary="Places (optionally one group, a category, a search or a map box)")
-def list_places(request, group: Optional[int] = None, category: Optional[str] = None, q: str = "",
+def list_places(request, group: Optional[uuid.UUID] = None, category: Optional[str] = None, q: str = "",
                 status: Optional[Status] = None, min_rating: Optional[int] = Query(None, ge=1, le=5),
                 south: Optional[float] = None, west: Optional[float] = None,
                 north: Optional[float] = None, east: Optional[float] = None, visible: bool = False):
@@ -369,7 +375,7 @@ def _places(request, group, category, q, status, min_rating, south, west, north,
         from .models import GroupPreference
         groups = groups.filter(archived=False, id__in=GroupPreference.objects.filter(
             user=request.user, visible=True).values("group_id"))
-    qs = Location.objects.filter(group__in=groups)
+    qs = Place.objects.filter(group__in=groups)
     if group is not None:
         qs = qs.filter(group_id=group)
     if category:
@@ -393,19 +399,21 @@ def create_place(request, payload: PlaceIn):
     data["group"] = _own_group(request.user, data.pop("group_id"))
     if data["status"] == "visited" and not data["visited_on"]:
         data["visited_on"] = timezone.localdate()
-    return 201, Location.objects.create(**data)
+    return 201, Place.objects.create(**data)
 
 
 @router.get("/{uuid:place_id}", response=PlaceOut)
 def get_place(request, place_id: uuid.UUID):
-    return get_object_or_404(Location, id=place_id, group__in=_visible_groups(request.user))
+    return get_object_or_404(Place, id=place_id, group__in=_visible_groups(request.user))
 
 
 @router.patch("/{uuid:place_id}", response=PlaceOut)
 def update_place(request, place_id: uuid.UUID, payload: PlacePatch):
-    place = get_object_or_404(Location, id=place_id, group__owner=request.user)
+    place = get_object_or_404(Place, id=place_id, group__owner=request.user)
     nullable = {"altitude", "address", "rating", "visited_on", "status"}  # status: dropped below
     data = _clean({k: v for k, v in payload.dict(exclude_unset=True).items() if v is not None or k in nullable})
+    if "address" in data and data["address"] is None:
+        data["address"] = ""  # null clears it
     if "group_id" in data:
         data["group"] = _own_group(request.user, data.pop("group_id"))
     if data.get("status") is None:
@@ -420,5 +428,8 @@ def update_place(request, place_id: uuid.UUID, payload: PlacePatch):
 
 @router.delete("/{uuid:place_id}", response={204: None})
 def delete_place(request, place_id: uuid.UUID):
-    get_object_or_404(Location, id=place_id, group__owner=request.user).delete()
+    place = get_object_or_404(Place, id=place_id, group__owner=request.user)
+    with transaction.atomic():
+        place.delete()
+        place_deleted.send(sender=Place, owner=request.user, ids=[place_id])
     return 204, None

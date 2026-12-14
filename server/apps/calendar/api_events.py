@@ -280,11 +280,11 @@ def _apply(e, data, user):
                 raise HttpError(400, "Unknown category")
             e.set_category(EventCategory.for_legacy(cal.owner_id, data["category"]))
         if "place_id" in data and registry.on("calendar.places"):  # Places off: there's no place to set
-            from apps.places.models import Location
+            from apps.places.models import Place
             if data["place_id"] is None:
                 e.place = None
             else:
-                p = Location.objects.filter(Q(group__owner=user) | Q(group__is_public=True), id=data["place_id"]).first()
+                p = Place.objects.filter(Q(group__owner=user) | Q(group__public=True), id=data["place_id"]).first()
                 if p is None:
                     raise HttpError(400, "Unknown place")
                 e.place = p
@@ -626,8 +626,8 @@ def add_attendee(request, event_id: str, payload: AttendeeIn):
     if payload.contact_id:
         if not registry.on("calendar.contacts"):
             raise HttpError(400, "Unknown contact")
-        from apps.contacts.models import Person
-        contact = Person.objects.filter(id=payload.contact_id, owner=request.user).first()
+        from apps.contacts.models import Contact
+        contact = Contact.objects.filter(id=payload.contact_id, owner=request.user).first()
         if contact is None:
             raise HttpError(400, "Unknown contact")
         a.contact = contact

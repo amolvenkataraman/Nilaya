@@ -333,7 +333,7 @@ class Person(models.Model):
     """Someone in one account's photos: a group of faces (FaceAssignment), named by the account or by linking one
     of its own contacts. Never shared with other accounts, nor through shared albums or links."""
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
-    contact = models.ForeignKey("contacts.Person", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    contact = models.ForeignKey("contacts.Contact", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     name = models.CharField(max_length=128, blank=True)  # the linked contact's name wins (Person.linked)
     cover = models.ForeignKey(Face, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
     cover_chosen = models.BooleanField(default=False)  # picked by the account: kept; else the best face (people.refresh)

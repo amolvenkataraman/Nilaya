@@ -5,7 +5,7 @@ from nilaya.notifications.models import Notification, NotificationChannel
 
 @admin.register(Notification)
 class NotificationAdmin(admin.ModelAdmin):
-    list_display = ("title", "user", "source", "priority", "read", "created_on")
+    list_display = ("title", "user", "source", "priority", "read", "created_at")
     list_filter = ("read", "source", "priority")
     search_fields = ("title", "description", "user__username")
 

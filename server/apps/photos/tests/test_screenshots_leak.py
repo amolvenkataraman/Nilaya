@@ -19,7 +19,7 @@ from django.test import TestCase
 from django.utils import timezone
 
 from nilaya.api import api
-from apps.places.models import Location, LocationGroup
+from apps.places.models import Group, Place
 from nilaya.users.models import User
 
 from apps.photos.models import (Album, Album_Subscriber, Face, FaceAssignment, Person, Photo, ShareAlbum, ShareAlbum_Photo,
@@ -58,8 +58,8 @@ class ScreenshotLeakTests(TestCase):
         self.shared = ShareAlbum.objects.create(owner=self.me, name="Trip", public=True, cover_photo=self.photo)
         ShareAlbum_Subscriber.objects.create(album=self.shared, user=self.me, subscribe_type=0)
         ShareAlbum_Photo.objects.create(sharealbum=self.shared, photo=self.photo)
-        group = LocationGroup.objects.create(name="Mine", owner=self.me)
-        self.place = Location.objects.create(name="Home", group=group, latitude=LAT, longitude=LON)
+        group = Group.objects.create(name="Mine", owner=self.me)
+        self.place = Place.objects.create(name="Home", group=group, latitude=LAT, longitude=LON)
         self.face = Face.objects.create(photo=self.photo, x=0, y=0, w=10, h=10, score=900, model=1,
                                         embedding=bytes(512), quality=100)
         self.person = Person.objects.create(owner=self.me, name="Ann", centroid=bytes(512), cover=self.face)
@@ -192,6 +192,7 @@ ALLOWED = {
     "apps/photos/people.py": 2,          # writes only: a library's or a moved screenshot's faces markers dropped
     "apps/photos/api_libraries.py": 3,   # Photos › Libraries: either kind's libraries, their counts; a new one's owner
     "nilaya/analytics/middleware.py": 1,   # its own table
+    "nilaya/port/core.py": 4,              # the v2 copy: bulk saves of every kind, sequence resets
 }
 
 

@@ -18,7 +18,7 @@ from nilaya.notifications.models import SentReminder
 from nilaya.notifications.service import Priority, notify
 from nilaya.users import preferences
 
-from .models import ContactSettings, Person
+from .models import Contact, ContactSettings
 from .service import BIRTHDAY_FIELDS, NAME_FIELDS
 
 DIGEST_OVER = 3
@@ -42,7 +42,7 @@ def birthday_reminders(today, settings, local):
     window = Q()
     for offset in range(-1, 3):  # owners' local dates can differ from the server's by a day
         window |= _md(today + datetime.timedelta(days=offset))
-    for p in Person.objects.filter(window).select_related("owner").only(
+    for p in Contact.objects.filter(window).select_related("owner").only(
             *NAME_FIELDS, *BIRTHDAY_FIELDS, "owner"):
         st = settings(p.owner_id)
         if st.birthday_reminders == "off":
@@ -67,7 +67,7 @@ def birthday_reminders(today, settings, local):
 
 def keep_in_touch_reminders(today, settings, local):
     due = {}
-    qs = (Person.objects.filter(keep_in_touch_days__isnull=False, next_due__lte=today + datetime.timedelta(days=1))
+    qs = (Contact.objects.filter(keep_in_touch_days__isnull=False, next_due__lte=today + datetime.timedelta(days=1))
           .select_related("owner").only(*NAME_FIELDS, "next_due", "last_contacted", "keep_in_touch_days", "owner")
           .order_by("next_due"))
     for p in qs:

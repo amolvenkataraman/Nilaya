@@ -1,4 +1,4 @@
-"""Import records: plain dicts with Person's field names, built leniently from untrusted files.
+"""Import records: plain dicts with Contact's field names (anniversary is the import field name for anniversary_on), built leniently from untrusted files.
 
 Every importer (vCard, Google/Outlook/LinkedIn/generic CSV) fills records through these helpers,
 so labels, dates, URLs and profiles are cleaned the same way. Values are always text; anything

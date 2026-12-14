@@ -48,7 +48,7 @@ def notify(user, title, body="", *, source="Nilaya", priority=Priority.NORMAL, u
     n = Notification.objects.create(
         user=user, title=title[:128], description=body or None, source=source[:128],
         priority=int(priority), url=safe_url(url), deliver_after=held,
-        expires_on=timezone.now() + expires_in if isinstance(expires_in, datetime.timedelta) else None,
+        expires_at=timezone.now() + expires_in if isinstance(expires_in, datetime.timedelta) else None,
     )
     if deliver_now and not held:
         from .tasks import deliver_notification

@@ -15,7 +15,7 @@ from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from PIL import Image
 
-from apps.contacts.models import Person as Contact
+from apps.contacts.models import Contact
 from nilaya.users.models import User
 
 from apps.photos import people

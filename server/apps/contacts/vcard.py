@@ -313,7 +313,7 @@ def to_vcard(p, tags=(), groups=(), related=()):
             _esc(a.get(k, "")) for k in ("street", "city", "region", "postcode", "country")))
     if p.birthday:
         L.append("BDAY:" + (p.birthday.replace("-", "") if p.birthday_year else "--" + p.birthday[2:].replace("-", "")))
-    if p.anniversary:
+    if p.anniversary_on:
         L.append(f"ANNIVERSARY:{p.anniversary:%Y%m%d}")
     if p.notes:
         L.append(f"NOTE:{_esc(p.notes)}")

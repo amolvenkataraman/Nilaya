@@ -81,10 +81,10 @@ class ApiKeyTests(TestCase):
 
     def test_revoked_expired_and_inactive_keys_stop_working(self):
         key = ApiKey.objects.get()
-        key.expires_on = timezone.now() - datetime.timedelta(minutes=1)
+        key.expires_at = timezone.now() - datetime.timedelta(minutes=1)
         key.save()
         self.assertEqual(self.call("get", "/api/v3/tasks/overview", self.token).status_code, 401)
-        key.expires_on = None
+        key.expires_at = None
         key.save()
         self.client.force_login(self.user)
         self.assertEqual(self.client.delete(f"/api/v3/keys/{self.key_id}").status_code, 204)
@@ -97,7 +97,7 @@ class ApiKeyTests(TestCase):
         self.assertEqual(bad.status_code, 400)
         self.client.logout()
         self.call("get", "/api/v3/tasks/overview", self.token)
-        self.assertIsNotNone(ApiKey.objects.get().last_used_on)
+        self.assertIsNotNone(ApiKey.objects.get().last_used_at)
 
     def test_app_guides_follow_key_scopes(self):
         r = self.call("get", "/api/v3/tasks/guide.md", self.token)

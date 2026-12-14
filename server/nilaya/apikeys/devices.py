@@ -37,8 +37,8 @@ MAX_DEVICES = 25
 class DeviceOut(Schema):
     id: uuid.UUID
     name: str
-    created_on: datetime.datetime
-    last_used_on: Optional[datetime.datetime]
+    created_at: datetime.datetime
+    last_used_at: Optional[datetime.datetime]
     apps: list[str]
 
     @staticmethod

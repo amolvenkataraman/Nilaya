@@ -24,7 +24,7 @@ class NotificationOut(Schema):
     priority: int
     url: str
     read: bool
-    created_on: datetime.datetime
+    created_at: datetime.datetime
 
     @staticmethod
     def resolve_body(obj):
@@ -88,7 +88,7 @@ class TestOut(Schema):
 def inbox(request, unread_only: bool = False, limit: int = 20, before: Optional[datetime.datetime] = None,
           q: str = "", source: str = ""):
     from django.db.models import Q
-    qs = Notification.objects.filter(user=request.user).exclude(expires_on__lt=timezone.now())
+    qs = Notification.objects.filter(user=request.user).exclude(expires_at__lt=timezone.now())
     unread = qs.filter(read=False).count()
     if unread_only:
         qs = qs.filter(read=False)
@@ -97,14 +97,14 @@ def inbox(request, unread_only: bool = False, limit: int = 20, before: Optional[
     if source:
         qs = qs.filter(source__iexact=source)
     if before:
-        qs = qs.filter(created_on__lt=before)
+        qs = qs.filter(created_at__lt=before)
     return {"items": list(qs[: max(1, min(limit, 100))]), "unread": unread}
 
 
 @router.get("/unread-count", response=CountOut)
 def unread_count(request):
     return {"unread": Notification.objects.filter(user=request.user, read=False)
-            .exclude(expires_on__lt=timezone.now()).count()}
+            .exclude(expires_at__lt=timezone.now()).count()}
 
 
 @router.post("/read-all", response=CountOut, summary="Mark every notification read")
@@ -211,7 +211,7 @@ def test_channel(request, channel_id: uuid.UUID):
     channel = get_object_or_404(NotificationChannel, id=channel_id, user=request.user)
     sample = Notification(user=request.user, title="Test notification", source="Nilaya",
                           description="If you can read this, this channel works.", url="/notifications",
-                          priority=Priority.NORMAL, created_on=timezone.now())
+                          priority=Priority.NORMAL, created_at=timezone.now())
     try:
         send(channel, sample)
     except DeliveryError as exc:

@@ -21,7 +21,7 @@ router = Router(tags=["habits"])
 GUIDE_INTRO = """Track habits you want to build (or limit), one entry per habit per day.
 
 - **Days are the user's local calendar dates** (their profile time zone), as `YYYY-MM-DD`. "Today" and
-  `POST {id}/check` always use the user's date, not the server's. Any past day from `start_date` on can
+  `POST {id}/check` always use the user's date, not the server's. Any past day from `start_on` on can
   be logged or edited (backfill); future days can't (400).
 - **Kinds:** `yesno` (an entry's `value` is 1 = done, 0 = not) or `measurable` (an amount in `unit`,
   e.g. 8 glasses, 20 minutes, 5 km).
@@ -30,7 +30,7 @@ GUIDE_INTRO = """Track habits you want to build (or limit), one entry per habit 
   measurable, at_most, target 2, unit "coffees". `at_most` needs a measurable habit; an unlogged day
   counts as 0, so it's kept unless you log going over.
 - **Schedule:** `daily`, `weekdays` (bitmask, Monday = 1, Tuesday = 2, Wednesday = 4 ... Sunday = 64;
-  127 = every day) or `interval` (every `interval` days from `start_date`). Days off the schedule never
+  127 = every day) or `interval` (every `interval` days from `start_on`). Days off the schedule never
   break a streak; logging one anyway counts as a bonus.
 - **Skipping** (`skipped: true` on an entry) excuses a day: it neither counts nor breaks the streak. For
   week/month goals, skipped days scale the target down in proportion. Pausing a habit (`paused: true`)
@@ -78,8 +78,8 @@ class HabitOut(Schema):
     position: int
     archived: bool
     paused: bool
-    start_date: datetime.date
-    end_date: Optional[datetime.date]
+    start_on: datetime.date
+    end_on: Optional[datetime.date]
     kind: Kind
     unit: str
     goal: Goal
@@ -90,7 +90,7 @@ class HabitOut(Schema):
     interval: int
     reminder_time: Optional[datetime.time]
     reminder_days: int
-    created_on: datetime.datetime
+    created_at: datetime.datetime
 
 
 class HabitIn(Schema):
@@ -106,8 +106,8 @@ class HabitIn(Schema):
     schedule: Sched = "daily"
     weekdays: int = Field(127, ge=0, le=127)
     interval: int = Field(1, ge=1, le=365)
-    start_date: Optional[datetime.date] = None  # default: the user's today
-    end_date: Optional[datetime.date] = None
+    start_on: Optional[datetime.date] = None  # default: the user's today
+    end_on: Optional[datetime.date] = None
     reminder_time: Optional[datetime.time] = None
     reminder_days: int = Field(127, ge=0, le=127)
 
@@ -125,8 +125,8 @@ class HabitPatch(Schema):
     schedule: Optional[Sched] = None
     weekdays: Optional[int] = Field(None, ge=0, le=127)
     interval: Optional[int] = Field(None, ge=1, le=365)
-    start_date: Optional[datetime.date] = None
-    end_date: Optional[datetime.date] = None
+    start_on: Optional[datetime.date] = None
+    end_on: Optional[datetime.date] = None
     reminder_time: Optional[datetime.time] = None
     reminder_days: Optional[int] = Field(None, ge=0, le=127)
     archived: Optional[bool] = None
@@ -286,7 +286,7 @@ class SettingsIn(Schema):
 # ================================================================ helpers
 
 def _habit(user, habit_id):
-    return get_object_or_404(Habit, id=habit_id, user=user)
+    return get_object_or_404(Habit, id=habit_id, owner=user)
 
 
 def _validate(h):
@@ -301,9 +301,9 @@ def _validate(h):
             raise HttpError(400, f"Times per {h.period} must be a whole number of days")
     if h.schedule == "weekdays" and not h.weekdays:
         raise HttpError(400, "Pick at least one weekday")
-    if h.start_date < svc.MIN_START:
+    if h.start_on < svc.MIN_START:
         raise HttpError(400, f"The start date can't be before {svc.MIN_START.isoformat()}")
-    if h.end_date and h.end_date < h.start_date:
+    if h.end_on and h.end_on < h.start_on:
         raise HttpError(400, "The end date is before the start date")
 
 
@@ -325,18 +325,18 @@ def _rule(fn, *args, **kwargs):
 
 @router.get("/", response=list[HabitOut], summary="List habits in your order")
 def list_habits(request, include_archived: bool = False):
-    qs = Habit.objects.filter(user=request.user)
+    qs = Habit.objects.filter(owner=request.user)
     return list(qs if include_archived else qs.filter(archived=False))
 
 
 @router.post("/", response={201: HabitOut}, summary="Create a habit")
 def create_habit(request, payload: HabitIn):
     data = payload.dict()
-    data["start_date"] = data["start_date"] or svc.local_today(request.user)
-    h = Habit(user=request.user)
+    data["start_on"] = data["start_on"] or svc.local_today(request.user)
+    h = Habit(owner=request.user)
     _apply(h, data)
     _validate(h)
-    h.position = (Habit.objects.filter(user=request.user).aggregate(m=Max("position"))["m"] or 0) + 1
+    h.position = (Habit.objects.filter(owner=request.user).aggregate(m=Max("position"))["m"] or 0) + 1
     h.save()
     return 201, h
 
@@ -355,7 +355,7 @@ def overview(request):
 def list_entries(request, start: datetime.date, end: datetime.date, habit: Optional[uuid.UUID] = None):
     if end < start or (end - start).days > 400:
         raise HttpError(400, "Use a range of 0 to 400 days (start <= end)")
-    qs = Entry.objects.filter(habit__user=request.user, date__gte=start, date__lte=end)
+    qs = Entry.objects.filter(habit__owner=request.user, date__gte=start, date__lte=end)
     if habit:
         qs = qs.filter(habit_id=habit)
     return list(qs.order_by("date").values("habit_id", "date", "value", "note", "skipped"))
@@ -383,7 +383,7 @@ def delete_entry(request, habit_id: uuid.UUID, day: datetime.date):
 @router.post("/reorder", response={204: None}, summary="Set the order: every id you send, first to last")
 def reorder(request, payload: ReorderIn):
     ids = list(dict.fromkeys(payload.ids))
-    habits = {h.id: h for h in Habit.objects.filter(user=request.user, id__in=ids)}
+    habits = {h.id: h for h in Habit.objects.filter(owner=request.user, id__in=ids)}
     if len(habits) != len(ids):
         raise HttpError(404, "Habit not found")
     for n, hid in enumerate(ids):
@@ -416,7 +416,7 @@ def get_habit(request, habit_id: uuid.UUID):
 def update_habit(request, habit_id: uuid.UUID, payload: HabitPatch):
     h = _habit(request.user, habit_id)
     data = payload.dict(exclude_unset=True)
-    nullable = {"end_date", "reminder_time"}
+    nullable = {"end_on", "reminder_time"}
     data = {k: v for k, v in data.items() if v is not None or k in nullable}
     paused = data.pop("paused", None)
     with transaction.atomic():
@@ -432,7 +432,7 @@ def update_habit(request, habit_id: uuid.UUID, payload: HabitPatch):
 def archive_habit(request, habit_id: uuid.UUID, payload: Optional[ArchiveIn] = Body(None)):
     h = _habit(request.user, habit_id)
     h.archived = payload.archived if payload else True
-    h.save(update_fields=["archived", "updated_on"])
+    h.save(update_fields=["archived", "updated_at"])
     return h
 
 

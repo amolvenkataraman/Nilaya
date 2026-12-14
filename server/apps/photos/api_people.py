@@ -175,7 +175,7 @@ class PhotoPersonPatch(Schema):
 
 @router.patch("/people/{int:person_id}", response=PhotoPersonOut, summary="Name, link to a contact, hide or pick the cover")
 def update_person(request, person_id: int, payload: PhotoPersonPatch):
-    from apps.contacts.models import Person as Contact
+    from apps.contacts.models import Contact
     person = _mine(request, person_id)
     sent = payload.model_dump(exclude_unset=True)
     fields = []

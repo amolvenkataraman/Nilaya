@@ -51,8 +51,8 @@ def _num(x):
 def habit_reminders(now):
     due = []
     for h in Habit.objects.filter(reminder_time__isnull=False, archived=False, paused=False,
-                                  goal=Habit.Goal.AT_LEAST).select_related("user"):
-        day, live = _in_window(now, h.user, h.reminder_time)
+                                  goal=Habit.Goal.AT_LEAST).select_related("owner"):
+        day, live = _in_window(now, h.owner, h.reminder_time)
         if live and (h.reminder_days >> day.weekday()) & 1:
             due.append((h, day, f"habit:{h.pk}:{day.isoformat()}"))
     if not due:
@@ -66,7 +66,7 @@ def habit_reminders(now):
     sent = 0
     for h, day, key in due:
         row = service.today_row(h, entries[h.pk], day)
-        if not service.is_left(row) or not SentReminder.claim(h.user, key):  # a weekly habit logged today waits
+        if not service.is_left(row) or not SentReminder.claim(h.owner, key):  # a weekly habit logged today waits
             continue
         if h.kind == Habit.Kind.MEASURABLE or h.period != Habit.Period.DAY:
             what = h.unit or "times"
@@ -76,7 +76,7 @@ def habit_reminders(now):
             body = ""
         if row["streak"] >= 2:
             body = f"{body} Keep your {_unit(row['streak'], h.period)} going.".strip()
-        notify(h.user, f"Time for {h.name}", body, source="Habits", url=URL, priority=Priority.NORMAL,
+        notify(h.owner, f"Time for {h.name}", body, source="Habits", url=URL, priority=Priority.NORMAL,
                expires_in=dt.timedelta(days=1))
         sent += 1
     return sent

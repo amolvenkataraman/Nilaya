@@ -22,8 +22,8 @@ class FeedOut(Schema):
     id: uuid.UUID
     kind: Literal["calendar", "tasks"]
     name: str
-    created_on: datetime.datetime
-    last_fetched_on: Optional[datetime.datetime]
+    created_at: datetime.datetime
+    last_fetched_at: Optional[datetime.datetime]
     fetches: int
 
 

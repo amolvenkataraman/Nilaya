@@ -1,5 +1,5 @@
 """Reading places from uploaded files for POST /api/v3/places/import: GeoJSON (incl. Google Takeout
-"Saved Places.json") and KML. Pure parsing: each item is a dict ready for Location(**item), or None
+"Saved Places.json") and KML. Pure parsing: each item is a dict ready for Place(**item), or None
 when a feature has no usable point. Safe parsers only (expat with DTDs refused; no external entities)."""
 
 import datetime
@@ -11,10 +11,10 @@ from xml.parsers import expat
 
 from ninja.errors import HttpError
 
-from .models import Location
+from .models import Place
 
-CATEGORIES = dict(Location.CATEGORY_CHOICES)
-STATUSES = dict(Location.STATUS_CHOICES)
+CATEGORIES = dict(Place.CATEGORY_CHOICES)
+STATUSES = dict(Place.STATUS_CHOICES)
 MAX_IMPORT_FEATURES = 2000
 ALTITUDE_LIMIT = 999.999999  # the column is DECIMAL(9, 6)
 
@@ -67,7 +67,7 @@ def _item(name, lat, lon, alt=None, props=None):
         "status": props.get("status") if props.get("status") in STATUSES else "saved",
         "visited_on": visited_on,
         "rating": int(rating) if rating is not None and 1 <= rating <= 5 else None,
-        "address": _text(props.get("address"), 1000) or None,
+        "address": _text(props.get("address"), 1000) or "",
         "description": _text(props.get("description"), 5000),
         "notes": _text(props.get("notes"), 5000),
     }

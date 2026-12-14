@@ -15,16 +15,16 @@ from ninja.files import UploadedFile
 
 from . import importers, profiles
 from . import service as svc
-from .models import ContactSettings, Interaction, Person, Relationship, Tag
+from .models import Contact, ContactSettings, Interaction, Relationship, Tag
 
 router = Router(tags=["contacts"])
 
 GUIDE_INTRO = """A private personal CRM: each user's contacts are visible only to them.
 
-- **Person** (a contact, separate from site accounts; `username` optionally links one). Names, company/title,
+- **Contact** (separate from site accounts; `username` optionally links one as `account`). Names, company/title,
   labelled multi-values (`emails`, `phones`, `addresses`), `links`, `custom_fields` (key/value), `tags`
   and `groups` (both plain name lists), `favorite`, `how_met`, `notes` (plain text).
-- **Birthday** is `YYYY-MM-DD`, or `--MM-DD` when the year is unknown. `anniversary` is a full date.
+- **Birthday** is `YYYY-MM-DD`, or `--MM-DD` when the year is unknown. `anniversary_on` is a full date.
 - **Profiles** are `{network: handle}`. Send a handle, `@handle` or a profile URL; it's stored as the canonical
   handle and `profile_links` gives the URL we build ourselves (website/blog store a full http(s) URL).
   `GET meta` lists the networks: GitHub, GitLab, LinkedIn (`in/slug`), Stack Overflow, Hacker News, X,
@@ -97,7 +97,7 @@ class UserBrief(Schema):
         return o.get_full_name() or o.username
 
 
-class PersonBrief(Schema):
+class ContactBrief(Schema):
     id: uuid.UUID
     name: str
     first_name: str
@@ -116,7 +116,7 @@ class PersonBrief(Schema):
     keep_in_touch_days: Optional[int]
     next_due: Optional[datetime.date]
     overdue: bool
-    created_on: datetime.datetime
+    created_at: datetime.datetime
 
     @staticmethod
     def resolve_email(o): return o.emails[0]["value"] if o.emails else ""
@@ -134,7 +134,7 @@ class PersonBrief(Schema):
     def resolve_overdue(o): return bool(o.next_due and o.next_due <= timezone.localdate())
 
 
-class PersonOut(PersonBrief):
+class ContactOut(ContactBrief):
     prefix: str
     middle_name: str
     suffix: str
@@ -147,25 +147,25 @@ class PersonOut(PersonBrief):
     profiles: dict[str, str]
     links: list[Link]
     custom_fields: list[CustomField]
-    anniversary: Optional[datetime.date]
+    anniversary_on: Optional[datetime.date]
     how_met: str
     notes: str
     sources: list[str]
-    linked_user: Optional[UserBrief]
-    updated_on: datetime.datetime
+    account: Optional[UserBrief]
+    updated_at: datetime.datetime
 
     @staticmethod
-    def resolve_linked_user(o): return o.user
+    def resolve_account(o): return o.account
 
 
 class InteractionOut(Schema):
     id: uuid.UUID
-    person_id: uuid.UUID
+    contact_id: uuid.UUID
     kind: str
     date: datetime.date
     summary: str
     notes: str
-    created_on: datetime.datetime
+    created_at: datetime.datetime
 
 
 class RelationshipOut(Schema):
@@ -178,7 +178,7 @@ class RelationshipOut(Schema):
     def resolve_other_name(o): return o.other.name
 
 
-class PersonDetail(PersonOut):
+class ContactDetail(ContactOut):
     interactions: list[InteractionOut]
     relationships: list[RelationshipOut]
 
@@ -188,7 +188,7 @@ class PersonDetail(PersonOut):
     def resolve_relationships(o): return list(o.relationships.select_related("other"))
 
 
-class PersonIn(Schema):
+class ContactIn(Schema):
     prefix: str = Field("", max_length=32)
     first_name: str = Field("", max_length=128)
     middle_name: str = Field("", max_length=128)
@@ -206,7 +206,7 @@ class PersonIn(Schema):
     links: list[Link] = []
     custom_fields: list[CustomField] = []
     birthday: str = Field("", max_length=10, description="YYYY-MM-DD, or --MM-DD without a year")
-    anniversary: Optional[datetime.date] = None
+    anniversary_on: Optional[datetime.date] = None
     how_met: str = Field("", max_length=20000)
     notes: str = Field("", max_length=20000)
     tags: list[str] = []
@@ -216,8 +216,8 @@ class PersonIn(Schema):
     username: str = Field("", max_length=150, description="Link to this site account (blank to unlink)")
 
 
-class PersonPage(Schema):
-    items: list[PersonBrief]
+class ContactPage(Schema):
+    items: list[ContactBrief]
     total: int
 
 
@@ -241,7 +241,7 @@ class RelationshipIn(Schema):
 
 
 class TagOut(Schema):
-    id: int
+    id: uuid.UUID
     kind: str
     name: str
     count: int = 0
@@ -287,8 +287,8 @@ class CommitOut(Schema):
 
 
 class DuplicateOut(Schema):
-    a: PersonOut
-    b: PersonOut
+    a: ContactOut
+    b: ContactOut
     reasons: list[str]
 
 
@@ -348,11 +348,11 @@ class SettingsPatch(Schema):
 # ================================================================ helpers
 
 def _people(user):
-    return Person.objects.filter(owner=user)
+    return Contact.objects.filter(owner=user)
 
 
-def _person(user, person_id):
-    return get_object_or_404(_people(user).select_related("user").prefetch_related("tags"), id=person_id)
+def _contact(user, contact_id):
+    return get_object_or_404(_people(user).select_related("account").prefetch_related("tags"), id=contact_id)
 
 
 def _brief_qs(user):
@@ -361,17 +361,17 @@ def _brief_qs(user):
             .prefetch_related("tags"))
 
 
-def _save(person, payload, partial):
+def _save(contact, payload, partial):
     data = payload.dict(exclude_unset=partial)
     data = {**data, **{k: [x if isinstance(x, dict) else x.dict() for x in data[k]]
                        for k in ("emails", "phones", "addresses", "links", "custom_fields") if k in data}}
     cleaned = _bad(svc.clean, data)
     if not partial or any(k in cleaned for k in ("first_name", "last_name", "display_name", "nickname", "company", "emails", "phones")):
-        probe = Person(**{k: cleaned.get(k, getattr(person, k)) for k in
+        probe = Contact(**{k: cleaned.get(k, getattr(contact, k)) for k in
                           ("first_name", "last_name", "display_name", "nickname", "company", "emails", "phones")})
         if not svc.has_identity(probe):
             raise HttpError(400, "Give the contact a name, company, email or phone")
-    return svc.apply(person, cleaned, source=None if partial else "manual")
+    return svc.apply(contact, cleaned, source=None if partial else "manual")
 
 
 def meta():
@@ -431,7 +431,7 @@ def stats(request):
     overdue = qs.filter(next_due__lte=today).order_by("next_due")
     counts = qs.aggregate(total=Count("id"), favorites=Count("id", filter=Q(favorite=True)),
                           kit=Count("id", filter=Q(keep_in_touch_days__isnull=False)),
-                          recent=Count("id", filter=Q(created_on__gte=timezone.now() - datetime.timedelta(days=30))),
+                          recent=Count("id", filter=Q(created_at__gte=timezone.now() - datetime.timedelta(days=30))),
                           bmonth=Count("id", filter=Q(birthday_month=today.month)))
     sources = {}
     for s in qs.values_list("sources", flat=True):
@@ -445,8 +445,8 @@ def stats(request):
             "tags": _tags(request.user), "sources": sources}
 
 
-@router.get("/", response=PersonPage, summary="List and search contacts (filters combine)")
-def list_people(request, q: str = "", filter: Literal["", "all", "favorites", "overdue", "kit", "recent", "birthdays"] = "",
+@router.get("/", response=ContactPage, summary="List and search contacts (filters combine)")
+def list_contacts(request, q: str = "", filter: Literal["", "all", "favorites", "overdue", "kit", "recent", "birthdays"] = "",
                 tag: str = "", group: str = "", sort: Literal["name", "recent", "last_contacted", "due"] = "name",
                 limit: int = 200, offset: int = 0):
     today = timezone.localdate()
@@ -466,7 +466,7 @@ def list_people(request, q: str = "", filter: Literal["", "all", "favorites", "o
     elif filter == "kit":
         qs, sort = qs.filter(keep_in_touch_days__isnull=False), "due"
     elif filter == "recent":
-        qs, sort = qs.filter(created_on__gte=timezone.now() - datetime.timedelta(days=30)), "recent"
+        qs, sort = qs.filter(created_at__gte=timezone.now() - datetime.timedelta(days=30)), "recent"
     elif filter == "birthdays":
         qs = qs.filter(birthday_month=today.month).order_by("birthday_day", "sort_name")
     if tag:
@@ -474,44 +474,45 @@ def list_people(request, q: str = "", filter: Literal["", "all", "favorites", "o
     if group:
         qs = qs.filter(tags__kind=Tag.GROUP, tags__name__iexact=group)
     if filter != "birthdays":
-        qs = qs.order_by(*{"name": ["sort_name"], "recent": ["-created_on"], "due": ["next_due", "sort_name"],
+        qs = qs.order_by(*{"name": ["sort_name"], "recent": ["-created_at"], "due": ["next_due", "sort_name"],
                            "last_contacted": ["-last_contacted", "sort_name"]}[sort])
     total = qs.count()
     return {"items": list(qs[offset:offset + limit]), "total": total}
 
 
-@router.post("/", response={201: PersonDetail})
-def create_person(request, payload: PersonIn):
-    p = _save(Person(owner=request.user), payload, partial=False)
-    return 201, _person(request.user, p.id)
+@router.post("/", response={201: ContactDetail})
+def create_contact(request, payload: ContactIn):
+    p = _save(Contact(owner=request.user), payload, partial=False)
+    return 201, _contact(request.user, p.id)
 
 
-@router.get("/{uuid:person_id}", response=PersonDetail)
-def get_person(request, person_id: uuid.UUID):
-    return _person(request.user, person_id)
+@router.get("/{uuid:contact_id}", response=ContactDetail)
+def get_contact(request, contact_id: uuid.UUID):
+    return _contact(request.user, contact_id)
 
 
-@router.patch("/{uuid:person_id}", response=PersonDetail)
-def update_person(request, person_id: uuid.UUID, payload: PersonIn):
-    _save(_person(request.user, person_id), payload, partial=True)
-    return _person(request.user, person_id)
+@router.patch("/{uuid:contact_id}", response=ContactDetail)
+def update_contact(request, contact_id: uuid.UUID, payload: ContactIn):
+    _save(_contact(request.user, contact_id), payload, partial=True)
+    return _contact(request.user, contact_id)
 
 
-@router.delete("/{uuid:person_id}", response={204: None})
-def delete_person(request, person_id: uuid.UUID):
-    _person(request.user, person_id).delete()
+@router.delete("/{uuid:contact_id}", response={204: None})
+def delete_contact(request, contact_id: uuid.UUID):
+    get_object_or_404(_people(request.user).only("id"), id=contact_id)
+    svc.delete(request.user, _people(request.user).filter(id=contact_id))
     return 204, None
 
 
 @router.post("/bulk-delete", response={204: None}, summary="Delete several contacts by id")
 def bulk_delete(request, payload: IdsIn):
-    _people(request.user).filter(id__in=payload.ids[:5000]).delete()
+    svc.delete(request.user, _people(request.user).filter(id__in=payload.ids[:5000]))
     return 204, None
 
 
-@router.get("/{uuid:person_id}/avatar", summary="The uploaded photo (JPEG)")
-def get_avatar(request, person_id: uuid.UUID):
-    p = get_object_or_404(_people(request.user).only("id", "avatar"), id=person_id)
+@router.get("/{uuid:contact_id}/avatar", summary="The uploaded photo (JPEG)")
+def get_avatar(request, contact_id: uuid.UUID):
+    p = get_object_or_404(_people(request.user).only("id", "avatar"), id=contact_id)
     if not p.avatar:
         raise HttpError(404, "No photo")
     r = HttpResponse(bytes(p.avatar), content_type="image/jpeg")
@@ -520,9 +521,9 @@ def get_avatar(request, person_id: uuid.UUID):
     return r
 
 
-@router.post("/{uuid:person_id}/avatar", response=PersonDetail, summary="Upload a photo (JPEG/PNG/GIF/WebP, max 2 MB)")
-def set_avatar(request, person_id: uuid.UUID, file: File[UploadedFile]):
-    p = _person(request.user, person_id)
+@router.post("/{uuid:contact_id}/avatar", response=ContactDetail, summary="Upload a photo (JPEG/PNG/GIF/WebP, max 2 MB)")
+def set_avatar(request, contact_id: uuid.UUID, file: File[UploadedFile]):
+    p = _contact(request.user, contact_id)
     if file.size > 2_000_000:
         raise HttpError(400, "Photos can be up to 2 MB")
     img = svc.sanitize_photo(file.read())
@@ -530,32 +531,32 @@ def set_avatar(request, person_id: uuid.UUID, file: File[UploadedFile]):
         raise HttpError(400, "That isn't a JPEG, PNG, GIF or WebP image")
     p.avatar = img
     p.save(update_fields=["avatar"])
-    return _person(request.user, person_id)
+    return _contact(request.user, contact_id)
 
 
-@router.delete("/{uuid:person_id}/avatar", response=PersonDetail)
-def delete_avatar(request, person_id: uuid.UUID):
-    p = _person(request.user, person_id)
+@router.delete("/{uuid:contact_id}/avatar", response=ContactDetail)
+def delete_avatar(request, contact_id: uuid.UUID):
+    p = _contact(request.user, contact_id)
     p.avatar = None
     p.save(update_fields=["avatar"])
-    return _person(request.user, person_id)
+    return _contact(request.user, contact_id)
 
 
 # ================================================================ interactions
 
 def _interaction(user, iid):
-    return get_object_or_404(Interaction.objects.select_related("person"), id=iid, person__owner=user)
+    return get_object_or_404(Interaction.objects.select_related("contact"), id=iid, contact__owner=user)
 
 
-@router.get("/{uuid:person_id}/interactions", response=list[InteractionOut])
-def list_interactions(request, person_id: uuid.UUID):
-    return list(_person(request.user, person_id).interactions.all())
+@router.get("/{uuid:contact_id}/interactions", response=list[InteractionOut])
+def list_interactions(request, contact_id: uuid.UUID):
+    return list(_contact(request.user, contact_id).interactions.all())
 
 
-@router.post("/{uuid:person_id}/interactions", response={201: InteractionOut}, summary="Log a call, meeting, message, email or note")
-def add_interaction(request, person_id: uuid.UUID, payload: InteractionIn):
-    p = _person(request.user, person_id)
-    i = Interaction.objects.create(person=p, kind=payload.kind, date=payload.date or timezone.localdate(),
+@router.post("/{uuid:contact_id}/interactions", response={201: InteractionOut}, summary="Log a call, meeting, message, email or note")
+def add_interaction(request, contact_id: uuid.UUID, payload: InteractionIn):
+    p = _contact(request.user, contact_id)
+    i = Interaction.objects.create(contact=p, kind=payload.kind, date=payload.date or timezone.localdate(),
                                    summary=payload.summary.strip(), notes=payload.notes.strip())
     p.refresh_last_contacted()
     return 201, i
@@ -568,26 +569,26 @@ def update_interaction(request, interaction_id: uuid.UUID, payload: InteractionP
         if v is not None:
             setattr(i, k, v.strip() if isinstance(v, str) else v)
     i.save()
-    i.person.refresh_last_contacted()
+    i.contact.refresh_last_contacted()
     return i
 
 
 @router.delete("/interactions/{uuid:interaction_id}", response={204: None})
 def delete_interaction(request, interaction_id: uuid.UUID):
     i = _interaction(request.user, interaction_id)
-    person = i.person
+    contact = i.contact
     i.delete()
-    person.refresh_last_contacted()
+    contact.refresh_last_contacted()
     return 204, None
 
 
 # ================================================================ relationships
 
-@router.post("/{uuid:person_id}/relationships", response={201: RelationshipOut},
+@router.post("/{uuid:contact_id}/relationships", response={201: RelationshipOut},
              summary="Relate two contacts: other is `kind` to this person (the inverse is added too)")
-def add_relationship(request, person_id: uuid.UUID, payload: RelationshipIn):
-    p = _person(request.user, person_id)
-    other = _person(request.user, payload.other_id)
+def add_relationship(request, contact_id: uuid.UUID, payload: RelationshipIn):
+    p = _contact(request.user, contact_id)
+    other = _contact(request.user, payload.other_id)
     if payload.kind not in Relationship.INVERSE:
         raise HttpError(400, "Unknown relationship kind")
     if other.id == p.id:
@@ -598,14 +599,14 @@ def add_relationship(request, person_id: uuid.UUID, payload: RelationshipIn):
 
 @router.delete("/relationships/{int:rel_id}", response={204: None})
 def delete_relationship(request, rel_id: int):
-    svc.unrelate(get_object_or_404(Relationship, id=rel_id, person__owner=request.user))
+    svc.unrelate(get_object_or_404(Relationship, id=rel_id, contact__owner=request.user))
     return 204, None
 
 
 # ================================================================ tags & groups
 
 def _tags(user):
-    return list(Tag.objects.filter(owner=user).annotate(count=Count("people")).filter(count__gt=0)
+    return list(Tag.objects.filter(owner=user).annotate(count=Count("contacts")).filter(count__gt=0)
                 .order_by("kind", "name").values("id", "kind", "name", "count"))
 
 
@@ -625,8 +626,8 @@ def overview(request):
     return {"meta": meta(), "tags": _tags(request.user), "stats": stats(request)}
 
 
-@router.patch("/tags/{int:tag_id}", response=TagOut, summary="Rename a tag or group")
-def rename_tag(request, tag_id: int, payload: TagPatch):
+@router.patch("/tags/{uuid:tag_id}", response=TagOut, summary="Rename a tag or group")
+def rename_tag(request, tag_id: uuid.UUID, payload: TagPatch):
     t = get_object_or_404(Tag, id=tag_id, owner=request.user)
     name = payload.name.strip()
     if not name:
@@ -635,11 +636,11 @@ def rename_tag(request, tag_id: int, payload: TagPatch):
         raise HttpError(400, "That name is already in use")
     t.name = name
     t.save(update_fields=["name"])
-    return {"id": t.id, "kind": t.kind, "name": t.name, "count": t.people.count()}
+    return {"id": t.id, "kind": t.kind, "name": t.name, "count": t.contacts.count()}
 
 
-@router.delete("/tags/{int:tag_id}", response={204: None}, summary="Delete a tag or group (contacts stay)")
-def delete_tag(request, tag_id: int):
+@router.delete("/tags/{uuid:tag_id}", response={204: None}, summary="Delete a tag or group (contacts stay)")
+def delete_tag(request, tag_id: uuid.UUID):
     get_object_or_404(Tag, id=tag_id, owner=request.user).delete()
     return 204, None
 
@@ -706,23 +707,23 @@ def export(request, format: Literal["vcf", "csv"] = "vcf", ids: str = ""):
 def list_duplicates(request):
     pairs = svc.duplicates(request.user)
     ids = {i for a, b, _ in pairs for i in (a, b)}
-    people = {p.id: p for p in _people(request.user).filter(id__in=ids).select_related("user").prefetch_related("tags")}
+    people = {p.id: p for p in _people(request.user).filter(id__in=ids).select_related("account").prefetch_related("tags")}
     return [{"a": people[a], "b": people[b], "reasons": r} for a, b, r in pairs]
 
 
 @router.post("/duplicates/dismiss", response={204: None}, summary="Mark a suggested pair as different people")
 def dismiss_duplicate(request, payload: DismissIn):
-    svc.dismiss(request.user, _person(request.user, payload.a_id), _person(request.user, payload.b_id))
+    svc.dismiss(_contact(request.user, payload.a_id), _contact(request.user, payload.b_id))
     return 204, None
 
 
-@router.post("/merge", response=PersonDetail, summary="Merge other into keep, choosing field by field")
+@router.post("/merge", response=ContactDetail, summary="Merge other into keep, choosing field by field")
 def merge(request, payload: MergeIn):
-    keep, other = _person(request.user, payload.keep_id), _person(request.user, payload.other_id)
+    keep, other = _contact(request.user, payload.keep_id), _contact(request.user, payload.other_id)
     if keep.id == other.id:
         raise HttpError(400, "Pick two different contacts")
     svc.merge(keep, other, payload.fields)
-    return _person(request.user, keep.id)
+    return _contact(request.user, keep.id)
 
 
 # ================================================================ settings

@@ -434,7 +434,7 @@ class ReminderTests(TestCase):
         self.t.assignees.add(self.owner)  # the creator assigned too: still one reminder
         self.assertEqual(send_due_reminders(), 2)
         self.assertEqual(self.sent_to(), ["rex", "sid"])
-        self.assertTrue(all(Notification.objects.values_list("expires_on", flat=True)))  # stale once it's due
+        self.assertTrue(all(Notification.objects.values_list("expires_at", flat=True)))  # stale once it's due
         self.assertEqual(send_due_reminders(), 0)  # claimed: never twice
         self.r.sent_at = None
         self.r.save()

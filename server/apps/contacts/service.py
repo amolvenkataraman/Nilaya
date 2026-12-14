@@ -1,9 +1,9 @@
 """Contacts domain logic shared by the API, importers and reminders.
 
 - clean(data): strict validation of API input (raises ValueError with a readable message)
-- apply(person, cleaned): write cleaned fields, tags and groups
+- apply(contact, cleaned): write cleaned fields, tags and groups
 - plan_import / commit_import: preview counts and the actual import, with dedupe (rules in matching.py)
-- duplicates(owner) / merge(keep, other, choices)
+- duplicates(owner) / merge(keep, other, choices) / delete(owner, qs); merge and delete send nilaya.sdk.signals
 - export_vcf / export_csv, sanitize_photo
 Every function takes an owner or an owner-scoped object; nothing crosses users.
 """
@@ -18,19 +18,20 @@ import uuid
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 
+from nilaya.sdk.signals import contact_deleted, contacts_merged
 from nilaya.users.models import User
 
 from . import matching as M
 from . import profiles
 from . import records as R
-from .models import DismissedDuplicate, Interaction, Person, Relationship, Tag
+from .models import Contact, DismissedDuplicate, Interaction, Relationship, Tag
 from .vcard import to_vcard
 
 SCALARS = ["prefix", "first_name", "middle_name", "last_name", "suffix", "nickname", "display_name",
            "company", "title", "department"]
 LONG_TEXT = ["how_met", "notes"]
 LISTS = {"emails": "value", "phones": "phone", "addresses": None, "links": "url", "custom_fields": None}
-MERGE_FIELDS = SCALARS + LONG_TEXT + ["birthday", "anniversary", "keep_in_touch_days", "user", "avatar"]
+MERGE_FIELDS = SCALARS + LONG_TEXT + ["birthday", "anniversary_on", "keep_in_touch_days", "account", "avatar"]
 # What Person.name reads: load these (with .only()) wherever a list shows names, so no row loads a deferred field.
 NAME_FIELDS = ("id", "first_name", "middle_name", "last_name", "display_name", "nickname", "company", "emails")
 BIRTHDAY_FIELDS = ("birthday_year", "birthday_month", "birthday_day")  # with NAME_FIELDS where birthdays and ages show
@@ -55,7 +56,7 @@ def _birthday(v):
 
 
 def clean(data):
-    """Validate and normalise PersonIn fields that are present in `data`."""
+    """Validate and normalise ContactIn fields that are present in `data`."""
     out = {}
     for k in SCALARS:
         if k in data:
@@ -107,8 +108,8 @@ def clean(data):
             raise ValueError(f"At most {_cap(k)} {k.replace('_', ' ')} per contact")
     if "birthday" in data:
         out["birthday_year"], out["birthday_month"], out["birthday_day"] = _birthday(data["birthday"])
-    if "anniversary" in data:
-        out["anniversary"] = data["anniversary"]
+    if "anniversary_on" in data:
+        out["anniversary_on"] = data["anniversary_on"]
     for k in ("favorite", "keep_in_touch_days"):
         if k in data:
             out[k] = data[k]
@@ -118,10 +119,10 @@ def clean(data):
         out["groups"] = _names(data["groups"])
     if "username" in data:
         name = (data["username"] or "").strip()
-        out["user"] = None
+        out["account"] = None
         if name:
-            out["user"] = User.objects.filter(username=name).first()
-            if out["user"] is None:
+            out["account"] = User.objects.filter(username=name).first()
+            if out["account"] is None:
                 raise ValueError("No account with that username")
     return out
 
@@ -136,18 +137,18 @@ def _names(values):
     return out[:50]
 
 
-def apply(person, cleaned, *, source=None):
+def apply(contact, cleaned, *, source=None):
     tags, groups = cleaned.pop("tags", None), cleaned.pop("groups", None)
     for k, v in cleaned.items():
-        setattr(person, k, v)
-    if source and source not in person.sources:
-        person.sources = [*person.sources, source]
-    person.save()
+        setattr(contact, k, v)
+    if source and source not in contact.sources:
+        contact.sources = [*contact.sources, source]
+    contact.save()
     if tags is not None:
-        set_tags(person, Tag.TAG, tags)
+        set_tags(contact, Tag.TAG, tags)
     if groups is not None:
-        set_tags(person, Tag.GROUP, groups)
-    return person
+        set_tags(contact, Tag.GROUP, groups)
+    return contact
 
 
 def _tag_objs(owner, kind, names, cache=None):
@@ -163,19 +164,19 @@ def _tag_objs(owner, kind, names, cache=None):
     return [cache[(kind, k)] for k in want]
 
 
-def set_tags(person, kind, names):
-    keep = person.tags.exclude(kind=kind)
-    person.tags.set([*keep, *_tag_objs(person.owner, kind, names)])
+def set_tags(contact, kind, names):
+    keep = contact.tags.exclude(kind=kind)
+    contact.tags.set([*keep, *_tag_objs(contact.owner, kind, names)])
 
 
-def tag_names(person):
-    tags = list(person.tags.all())
+def tag_names(contact):
+    tags = list(contact.tags.all())
     return ([t.name for t in tags if t.kind == Tag.TAG], [t.name for t in tags if t.kind == Tag.GROUP])
 
 
-def has_identity(person):
-    return any(getattr(person, k) for k in ("first_name", "last_name", "display_name", "nickname", "company")) \
-        or person.emails or person.phones
+def has_identity(contact):
+    return any(getattr(contact, k) for k in ("first_name", "last_name", "display_name", "nickname", "company")) \
+        or contact.emails or contact.phones
 
 
 # ------------------------------------------------------------------ matching / merging records
@@ -215,45 +216,45 @@ def merge_record(into, rec):
             into[k] = v
 
 
-def fill_from_record(person, rec, tagset=frozenset()):
+def fill_from_record(contact, rec, tagset=frozenset()):
     """Fill blanks and union multi-values from an import record. Returns (changed, tags_to_add, groups_to_add)."""
     changed = False
     for k in SCALARS + LONG_TEXT:
         v = rec.get(k)
         if not v:
             continue
-        cur = getattr(person, k)
+        cur = getattr(contact, k)
         if not cur:
-            setattr(person, k, v[:R.TEXT_MAX] if k in SCALARS else v)
+            setattr(contact, k, v[:R.TEXT_MAX] if k in SCALARS else v)
             changed = True
         elif k in LONG_TEXT and v not in cur:
-            setattr(person, k, f"{cur}\n\n{v}"[:R.NOTES_MAX])
+            setattr(contact, k, f"{cur}\n\n{v}"[:R.NOTES_MAX])
             changed = True
     for k, key in LISTS.items():
-        merged = _union(getattr(person, k), rec.get(k, []), key, _cap(k))
-        if len(merged) != len(getattr(person, k)):
-            setattr(person, k, merged)
+        merged = _union(getattr(contact, k), rec.get(k, []), key, _cap(k))
+        if len(merged) != len(getattr(contact, k)):
+            setattr(contact, k, merged)
             changed = True
-    profs = {**rec.get("profiles", {}), **person.profiles}
-    if profs != person.profiles:
-        person.profiles = profs
+    profs = {**rec.get("profiles", {}), **contact.profiles}
+    if profs != contact.profiles:
+        contact.profiles = profs
         changed = True
     b = rec.get("birthday")
-    if b and not person.birthday_month:
-        person.birthday_year, person.birthday_month, person.birthday_day = _birthday(b)
+    if b and not contact.birthday_month:
+        contact.birthday_year, contact.birthday_month, contact.birthday_day = _birthday(b)
         changed = True
-    if rec.get("anniversary") and not person.anniversary:
-        person.anniversary = datetime.date.fromisoformat(rec["anniversary"])
+    if rec.get("anniversary") and not contact.anniversary_on:
+        contact.anniversary_on = datetime.date.fromisoformat(rec["anniversary"])
         changed = True
-    if rec.get("favorite") and not person.favorite:
-        person.favorite = changed = True
-    if rec.get("keep_in_touch_days") and not person.keep_in_touch_days:
-        person.keep_in_touch_days = rec["keep_in_touch_days"]
+    if rec.get("favorite") and not contact.favorite:
+        contact.favorite = changed = True
+    if rec.get("keep_in_touch_days") and not contact.keep_in_touch_days:
+        contact.keep_in_touch_days = rec["keep_in_touch_days"]
         changed = True
-    if rec.get("photo") and not person.avatar:
+    if rec.get("photo") and not contact.avatar:
         photo = sanitize_photo(rec["photo"])
         if photo:
-            person.avatar = photo
+            contact.avatar = photo
             changed = True
     tags = [t for t in rec.get("tags", []) if (Tag.TAG, t.lower()) not in tagset]
     groups = [g for g in rec.get("groups", []) if (Tag.GROUP, g.lower()) not in tagset]
@@ -284,9 +285,9 @@ def _holders(keysets):
     return out
 
 
-def _fills(person, rec, tagset):
+def _fills(contact, rec, tagset):
     """Whether merging `rec` into `person` would change anything (on copies: nothing is written)."""
-    p = copy.copy(person)
+    p = copy.copy(contact)
     for k in list(LISTS) + ["profiles"]:
         setattr(p, k, copy.deepcopy(getattr(p, k)))
     return fill_from_record(p, {k: v for k, v in rec.items() if k != "photo"}, tagset)[0]
@@ -298,12 +299,12 @@ def plan_import(owner, parsed, mode="merge", accept=frozenset()):
     grouping depends on the address book too, so an index into the entries could name another row by the time
     the import is committed. A possible duplicate imports as a new contact unless its row id is in `accept`, which
     merges it like a sure match."""
-    people = list(Person.objects.filter(owner=owner).defer("avatar", "search").order_by("id"))
+    people = list(Contact.objects.filter(owner=owner).defer("avatar", "search").order_by("id"))
     pkeys = [M.keys(p.emails, p.phones, p.profiles) for p in people]
     pnames = [M.name_of(p) for p in people]
     tagsets = {}
-    for pid, kind, name in Person.tags.through.objects.filter(person__owner=owner).values_list(
-            "person_id", "tag__kind", "tag__name"):
+    for pid, kind, name in Contact.tags.through.objects.filter(contact__owner=owner).values_list(
+            "contact_id", "tag__kind", "tag__name"):
         tagsets.setdefault(pid, set()).add((kind, name.lower()))
     rnames = [M.name_of(r) for r in parsed.records]
     raw = [M.keys(r["emails"], r["phones"], r["profiles"]) for r in parsed.records]
@@ -351,8 +352,8 @@ def plan_import(owner, parsed, mode="merge", accept=frozenset()):
     return {"entries": entries, "tagsets": tagsets, "total": len(parsed.records), "sample": sample, **counts}
 
 
-def _new_person(owner, rec, source):
-    p = Person(owner=owner, sources=[source])
+def _new_contact(owner, rec, source):
+    p = Contact(owner=owner, sources=[source])
     for k in SCALARS + LONG_TEXT:
         if rec.get(k):
             setattr(p, k, rec[k])
@@ -361,7 +362,7 @@ def _new_person(owner, rec, source):
     if rec.get("birthday"):
         p.birthday_year, p.birthday_month, p.birthday_day = _birthday(rec["birthday"])
     if rec.get("anniversary"):
-        p.anniversary = datetime.date.fromisoformat(rec["anniversary"])
+        p.anniversary_on = datetime.date.fromisoformat(rec["anniversary"])
     p.favorite = bool(rec.get("favorite"))
     p.keep_in_touch_days = rec.get("keep_in_touch_days")
     if rec.get("photo"):
@@ -374,12 +375,12 @@ def _new_person(owner, rec, source):
 def commit_import(owner, parsed, mode="merge", accept=frozenset()):
     plan = plan_import(owner, parsed, mode, accept)
     source = parsed.format
-    cache, through = {}, Person.tags.through
+    cache, through = {}, Contact.tags.through
     links, uid_map, created, updated = [], {}, [], 0
     for e in plan["entries"]:
         rec = e["rec"]
         if e["status"] in ("new", "possible"):
-            p = _new_person(owner, rec, source)
+            p = _new_contact(owner, rec, source)
             created.append(p)
             tags, groups = rec.get("tags", []), rec.get("groups", [])
         elif e["status"] == "update":
@@ -395,11 +396,11 @@ def commit_import(owner, parsed, mode="merge", accept=frozenset()):
         if rec.get("uid"):
             uid_map[rec["uid"].lower()] = p.id
         for t in _tag_objs(owner, Tag.TAG, tags, cache) + _tag_objs(owner, Tag.GROUP, groups, cache):
-            links.append(through(person_id=p.id, tag_id=t.id))
+            links.append(through(contact_id=p.id, tag_id=t.id))
         for kind, ref in rec.get("related", []):
             e.setdefault("rel", []).append((kind, ref))
         e["person_id"] = p.id
-    Person.objects.bulk_create(created, batch_size=500)
+    Contact.objects.bulk_create(created, batch_size=500)
     through.objects.bulk_create(links, batch_size=1000, ignore_conflicts=True)
     _link_related(owner, plan["entries"], uid_map)
     return {"format": source, "total": plan["total"], "created": len(created), "updated": updated,
@@ -416,28 +417,28 @@ def _link_related(owner, entries, uid_map):
             other = uid_map.get(ref)
             if other is None:
                 m = re.fullmatch(r"urn:uuid:([0-9a-f-]{36})", ref)
-                if m and Person.objects.filter(owner=owner, id=m.group(1)).exists():
+                if m and Contact.objects.filter(owner=owner, id=m.group(1)).exists():
                     other = uuid.UUID(m.group(1))
             if other and other != e["person_id"]:
-                relate(Person(id=e["person_id"]), Person(id=other), kind)
+                relate(Contact(id=e["person_id"]), Contact(id=other), kind)
 
 
 # ------------------------------------------------------------------ relationships
 
-def relate(person, other, kind):
+def relate(contact, other, kind):
     inverse = Relationship.INVERSE[kind]
     try:
         with transaction.atomic():
-            fwd, _ = Relationship.objects.get_or_create(person_id=person.id, other_id=other.id, kind=kind)
-            Relationship.objects.get_or_create(person_id=other.id, other_id=person.id, kind=inverse)
+            fwd, _ = Relationship.objects.get_or_create(contact_id=contact.id, other_id=other.id, kind=kind)
+            Relationship.objects.get_or_create(contact_id=other.id, other_id=contact.id, kind=inverse)
     except IntegrityError:
-        fwd = Relationship.objects.get(person_id=person.id, other_id=other.id, kind=kind)
+        fwd = Relationship.objects.get(contact_id=contact.id, other_id=other.id, kind=kind)
     return fwd
 
 
 def unrelate(rel):
     Relationship.objects.filter(
-        Q(id=rel.id) | Q(person_id=rel.other_id, other_id=rel.person_id, kind=Relationship.INVERSE.get(rel.kind, rel.kind))
+        Q(id=rel.id) | Q(contact_id=rel.other_id, other_id=rel.contact_id, kind=Relationship.INVERSE.get(rel.kind, rel.kind))
     ).delete()
 
 
@@ -446,14 +447,14 @@ def unrelate(rel):
 def duplicates(owner, limit=100):
     groups = {}
     people = {}
-    for p in Person.objects.filter(owner=owner).only(*NAME_FIELDS, "phones", "profiles"):
+    for p in Contact.objects.filter(owner=owner).only(*NAME_FIELDS, "phones", "profiles"):
         people[p.id] = p
         keys = M.keys(p.emails, p.phones, p.profiles)
         if p.first_name and p.last_name:
             keys.add(f"n:{p.first_name.lower()} {p.last_name.lower()}")
         for k in keys:
             groups.setdefault(k, []).append(p.id)
-    dismissed = set(DismissedDuplicate.objects.filter(owner=owner).values_list("a_id", "b_id"))
+    dismissed = set(DismissedDuplicate.objects.filter(a__owner=owner).values_list("a_id", "b_id"))
     pairs = {}
     for k, ids in groups.items():
         if len(ids) < 2 or len(ids) > 10:
@@ -471,9 +472,10 @@ def duplicates(owner, limit=100):
     return [(a, b, reasons) for (a, b), reasons in ranked]
 
 
-def dismiss(owner, a, b):
+def dismiss(a, b):
+    """a and b: two of one owner's contacts."""
     a, b = sorted((a, b), key=lambda p: str(p.id))
-    DismissedDuplicate.objects.get_or_create(owner=owner, a=a, b=b)
+    DismissedDuplicate.objects.get_or_create(a=a, b=b)
 
 
 def _move_attendance(other, keep):
@@ -518,19 +520,30 @@ def merge(keep, other, choices):
     keep.sources = keep.sources + [s for s in other.sources if s not in keep.sources]
     keep.save()
     keep.tags.add(*other.tags.all())
-    Interaction.objects.filter(person=other).update(person=keep)
-    for r in Relationship.objects.filter(person=other).exclude(other=keep):
+    Interaction.objects.filter(contact=other).update(contact=keep)
+    for r in Relationship.objects.filter(contact=other).exclude(other=keep):
         relate(keep, r.other, r.kind)
     _move_attendance(other, keep)
+    other_id = other.id
     other.delete()
+    contacts_merged.send(sender=Contact, owner=keep.owner, ids=[other_id], into=keep.id)
     keep.refresh_last_contacted()
     return keep
+
+
+@transaction.atomic
+def delete(owner, qs):
+    """Delete the owner's contacts in `qs`; apps that point at them hear contact_deleted."""
+    ids = list(qs.filter(owner=owner).values_list("id", flat=True))
+    if ids:
+        Contact.objects.filter(id__in=ids).delete()
+        contact_deleted.send(sender=Contact, owner=owner, ids=ids)
 
 
 # ------------------------------------------------------------------ export
 
 def _people_for_export(owner, ids=None):
-    qs = Person.objects.filter(owner=owner).prefetch_related("tags")
+    qs = Contact.objects.filter(owner=owner).prefetch_related("tags")
     if ids:
         qs = qs.filter(id__in=ids)
     return list(qs)
@@ -539,7 +552,7 @@ def _people_for_export(owner, ids=None):
 def export_vcf(owner, ids=None):
     people = _people_for_export(owner, ids)
     rels = {}
-    for pid, oid, kind in Relationship.objects.filter(person__in=people).values_list("person_id", "other_id", "kind"):
+    for pid, oid, kind in Relationship.objects.filter(contact__in=people).values_list("contact_id", "other_id", "kind"):
         rels.setdefault(pid, []).append((kind, oid))
     out = []
     for p in people:
@@ -592,7 +605,7 @@ def export_csv(owner, ids=None):
     for p, tags, labels, sites, custom in rows:
         row = [p.first_name, p.middle_name, p.last_name, p.prefix, p.suffix, p.nickname,
                p.display_name, p.birthday, p.notes, " ::: ".join(labels), " ::: ".join(tags), p.company, p.title,
-               p.department, "Anniversary" if p.anniversary else "", p.anniversary.isoformat() if p.anniversary else ""]
+               p.department, "Anniversary" if p.anniversary_on else "", p.anniversary_on.isoformat() if p.anniversary_on else ""]
         for kind, items in (("E-mail", [(e["label"].title(), e["value"]) for e in p.emails]),
                             ("Phone", [(x["label"].title(), x["value"]) for x in p.phones]),
                             ("Website", sites), ("Custom Field", custom)):

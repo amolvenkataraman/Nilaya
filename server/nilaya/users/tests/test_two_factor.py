@@ -71,7 +71,7 @@ class TwoFactorTests(TestCase):
     def test_turning_it_on_needs_a_code_from_the_new_key_and_the_password(self):
         client = self.browser()
         self.assertEqual(client.get("/api/v3/me/2fa").json(),
-                         {"available": True, "enabled": False, "enabled_on": None, "recovery_codes_left": 0, "trust_days": 30})
+                         {"available": True, "enabled": False, "enabled_at": None, "recovery_codes_left": 0, "trust_days": 30})
         setup = client.post("/api/v3/me/2fa/setup").json()
         self.assertTrue(setup["qr"].startswith("data:image/svg+xml"))
         self.assertTrue(setup["uri"].startswith("otpauth://totp/Nilaya:eve@"))

@@ -213,7 +213,7 @@ def _trust_cookie(user):
 
 def _fingerprint(two_factor):
     user = two_factor.user
-    return salted_hmac(TRUST_SALT, f"{user.pk}|{two_factor.enabled_on.isoformat()}|{user.password}").hexdigest()
+    return salted_hmac(TRUST_SALT, f"{user.pk}|{two_factor.enabled_at.isoformat()}|{user.password}").hexdigest()
 
 
 def trust(response, two_factor):

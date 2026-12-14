@@ -255,8 +255,8 @@ class EventApiTests(Base):
         self.assertEqual(Event.objects.get(id=e["id"]).event_category.legacy_id, 0)
 
     def test_attendees_from_contacts_update_last_contacted(self):
-        from apps.contacts.models import Person
-        p = Person.objects.create(owner=self.ann, first_name="Zoe", emails=[{"label": "home", "value": "zoe@x.org"}])
+        from apps.contacts.models import Contact
+        p = Contact.objects.create(owner=self.ann, first_name="Zoe", emails=[{"label": "home", "value": "zoe@x.org"}])
         past = Event.objects.create(calendar=self.cal, name="Coffee", startdate=at(2026, 10, 2, 9),
                                     enddate=at(2026, 10, 2, 10))
         r = self.api("post", f"/events/{past.id}/attendees", {"contact_id": str(p.id), "rsvp": "accepted"})

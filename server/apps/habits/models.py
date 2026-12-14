@@ -5,11 +5,11 @@ Rules (schedule, goals, streaks, score) live in service.py.
 """
 
 import datetime
-import uuid
 
 from django.db import models
 
 from nilaya.colours import validate_hex
+from nilaya.sdk.models import uuid_pk
 from nilaya.users.models import User
 
 ALL_DAYS = 0b1111111  # weekday bitmask, Monday = bit 0 ... Sunday = bit 6
@@ -34,8 +34,8 @@ class Habit(models.Model):
         WEEKDAYS = "weekdays", "Specific weekdays"
         INTERVAL = "interval", "Every N days"
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="habits")
+    id = uuid_pk()
+    owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="habits")
     name = models.CharField(max_length=80)
     description = models.TextField(blank=True, default="")
     colour = models.CharField(max_length=7, blank=True, default="", validators=[validate_hex])  # "#rrggbb", "" = accent
@@ -44,8 +44,8 @@ class Habit(models.Model):
     archived = models.BooleanField(default=False)
     paused = models.BooleanField(default=False)
     paused_on = models.DateField(null=True, blank=True)  # local date pausing began (resume fills skips)
-    start_date = models.DateField()
-    end_date = models.DateField(null=True, blank=True)
+    start_on = models.DateField()
+    end_on = models.DateField(null=True, blank=True)
 
     kind = models.CharField(max_length=12, choices=Kind.choices, default=Kind.YESNO)
     unit = models.CharField(max_length=24, blank=True, default="")
@@ -55,24 +55,24 @@ class Habit(models.Model):
 
     schedule = models.CharField(max_length=8, choices=Schedule.choices, default=Schedule.DAILY)
     weekdays = models.PositiveSmallIntegerField(default=ALL_DAYS)
-    interval = models.PositiveSmallIntegerField(default=1)  # every N days, counted from start_date
+    interval = models.PositiveSmallIntegerField(default=1)  # every N days, counted from start_on
 
     reminder_time = models.TimeField(null=True, blank=True)  # user's local time
     reminder_days = models.PositiveSmallIntegerField(default=ALL_DAYS)
 
-    created_on = models.DateTimeField(auto_now_add=True)
-    updated_on = models.DateTimeField(auto_now=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
-        ordering = ["position", "created_on"]
+        ordering = ["position", "created_at"]
         indexes = [
-            models.Index(fields=["user", "archived", "position"], name="habit_user_list_idx"),
+            models.Index(fields=["owner", "archived", "position"], name="habit_owner_list_idx"),
             models.Index(fields=["reminder_time"], name="habit_reminder_idx",
                          condition=models.Q(reminder_time__isnull=False)),
         ]
 
     def __str__(self):
-        return f"{self.name} ({self.user.username})"
+        return f"{self.name} ({self.owner.username})"
 
 
 class Entry(models.Model):
@@ -83,7 +83,7 @@ class Entry(models.Model):
     value = models.FloatField(default=0)
     note = models.CharField(max_length=500, blank=True, default="")
     skipped = models.BooleanField(default=False)
-    updated_on = models.DateTimeField(auto_now=True)
+    updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["date"]

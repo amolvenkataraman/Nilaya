@@ -24,9 +24,9 @@ class KeyOut(Schema):
     name: str
     prefix: str
     scopes: list[str]
-    created_on: datetime.datetime
-    expires_on: Optional[datetime.datetime]
-    last_used_on: Optional[datetime.datetime]
+    created_at: datetime.datetime
+    expires_at: Optional[datetime.datetime]
+    last_used_at: Optional[datetime.datetime]
     last_used_ip: Optional[str]
 
 
@@ -38,7 +38,7 @@ class KeyCreated(Schema):
 class KeyIn(Schema):
     name: str = Field(..., min_length=1, max_length=64)
     scopes: list[str] = Field(..., min_length=1)
-    expires_on: Optional[datetime.datetime] = None
+    expires_at: Optional[datetime.datetime] = None
 
 
 class KeyPatch(Schema):
@@ -67,7 +67,7 @@ def create_key(request, payload: KeyIn):
     _check_scopes(payload.scopes)
     if ApiKey.objects.filter(user=request.user, device=None).count() >= MAX_KEYS:  # phone apps' keys don't count
         raise HttpError(400, f"You can have at most {MAX_KEYS} keys; revoke one first")
-    key, token = ApiKey.issue(request.user, payload.name.strip(), payload.scopes, payload.expires_on)
+    key, token = ApiKey.issue(request.user, payload.name.strip(), payload.scopes, payload.expires_at)
     notify(request.user, f"New API key \"{key.name}\" created",
            f"Access: {', '.join(key.scopes)}. If this wasn't you, revoke it in Settings → API keys.",
            source="Security", url="/settings#set-api", priority=Priority.HIGH)

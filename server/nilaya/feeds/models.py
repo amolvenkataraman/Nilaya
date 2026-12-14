@@ -23,12 +23,12 @@ class Feed(models.Model):
     name = models.CharField(max_length=64)
     prefix = models.CharField(max_length=16, unique=True)
     hashed = models.CharField(max_length=64)
-    created_on = models.DateTimeField(auto_now_add=True)
-    last_fetched_on = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_fetched_at = models.DateTimeField(null=True, blank=True)
     fetches = models.PositiveIntegerField(default=0)
 
     class Meta:
-        ordering = ["-created_on"]
+        ordering = ["-created_at"]
 
     @classmethod
     def issue(cls, user, kind, name):

@@ -24,7 +24,7 @@ from apps.photos.api_v2 import PhotoOut, library
 from apps.photos.models import BROKEN_GPS
 
 from .api_v2 import CELL, _dist_m, _index, _near, _visible_groups
-from .models import Location
+from .models import Place
 
 router = Router(tags=["places"])
 
@@ -128,7 +128,7 @@ def suggestions(request, min_photos: int = Query(5, ge=2, le=1000), limit: int =
     require_also(request, "photos")  # where your photos were taken, and on which days
     clusters = [c for c in _clusters(_photo_cells(request.user))
                 if c["photos"] >= min_photos and c["days"] >= SUGGEST_MIN_DAYS]
-    places = _index((float(la), float(lo)) for la, lo in Location.objects.filter(
+    places = _index((float(la), float(lo)) for la, lo in Place.objects.filter(
         group__in=_visible_groups(request.user)).values_list("latitude", "longitude"))
     out = []
     for c in sorted(clusters, key=lambda c: (c["days"], c["photos"]), reverse=True):
@@ -163,12 +163,12 @@ def _photos_payload(user, lat, lon, limit):
             summary=f"Your photos within {PHOTO_RADIUS_M} m of a place, newest first, and visits (distinct days)")
 def place_photos(request, place_id: uuid.UUID, limit: int = Query(24, ge=1, le=100)):
     require_also(request, "photos")  # returns photo links
-    place = get_object_or_404(Location, id=place_id, group__in=_visible_groups(request.user))
+    place = get_object_or_404(Place, id=place_id, group__in=_visible_groups(request.user))
     return _photos_payload(request.user, float(place.latitude), float(place.longitude), limit)
 
 
 def most_visited(user, places, limit=5):
-    """Places (a Location queryset) with the most distinct days of the user's photos within PHOTO_RADIUS_M."""
+    """Places (a Place queryset) with the most distinct days of the user's photos within PHOTO_RADIUS_M."""
     cells = _photo_cells(user)
     visited = []
     if cells:

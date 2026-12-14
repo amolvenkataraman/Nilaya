@@ -1,16 +1,16 @@
 from django.contrib import admin
 from .models import *
 
-@admin.register(LocationGroup)
-class LocationGroupAdmin(admin.ModelAdmin):
-    list_display = ('name', 'owner', 'is_public')
-    list_filter = ('is_public', 'owner')
+@admin.register(Group)
+class GroupAdmin(admin.ModelAdmin):
+    list_display = ('name', 'owner', 'public')
+    list_filter = ('public', 'owner')
     search_fields = ('name', 'description')
     ordering = ('name',)
 
 
-@admin.register(Location)
-class LocationAdmin(admin.ModelAdmin):
+@admin.register(Place)
+class PlaceAdmin(admin.ModelAdmin):
     list_display = ('name', 'category', 'group', 'rating')
     list_filter = ('category', 'group', 'rating')
     search_fields = ('name', 'description', 'address', 'notes')

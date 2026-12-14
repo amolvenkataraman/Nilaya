@@ -39,11 +39,11 @@ class Device(models.Model):
     name = models.CharField(max_length=64)
     prefix = models.CharField(max_length=16, unique=True)
     hashed = models.CharField(max_length=64)
-    created_on = models.DateTimeField(auto_now_add=True)
-    last_used_on = models.DateTimeField(null=True, blank=True)  # last time an app asked for a key
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)  # last time an app asked for a key
 
     class Meta:
-        ordering = ["-created_on"]
+        ordering = ["-created_at"]
 
     def __str__(self):
         return f"device:{self.id}"
@@ -72,8 +72,8 @@ class Device(models.Model):
         for key in self.keys.all():
             if {f"{app}:read", f"{app}:write"} & set(key.scopes):
                 key.delete()
-        self.last_used_on = timezone.now()
-        self.save(update_fields=["last_used_on"])
+        self.last_used_at = timezone.now()
+        self.save(update_fields=["last_used_at"])
         level = "read" if app in self.READ_ONLY_APPS else "write"
         return ApiKey.issue(self.user, f"{self.name} · {registry.active.scopes[app]}"[:64], [f"{app}:{level}", "me:read"],
                             device=self)
@@ -92,24 +92,24 @@ class ApiKey(models.Model):
     prefix = models.CharField(max_length=16, unique=True)  # public part, shown in lists
     hashed = models.CharField(max_length=64)
     scopes = models.JSONField(default=list)  # e.g. ["tasks:write", "calendar:read"]
-    created_on = models.DateTimeField(auto_now_add=True)
-    expires_on = models.DateTimeField(null=True, blank=True)
-    last_used_on = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(null=True, blank=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
     last_used_ip = models.GenericIPAddressField(null=True, blank=True)
 
     class Meta:
-        ordering = ["-created_on"]
+        ordering = ["-created_at"]
         verbose_name = "API key"
 
     def __str__(self):  # also the throttle identity
         return f"apikey:{self.id}"
 
     @classmethod
-    def issue(cls, user, name, scopes, expires_on=None, device=None):
+    def issue(cls, user, name, scopes, expires_at=None, device=None):
         prefix = secrets.token_hex(4)
         token = f"{TOKEN_PREFIX}{prefix}_{secrets.token_urlsafe(32)}"
         key = cls.objects.create(user=user, name=name, prefix=prefix, hashed=_digest(token),
-                                 scopes=sorted(set(scopes)), expires_on=expires_on, device=device)
+                                 scopes=sorted(set(scopes)), expires_at=expires_at, device=device)
         return key, token
 
     @classmethod
@@ -122,7 +122,7 @@ class ApiKey(models.Model):
         key = cls.objects.select_related("user").filter(prefix=prefix).first()
         if key is None or not hmac.compare_digest(key.hashed, _digest(token)):
             return None
-        if (key.expires_on and key.expires_on <= timezone.now()) or not key.user.is_active:
+        if (key.expires_at and key.expires_at <= timezone.now()) or not key.user.is_active:
             return None
         return key
 

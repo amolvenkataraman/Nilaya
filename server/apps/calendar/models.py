@@ -240,7 +240,7 @@ class Event(models.Model):
     event_category = models.ForeignKey(EventCategory, on_delete=models.SET_NULL, null=True, blank=True,
                                        related_name='events')
     location = models.CharField(max_length=256, null=True, blank=True)
-    place = models.ForeignKey('places.Location', on_delete=models.SET_NULL, null=True, blank=True, related_name='events')
+    place = models.ForeignKey('places.Place', on_delete=models.SET_NULL, null=True, blank=True, related_name='events')
     meeting_url = models.URLField(max_length=500, blank=True, default='')
     description = models.TextField(null=True, blank=True)
     status = models.CharField(max_length=10, choices=STATUSES, default='confirmed')
@@ -473,7 +473,7 @@ class EventAttendee(models.Model):
     RSVP = (('needs_action', 'Needs action'), ('accepted', 'Accepted'), ('declined', 'Declined'),
             ('tentative', 'Tentative'))
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='attendees')
-    contact = models.ForeignKey('contacts.Person', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    contact = models.ForeignKey('contacts.Contact', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     name = models.CharField(max_length=200, blank=True, default='')
     email = models.EmailField(max_length=254, blank=True, default='')

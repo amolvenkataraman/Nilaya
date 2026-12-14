@@ -41,9 +41,9 @@ class RunListOut(Schema):
     result: dict
     has_log: bool
     started_by: Optional[str]
-    created_on: datetime.datetime
-    started_on: Optional[datetime.datetime]
-    finished_on: Optional[datetime.datetime]
+    created_at: datetime.datetime
+    started_at: Optional[datetime.datetime]
+    finished_at: Optional[datetime.datetime]
 
     @staticmethod
     def resolve_started_by(obj):
@@ -108,7 +108,7 @@ def start(request, key: str, payload: RunIn):
     except Exception as exc:  # Redis (the Celery broker) is down: say so, and don't leave a queued run blocking the job
         log.warning("couldn't queue maintenance job %s", key, exc_info=True)
         Run.objects.filter(id=run.id, status=Run.QUEUED).update(
-            status=Run.FAILED, finished_on=timezone.now(),
+            status=Run.FAILED, finished_at=timezone.now(),
             summary=f"Couldn't queue the job (is Redis running?): {type(exc).__name__}: {exc}"[:300])
         raise HttpError(503, f"Couldn't queue {job.title}: the task queue (Redis) isn't answering. Nothing ran; "
                              "try again once it's back.") from None

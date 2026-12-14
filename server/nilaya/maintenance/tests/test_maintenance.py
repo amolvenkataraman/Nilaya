@@ -35,14 +35,14 @@ class RunTests(TestCase):
 
     def test_a_live_run_blocks_and_a_dead_one_does_not(self):
         now = timezone.now()
-        live = Run.objects.create(job="photo-caches", status=Run.RUNNING, started_on=now, heartbeat=now)
+        live = Run.objects.create(job="photo-caches", status=Run.RUNNING, started_at=now, heartbeat_at=now)
         self.assertEqual(self.start().status_code, 409)
-        Run.objects.filter(id=live.id).update(heartbeat=now - RUNNING_STALE - datetime.timedelta(seconds=1))
+        Run.objects.filter(id=live.id).update(heartbeat_at=now - RUNNING_STALE - datetime.timedelta(seconds=1))
         self.assertEqual(self.start().status_code, 202)
         live.refresh_from_db()
         self.assertEqual(live.status, Run.FAILED)
         lost = Run.objects.create(job="photo-ingest")  # queued, never picked up
-        Run.objects.filter(id=lost.id).update(created_on=now - datetime.timedelta(hours=1))
+        Run.objects.filter(id=lost.id).update(created_at=now - datetime.timedelta(hours=1))
         jobs = self.client.get(f"{API}/jobs").json()["jobs"]  # the page shows it failed, too
         ingest = next(j for j in jobs if j["key"] == "photo-ingest")
         self.assertEqual(ingest["runs"][0]["status"], "failed")

@@ -19,7 +19,7 @@ def deliver_held_notifications():
     has expired (a reminder for an event that's already over isn't pushed at 7 am). Beat runs this every minute;
     the single-row claim keeps an overlapping run from sending anything twice."""
     now = timezone.now()
-    fresh = Q(expires_on__isnull=True) | Q(expires_on__gt=now)
+    fresh = Q(expires_at__isnull=True) | Q(expires_at__gt=now)
     Notification.objects.filter(deliver_after__lte=now).filter(Q(read=True) | ~fresh).update(deliver_after=None)
     sent = 0
     for n in Notification.objects.select_related("user").filter(fresh, deliver_after__lte=now, read=False):
@@ -32,5 +32,5 @@ def deliver_held_notifications():
 @shared_task
 def cleanup_expired_notifications():
     """Delete notifications past their expiry (schedule it with Celery beat, e.g. hourly)."""
-    deleted, _ = Notification.objects.filter(expires_on__lt=timezone.now()).delete()
+    deleted, _ = Notification.objects.filter(expires_at__lt=timezone.now()).delete()
     return deleted

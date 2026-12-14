@@ -22,7 +22,7 @@ def feed(request, token):
     f = Feed.from_token(token)
     if f is None or f.kind not in registry.active.feeds:  # a feed of an app that's off doesn't exist
         raise Http404
-    Feed.objects.filter(pk=f.pk).update(fetches=F("fetches") + 1, last_fetched_on=timezone.now())
+    Feed.objects.filter(pk=f.pk).update(fetches=F("fetches") + 1, last_fetched_at=timezone.now())
     now = timezone.now()
     site = _site(request)
     tz = preferences.zone(f.user)

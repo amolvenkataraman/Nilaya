@@ -19,7 +19,7 @@ def _heartbeat(run_id, stop):
     run whose heartbeat stops (the worker died) no longer blocks its job (Run.fail_stale)."""
     try:
         while not stop.wait(HEARTBEAT.total_seconds()):
-            Run.objects.filter(id=run_id, status=Run.RUNNING).update(heartbeat=timezone.now())
+            Run.objects.filter(id=run_id, status=Run.RUNNING).update(heartbeat_at=timezone.now())
     except Exception:
         log.warning("maintenance run %s: heartbeat failed", run_id, exc_info=True)
     finally:
@@ -30,7 +30,7 @@ def _heartbeat(run_id, stop):
 def run_job(run_id):
     # Claim the run: only a queued one starts, once (a redelivered task, or one given up on as stale, doesn't).
     now = timezone.now()
-    if not Run.objects.filter(id=run_id, status=Run.QUEUED).update(status=Run.RUNNING, started_on=now, heartbeat=now):
+    if not Run.objects.filter(id=run_id, status=Run.QUEUED).update(status=Run.RUNNING, started_at=now, heartbeat_at=now):
         log.warning("maintenance run %s isn't queued any more (it already ran, or was given up on); not running it", run_id)
         return
     run = Run.objects.get(id=run_id)
@@ -59,7 +59,7 @@ def run_job(run_id):
         run.status, run.summary = Run.FAILED, f"{type(exc).__name__}: {exc}"[:300]
     finally:
         stop.set()
-    run.finished_on = timezone.now()
+    run.finished_at = timezone.now()
     run.save()
-    log.info("maintenance %s %s in %.0f s: %s", run.job, run.status, (run.finished_on - run.started_on).total_seconds(),
+    log.info("maintenance %s %s in %.0f s: %s", run.job, run.status, (run.finished_at - run.started_at).total_seconds(),
              run.summary)

@@ -152,7 +152,7 @@ def _webhook(channel, n):
     headers = {"X-Webhook-Secret": channel.config["secret"]} if channel.config.get("secret") else {}
     _post(channel.config["url"], headers=headers, json={
         "id": str(n.id), "title": n.title, "body": n.description or "", "source": n.source,
-        "priority": n.priority, "url": _link(n) or n.url, "created_on": n.created_on.isoformat(),
+        "priority": n.priority, "url": _link(n) or n.url, "created_at": n.created_at.isoformat(),
         "user": n.user.username,
     })
 

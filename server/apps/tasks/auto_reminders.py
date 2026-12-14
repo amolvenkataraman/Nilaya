@@ -201,5 +201,5 @@ def run(now=None):
     if now.minute % 10 == 0 and registry.on("calendar.tasks"):
         out["deadline_todos"] = _guarded(deadlines_to_todos, now)
     if now.minute == 0 and now.hour == 4:
-        SentReminder.objects.filter(sent_on__lt=now - datetime.timedelta(days=30)).delete()
+        SentReminder.objects.filter(sent_at__lt=now - datetime.timedelta(days=30)).delete()
     return out

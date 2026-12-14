@@ -85,7 +85,7 @@ class TwoFactor(models.Model):
     """Two-step sign-in for one person: the row exists only while it's on (users/two_factor.py)."""
     user = models.OneToOneField(User, on_delete=models.CASCADE, primary_key=True, related_name="two_factor")
     secret = models.CharField(max_length=200)  # the authenticator app's key, encrypted with settings.TWO_FACTOR_KEY
-    enabled_on = models.DateTimeField(auto_now_add=True)
+    enabled_at = models.DateTimeField(auto_now_add=True)
     last_step = models.BigIntegerField(default=0)  # the time step of the newest code accepted: no code works twice
     recovery_codes = models.JSONField(default=list)  # SHA-256 of each unused one
 

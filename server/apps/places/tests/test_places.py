@@ -10,7 +10,7 @@ from django.utils import timezone
 from apps.photos.models import Album, Album_Subscriber, Photo
 from nilaya.users.models import User
 
-from apps.places.models import Location, LocationGroup
+from apps.places.models import Group, Place
 
 API = "/api/v3/places"
 TZ = timezone.get_default_timezone()
@@ -25,16 +25,16 @@ class PlacesTestCase(TestCase):
         cache.clear()
         self.amol = User.objects.create_user("amol", password="x")
         self.alex = User.objects.create_user("alex", password="x")
-        self.mine = LocationGroup.objects.create(name="Food", owner=self.amol)
-        self.public = LocationGroup.objects.create(name="Shared", owner=self.alex, is_public=True)
-        self.private = LocationGroup.objects.create(name="Secret", owner=self.alex)
+        self.mine = Group.objects.create(name="Food", owner=self.amol)
+        self.public = Group.objects.create(name="Shared", owner=self.alex, public=True)
+        self.private = Group.objects.create(name="Secret", owner=self.alex)
         self.album = Album.objects.create(name="Lib", owner=self.amol, location="/x/")
         Album_Subscriber.objects.create(album=self.album, user=self.amol)
         self.client.force_login(self.amol)
 
     def place(self, group=None, **kw):
         kw = {"name": "Cafe", "latitude": 43.47, "longitude": -80.54, **kw}
-        return Location.objects.create(group=group or self.mine, **kw)
+        return Place.objects.create(group=group or self.mine, **kw)
 
     def photo(self, lat, lon, when, album=None, **kw):
         return Photo.objects.create(owner=self.amol, album=album or self.album, filepath="p.jpg",
@@ -88,6 +88,33 @@ class StatusTests(PlacesTestCase):
                                                "status": "bogus"}, content_type="application/json").status_code, 422)
         self.assertEqual([p["name"] for p in self.client.get(f"{API}/", {"status": "want_to_go"}).json()], ["Later"])
         self.assertEqual([p["name"] for p in self.client.get(f"{API}/", {"min_rating": 3}).json()], ["Pier"])
+
+
+class DeleteTests(PlacesTestCase):
+    def test_deleting_places_and_groups_sends_place_deleted(self):
+        from nilaya.sdk.signals import place_deleted
+        heard = []
+
+        def listener(sender, owner, ids, **kw):
+            heard.append((sender, owner, sorted(ids)))
+
+        place_deleted.connect(listener)
+        self.addCleanup(place_deleted.disconnect, listener)
+        one, two, three = self.place(name="One"), self.place(name="Two"), self.place(name="Three")
+        self.assertEqual(self.client.delete(f"{API}/{one.id}").status_code, 204)
+        self.assertEqual(heard, [(Place, self.amol, [one.id])])
+        self.assertEqual(self.client.delete(f"{API}/groups/{self.mine.id}").status_code, 204)
+        self.assertEqual(heard[1], (Place, self.amol, sorted([two.id, three.id])))
+        self.assertEqual(self.client.delete(f"{API}/groups/{self.private.id}").status_code, 404)  # not mine
+        self.assertEqual(len(heard), 2)
+
+    def test_address_is_never_null(self):
+        p = self.place(address="1 Main St")
+        r = self.client.patch(f"{API}/{p.id}", {"address": None}, content_type="application/json")
+        self.assertEqual((r.status_code, r.json()["address"]), (200, ""))
+        r = self.client.post(f"{API}/", {"group_id": str(self.mine.id), "name": "Pier", "latitude": 1, "longitude": 2},
+                             content_type="application/json")
+        self.assertEqual(r.json()["address"], "")
 
 
 class PhotosHereTests(PlacesTestCase):
@@ -171,9 +198,9 @@ class ExportImportTests(PlacesTestCase):
         body = json.dumps(fc).encode()
         preview = self.upload("p.geojson", body, dry_run="true").json()
         self.assertEqual((preview["new"], preview["duplicates"], preview["invalid"], preview["created"]), (1, 1, 2, 0))
-        self.assertEqual(Location.objects.count(), 1)
+        self.assertEqual(Place.objects.count(), 1)
         self.assertEqual(self.upload("p.geojson", body).json()["created"], 1)
-        park = Location.objects.get(name="Park")
+        park = Place.objects.get(name="Park")
         self.assertEqual((park.category, park.status), ("park", "want_to_go"))
 
     def test_takeout_saved_places(self):
@@ -186,7 +213,7 @@ class ExportImportTests(PlacesTestCase):
         ]}
         r = self.upload("Saved Places.json", json.dumps(takeout).encode()).json()
         self.assertEqual((r["format"], r["created"]), ("takeout", 2))
-        b = Location.objects.get(name="Bakery")
+        b = Place.objects.get(name="Bakery")
         self.assertEqual((float(b.latitude), float(b.longitude), b.address), (43.25, -79.87, "1 Main St"))
 
     def test_kml_and_dtd_rejected(self):
@@ -194,7 +221,7 @@ class ExportImportTests(PlacesTestCase):
             <Placemark><name>Falls</name><description>Big</description>
             <Point><coordinates>-79.07,43.08,0</coordinates></Point></Placemark></Document></kml>"""
         self.assertEqual(self.upload("a.kml", kml).json()["created"], 1)
-        self.assertEqual(Location.objects.get().description, "Big")
+        self.assertEqual(Place.objects.get().description, "Big")
         bomb = b'<?xml version="1.0"?><!DOCTYPE kml [<!ENTITY a "aaaa">]><kml><Placemark><name>&a;</name></Placemark></kml>'
         self.assertEqual(self.upload("b.kml", bomb).status_code, 400)
 
@@ -221,12 +248,12 @@ class GroupVisibilityTests(TestCase):
     """Places scale by group: per-person visibility (hidden by default), owner archiving, visible-only loading."""
 
     def setUp(self):
-        from apps.places.models import Location, LocationGroup
+        from apps.places.models import Group, Place
         self.me = User.objects.create_user("gv", password="pw")
-        self.food = LocationGroup.objects.create(name="Food", owner=self.me)
-        self.old = LocationGroup.objects.create(name="Old trips", owner=self.me)
+        self.food = Group.objects.create(name="Food", owner=self.me)
+        self.old = Group.objects.create(name="Old trips", owner=self.me)
         for g in (self.food, self.old):
-            Location.objects.create(group=g, name=f"{g.name} spot", latitude=1, longitude=1)
+            Place.objects.create(group=g, name=f"{g.name} spot", latitude=1, longitude=1)
         self.client.force_login(self.me)
 
     def names(self, **params):

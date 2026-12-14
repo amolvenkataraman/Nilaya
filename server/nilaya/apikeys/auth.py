@@ -32,8 +32,8 @@ def _authenticate(request, token):
         raise HttpError(403, f"This API key doesn't have {app}:{'write' if write else 'read'} access")
     request.user = key.user
     now = timezone.now()
-    if key.last_used_on is None or now - key.last_used_on > datetime.timedelta(minutes=1):
-        ApiKey.objects.filter(pk=key.pk).update(last_used_on=now, last_used_ip=client_ip(request))
+    if key.last_used_at is None or now - key.last_used_at > datetime.timedelta(minutes=1):
+        ApiKey.objects.filter(pk=key.pk).update(last_used_at=now, last_used_ip=client_ip(request))
     return key
 
 

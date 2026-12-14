@@ -392,8 +392,8 @@ class IntegrationTests(SignedIn):
             self.assertIsNone(other.json()["place"])
 
     def test_calendar_contacts(self):
-        from apps.contacts.models import Person
-        person = Person.objects.create(owner=self.user, first_name="Ana")
+        from apps.contacts.models import Contact
+        person = Contact.objects.create(owner=self.user, first_name="Ana")
         event = self.post("/api/v3/calendar/events", self.event_body).json()
         url = f"/api/v3/calendar/events/{event['id']}/attendees"
         self.assertEqual(self.post(url, {"contact_id": str(person.id)}).status_code, 201)
@@ -402,7 +402,7 @@ class IntegrationTests(SignedIn):
             self.assertEqual(self.post(url, {"name": "Bo", "email": "bo@example.com"}).status_code, 201)
 
     def test_photos_contacts(self):
-        from apps.contacts.models import Person as Contact
+        from apps.contacts.models import Contact
         from apps.photos.models import Person
         contact = Contact.objects.create(owner=self.user, first_name="Ana")
         person = Person.objects.create(owner=self.user, name="A", contact=contact, centroid=bytes(512))

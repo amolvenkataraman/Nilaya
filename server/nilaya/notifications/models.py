@@ -22,19 +22,18 @@ class Notification(models.Model):
     source = models.CharField(max_length=128, null=False, blank=False)  # app that sent it, e.g. "Calendar"
     description = models.TextField(null=True, blank=True)
     url = models.CharField(max_length=512, blank=True, default="")  # in-app link, e.g. /calendar/
-    created_on = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True)
     priority = models.SmallIntegerField(default=Priority.NORMAL)
-    device_group = models.SmallIntegerField(default=0)
-    expires_on = models.DateTimeField(auto_now=False, null=True, blank=True)
+    expires_at = models.DateTimeField(auto_now=False, null=True, blank=True)
     read = models.BooleanField(default=False)
     read_at = models.DateTimeField(null=True, blank=True)
     # Set while the pushes to channels wait for the user's quiet hours to end (notifications.quiet); null otherwise.
     deliver_after = models.DateTimeField(null=True, blank=True)
 
     class Meta:
-        ordering = ["-created_on"]
+        ordering = ["-created_at"]
         indexes = [
-            models.Index(fields=["user", "read", "-created_on"], name="notif_user_read_idx"),
+            models.Index(fields=["user", "read", "-created_at"], name="notif_user_read_idx"),
             # Partial: almost every row is null, and the minutely flush only looks for the held ones.
             models.Index(fields=["deliver_after"], condition=models.Q(deliver_after__isnull=False), name="notif_held_idx"),
         ]
@@ -60,12 +59,12 @@ class NotificationChannel(models.Model):
     config = models.JSONField(default=dict, blank=True)  # kind-specific: url, token, address, secret
     enabled = models.BooleanField(default=True)
     min_priority = models.SmallIntegerField(default=Priority.LOW)  # only deliver at/above this
-    created_on = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True)
     last_sent_at = models.DateTimeField(null=True, blank=True)
     last_error = models.TextField(blank=True, default="")
 
     class Meta:
-        ordering = ["created_on"]
+        ordering = ["created_at"]
 
     def __str__(self):
         return f"{self.get_kind_display()} '{self.name}' for {self.user.username}"
@@ -93,7 +92,7 @@ class SentReminder(models.Model):
     """Dedupe key for automatic reminders (one row per thing reminded about, per occurrence)."""
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="+")
     key = models.CharField(max_length=160)
-    sent_on = models.DateTimeField(auto_now_add=True, db_index=True)
+    sent_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
         unique_together = [("user", "key")]
