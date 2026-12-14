@@ -12,7 +12,7 @@ import { fmtAltitude, osmUrl } from '../../lib/map/geo'
 import type { Photo } from '../../lib/types'
 import { FaceList } from './FaceList'
 import { type PhotoDetails, photoDetailsQuery } from './queries'
-import { fmtDuration } from './util'
+import { fmtDuration } from '../../lib/format'
 
 const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? null : Number(v))
 function shutter(v: string | null): string | null {

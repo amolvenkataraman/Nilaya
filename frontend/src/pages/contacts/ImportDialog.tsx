@@ -9,7 +9,7 @@ import { Icon } from '../../components/Icon'
 import { toast } from '../../components/toast'
 import { Button, Chip, type ChipTone, Dialog, ErrorBox, Segmented, Select, SkeletonRows } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { plural } from '../../lib/format'
+import { fmtFileSize, plural } from '../../lib/format'
 import { importPreview, useContactMeta, useImportCommit, type ImportOptions, type ImportPreview, type PreviewRow } from './api'
 import { FileDrop } from './FileDrop'
 import { useOpenCount } from '../../lib/useOpenCount'
@@ -21,8 +21,6 @@ const STATUS: Record<PreviewRow['status'], [string, ChipTone]> = {
   possible: ['Possible duplicate', 'warning'],
 }
 const ACCEPT = '.vcf,.vcard,.csv,.txt,text/vcard,text/x-vcard,text/csv'
-const fmtSize = (b: number) =>
-  b >= 1048576 ? `${(b / 1048576).toFixed(b % 1048576 ? 1 : 0)} MB` : b >= 1024 ? `${Math.round(b / 1024)} KB` : `${b} bytes`
 const MODES = [
   { value: 'merge', label: 'Fill in blanks' },
   { value: 'skip', label: 'Skip' },
@@ -74,7 +72,7 @@ function ImportWizard({ open, onClose }: Props) {
   }
   const choose = (f: File | undefined) => {
     if (!f) return
-    if (f.size > maxBytes) return toast.error(`Files can be up to ${fmtSize(maxBytes)}.`)
+    if (f.size > maxBytes) return toast.error(`Files can be up to ${fmtFileSize(maxBytes)}.`)
     const o: ImportOptions = { format: 'auto', mapping: null, mode: opts.mode }
     setFile(f)
     setPreview(null)
@@ -130,7 +128,7 @@ function ImportWizard({ open, onClose }: Props) {
         <>
           {file && (
             <span className="max-w-1/2 truncate text-xs text-muted">
-              {file.name} · {fmtSize(file.size)}
+              {file.name} · {fmtFileSize(file.size)}
             </span>
           )}
           <span className="flex-1" />
@@ -146,7 +144,7 @@ function ImportWizard({ open, onClose }: Props) {
         <strong>{file ? 'Choose another file' : 'Drop a file here, or browse'}</strong>
         {!file && (
           <span className="text-xs text-muted">
-            vCard (.vcf), Google Contacts CSV, Outlook CSV, LinkedIn Connections.csv or any CSV · up to {fmtSize(maxBytes)}
+            vCard (.vcf), Google Contacts CSV, Outlook CSV, LinkedIn Connections.csv or any CSV · up to {fmtFileSize(maxBytes)}
           </span>
         )}
       </FileDrop>

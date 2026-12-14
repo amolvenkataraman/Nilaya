@@ -2,6 +2,7 @@
 // biome-ignore-all lint/a11y/useSemanticElements: styled toggle and swatch buttons with ARIA roles (group, radio); native fieldset and radio inputs can't take these looks without preflight
 import type { ComponentPropsWithRef, ReactNode } from 'react'
 import { cn } from '../../lib/cn'
+import { PALETTE_HEX, PALETTE_NAMES } from '../../lib/colour'
 import { Icon, type IconName } from '../Icon'
 
 export interface SegmentOption<T extends string> {
@@ -57,18 +58,19 @@ export function Segmented<T extends string>({
   )
 }
 
-/** Round swatches; the chosen one gets a ring. `none` adds a first swatch for "no colour". */
+/** Round swatches (lib/colour's PALETTE unless given); the chosen one gets a ring. `none` adds a first swatch
+ *  for "no colour". */
 export function ColourPicker({
   value,
   onChange,
-  colours,
+  colours = PALETTE_HEX,
   none,
   label = 'Colour',
-  names,
+  names = PALETTE_NAMES,
 }: {
   value: string | null
   onChange: (colour: string | null) => void
-  colours: readonly string[]
+  colours?: readonly string[]
   /** Label of the "no colour" choice; leave out to not offer one. */
   none?: string
   label?: string

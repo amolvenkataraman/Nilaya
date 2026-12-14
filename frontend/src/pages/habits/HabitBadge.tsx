@@ -4,6 +4,7 @@
 import type { CSSProperties } from 'react'
 import { Icon, asIcon, type IconName } from '../../components/Icon'
 import type { Habit } from './api'
+import { PALETTE } from '../../lib/colour'
 
 export const HABIT_ICONS = [
   'drop',
@@ -22,18 +23,8 @@ export const HABIT_ICONS = [
   'bed',
 ] as const satisfies readonly IconName[]
 
-/** '' is the default: the app's accent (teal). */
-export const HABIT_COLOURS: [string, string][] = [
-  ['', 'Teal'],
-  ['#2a78d6', 'Blue'],
-  ['#6250d6', 'Violet'],
-  ['#e87ba4', 'Pink'],
-  ['#e34948', 'Red'],
-  ['#eb6834', 'Orange'],
-  ['#eda100', 'Yellow'],
-  ['#008300', 'Green'],
-  ['#1baf7a', 'Aqua'],
-]
+/** The habit colours: '' (the app's accent) first, then lib/colour's PALETTE. */
+export const HABIT_COLOURS: [string, string][] = [['', 'Default'], ...PALETTE.map(({ hex, name }): [string, string] => [hex, name])]
 
 // flame, skip, minus and pause aren't habit icons but HabitIcon draws them in rows and buttons.
 const KNOWN = new Set<string>([...HABIT_ICONS, 'flame', 'skip', 'minus', 'pause'])

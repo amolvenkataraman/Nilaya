@@ -7,18 +7,11 @@ import { Icon } from '../../components/Icon'
 import { Button, QueryView, Segmented } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { addDays, dayKey, type FirstDay, fmtDate, fmtHour, fmtHourTick, inWeekOrder, parseDayKey } from '../../lib/dates'
-import { plural } from '../../lib/format'
+import { fmtHours, plural } from '../../lib/format'
 import { useInsights } from '../../lib/queries'
 import type { Insights as InsightsData } from '../../lib/types'
 import { pill } from './chips'
 import type { InsightsPeriod } from './range'
-
-/** Hours as people say them: "0 h", "45 min", "9.8 h". */
-function hours(h: number): string {
-  if (h === 0) return '0 h'
-  if (h < 1) return `${Math.round(h * 60)} min`
-  return `${Math.round(h * 10) / 10} h`
-}
 
 /** Signed delta label: "+9.8 h", "−2 h" (dir 0: no change). */
 function delta(cur: number, prev: number, unit = ''): { text: string; dir: 1 | -1 | 0 } {
@@ -145,7 +138,7 @@ export function InsightsPanel({
             {(d) => (
               <>
                 <div className="flex items-end gap-3">
-                  <div className="text-[2rem] leading-none font-[650] tracking-[-0.03em] tabular-nums">{hours(d.totals.hours)}</div>
+                  <div className="text-[2rem] leading-none font-[650] tracking-[-0.03em] tabular-nums">{fmtHours(d.totals.hours)}</div>
                   <div className="grid gap-0.5 pb-0.5 text-xs text-muted">
                     <span>scheduled</span>
                     <Delta cur={d.totals.hours} prev={d.previous.hours} unit=" h" label={prevLabel} />
@@ -159,12 +152,12 @@ export function InsightsPanel({
                   />
                   <Tile
                     label="Meetings"
-                    value={hours(d.totals.meeting_hours)}
+                    value={fmtHours(d.totals.meeting_hours)}
                     sub={<Delta cur={d.totals.meeting_hours} prev={d.previous.meeting_hours} unit=" h" label={prevLabel} />}
                   />
                   <Tile
                     label="Focus time"
-                    value={hours(d.totals.focus_hours)}
+                    value={fmtHours(d.totals.focus_hours)}
                     sub={<Delta cur={d.totals.focus_hours} prev={d.previous.focus_hours} unit=" h" label={prevLabel} />}
                   />
                   <Tile
@@ -184,7 +177,7 @@ export function InsightsPanel({
                     labels={d.per_day.map((p) =>
                       period === 'week' ? fmtDate(parseDayKey(p.date), { weekday: 'narrow' }) : String(parseDayKey(p.date).getDate()),
                     )}
-                    format={hours}
+                    format={fmtHours}
                     tipTitle={(i) => dayLabel(d.per_day[i].date)}
                     tipRows={(i) => [{ value: plural(d.per_day[i].events, 'event') }]}
                     marker={markerIndex(d.per_day.findIndex((p) => p.date === today))}
@@ -205,7 +198,7 @@ export function InsightsPanel({
                         },
                       ]}
                       labels={inWeekOrder(weekdayNames, weekStart)}
-                      format={hours}
+                      format={fmtHours}
                       height={130}
                       empty="Nothing scheduled."
                     />
@@ -221,7 +214,7 @@ export function InsightsPanel({
                         value: c.hours,
                         detail: `over ${plural(c.events, 'event')}`,
                       }))}
-                      format={hours}
+                      format={fmtHours}
                     />
                   </Section>
                 )}
@@ -236,7 +229,7 @@ export function InsightsPanel({
                         color: c.colour,
                         detail: `over ${plural(c.events, 'event')}`,
                       }))}
-                      format={hours}
+                      format={fmtHours}
                     />
                   </Section>
                 )}
@@ -262,19 +255,19 @@ export function InsightsPanel({
                     </div>
                     <div>
                       <dt>Longest</dt>
-                      <dd className="tabular-nums">{hours(d.totals.longest_minutes / 60)}</dd>
+                      <dd className="tabular-nums">{fmtHours(d.totals.longest_minutes / 60)}</dd>
                     </div>
                     <div>
                       <dt>Evenings (after 6 PM)</dt>
-                      <dd className="tabular-nums">{hours(d.totals.evening_hours)}</dd>
+                      <dd className="tabular-nums">{fmtHours(d.totals.evening_hours)}</dd>
                     </div>
                     <div>
                       <dt>Weekends</dt>
-                      <dd className="tabular-nums">{hours(d.totals.weekend_hours)}</dd>
+                      <dd className="tabular-nums">{fmtHours(d.totals.weekend_hours)}</dd>
                     </div>
                     <div>
                       <dt>Early (before 8 AM)</dt>
-                      <dd className="tabular-nums">{hours(d.totals.early_hours)}</dd>
+                      <dd className="tabular-nums">{fmtHours(d.totals.early_hours)}</dd>
                     </div>
                     <div>
                       <dt>All-day events</dt>
@@ -355,7 +348,7 @@ function BusyHours({ heat, weekStart }: { heat: number[][]; weekStart: FirstDay 
         rows={days}
         cols={ticks}
         values={values}
-        format={hours}
+        format={fmtHours}
         tipTitle={(r, c) => `${days[r]} ${hours24[c]}`}
         colSteps={[3, 6, 12]}
       />

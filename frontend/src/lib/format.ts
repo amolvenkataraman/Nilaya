@@ -14,6 +14,34 @@ export function fmtBytes(kb: number, precise = false): string {
   return `${kb} KB`
 }
 
+/** A file's size in bytes -> "512 bytes", "40 KB", "1.5 MB" (fmtBytes above 1 KB). */
+export const fmtFileSize = (bytes: number) => (bytes < 1024 ? `${bytes} bytes` : fmtBytes(Math.round(bytes / 1024)))
+
+/** Hours as people say them: "0 h", "45 min", "9.8 h", "12 h". */
+export function fmtHours(h: number): string {
+  if (h === 0) return '0 h'
+  if (h < 1) return `${Math.round(h * 60)} min`
+  return h >= 10 ? `${Math.round(h)} h` : `${Math.round(h * 10) / 10} h`
+}
+
+/** Video length in seconds -> "1:05". */
+export function fmtDuration(sec: number | null): string {
+  if (!sec || sec < 0) return ''
+  const t = Math.round(sec)
+  const h = Math.floor(t / 3600),
+    m = Math.floor((t % 3600) / 60),
+    s = t % 60
+  const pad = (x: number) => String(x).padStart(2, '0')
+  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}` // 12:04:29, not 724:29
+}
+
+/** Total duration in seconds -> always h:mm:ss ("0:04:05", "123:04:05"), like the classic Storage page. */
+export function fmtHms(sec: number): string {
+  const t = Math.max(0, Math.round(sec || 0))
+  const pad = (x: number) => String(x).padStart(2, '0')
+  return `${Math.floor(t / 3600)}:${pad(Math.floor((t % 3600) / 60))}:${pad(t % 60)}`
+}
+
 /** A place name as shown: "Golden Gate National Recreation Area" -> "Golden Gate NRA". Stored, linked and searched
  *  in full; only the text people read is shortened. */
 export const placeText = (name: string) => name.replace(/\bNational Recreation Area\b/g, 'NRA')

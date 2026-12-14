@@ -7,7 +7,7 @@ import type { Calendar } from '../../lib/types'
 import { useCalendarIcons } from './api'
 import { useCreateCalendar } from './calendarsApi'
 import { ColourChoice } from './ColourChoice'
-import { CAL_COLOURS } from './colours'
+import { PALETTE_HEX } from '../../lib/colour'
 import { IconPicker } from './IconPicker'
 import { clampMonths, MAX_SYNC_MONTHS, SourceFields, sourceProblem, type SourceType } from './SyncSetup'
 
@@ -27,7 +27,7 @@ export default function NewCalendarDialog({ onClose, onCreated }: { onClose: () 
   const [kind, setKind] = useState<Kind>('own')
   const [importing, setImporting] = useState(false)
   const [name, setName] = useState('')
-  const [colour, setColour] = useState(CAL_COLOURS[0])
+  const [colour, setColour] = useState(PALETTE_HEX[0])
   const [icon, setIcon] = useState('calendar')
   const [type, setType] = useState<SourceType>('ics')
   const [url, setUrl] = useState('')
@@ -75,7 +75,7 @@ export default function NewCalendarDialog({ onClose, onCreated }: { onClose: () 
       onUrl={setUrl}
       onFound={({ name: n, colour: c }) => {
         if (n) setName((cur) => (cur.trim() ? cur : n.slice(0, 64)))
-        if (c) setColour((cur) => (cur === CAL_COLOURS[0] ? c : cur))
+        if (c) setColour((cur) => (cur === PALETTE_HEX[0] ? c : cur))
       }}
       autoFocus
     />
@@ -136,7 +136,7 @@ export default function NewCalendarDialog({ onClose, onCreated }: { onClose: () 
         )}
         <div className="grid gap-1.25">
           <span className="text-xs font-medium text-muted">Colour</span>
-          <ColourChoice value={colour} onChange={(c) => setColour(c || CAL_COLOURS[0])} />
+          <ColourChoice value={colour} onChange={(c) => setColour(c || PALETTE_HEX[0])} />
         </div>
         <div className="grid gap-1.25">
           <span className="text-xs font-medium text-muted">Icon</span>

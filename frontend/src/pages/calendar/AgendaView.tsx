@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { Icon, type IconName } from '../../components/Icon'
 import { EmptyState, QueryView, SkeletonRows } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { dayDiff, dayKey, fmtDate, isEndOfDay, placedStart } from '../../lib/dates'
+import { dayHeading, dayKey, fmtDate, isEndOfDay, placedStart } from '../../lib/dates'
 import { useAgenda } from '../../lib/queries'
 import type { AgendaItem } from '../../lib/types'
 import { agendaSections, dateOnly } from './agendaDays'
@@ -48,14 +48,6 @@ export function AgendaLine({
       </span>
     </>
   )
-}
-
-function dayHeading(d: Date, now: Date): string {
-  const diff = dayDiff(now, d)
-  const date = fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric' })
-  if (diff === 0) return `Today · ${date}`
-  if (diff === 1) return `Tomorrow · ${date}`
-  return date
 }
 
 export function AgendaView({ onOpen }: { onOpen: (item: AgendaItem) => void }) {

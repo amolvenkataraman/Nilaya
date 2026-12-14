@@ -5,7 +5,7 @@ import { useRef, useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { ColourPicker } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { CAL_COLOURS } from './colours'
+import { PALETTE_HEX } from '../../lib/colour'
 
 /** The ring the shared ColourPicker draws around the chosen swatch. */
 const CHOSEN = 'shadow-[0_0_0_2px_var(--app-surface),0_0_0_4px_var(--app-fg)]'
@@ -29,7 +29,7 @@ export function ColourChoice({
   label?: string
   delay?: number
 }) {
-  const custom = !!value && !CAL_COLOURS.includes(value)
+  const custom = !!value && !PALETTE_HEX.includes(value)
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {none && noneColour && (
@@ -47,13 +47,7 @@ export function ColourChoice({
           {!value && <Icon name="check" size={12} />}
         </button>
       )}
-      <ColourPicker
-        value={value || null}
-        onChange={(c) => onChange(c ?? '')}
-        colours={CAL_COLOURS}
-        none={noneColour ? undefined : none}
-        label={label}
-      />
+      <ColourPicker value={value || null} onChange={(c) => onChange(c ?? '')} none={noneColour ? undefined : none} label={label} />
       <CustomColour value={custom ? value : ''} onPick={onChange} delay={delay} />
     </div>
   )

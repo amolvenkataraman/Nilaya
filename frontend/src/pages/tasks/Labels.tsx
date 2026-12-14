@@ -5,7 +5,7 @@ import { Icon } from '../../components/Icon'
 import { Button, ColourPicker, Confirm, Dialog, Field, FieldGroup, Input, Menu, MenuItem, MenuSeparator } from '../../components/ui'
 import type { Label } from '../../lib/types'
 import { useDeleteLabel, useSaveLabel } from './api'
-import { PROJECT_COLOURS } from './ProjectDialog'
+import { PALETTE_HEX } from '../../lib/colour'
 
 /** A label's chip, tinted with its colour (`labelStyle`), neutral without one. */
 export const labelChip =
@@ -23,7 +23,7 @@ export function LabelDialog({ open, label, onClose }: { open: boolean; label: La
   useEffect(() => {
     if (!open) return
     setName(label?.name ?? '')
-    setColour(label?.colour ?? PROJECT_COLOURS[((Date.now() / 1000) | 0) % PROJECT_COLOURS.length])
+    setColour(label?.colour ?? PALETTE_HEX[((Date.now() / 1000) | 0) % PALETTE_HEX.length])
   }, [open, label])
   const submit = () => {
     const n = name.trim()
@@ -57,7 +57,7 @@ export function LabelDialog({ open, label, onClose }: { open: boolean; label: La
           <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={48} autoFocus />
         </Field>
         <FieldGroup label="Colour">
-          <ColourPicker value={colour || null} onChange={(c) => setColour(c ?? '')} colours={PROJECT_COLOURS} none="No colour" />
+          <ColourPicker value={colour || null} onChange={(c) => setColour(c ?? '')} none="No colour" />
         </FieldGroup>
         <FieldGroup label="Preview">
           <span className="flex">

@@ -11,7 +11,7 @@ import { Button, EmptyState, pageClass, PageHead, QueryView, SkeletonRows } from
 import { safeHref } from '../../../lib/api'
 import { fmtDate } from '../../../lib/dates'
 import { videoBadge } from '../PhotoStream'
-import { fmtDuration } from '../util'
+import { fmtDuration } from '../../../lib/format'
 import { type Candidate, keepAsPhotos, moveToScreenshots, reviewQuery } from './api'
 
 const REASONS: Record<string, string> = {

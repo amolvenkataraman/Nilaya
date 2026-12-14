@@ -8,7 +8,7 @@ import type { TaskDetail, TaskPatch } from '../../lib/types'
 import { DateField } from './DateField'
 import { AssigneesField, LabelsField, StatusField, TimeSpentField } from './Fields'
 import { PRIORITY_OPTIONS } from './priority'
-import { PROJECT_COLOURS } from './ProjectDialog'
+import { PALETTE_HEX, PALETTE_NAMES } from '../../lib/colour'
 import { ghostSelect } from './propField'
 import { RemindersField } from './RemindersField'
 import { RepeatField } from './RepeatField'
@@ -158,13 +158,13 @@ export function TaskProperties({ task, canEdit, save }: { task: TaskDetail; canE
           >
             {!task.colour && <Icon name="check" size={11} />}
           </button>
-          {PROJECT_COLOURS.map((c) => (
+          {PALETTE_HEX.map((c) => (
             <button
               key={c}
               type="button"
               className={cn(swatch, task.colour === c && swatchOn)}
               aria-pressed={task.colour === c}
-              aria-label={c}
+              aria-label={PALETTE_NAMES[c]}
               style={{ background: c }}
               onClick={() => save({ colour: c })}
             >

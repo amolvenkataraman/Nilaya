@@ -17,7 +17,7 @@ import { fmtBytes } from '../../lib/format'
 import { CardHead, PHOTO_COLOUR, StatTile, VIDEO_COLOUR, cardGridClass, tilesClass } from './StatCards'
 import { type Breakdown, type Group, type Storage, allMonths, n, storageOf, storageQuery, sumRows } from './statsData'
 import { useParamSetter } from './useParamSetter'
-import { fmtHms } from './util'
+import { fmtHms } from '../../lib/format'
 
 const fb = (kb: number) => fmtBytes(kb, true) // the classic page's precision
 type SeriesKey = 'photo' | 'raw' | 'video' | 'orig'

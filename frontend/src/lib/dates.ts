@@ -295,3 +295,25 @@ export function groupByDay<T>(items: T[], date: (t: T) => string | null): { key:
   }
   return out
 }
+
+/** A past day as a list header: "Today", "Yesterday", "Fri, Jul 31" (year added when not this year). */
+export function dayLabel(d: Date, now = new Date()): string {
+  const diff = dayDiff(d, now)
+  if (diff === 0) return 'Today'
+  if (diff === 1) return 'Yesterday'
+  return fmtDate(
+    d,
+    d.getFullYear() === now.getFullYear()
+      ? { weekday: 'short', month: 'short', day: 'numeric' }
+      : { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' },
+  )
+}
+
+/** An upcoming day as a list header: "Today · Monday, November 3", "Tomorrow · …", "Wednesday, November 5". */
+export function dayHeading(d: Date, now: Date = new Date()): string {
+  const diff = dayDiff(now, d)
+  const date = fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric' })
+  if (diff === 0) return `Today · ${date}`
+  if (diff === 1) return `Tomorrow · ${date}`
+  return date
+}

@@ -3,11 +3,10 @@ import { BarList, Columns } from '../../components/charts'
 import { Icon } from '../../components/Icon'
 import { CardBody, CardLink, ErrorBox } from '../../components/ui'
 import { addDays, dayKey, fmtDate, inWeekOrder, startOfWeek, weekdayName } from '../../lib/dates'
+import { fmtHours } from '../../lib/format'
 import { usePreferences } from '../../lib/preferences'
 import { useInsights } from '../../lib/queries'
 import { DashCard } from './DashCard'
-
-const hours = (v: number) => `${v >= 10 ? v.toFixed(0) : v.toFixed(1).replace(/\.0$/, '')} h`
 
 export function WeekCard({ now }: { now: Date }) {
   const ins = useInsights('week', dayKey(now))
@@ -40,10 +39,10 @@ export function WeekCard({ now }: { now: Date }) {
               <span className="text-base font-medium text-muted">hours scheduled</span>
               <span
                 className="inline-flex items-center gap-0.5 text-xs font-medium text-muted"
-                title={`Last week: ${hours(d.previous.hours)}`}
+                title={`Last week: ${fmtHours(d.previous.hours)}`}
               >
                 <Icon name={delta >= 0 ? 'arrowUp' : 'arrowDown'} size={12} />
-                {hours(Math.abs(delta))} vs last week
+                {fmtHours(Math.abs(delta))} vs last week
               </span>
             </div>
             <Columns
@@ -51,7 +50,7 @@ export function WeekCard({ now }: { now: Date }) {
               series={[{ name: 'Hours', values: inWeekOrder(d.by_weekday, firstDay) }]}
               labels={dayLabels}
               marker={todayIdx}
-              format={hours}
+              format={fmtHours}
               tipTitle={(i) => fmtDate(addDays(weekStart, i), { weekday: 'long', month: 'short', day: 'numeric' })}
               axis={false}
               height={96}
@@ -61,7 +60,7 @@ export function WeekCard({ now }: { now: Date }) {
               <BarList
                 title="Hours by category"
                 rows={d.by_category.slice(0, 5).map((c) => ({ label: c.label, value: c.hours, detail: `${c.events} events` }))}
-                format={hours}
+                format={fmtHours}
               />
             ) : (
               <div className="p-4 text-sm text-muted">No timed events this week.</div>
@@ -71,10 +70,10 @@ export function WeekCard({ now }: { now: Date }) {
                 <strong>{d.totals.events}</strong> events
               </span>
               <span>
-                <strong>{hours(d.totals.meeting_hours)}</strong> meetings
+                <strong>{fmtHours(d.totals.meeting_hours)}</strong> meetings
               </span>
               <span>
-                <strong>{hours(d.totals.focus_hours)}</strong> focus
+                <strong>{fmtHours(d.totals.focus_hours)}</strong> focus
               </span>
               {d.tasks && (
                 <span>

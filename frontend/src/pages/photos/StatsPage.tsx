@@ -10,7 +10,7 @@ import { cn } from '../../lib/cn'
 import { fmtDate, fmtHour, fmtHourTick, weekdayName } from '../../lib/dates'
 import { PHOTO_COLOUR, StatTile, Unit, VIDEO_COLOUR, cardGridClass, smallSelectClass, tilesClass } from './StatCards'
 import { type MonthCount, type Series as MediaSeries, monthKey, n, pct, statsOf, statsQuery } from './statsData'
-import { fmtHms } from './util'
+import { fmtHms } from '../../lib/format'
 import { placeText } from '../../lib/format'
 
 /** Change vs the previous period of the same length, as the classic page shows it (+100% from nothing). */

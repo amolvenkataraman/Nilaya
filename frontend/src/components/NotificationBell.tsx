@@ -2,6 +2,7 @@
 import type { CSSProperties } from 'react'
 import { useNavigate } from 'react-router'
 import { Icon, type IconName } from './Icon'
+import { ALL_APPS } from './nav'
 import { Button, Chip, EmptyState, Popover, QueryView, SkeletonRows, buttonClass } from './ui'
 import { cn } from '../lib/cn'
 import { useInbox, useMarkRead, useReadAll, useUnreadCount } from '../lib/queries'
@@ -23,14 +24,11 @@ export function useOpenNotification() {
   }
 }
 
-const SOURCES: Record<string, { icon: IconName; hue: string }> = {
-  calendar: { icon: 'calendar', hue: '#0891b2' },
-  agenda: { icon: 'calendar', hue: '#0891b2' },
-  tasks: { icon: 'tasks', hue: '#2563eb' },
-  habits: { icon: 'repeat', hue: '#ea580c' },
-  contacts: { icon: 'users', hue: '#7c3aed' },
-  photos: { icon: 'photo', hue: '#db2777' },
-  places: { icon: 'map', hue: '#16a34a' },
+type SourceStyle = { icon: IconName; hue: string }
+/** A notification's icon and colour: its app's, from the menu (nav ALL_APPS); a few sources aren't apps. */
+const SOURCES: Record<string, SourceStyle> = {
+  ...Object.fromEntries(ALL_APPS.map((a): [string, SourceStyle] => [a.id, { icon: a.icon, hue: a.hue }])),
+  agenda: { icon: 'calendar', hue: ALL_APPS.find((a) => a.id === 'calendar')!.hue },
   security: { icon: 'shield', hue: '#dc2626' },
   system: { icon: 'settings', hue: '#64748b' },
 }

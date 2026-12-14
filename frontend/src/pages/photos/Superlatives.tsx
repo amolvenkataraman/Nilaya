@@ -19,7 +19,7 @@ import { StatTile, helpClass } from './StatCards'
 import { createSelection } from './store'
 import { useParamSetter } from './useParamSetter'
 import { usePhotoParam } from './usePhotoParam'
-import { fmtDuration, fmtHms } from './util'
+import { fmtDuration, fmtHms } from '../../lib/format'
 import { Viewer } from './Viewer'
 
 const HOUR = 60 * 60_000

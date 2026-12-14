@@ -1,3 +1,5 @@
+import { dayHeading, dayLabel } from './dates'
+import { fmtFileSize, fmtHours } from './format'
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { api, apiUrl, ApiError, errorMessage, readCookie, safeHref, appRoute } from './api'
 import { groupByDue, groupByDay, monthGrid, dueLabel } from './dates'
@@ -268,5 +270,19 @@ describe('device preferences', () => {
       },
     })
     expect(readPref('flag', true)).toBe(true)
+  })
+})
+
+describe('one format for durations, sizes and day headings', () => {
+  it('says hours the same way everywhere', () => {
+    expect([0, 0.75, 0.8, 9.84, 12.4].map(fmtHours)).toEqual(['0 h', '45 min', '48 min', '9.8 h', '12 h'])
+  })
+  it('sizes files from bytes', () => {
+    expect([512, 40 * 1024, 1.5 * 1024 * 1024].map(fmtFileSize)).toEqual(['512 bytes', '40 KB', '1.5 MB'])
+  })
+  it('heads upcoming and past days', () => {
+    const now = new Date(2026, 10, 3, 12)
+    expect(dayHeading(new Date(2026, 10, 4), now)).toMatch(/^Tomorrow · /)
+    expect(dayLabel(new Date(2026, 10, 2), now)).toBe('Yesterday')
   })
 })

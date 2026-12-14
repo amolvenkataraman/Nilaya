@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { fmtHms } from './util'
-import { fmtBytes } from '../../lib/format'
+import { fmtBytes, fmtHms } from './format'
 
 describe('storage formats', () => {
   it('shows terabytes and long durations without truncating', () => {

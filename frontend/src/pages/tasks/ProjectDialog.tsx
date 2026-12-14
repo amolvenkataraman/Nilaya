@@ -11,20 +11,8 @@ import { projectRemindersQuery, useSaveProject, useSaveProjectReminders } from '
 import { DEFAULT_REMINDERS, ProjectRemindersFields } from './ProjectReminders'
 import { isProjectAdmin } from './task'
 import { useOpenCount } from '../../lib/useOpenCount'
+import { PALETTE_HEX } from '../../lib/colour'
 
-/** The colours projects, labels and tasks pick from (candidate for lib/colour.ts). */
-export const PROJECT_COLOURS = [
-  '#2563eb',
-  '#0891b2',
-  '#0f766e',
-  '#16a34a',
-  '#ca8a04',
-  '#ea580c',
-  '#dc2626',
-  '#db2777',
-  '#7c3aed',
-  '#64748b',
-]
 type DefaultLayout = 'list' | 'board' | 'table' | 'calendar'
 const LAYOUTS: { value: DefaultLayout; label: string; icon: IconName }[] = [
   { value: 'list', label: 'List', icon: 'list' },
@@ -49,7 +37,7 @@ export function ProjectDialog(props: Props) {
 function ProjectForm({ open, project, parentId, projects, onClose, onCreated }: Props) {
   const save = useSaveProject()
   const [name, setName] = useState(project?.name ?? '')
-  const [colour, setColour] = useState(project ? project.colour : PROJECT_COLOURS[0])
+  const [colour, setColour] = useState(project ? project.colour : PALETTE_HEX[0])
   const [view, setView] = useState((project?.default_view || 'list') as DefaultLayout)
   const [description, setDescription] = useState(project?.description ?? '')
   const [parent, setParent] = useState(project?.parent_id ?? parentId ?? '')
@@ -122,7 +110,7 @@ function ProjectForm({ open, project, parentId, projects, onClose, onCreated }: 
           <Textarea rows={2} value={description} onChange={(e) => setDescription(e.target.value)} maxLength={2000} />
         </Field>
         <FieldGroup label="Colour">
-          <ColourPicker value={colour || null} onChange={(c) => setColour(c ?? '')} colours={PROJECT_COLOURS} none="No colour" />
+          <ColourPicker value={colour || null} onChange={(c) => setColour(c ?? '')} none="No colour" />
         </FieldGroup>
         {!project?.is_inbox && (
           <Field label="Parent project">

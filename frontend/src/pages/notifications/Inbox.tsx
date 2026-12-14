@@ -22,22 +22,8 @@ import {
   useHotkey,
 } from '../../components/ui'
 import { cn } from '../../lib/cn'
-import { dayDiff, fmtDate, groupByDay } from '../../lib/dates'
+import { dayLabel, groupByDay } from '../../lib/dates'
 import { inboxPagesQuery, sourcesQuery, useClearRead, useDeleteNotification, useInboxReads } from './api'
-
-function dayLabel(d: Date | null, now = new Date()): string {
-  if (!d) return 'Undated'
-  const diff = dayDiff(d, now)
-  if (diff === 0) return 'Today'
-  if (diff === 1) return 'Yesterday'
-  if (diff < 7) return fmtDate(d, { weekday: 'long' })
-  return fmtDate(
-    d,
-    d.getFullYear() === now.getFullYear()
-      ? { weekday: 'short', month: 'long', day: 'numeric' }
-      : { month: 'long', day: 'numeric', year: 'numeric' },
-  )
-}
 
 const noModifier = (e: KeyboardEvent) => !e.metaKey && !e.ctrlKey && !e.altKey && !layerOpen()
 
@@ -172,7 +158,7 @@ export function InboxTab({ unreadOnly }: { unreadOnly: boolean }) {
                     i === 0 && 'rounded-t-md',
                   )}
                 >
-                  {dayLabel(g.date)}
+                  {g.date ? dayLabel(g.date) : 'Undated'}
                 </h3>
                 {g.items.map((n) => (
                   // The row is its own button; this only picks the row the keys act on. Inbox rows sit a little
