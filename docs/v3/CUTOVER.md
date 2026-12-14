@@ -69,5 +69,5 @@ Allow an hour. Tell people beforehand; uploads and edits made during it would be
 
 - Keep `/opt/Comptech`, the v2 database and the backup until you're sure; then drop the v2 database to retire
   the way back.
-- Update the phone app (it talks to `/api/v3`).
+- Update the phone app: until then it can't sign in or load photos. Its 3.0 changes are two: `ServerAddress.apiUrl` ends in `/api/v3`, and a video's length is `duration_s` (was `length`) in `Photo` (twice in `NilayaApi.kt`). Every other endpoint and field it uses is unchanged (checked against the 3.0 schema). Build the APK before the day and install it right after the switch.
 - Calendar subscriptions and feed links keep working (same tokens). API keys keep working (same keys).
