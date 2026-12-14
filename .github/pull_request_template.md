@@ -9,7 +9,7 @@
 ## Checklist
 
 - [ ] I have signed (or will sign) the Contributor License Agreement. To get it, open an issue titled "Contributor agreement". A PR can't be merged until the CLA is signed.
-- [ ] Backend tests pass: `DJANGO_SETTINGS_MODULE=Comptech.settings_local .venv/bin/python manage.py test`
+- [ ] Backend tests pass: `make test`
 - [ ] Frontend checks pass: `npm run check` in `frontend/`
 - [ ] I have read, understood and tested every line, including any AI-written code
 - [ ] No CDNs, no new outbound calls outside `ONLINE_MODE`, no secrets

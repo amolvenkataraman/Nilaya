@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import registry from '../../../Comptech/app_registry.json'
+import registry from '../../../server/nilaya/app_registry.json'
 import { ALL_APPS, visibleApps } from '../components/nav'
 import { APP_IDS, type AppId, enabled, INTEGRATION_IDS, readOff, SHARED_IDS, type Switch, whereOn } from './apps'
 

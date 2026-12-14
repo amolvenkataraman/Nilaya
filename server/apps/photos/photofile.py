@@ -1,0 +1,375 @@
+"""What a photo's file holds, and the one thumbnail made from it: the kinds of file ingest takes, when a photo or
+video was taken, where (GPS), the camera details (EXIF), sizes. Photo gets the methods from PhotoFile; ingest
+(photos/indeximg.py) reads dates with `_extract_date_taken`."""
+
+import datetime
+import logging
+import os
+import re
+
+import exiftool
+from django.utils import timezone
+from GPSPhoto import gpsphoto
+
+from apps.photos import imaging
+
+logger = logging.getLogger(__name__)
+
+PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "heic", "heif", "hif"}
+VIDEO_EXTENSIONS = {"mp4", "mpg", "m4v", "mov", "mod", "avi", "3gp", "mkv"}
+RAW_EXTENSIONS = {"dng", "cr2", "cr3", "nef", "arw", "srw", "orf", "rw2", "raf", "pef", "3fr", "erf", "mef", "mos",
+                  "crw", "kdc", "sr2", "x3f", "mrw"}
+
+
+def _extension(path):
+    return path.rsplit(".", 1)[-1].lower() if "." in os.path.basename(path) else ""
+
+
+# The camera details the API shows, by their field name, and the EXIF tag each is read from.
+EXIF_FIELDS = {
+    "exposure": "ExposureTime", "fnumber": "FNumber", "isospeed": "ISOSpeedRatings", "shutterspeed": "ShutterSpeedValue",
+    "aperture": "ApertureValue", "flash": "Flash", "focallength": "FocalLength",
+}
+# Tags not kept in photo_exif_tags: columns of their own (make, model, GPS), offsets into the file, binary blobs.
+EXIF_SKIP = frozenset({"Make", "Model", "GPSInfo", "ExifOffset", "InteropOffset", "MakerNote", "UserComment",
+                       "PrintImageMatching", "JPEGInterchangeFormat", "JPEGInterchangeFormatLength"})
+EXIF_MAX_TEXT = 256  # longer values are file data, not details
+
+
+def read_gps(path, img=None):
+    """(latitude, longitude, altitude or None) of a photo file, or None. GPSPhoto first (JPEGs); Pillow's
+    reading (photos/imaging.py) when GPSPhoto finds nothing or can't parse the file (HEIF)."""
+    try:
+        data = gpsphoto.getGPSData(path)
+        if data.get("Latitude") is not None and data.get("Longitude") is not None:
+            return data["Latitude"], data["Longitude"], data.get("Altitude")
+    except Exception:
+        pass
+    try:
+        if img is not None:
+            return imaging.gps(img)
+        with imaging.open_image(path) as opened:
+            return imaging.gps(opened)
+    except Exception:
+        return None
+
+
+def read_exiftool(path):
+    """{"Group:Tag": value} of what exiftool reads in a file (numbers as numbers: -n), or None when it can't.
+    PyExifTool hands exiftool its arguments one per line, so a line break in a file name would start new arguments of
+    the name's choosing (-if runs Perl): such names are refused. Only absolute paths, so a name can't start with -."""
+    if "\n" in path or "\r" in path or not os.path.isabs(path):
+        logger.warning("Not reading %r with exiftool: line break in the name, or not an absolute path", path)
+        return None
+    try:
+        with exiftool.ExifToolHelper() as et:
+            return et.get_metadata(path)[0]
+    except Exception as exc:  # exiftool missing, or a file it can't read
+        logger.info("exiftool couldn't read %s: %s", path, exc)
+        return None
+
+
+def exif_tags(exif, clean):
+    """{tag name: text} of a photo's plain EXIF values (Pillow's tag names); binary and nested values left out."""
+    tags = {}
+    for name, value in exif.items():
+        if not isinstance(name, str) or name in EXIF_SKIP or isinstance(value, (bytes, dict)):
+            continue
+        text = clean(value)
+        if text and len(text) <= EXIF_MAX_TEXT:
+            tags[name] = text
+    return tags
+
+
+# ---------------------------------------------------------------- dates
+
+_EXIF_TIME = re.compile(r"(\d{4}):(\d\d):(\d\d) (\d\d):(\d\d):(\d\d)(?:\.\d+)?\s*(Z|[+-]\d\d:?\d\d)?")
+
+# exiftool's dates, best first; True for those in UTC (QuickTime's own, by its spec).
+EXIFTOOL_DATES = (
+    ("QuickTime:CreationDate", False),  # iPhones (Keys): local time with its offset
+    ("XML:CreationDateValue", False),   # Sony clips: local time with its offset
+    ("EXIF:DateTimeOriginal", False),   # RAWs, and photos Pillow found no date in
+    ("EXIF:CreateDate", False),
+    ("XMP:DateTimeOriginal", False),
+    ("XMP:DateCreated", False),
+    ("QuickTime:CreateDate", True),     # other MP4/MOV (Android, GoPro, DJI)
+    ("QuickTime:MediaCreateDate", True),
+)
+
+
+def _exif_time(value, utc=False):
+    """Naive local wall time from an EXIF or QuickTime date ("2024:05:06 07:08:09", maybe with fractions and an
+    offset), or None for none or a blank one ("0000:00:00 00:00:00"). Photos' EXIF dates are the wall time where
+    they were taken, and ingest stores them as such in TIME_ZONE; a date with an offset keeps its wall time likewise.
+    A UTC one (`utc` and no offset, or Z) is turned into the server's local time: the nearest guess when the place's
+    offset isn't known."""
+    m = _EXIF_TIME.match(str(value or "").strip())
+    if not m:
+        return None
+    try:
+        dt = datetime.datetime(*map(int, m.groups()[:6]))
+    except ValueError:  # zero month or day
+        return None
+    if m.group(7) == "Z" or (utc and not m.group(7)):
+        dt = timezone.localtime(dt.replace(tzinfo=datetime.timezone.utc)).replace(tzinfo=None)
+    return dt
+
+
+def _pillow_date(filepath):
+    try:
+        with imaging.open_image(filepath) as img:  # any format, HEIF included (photos/imaging.py)
+            exif = imaging.exif(img)
+    except Exception:
+        return None
+    # DateTimeOriginal, DateTime, DateTimeDigitized
+    return next(filter(None, (_exif_time(exif.get(tag)) for tag in (36867, 306, 36868))), None)
+
+
+def _extract_date_taken(filepath) -> datetime.datetime:
+    """When a photo or video was taken, as naive local wall time (_exif_time): Pillow's EXIF for photos, then
+    exiftool (videos, RAWs, photos without an EXIF date), then a YYYYMMDD_HHMMSS file name, then the file's
+    modification time."""
+    dt = None if _extension(filepath) in VIDEO_EXTENSIONS else _pillow_date(filepath)
+    if dt is None:
+        meta = read_exiftool(filepath) or {}
+        dt = next(filter(None, (_exif_time(meta.get(tag), utc) for tag, utc in EXIFTOOL_DATES)), None)
+    if dt is None:
+        match = re.search(r'(\d{8})_(\d{6})', os.path.basename(filepath))
+        try:
+            dt = datetime.datetime.strptime(f"{match.group(1)}_{match.group(2)}", "%Y%m%d_%H%M%S") if match else None
+        except ValueError:
+            pass
+    if dt is None:
+        try:
+            dt = datetime.datetime.fromtimestamp(os.path.getmtime(filepath))
+        except OSError:
+            dt = datetime.datetime.now()
+    return dt
+
+
+def make_naive(dt):
+    """Naive local time, as _extract_date_taken gives: stored dates come back from the database in UTC."""
+    if dt is None:
+        return None
+    if dt.tzinfo is not None:
+        return timezone.localtime(dt).replace(tzinfo=None)
+    return dt
+
+
+# ---------------------------------------------------------------- thumbnails
+
+def generate_video_thumbnail(video_path, thumb_path, box):
+    import cv2
+    from PIL import Image
+
+    cap = cv2.VideoCapture(video_path)
+    if not cap.isOpened(): raise FileNotFoundError
+    # Newer OpenCV builds rotate frames automatically; turn that off so the explicit
+    # rotation below is applied exactly once on every version (else: sideways thumbnails).
+    cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 0)
+
+    ret, frame = cap.read()  # the first frame
+    if not ret: raise FileNotFoundError
+
+    # Get video duration
+    fps = cap.get(cv2.CAP_PROP_FPS)
+    frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+    width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+    height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+    rotation = int(cap.get(cv2.CAP_PROP_ORIENTATION_META))
+    duration = int(frame_count / fps) if fps > 0 else 0
+
+    cap.release()
+
+    # Convert to RGB (PIL format)
+    frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+
+    if rotation == 90:
+        frame = cv2.rotate(frame, cv2.ROTATE_90_CLOCKWISE)
+    elif rotation == 180:
+        frame = cv2.rotate(frame, cv2.ROTATE_180)
+    elif rotation == 270:
+        frame = cv2.rotate(frame, cv2.ROTATE_90_COUNTERCLOCKWISE)
+
+    height, width = frame.shape[:2]  # numpy shape is (rows, cols, channels)
+
+    img = Image.fromarray(frame)
+
+    img.thumbnail(box, Image.Resampling.LANCZOS)
+    img.save(thumb_path, "WEBP", quality=85)
+
+    return width, height, duration, fps
+
+
+class PhotoFile:
+    """Photo's reading of its file (metadata) and making of its thumbnail; photos/models.py has the rest."""
+
+    def refresh_gps_data(self):
+        try:
+            found = read_gps(self.get_filepath())
+            if found:
+                self.latitude, self.longitude, altitude = found
+                if altitude is not None:
+                    self.altitude = altitude
+                self.refresh_city_data()
+            self.save_fields(["latitude", "longitude", "altitude"])
+        except Exception: pass
+
+    def update_info_exiftool(self, orig=False, update_location=True):
+        metadata = read_exiftool(self.album.location + (self.orig_filepath if orig else self.filepath))
+        if metadata is None:
+            return
+        for field, tag in (("camera_make", "QuickTime:AndroidManufacturer"), ("camera_model", "QuickTime:AndroidModel"),
+                           ("mimetype", "File:MIMEType"), ("megapixels", "Composite:Megapixels")):
+            if tag in metadata:
+                setattr(self, field, metadata[tag])
+        try:
+            self.bitrate = metadata["Composite:AvgBitrate"]
+        except KeyError:
+            try:
+                self.bitrate = metadata["MPEG:VideoBitrate"] + metadata["MPEG:AudioBitrate"]
+            except KeyError: pass
+
+        if update_location and "Composite:GPSLatitude" in metadata and "Composite:GPSLongitude" in metadata:
+            self.latitude, self.longitude = metadata["Composite:GPSLatitude"], metadata["Composite:GPSLongitude"]
+            self.altitude = metadata.get("Composite:GPSAltitude", self.altitude)
+            self.refresh_city_data()
+
+        self.save_fields(["camera_make", "camera_model", "mimetype", "megapixels", "bitrate",
+                          "latitude", "longitude", "altitude"])
+
+        if self.orig_filepath and not orig:
+            self.update_info_exiftool(True, update_location)
+
+    def update_file_sizes(self):
+        """Calculate and store size (main file KB) and size_total (main + orig + raw KB)."""
+        try:
+            sz = os.path.getsize(self.get_filepath())
+        except OSError:
+            return
+        self.size = int(sz / 1024)
+        for rel in (self.orig_filepath, self.raw_filepath):
+            if rel:
+                try:
+                    sz += os.path.getsize(os.path.join(self.album.location, rel))
+                except OSError:
+                    pass
+        self.size_total = int(sz / 1024)
+
+    def update_info_photo(self):
+        """Extract dimensions, megapixels, GPS data, and EXIF tags for photo files using PIL and GPSPhoto."""
+        from PIL import UnidentifiedImageError
+        from PIL.ExifTags import TAGS
+
+        f = self.get_filepath()
+        try:
+            with imaging.open_image(f) as img:
+                self.width, self.height = img.size
+                # EXIF orientations 5-8 mean the camera stored the image rotated 90 degrees:
+                # record the size as displayed (the thumbnail is already exif_transpose'd).
+                if (img.getexif() or {}).get(0x0112, 1) in (5, 6, 7, 8):
+                    self.width, self.height = self.height, self.width
+                self.calculate_megapixels()
+
+                found = read_gps(f, img)
+                if found:
+                    self.latitude, self.longitude, altitude = found
+                    if altitude is not None:
+                        self.altitude = altitude
+
+                self.orientation = 1
+
+                try:
+                    exif = imaging.exif(img)
+                    if exif is not None:
+                        exif = {TAGS.get(key, key): value for key, value in exif.items()}
+
+                        def _clean_str(val):
+                            if isinstance(val, str):
+                                return val.replace('\0', '')
+                            return str(val) if val is not None else None
+
+                        if 'Make' in exif:
+                            self.camera_make = _clean_str(exif['Make'])
+                        if 'Model' in exif:
+                            self.camera_model = _clean_str(exif['Model'])
+                        self.photo_exif_tags = exif_tags(exif, _clean_str)
+                        if 'Orientation' in exif:
+                            self.orientation = _clean_str(exif['Orientation'])
+                except (AttributeError, TypeError, KeyError): pass
+        except (UnidentifiedImageError, OSError): pass
+
+    # What update_all_metadata may change: saved by name, so an edit made meanwhile (location, hidden) stays.
+    METADATA_FIELDS = ["size", "size_total", "width", "height", "megapixels", "latitude", "longitude", "altitude",
+                       "orientation", "camera_make", "camera_model", "photo_exif_tags", "mimetype", "bitrate", "md5_hash"]
+
+    def update_all_metadata(self, orig=False, update_location=True):
+        """Extract and save file size, EXIF/video metadata, GPS, city location info, and MD5 hash."""
+        self.update_file_sizes()
+        if self.video:
+            self.update_info_exiftool(orig=orig, update_location=update_location)
+        else:
+            self.update_info_photo()
+
+        self.refresh_city_data()  # nothing to name without coordinates
+
+        try:
+            from apps.photos.AI.duplicates import md5_hash
+            self.md5_hash = md5_hash(self.get_filepath())
+        except Exception: pass
+
+        self.save_fields(self.METADATA_FIELDS)
+
+    def gen_thumbnail(self, only_get_dims=False):
+        from PIL import Image, ImageOps, UnidentifiedImageError
+
+        from apps.photos.models import SCREENSHOT
+        from apps.photos.screenshots import detect, screens
+
+        thumb_path = self.get_thumb_filepath()
+        fields = ["thumb_version", "thumbnail_width", "thumbnail_height", "main_color"]
+        try:
+            if not only_get_dims:
+                if os.path.exists(thumb_path):
+                    self.thumb_version = (self.thumb_version or 0) + 1  # a new URL for the new thumbnail
+                screenshot = self.kind == SCREENSHOT
+                # Its first thumbnail as a screenshot (new, or moved from photos): the app its name gives. Not on
+                # later ones (device set by then), so an app taken off by hand stays off.
+                if screenshot and not self.device:
+                    self.app = self.app or detect.app_from_name(self.filepath)
+                monitors = 0
+                if not self.video:
+                    with imaging.open_image(self.get_filepath()) as original:
+                        # JPEGs decode straight at 1/2-1/8 of their size: a 200 MP shot is 600 MB in full.
+                        original.draft(None, (1000, 1000))
+                        img = ImageOps.exif_transpose(original)
+                        if screenshot:
+                            self.monitors = screens.read_monitors(img, self.monitors)
+                            monitors = len(self.monitors["boxes"]) if self.monitors else 0
+                        img.thumbnail(self.thumbnail_box(monitors), Image.Resampling.LANCZOS)
+                        img.save(thumb_path, "WEBP", quality=85)
+
+                else:
+                    self.width, self.height, self.length, self.framerate = generate_video_thumbnail(
+                        self.get_filepath(), thumb_path, self.thumbnail_box())
+                    fields += ["width", "height", "length", "framerate"]
+                if screenshot:
+                    software = (self.photo_exif_tags or {}).get("Software")
+                    self.device = screens.device(self.width, self.height, software, monitors)
+                    fields += ["app", "device", "monitors"]
+
+            # Open the saved thumbnail and get dimensions
+            with Image.open(thumb_path, formats=["WEBP"]) as thumb:
+                self.thumbnail_width = thumb.size[0]
+                self.thumbnail_height = thumb.size[1]
+
+                # Get dominant color
+                dominant_color = thumb.resize((1, 1)).getpixel((0, 0))  # average colour
+            self.main_color = '#{:02x}{:02x}{:02x}'.format(*dominant_color)
+
+            self.save_fields(fields)
+            self.regen_hashes()
+
+        except (FileNotFoundError, UnidentifiedImageError, OSError):
+            print("Error generating thumbnail for: " + str(self.id))

@@ -153,7 +153,7 @@ export function safeHref(url: string | null | undefined): string | null {
 
 /** The in-app route for a link on this site ("/tasks?task=x"), or null when it must be a full page load:
  *  other sites, server paths (API, admin, files, feeds) and old URLs the server redirects (it owns that
- *  mapping, Comptech/spa.py). Old notifications keep their stored URLs, so those must keep working. */
+ *  mapping, nilaya/spa.py). Old notifications keep their stored URLs, so those must keep working. */
 export function appRoute(url: string): string | null {
   const href = safeHref(url)
   if (!href?.startsWith('/')) return null

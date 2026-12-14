@@ -6,7 +6,7 @@ import { photosInArea } from '../photos/util'
 import { enabled } from '../../lib/apps'
 
 export const PHOTO_RADIUS_M = 150
-/** Photos near places, visits, suggestions and the heat map (map/api_photos.py): only with Photos on. */
+/** Photos near places, visits, suggestions and the heat map (places/api_photos.py): only with Photos on. */
 export const WITH_PHOTOS = enabled('places.photos')
 
 export const fmtDay = (iso: string | null | undefined) =>

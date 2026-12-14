@@ -31,7 +31,7 @@ controls, an optional collapsible sidebar (a slide-over drawer on phones), and t
 Theme: per device, `localStorage["theme"]` = `light` | `dark` (absent = system); `public/theme.js` runs
 before first paint, `src/lib/theme.ts` does the same in the app.
 
-Routes: the server (`Comptech/spa.py`) writes `<meta name="nilaya-session" content="1|0">` into `index.html`;
+Routes: the server (`nilaya/spa.py`) writes `<meta name="nilaya-session" content="1|0">` into `index.html`;
 signed out, only the public routes exist (anything else goes to `/login?next=…`), so a signed-out visitor
 never triggers a signed-in API request.
 
@@ -61,7 +61,7 @@ frontend/build.sh      # nvm use 22 if available, npm ci, tests, typecheck + vit
 ```
 
 Output goes to `static_files/static/app/` (gitignored). It is self-contained under `/static/app/`:
-hashed JS/CSS in `assets/`, plus `index.html`, `theme.js` and `favicon.ico`. `Comptech/spa.py` serves
+hashed JS/CSS in `assets/`, plus `index.html`, `theme.js` and `favicon.ico`. `nilaya/spa.py` serves
 `index.html` for every page URL (signed-out visitors only on public routes) and returns 503 if the build
 is missing.
 Each JS/CSS/SVG/HTML file also gets a `.gz` copy (gzip -9) for nginx's `gzip_static on`, so nginx sends

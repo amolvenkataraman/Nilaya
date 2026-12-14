@@ -93,10 +93,10 @@ const Habits = page(() => import('./pages/habits/HabitsPage'))
 const Contacts = page(() => import('./pages/contacts/ContactsPage'))
 
 // An app's routes exist only while it's on (lib/apps.ts): an app that's off is never downloaded, and its paths are
-// the not-found page (the server answers 404 for them too, Comptech/spa.py).
+// the not-found page (the server answers 404 for them too, nilaya/spa.py).
 const only = (routes: (RouteObject & { app?: Switch })[]): RouteObject[] => whereOn(routes)
 
-// Standalone pages anyone may open (Comptech/spa.py lets signed-out visitors load exactly these).
+// Standalone pages anyone may open (nilaya/spa.py lets signed-out visitors load exactly these).
 const PUBLIC = only([
   { path: 'login', lazy: page(() => import('./pages/public/Login')) },
   { path: 'register', lazy: page(() => import('./pages/public/Register')) },

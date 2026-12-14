@@ -7,10 +7,10 @@ import type { Plugin, ProxyOptions } from 'vite'
 
 const DJANGO = process.env.DJANGO_URL || 'http://127.0.0.1:8000'
 const PORT = Number(process.env.VITE_PORT || 5173)
-const outDir = fileURLToPath(new URL('../static_files/static/app/', import.meta.url))
+const outDir = fileURLToPath(new URL('./dist/', import.meta.url))
 
 // Django owns the API, admin, feeds, media and signed photo files; every other path is the app
-// (Comptech/spa.py does the same in production). The dev server rewrites Origin/Referer so Django's
+// (nilaya/spa.py does the same in production). The dev server rewrites Origin/Referer so Django's
 // CSRF origin check accepts unsafe requests made through the proxy; cookies pass through.
 const toDjango: ProxyOptions = {
   target: DJANGO,

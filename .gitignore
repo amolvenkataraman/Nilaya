@@ -15,19 +15,22 @@ db_password.txt
 salt.txt
 photos_locate.json
 site.json
-Comptech/apps.json
+server/nilaya/apps.json
+# This server's configuration and secrets (deploy/nilaya.example.toml)
+/nilaya.toml
+/secrets/
 nohup.out
 celerybeat-schedule.db
 data.json
 *.pt
 
 # Local testing (localdev/)
-.venv/
+.venv
 localdev/data/
 
 # The React app (frontend/): dependencies and build output (built by frontend/build.sh)
 frontend/node_modules/
-static_files/static/app/
+frontend/dist/
 
 *.tsbuildinfo
 

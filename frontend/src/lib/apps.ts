@@ -1,5 +1,5 @@
-// Which apps and cross-app integrations are on (Comptech/app_registry.json, switched with `manage.py apps`; docs/APPS.md).
-// The server (Comptech/spa.py) writes what's off into index.html as <meta name="nilaya-off" content="photos calendar.photos">,
+// Which apps and cross-app integrations are on (nilaya/app_registry.json, switched with `manage.py apps`; docs/APPS.md).
+// The server (nilaya/spa.py) writes what's off into index.html as <meta name="nilaya-off" content="photos calendar.photos">,
 // so routes, navigation and cross-app features are decided once, before any request. No tag (everything on, or the Vite
 // dev server's own index.html): everything is on.
 //
@@ -8,7 +8,7 @@
 // needs is off, and a shared service as off when no app that uses it is on, so one lookup answers each.
 
 export const APP_IDS = ['home', 'calendar', 'tasks', 'habits', 'contacts', 'photos', 'places', 'notifications'] as const
-/** Mirrors Comptech/app_registry.json "integrations" (apps.test.ts keeps them in step). */
+/** Mirrors nilaya/app_registry.json "integrations" (apps.test.ts keeps them in step). */
 export const INTEGRATION_IDS = [
   'calendar.tasks',
   'calendar.photos',

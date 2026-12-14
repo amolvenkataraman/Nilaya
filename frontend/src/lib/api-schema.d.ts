@@ -63,7 +63,7 @@ export interface paths {
             cookie?: never;
         };
         /** Upcoming events, deadlines and due todos, merged */
-        get: operations["scheduler_api_v2_agenda"];
+        get: operations["calendar_api_v2_agenda"];
         put?: never;
         post?: never;
         delete?: never;
@@ -80,7 +80,7 @@ export interface paths {
             cookie?: never;
         };
         /** Someone's busy times and working hours on a day, only from calendars they share as busy (times only; no sign-in needed, but signed out, someone who shares no calendar as busy is a 404) */
-        get: operations["scheduler_api_v2_availability"];
+        get: operations["calendar_api_v2_availability"];
         put?: never;
         post?: never;
         delete?: never;
@@ -97,10 +97,10 @@ export interface paths {
             cookie?: never;
         };
         /** Your calendars (generated=true: your generated calendars instead, which aren't in the list) */
-        get: operations["scheduler_api_v2_list_calendars"];
+        get: operations["calendar_api_v2_list_calendars"];
         put?: never;
         /** Create Calendar */
-        post: operations["scheduler_api_v2_create_calendar"];
+        post: operations["calendar_api_v2_create_calendar"];
         delete?: never;
         options?: never;
         head?: never;
@@ -115,15 +115,15 @@ export interface paths {
             cookie?: never;
         };
         /** Get Calendar */
-        get: operations["scheduler_api_v2_get_calendar"];
+        get: operations["calendar_api_v2_get_calendar"];
         put?: never;
         post?: never;
         /** Delete a calendar and all its events */
-        delete: operations["scheduler_api_v2_delete_calendar"];
+        delete: operations["calendar_api_v2_delete_calendar"];
         options?: never;
         head?: never;
         /** Update Calendar */
-        patch: operations["scheduler_api_v2_update_calendar"];
+        patch: operations["calendar_api_v2_update_calendar"];
         trace?: never;
     };
     "/api/v2/calendar/calendars/{calendar_id}/invites": {
@@ -134,10 +134,10 @@ export interface paths {
             cookie?: never;
         };
         /** List Invites */
-        get: operations["scheduler_api_v2_list_invites"];
+        get: operations["calendar_api_v2_list_invites"];
         put?: never;
         /** Create Invite */
-        post: operations["scheduler_api_v2_create_invite"];
+        post: operations["calendar_api_v2_create_invite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -155,11 +155,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete Invite */
-        delete: operations["scheduler_api_v2_delete_invite"];
+        delete: operations["calendar_api_v2_delete_invite"];
         options?: never;
         head?: never;
         /** Update Invite */
-        patch: operations["scheduler_api_v2_update_invite"];
+        patch: operations["calendar_api_v2_update_invite"];
         trace?: never;
     };
     "/api/v2/calendar/calendars/{calendar_id}/subscribers": {
@@ -170,7 +170,7 @@ export interface paths {
             cookie?: never;
         };
         /** List Subscribers */
-        get: operations["scheduler_api_v2_list_subscribers"];
+        get: operations["calendar_api_v2_list_subscribers"];
         put?: never;
         post?: never;
         delete?: never;
@@ -190,11 +190,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove Subscriber */
-        delete: operations["scheduler_api_v2_remove_subscriber"];
+        delete: operations["calendar_api_v2_remove_subscriber"];
         options?: never;
         head?: never;
         /** Update Subscriber */
-        patch: operations["scheduler_api_v2_update_subscriber"];
+        patch: operations["calendar_api_v2_update_subscriber"];
         trace?: never;
     };
     "/api/v2/calendar/calendars/{calendar_id}/subscription": {
@@ -208,7 +208,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Unsubscribe */
-        delete: operations["scheduler_api_v2_unsubscribe"];
+        delete: operations["calendar_api_v2_unsubscribe"];
         options?: never;
         head?: never;
         patch?: never;
@@ -227,7 +227,7 @@ export interface paths {
          * Sync a calendar from its source now (its window, or a chosen range of months)
          * @description Body optional: {start, end, token} (SyncIn). Without one, the calendar's own window.
          */
-        post: operations["scheduler_api_v2_sync_now"];
+        post: operations["calendar_api_v2_sync_now"];
         delete?: never;
         options?: never;
         head?: never;
@@ -242,10 +242,10 @@ export interface paths {
             cookie?: never;
         };
         /** Event categories (yours, or a calendar owner's) */
-        get: operations["scheduler_api_v2_categories"];
+        get: operations["calendar_api_v2_categories"];
         put?: never;
         /** Create Category */
-        post: operations["scheduler_api_v2_create_category"];
+        post: operations["calendar_api_v2_create_category"];
         delete?: never;
         options?: never;
         head?: never;
@@ -263,11 +263,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete; its events become Uncategorized */
-        delete: operations["scheduler_api_v2_delete_category"];
+        delete: operations["calendar_api_v2_delete_category"];
         options?: never;
         head?: never;
         /** Update Category */
-        patch: operations["scheduler_api_v2_update_category"];
+        patch: operations["calendar_api_v2_update_category"];
         trace?: never;
     };
     "/api/v2/calendar/events": {
@@ -278,10 +278,10 @@ export interface paths {
             cookie?: never;
         };
         /** Events overlapping [start, end), repeating events expanded. Generated calendars only when asked for */
-        get: operations["scheduler_api_v2_list_events"];
+        get: operations["calendar_api_v2_list_events"];
         put?: never;
         /** Create Event */
-        post: operations["scheduler_api_v2_create_event"];
+        post: operations["calendar_api_v2_create_event"];
         delete?: never;
         options?: never;
         head?: never;
@@ -296,15 +296,15 @@ export interface paths {
             cookie?: never;
         };
         /** One event or occurrence */
-        get: operations["scheduler_api_v2_get_event"];
+        get: operations["calendar_api_v2_get_event"];
         put?: never;
         post?: never;
         /** Delete; for repeating events scope = this (one occurrence), following or all */
-        delete: operations["scheduler_api_v2_delete_event"];
+        delete: operations["calendar_api_v2_delete_event"];
         options?: never;
         head?: never;
         /** Edit; for repeating events scope = this (one occurrence), following or all */
-        patch: operations["scheduler_api_v2_update_event"];
+        patch: operations["calendar_api_v2_update_event"];
         trace?: never;
     };
     "/api/v2/calendar/events/{event_id}/attendees": {
@@ -315,10 +315,10 @@ export interface paths {
             cookie?: never;
         };
         /** List Attendees */
-        get: operations["scheduler_api_v2_list_attendees"];
+        get: operations["calendar_api_v2_list_attendees"];
         put?: never;
         /** Add an attendee (a contact, a user, or a name/email) */
-        post: operations["scheduler_api_v2_add_attendee"];
+        post: operations["calendar_api_v2_add_attendee"];
         delete?: never;
         options?: never;
         head?: never;
@@ -336,11 +336,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove Attendee */
-        delete: operations["scheduler_api_v2_remove_attendee"];
+        delete: operations["calendar_api_v2_remove_attendee"];
         options?: never;
         head?: never;
         /** Update Attendee */
-        patch: operations["scheduler_api_v2_update_attendee"];
+        patch: operations["calendar_api_v2_update_attendee"];
         trace?: never;
     };
     "/api/v2/calendar/events/{event_id}/duplicate": {
@@ -353,7 +353,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Duplicate Event */
-        post: operations["scheduler_api_v2_duplicate_event"];
+        post: operations["calendar_api_v2_duplicate_event"];
         delete?: never;
         options?: never;
         head?: never;
@@ -385,7 +385,7 @@ export interface paths {
             cookie?: never;
         };
         /** Icon keys for calendars, categories and events */
-        get: operations["scheduler_api_v2_icons"];
+        get: operations["calendar_api_v2_icons"];
         put?: never;
         post?: never;
         delete?: never;
@@ -402,7 +402,7 @@ export interface paths {
             cookie?: never;
         };
         /** Where your time went this week/month, compared with the previous one */
-        get: operations["scheduler_api_v2_insights"];
+        get: operations["calendar_api_v2_insights"];
         put?: never;
         post?: never;
         delete?: never;
@@ -419,7 +419,7 @@ export interface paths {
             cookie?: never;
         };
         /** The fields a synced event accepts, and the providers of generated calendars */
-        get: operations["scheduler_api_v2_kinds"];
+        get: operations["calendar_api_v2_kinds"];
         put?: never;
         post?: never;
         delete?: never;
@@ -438,7 +438,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Read a calendar link (or public Google calendar ID) without saving: name, counts, next events */
-        post: operations["scheduler_api_v2_preview_source"];
+        post: operations["calendar_api_v2_preview_source"];
         delete?: never;
         options?: never;
         head?: never;
@@ -453,7 +453,7 @@ export interface paths {
             cookie?: never;
         };
         /** A public calendar's name, colour and owner (no sign-in needed) */
-        get: operations["scheduler_api_public_public_calendar"];
+        get: operations["calendar_api_public_public_calendar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -470,7 +470,7 @@ export interface paths {
             cookie?: never;
         };
         /** A public calendar's events overlapping [start, end) (at most 100 days; private ones as Busy) */
-        get: operations["scheduler_api_public_public_events"];
+        get: operations["calendar_api_public_public_events"];
         put?: never;
         post?: never;
         delete?: never;
@@ -489,7 +489,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Subscribe to a public calendar (no invite code needed) */
-        post: operations["scheduler_api_public_subscribe_public"];
+        post: operations["calendar_api_public_subscribe_public"];
         delete?: never;
         options?: never;
         head?: never;
@@ -504,7 +504,7 @@ export interface paths {
             cookie?: never;
         };
         /** Countdown to an event's start or end (public events and calendars, or their owner and admins) */
-        get: operations["scheduler_api_public_countdown"];
+        get: operations["calendar_api_public_countdown"];
         put?: never;
         post?: never;
         delete?: never;
@@ -523,7 +523,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Subscribe with an invite code */
-        post: operations["scheduler_api_v2_subscribe"];
+        post: operations["calendar_api_v2_subscribe"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2791,10 +2791,10 @@ export interface paths {
             cookie?: never;
         };
         /** Places (optionally one group, a category, a search or a map box) */
-        get: operations["map_api_v2_list_places"];
+        get: operations["places_api_v2_list_places"];
         put?: never;
         /** Create Place */
-        post: operations["map_api_v2_create_place"];
+        post: operations["places_api_v2_create_place"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2809,15 +2809,15 @@ export interface paths {
             cookie?: never;
         };
         /** Get Place */
-        get: operations["map_api_v2_get_place"];
+        get: operations["places_api_v2_get_place"];
         put?: never;
         post?: never;
         /** Delete Place */
-        delete: operations["map_api_v2_delete_place"];
+        delete: operations["places_api_v2_delete_place"];
         options?: never;
         head?: never;
         /** Update Place */
-        patch: operations["map_api_v2_update_place"];
+        patch: operations["places_api_v2_update_place"];
         trace?: never;
     };
     "/api/v2/places/{place_id}/photos": {
@@ -2828,7 +2828,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your photos within 150 m of a place, newest first, and visits (distinct days) */
-        get: operations["map_api_v2_place_photos"];
+        get: operations["places_api_v2_place_photos"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2845,7 +2845,7 @@ export interface paths {
             cookie?: never;
         };
         /** Place categories */
-        get: operations["map_api_v2_categories"];
+        get: operations["places_api_v2_categories"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2866,7 +2866,7 @@ export interface paths {
          * @description Up to 6 places: towns, states, parks, lakes, airports (IATA codes), landmarks, postcodes; typos and
          *     old names work. near_lat/near_lon (the map's centre) rank nearby places first.
          */
-        get: operations["map_api_v2_geocode"];
+        get: operations["places_api_v2_geocode"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2883,10 +2883,10 @@ export interface paths {
             cookie?: never;
         };
         /** List Groups */
-        get: operations["map_api_v2_list_groups"];
+        get: operations["places_api_v2_list_groups"];
         put?: never;
         /** Create Group */
-        post: operations["map_api_v2_create_group"];
+        post: operations["places_api_v2_create_group"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2904,11 +2904,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete Group */
-        delete: operations["map_api_v2_delete_group"];
+        delete: operations["places_api_v2_delete_group"];
         options?: never;
         head?: never;
         /** Update Group */
-        patch: operations["map_api_v2_update_group"];
+        patch: operations["places_api_v2_update_group"];
         trace?: never;
     };
     "/api/v2/places/groups/{group_id}/export": {
@@ -2919,7 +2919,7 @@ export interface paths {
             cookie?: never;
         };
         /** Download a group as GeoJSON */
-        get: operations["map_api_v2_export_group"];
+        get: operations["places_api_v2_export_group"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2938,7 +2938,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Show only this group on your map */
-        post: operations["map_api_v2_only_group"];
+        post: operations["places_api_v2_only_group"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2954,7 +2954,7 @@ export interface paths {
         };
         get?: never;
         /** Show or hide a group's places on your map */
-        put: operations["map_api_v2_set_group_visibility"];
+        put: operations["places_api_v2_set_group_visibility"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2987,7 +2987,7 @@ export interface paths {
             cookie?: never;
         };
         /** Everything placewise knows about a point: its names, areas, parks, water, airport, nearby */
-        get: operations["map_api_v2_here"];
+        get: operations["places_api_v2_here"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3006,7 +3006,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Import GeoJSON, Google Takeout 'Saved Places.json' or KML into one of your groups */
-        post: operations["map_api_v2_import_places"];
+        post: operations["places_api_v2_import_places"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3021,7 +3021,7 @@ export interface paths {
             cookie?: never;
         };
         /** A place's outline as GeoJSON (placewise), for drawing it on the map */
-        get: operations["map_api_v2_outline"];
+        get: operations["places_api_v2_outline"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3038,7 +3038,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your photos within 150 m of a point */
-        get: operations["map_api_v2_photos_near"];
+        get: operations["places_api_v2_photos_near"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3055,7 +3055,7 @@ export interface paths {
             cookie?: never;
         };
         /** Map pins: like the list (same filters) with only the fields a map needs */
-        get: operations["map_api_v2_list_pins"];
+        get: operations["places_api_v2_list_pins"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3072,7 +3072,7 @@ export interface paths {
             cookie?: never;
         };
         /** Where place names, outlines and search data come from, with their licences */
-        get: operations["map_api_v2_sources"];
+        get: operations["places_api_v2_sources"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3089,7 +3089,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your places by category and status, and the most visited (an API key needs photos access too for most visited, else it's empty) */
-        get: operations["map_api_v2_stats"];
+        get: operations["places_api_v2_stats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3106,7 +3106,7 @@ export interface paths {
             cookie?: never;
         };
         /** Frequent photo spots (on 2+ days) that aren't near any place you can see */
-        get: operations["map_api_v2_suggestions"];
+        get: operations["places_api_v2_suggestions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8955,7 +8955,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_agenda: {
+    calendar_api_v2_agenda: {
         parameters: {
             query?: {
                 days?: number;
@@ -8978,7 +8978,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_availability: {
+    calendar_api_v2_availability: {
         parameters: {
             query: {
                 date: string;
@@ -9002,7 +9002,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_list_calendars: {
+    calendar_api_v2_list_calendars: {
         parameters: {
             query?: {
                 generated?: boolean;
@@ -9025,7 +9025,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_create_calendar: {
+    calendar_api_v2_create_calendar: {
         parameters: {
             query?: never;
             header?: never;
@@ -9049,7 +9049,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_get_calendar: {
+    calendar_api_v2_get_calendar: {
         parameters: {
             query?: never;
             header?: never;
@@ -9071,7 +9071,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_delete_calendar: {
+    calendar_api_v2_delete_calendar: {
         parameters: {
             query: {
                 confirm: string;
@@ -9093,7 +9093,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_calendar: {
+    calendar_api_v2_update_calendar: {
         parameters: {
             query?: never;
             header?: never;
@@ -9119,7 +9119,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_list_invites: {
+    calendar_api_v2_list_invites: {
         parameters: {
             query?: never;
             header?: never;
@@ -9141,7 +9141,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_create_invite: {
+    calendar_api_v2_create_invite: {
         parameters: {
             query?: never;
             header?: never;
@@ -9167,7 +9167,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_delete_invite: {
+    calendar_api_v2_delete_invite: {
         parameters: {
             query?: never;
             header?: never;
@@ -9188,7 +9188,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_invite: {
+    calendar_api_v2_update_invite: {
         parameters: {
             query?: never;
             header?: never;
@@ -9215,7 +9215,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_list_subscribers: {
+    calendar_api_v2_list_subscribers: {
         parameters: {
             query?: never;
             header?: never;
@@ -9237,7 +9237,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_remove_subscriber: {
+    calendar_api_v2_remove_subscriber: {
         parameters: {
             query?: never;
             header?: never;
@@ -9258,7 +9258,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_subscriber: {
+    calendar_api_v2_update_subscriber: {
         parameters: {
             query?: never;
             header?: never;
@@ -9285,7 +9285,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_unsubscribe: {
+    calendar_api_v2_unsubscribe: {
         parameters: {
             query?: never;
             header?: never;
@@ -9305,7 +9305,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_sync_now: {
+    calendar_api_v2_sync_now: {
         parameters: {
             query?: never;
             header?: never;
@@ -9325,7 +9325,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_categories: {
+    calendar_api_v2_categories: {
         parameters: {
             query?: {
                 calendar?: number | null;
@@ -9347,7 +9347,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_create_category: {
+    calendar_api_v2_create_category: {
         parameters: {
             query?: never;
             header?: never;
@@ -9371,7 +9371,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_delete_category: {
+    calendar_api_v2_delete_category: {
         parameters: {
             query?: never;
             header?: never;
@@ -9391,7 +9391,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_category: {
+    calendar_api_v2_update_category: {
         parameters: {
             query?: never;
             header?: never;
@@ -9417,7 +9417,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_list_events: {
+    calendar_api_v2_list_events: {
         parameters: {
             query: {
                 calendar?: number[];
@@ -9446,7 +9446,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_create_event: {
+    calendar_api_v2_create_event: {
         parameters: {
             query?: never;
             header?: never;
@@ -9470,7 +9470,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_get_event: {
+    calendar_api_v2_get_event: {
         parameters: {
             query?: never;
             header?: never;
@@ -9492,7 +9492,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_delete_event: {
+    calendar_api_v2_delete_event: {
         parameters: {
             query?: {
                 scope?: ("this" | "following" | "all") | null;
@@ -9514,7 +9514,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_event: {
+    calendar_api_v2_update_event: {
         parameters: {
             query?: {
                 scope?: ("this" | "following" | "all") | null;
@@ -9542,7 +9542,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_list_attendees: {
+    calendar_api_v2_list_attendees: {
         parameters: {
             query?: never;
             header?: never;
@@ -9564,7 +9564,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_add_attendee: {
+    calendar_api_v2_add_attendee: {
         parameters: {
             query?: never;
             header?: never;
@@ -9590,7 +9590,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_remove_attendee: {
+    calendar_api_v2_remove_attendee: {
         parameters: {
             query?: never;
             header?: never;
@@ -9611,7 +9611,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_attendee: {
+    calendar_api_v2_update_attendee: {
         parameters: {
             query?: never;
             header?: never;
@@ -9638,7 +9638,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_duplicate_event: {
+    calendar_api_v2_duplicate_event: {
         parameters: {
             query?: {
                 days?: number;
@@ -9680,7 +9680,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_icons: {
+    calendar_api_v2_icons: {
         parameters: {
             query?: never;
             header?: never;
@@ -9698,7 +9698,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_insights: {
+    calendar_api_v2_insights: {
         parameters: {
             query?: {
                 date?: string | null;
@@ -9721,7 +9721,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_kinds: {
+    calendar_api_v2_kinds: {
         parameters: {
             query?: never;
             header?: never;
@@ -9741,7 +9741,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_preview_source: {
+    calendar_api_v2_preview_source: {
         parameters: {
             query?: never;
             header?: never;
@@ -9763,7 +9763,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_public_public_calendar: {
+    calendar_api_public_public_calendar: {
         parameters: {
             query?: never;
             header?: never;
@@ -9785,7 +9785,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_public_public_events: {
+    calendar_api_public_public_events: {
         parameters: {
             query: {
                 end: string;
@@ -9810,7 +9810,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_public_subscribe_public: {
+    calendar_api_public_subscribe_public: {
         parameters: {
             query?: never;
             header?: never;
@@ -9834,7 +9834,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_public_countdown: {
+    calendar_api_public_countdown: {
         parameters: {
             query?: {
                 which?: "start" | "end";
@@ -9858,7 +9858,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_subscribe: {
+    calendar_api_v2_subscribe: {
         parameters: {
             query: {
                 code: string;
@@ -13508,7 +13508,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_list_places: {
+    places_api_v2_list_places: {
         parameters: {
             query?: {
                 category?: string | null;
@@ -13539,7 +13539,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_create_place: {
+    places_api_v2_create_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13563,7 +13563,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_get_place: {
+    places_api_v2_get_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13585,7 +13585,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_delete_place: {
+    places_api_v2_delete_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13605,7 +13605,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_update_place: {
+    places_api_v2_update_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13631,7 +13631,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_place_photos: {
+    places_api_v2_place_photos: {
         parameters: {
             query?: {
                 limit?: number;
@@ -13655,7 +13655,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_categories: {
+    places_api_v2_categories: {
         parameters: {
             query?: never;
             header?: never;
@@ -13673,7 +13673,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_geocode: {
+    places_api_v2_geocode: {
         parameters: {
             query: {
                 near_lat?: number | null;
@@ -13695,7 +13695,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_list_groups: {
+    places_api_v2_list_groups: {
         parameters: {
             query?: {
                 include_archived?: boolean;
@@ -13717,7 +13717,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_create_group: {
+    places_api_v2_create_group: {
         parameters: {
             query?: never;
             header?: never;
@@ -13741,7 +13741,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_delete_group: {
+    places_api_v2_delete_group: {
         parameters: {
             query?: never;
             header?: never;
@@ -13761,7 +13761,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_update_group: {
+    places_api_v2_update_group: {
         parameters: {
             query?: never;
             header?: never;
@@ -13787,7 +13787,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_export_group: {
+    places_api_v2_export_group: {
         parameters: {
             query?: never;
             header?: never;
@@ -13807,7 +13807,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_only_group: {
+    places_api_v2_only_group: {
         parameters: {
             query?: never;
             header?: never;
@@ -13827,7 +13827,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_set_group_visibility: {
+    places_api_v2_set_group_visibility: {
         parameters: {
             query?: never;
             header?: never;
@@ -13869,7 +13869,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_here: {
+    places_api_v2_here: {
         parameters: {
             query: {
                 latitude: number;
@@ -13890,7 +13890,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_import_places: {
+    places_api_v2_import_places: {
         parameters: {
             query?: never;
             header?: never;
@@ -13927,7 +13927,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_outline: {
+    places_api_v2_outline: {
         parameters: {
             query: {
                 id: string;
@@ -13947,7 +13947,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_photos_near: {
+    places_api_v2_photos_near: {
         parameters: {
             query: {
                 latitude: number;
@@ -13971,7 +13971,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_list_pins: {
+    places_api_v2_list_pins: {
         parameters: {
             query?: {
                 category?: string | null;
@@ -14002,7 +14002,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_sources: {
+    places_api_v2_sources: {
         parameters: {
             query?: never;
             header?: never;
@@ -14020,7 +14020,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_stats: {
+    places_api_v2_stats: {
         parameters: {
             query?: never;
             header?: never;
@@ -14040,7 +14040,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_suggestions: {
+    places_api_v2_suggestions: {
         parameters: {
             query?: {
                 limit?: number;

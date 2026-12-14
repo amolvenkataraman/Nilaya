@@ -1,0 +1,37 @@
+# The local test instance (localdev/run.sh, localdev/setup.sh, the tests): SQLite, no Redis, no nginx,
+# everything under localdev/data/ (git-ignored). Paths are relative to this file. Never used on a server.
+
+[site]
+debug = true
+local = true
+online = false                 # no calendar sync or other outbound calls
+url = "http://127.0.0.1:8000"
+origins = ["http://localhost:8000", "http://127.0.0.1:8000"]
+secure_cookies = false         # plain http
+
+[paths]
+secrets = "data/secrets"
+photos = "data/photos"
+private = "data/private"
+static = "data/static"
+media = "data/media"
+models = "../models"
+
+[database]
+engine = "sqlite"
+path = "data/db.sqlite3"
+
+[redis]
+enabled = false                # in-memory cache; Celery tasks run inline
+
+[email]
+backend = "file"               # notification emails become files
+path = "data/emails"
+
+[placewise]
+url = "http://127.0.0.1:8771"  # localdev/run.sh starts it here (8770 is often taken on a dev machine)
+
+[photos]
+index_on_ingest = false        # ingest stays quick (`manage.py index_photos` runs it by hand)
+ingest_hardlink = true         # originals are linked, never copied or changed
+serve_files = true             # /private/ and /photo_cdn/ from Django, same signed URLs

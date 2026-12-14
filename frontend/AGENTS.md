@@ -66,7 +66,7 @@ Rules for people and coding agents changing `frontend/`. [README.md](README.md) 
 - After changing an API schema, regenerate from the repo root and commit both files:
 
   ```
-  DJANGO_SETTINGS_MODULE=Comptech.settings_local make api-types PYTHON=.venv/bin/python
+  NILAYA_CONFIG=localdev/nilaya.dev.toml make api-types PYTHON=.venv/bin/python
   ```
   That runs `manage.py api_schema` (writes `api-schema.json`, no server needed) then `npm run api:types`.
   `npm run check` fails when the `.d.ts` doesn't match the JSON, and `manage.py test mainsite` when the JSON doesn't match

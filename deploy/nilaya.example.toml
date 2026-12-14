@@ -1,0 +1,48 @@
+# Nilaya's configuration: copy to nilaya.toml at the top of the checkout (or point NILAYA_CONFIG at it).
+# Every key is optional; the values shown are the defaults. Relative paths are relative to this file.
+# Secrets are files in [paths] secrets, never in here: secret.txt, salt.txt, totp_key.txt, db_password.txt,
+# email_password.txt, google_api_key.txt, uwaterloo_api_key.txt, photos_locate.json, apps.json.
+
+[site]
+url = "https://example.com"              # links in notifications pushed to phones and email
+origins = ["https://example.com"]        # every scheme://host people open the site at
+time_zone = "Canada/Eastern"
+internal_ips = ["127.0.0.1"]
+trusted_proxies = ["127.0.0.1", "::1"]   # nginx; add its address if it runs elsewhere
+secure_cookies = true                    # false only for a site opened over plain http
+debug = false
+online = true                            # false: no calendar sync or other outbound calls
+
+[paths]
+secrets = "secrets"
+photos = "/mnt/data/Photos"              # nginx /photo_cdn/ aliases it
+private = "/www/private"                 # nginx /private/ aliases it (thumbnails)
+static = "/www/static"
+media = "/www/media"
+models = "models"                        # ONNX models (manage.py fetch_object_model)
+
+[database]
+engine = "postgres"                      # or "sqlite", with path = "nilaya.sqlite3"
+name = "nilaya"
+user = "postgres"
+host = "127.0.0.1"
+port = 5432
+pool = true
+
+[redis]
+enabled = true
+url = "redis://localhost:6379"
+
+[email]
+host = ""                                # empty: no notification emails
+port = 587
+user = ""
+tls = true
+from = "Nilaya <noreply@example.com>"
+
+[placewise]
+url = "http://127.0.0.1:8770"
+
+[photos]
+index_on_ingest = true
+ai_threads = 1

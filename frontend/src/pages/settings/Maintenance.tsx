@@ -90,8 +90,8 @@ function Services({ pw }: { pw: Placewise }) {
             </>
           ) : (
             <p className="text-xs text-muted">
-              Photos keep their place names, but new photos aren't named and place search is off until it runs. Start it with Comptech.sh
-              (window 4) or <code className="kbd">placewise --offline serve</code>. {pw.error && `(${pw.error})`}
+              Photos keep their place names, but new photos aren't named and place search is off until it runs. Start it with
+              deploy/nilaya.sh (window 4) or <code className="kbd">placewise --offline serve</code>. {pw.error && `(${pw.error})`}
             </p>
           )}
         </div>
@@ -183,8 +183,8 @@ function RunLine({ run }: { run: MaintenanceRun }) {
       </div>
       {run.status === 'queued' && Date.now() - Date.parse(run.created_on) > QUEUED_TOO_LONG_MS && (
         <p className="text-warning">
-          Still waiting for the background worker. Is the Celery worker running (Comptech.sh window 2) with the current code? Its log shows
-          each run as it starts.
+          Still waiting for the background worker. Is the Celery worker running (deploy/nilaya.sh window 2) with the current code? Its log
+          shows each run as it starts.
         </p>
       )}
       {runIsBusy(run) && pct !== null && (

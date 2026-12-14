@@ -11,7 +11,7 @@ mkdir -p "$DATA"/{secrets,photos,private/photo_cache/thumbnail,static,media/user
 
 # 1. venv (Python 3.12, Django 5.1 like the server; no psycopg build, and not the optional AI install, requirements-ai.txt)
 [ -d .venv ] || uv venv -q --python 3.12 .venv
-grep -vE '^\s*(psycopg|django)\s*($|[<>=~!#])' requirements.txt > "$DATA/requirements.txt"
+grep -vE '^\s*(psycopg|django)\s*($|[<>=~!#])' server/requirements.txt > "$DATA/requirements.txt"
 uv pip install -q --python .venv -r "$DATA/requirements.txt" "django>=5.1,<5.2" "psycopg[binary]"
 
 # 2. generated secrets (never the server's)
@@ -21,7 +21,7 @@ done
 chmod 700 "$DATA/secrets"; chmod 600 "$DATA/secrets"/*
 
 # 3. DB + dummy data
-export DJANGO_SETTINGS_MODULE=Comptech.settings_local
-.venv/bin/python manage.py migrate -v0
-.venv/bin/python manage.py seed_local "$@"
+export NILAYA_CONFIG="$PWD/localdev/nilaya.dev.toml"
+.venv/bin/python server/manage.py migrate -v0
+.venv/bin/python server/manage.py seed_local "$@"
 echo "Done. Build the app (frontend/build.sh), then start it with: localdev/run.sh"
