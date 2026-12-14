@@ -27,7 +27,7 @@ class PhotoOut(Schema):
     date_taken: Optional[datetime.datetime]
     video: bool
     duration_s: Optional[int]
-    city: Optional[str]  # the place: the city, or the national park (geo.naming)
+    city: Optional[str]  # the place: the city, or the national park (place_names.py)
     state: Optional[str]
     country: Optional[str]
     lat: Optional[float]

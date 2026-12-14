@@ -10,6 +10,7 @@ federates = ["task"]
 
 [server]
 package = "apps.tasks"
+register = "apps.tasks.app:register"  # what it plugs in once Django is ready (app.py)
 api = { "/tasks/" = "apps.tasks.api.router" }
 scopes = { tasks = "Tasks" }
 feeds = ["tasks"]

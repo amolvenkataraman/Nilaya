@@ -1,4 +1,4 @@
-"""VEVENT lines for the calendar ICS feed (feeds/views.py).
+"""VEVENT lines for the calendar ICS feed (calendar/feed.py).
 
 Repeating events are exported as one VEVENT with RRULE/EXDATE/RDATE (not expanded),
 in their calendar's zone (DTSTART;TZID=… plus a VTIMEZONE built from zoneinfo) so
@@ -8,7 +8,7 @@ occurrences are extra VEVENTs with the same UID and a RECURRENCE-ID.
 
 import datetime as dt
 
-from nilaya.feeds.ics import esc, fold, uri, utc
+from nilaya.feeds.ics import esc, uri, utc
 
 from . import recurrence as rec
 
@@ -132,11 +132,3 @@ def vevent(e, *, calendar_name, colour, tz, tzid, stamp, extra_exdates=(), maske
     lines.append("END:VEVENT")
     return lines
 
-
-def calendar_text(name, header_extra, bodies):
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Nilaya//Feeds//EN", "CALSCALE:GREGORIAN",
-             f"X-WR-CALNAME:{esc(name)}", "REFRESH-INTERVAL;VALUE=DURATION:PT30M", "X-PUBLISHED-TTL:PT30M"]
-    lines += header_extra
-    lines += bodies
-    lines.append("END:VCALENDAR")
-    return "\r\n".join(fold(line) for line in lines) + "\r\n"

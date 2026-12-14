@@ -8,6 +8,10 @@ class NilayaConfig(AppConfig):
 
     def ready(self):
         checks.register(site_settings_check, checks.Tags.compatibility)
+        # Every app that's on registers its feeds, jobs, services, receivers and guide (nilaya/sdk/context.py). The
+        # models of every installed app are loaded by now; the URL list and the API are built after this.
+        from nilaya.sdk import context
+        context.start()
 
 
 def site_settings_check(app_configs, **kwargs):

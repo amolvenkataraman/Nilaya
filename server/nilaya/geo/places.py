@@ -10,7 +10,7 @@ phrase that is an airport's IATA code is that airport ("yyz" is Pearson, not the
 When several places share a name (Union Square, Chinatown), the caller's `prefer` picks the one it has data at.
 
 What a place matches: a country or state, the stored country or state; a big park, the stored place name
-(geo.naming stores national parks); a lake, sea or river, the rows taken on it or within 200-500 m of it by
+(Photos stores national parks there: geo.naming); a lake, sea or river, the rows taken on it or within 200-500 m of it by
 its size (ids_on_or_near_water; the town behind the shore doesn't count); anything else (a town or neighbourhood the vocabulary didn't know, an
 airport, a landmark, a postcode, a small park) the photos within its box or a short way around its point."""
 
@@ -168,7 +168,7 @@ def ids_on_or_near_water(rows, data, *, lat="latitude", lon="longitude", place="
     """Ids of the rows (any queryset with latitude/longitude fields) taken on or near the water body in `data`
     (a water term): placewise puts their ~10 m spot on that water or within the term's near_km of it (200-500 m
     by its size). Only the spots its outline says could be (_could_be_near), and the rows already named after it
-    (`place`, None if the table has no names: geo.naming names a photo on the water after it), go to placewise,
+    (`place`, None if the table has no names: Photos names a photo on the water after it), go to placewise,
     and each spot's answer is cached for every later search (water_near). [] when placewise isn't running."""
     from django.db.models import Q
 

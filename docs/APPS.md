@@ -114,6 +114,7 @@ federates = ["calendar", "event"] # declared, not used yet
 
 [server]
 package = "apps.calendar"         # its Django app: INSTALLED_APPS gets it
+register = "apps.calendar.app:register"  # what it plugs in once Django is ready (below)
 api = { "/calendar/public/" = "apps.calendar.api_public.router", "/calendar/" = "apps.calendar.api_v2.router" }
 tasks = ["apps.calendar.tasks"]   # Celery task modules
 beat = ["calendar-autosync"]      # its entries in settings.CELERY_BEAT_SCHEDULE
@@ -147,7 +148,7 @@ that uses it, as placewise does under `/places/`).
 
 **A broken manifest doesn't stop Nilaya**: that app is skipped (not installed, not mounted, off), the reason is
 logged at start-up, and `manage.py app` and `manage.py app check` show it. So is an app that requires a skipped or
-missing app. A broken `platform.toml` does stop Nilaya from starting.
+missing app, and an app whose `register` fails (below). A broken `platform.toml` does stop Nilaya from starting.
 
 From the manifests, `nilaya/registry.py` works out everything else once, at start-up: `INSTALLED_APPS`
 (`settings.py`), the URL list (`nilaya/urls.py`), the API (`nilaya/api.py`), the beat schedule (`settings.py`,
@@ -160,15 +161,69 @@ features; Vite never downloads the chunks of an app that has no route.
 `make api-types` also writes `frontend/src/lib/app-manifest.json` (`manage.py app manifest`): each app's name,
 routes and menu entry, the integrations and shared services, as the React app's tests check them.
 
+## register(ctx): what an app plugs in
+
+The manifest holds what the server needs before Django is ready (the routers, task modules, beat entries, scopes,
+routes, menu entries, integrations). What runs, an app wires in its `register(ctx)`, which the manifest names
+(`register = "apps.calendar.app:register"`, in `apps/<id>/app.py`). Once Django is ready, the platform
+(`nilaya/apps.py`, `nilaya/sdk/context.py`) calls the register of every app that's on, in load order; an app that's
+off registers nothing, so none of its receivers run. Calendar's:
+
+```python
+def register(ctx):
+    ctx.feed("calendar", feed.build)                # its private ICS feed: build(feed, request) -> the ICS text
+    ctx.service("calendar", CalendarService())      # what other apps may call
+    ctx.on(signals.place_deleted, receivers.place_deleted)  # a receiver (nilaya.sdk.signals, or its own models')
+    ctx.on(signals.contacts_merged, receivers.contacts_merged)
+    ctx.guide(INTRO)                                # the intro of /api/v3/calendar/guide.md
+    ctx.when("calendar.tasks", "apps.calendar.with_tasks")  # that module's register(ctx), while the integration is on
+```
+
+and `ctx.jobs([...])` for maintenance jobs (Settings › Maintenance: Photos' are `apps/photos/maintenance.py`). The
+platform keeps the rest once: `nilaya/feeds` the feed tokens, routing and headers, `nilaya/maintenance` the job
+runs, `nilaya/api_guides.py` the guides around each intro. A feed kind must be in the manifest's `feeds`; a service
+is named after the app or one of its integrations.
+
+**A register that fails** (raises, or registers a feed, job or service another app has) is logged, and its app is
+skipped as if its manifest were broken: off, with the apps and integrations that need it, the reason shown by
+`manage.py app` (and `manage.py app check`, which runs every register with everything on).
+
+### Apps and each other
+
+An app imports only its own package and the platform (`nilaya.*`, above all `nilaya.sdk`), never another app.
+It reaches another app in one of three ways:
+
+- **Its rows**: by UUID (`place_ref`, `contact_ref`), cleared or moved when they go by listening to the owner's
+  signal (`nilaya.sdk.signals`: `place_deleted`, `contact_deleted`, `contacts_merged`) with `ctx.on`.
+- **A service**: `services.get("photos")` (`nilaya/sdk/services.py`) returns what Photos registered with
+  `ctx.service`, or **None while Photos is off** (or skipped, or not installed). Every caller handles None, which is
+  what lets any app be switched off. Today: `calendar` (an event as a person sees it, for a task made from it),
+  `contacts` (contacts' names by id, "met on this day"), `photos` (the photos a person can see, how many were taken
+  in a period) and `places` (places' names and points, whether a person can see one).
+- **An integration module**: code that needs the other app's models lives in a module of its own that only loads
+  while the integration is on, so it **may import the apps its integration requires**, and nothing else may. Two
+  kinds: a router or view listed under the integration's `api` or `urls` in the manifest
+  (`apps/places/api_photos.py` for `places.photos`), and a module loaded with `ctx.when` whose `register(ctx)` adds
+  what the integration offers: `apps/calendar/with_tasks.py` registers the `calendar.tasks` service (tasks on the
+  agenda, in Insights and the morning agenda, deadlines copied into Tasks), which Calendar's code asks for with
+  `services.get("calendar.tasks")`, None while the integration is off.
+
+The platform (`nilaya/`) imports no app either: it reads what the apps registered. The exceptions are the v2 copy
+(`nilaya/port/`, which writes the apps' models) and the demo data (`seed_local`). Tests and migrations aren't held
+to these rules. `nilaya/tests/test_boundaries.py` checks them all (every import, inside functions and relative ones
+too) and that each app, switched off, leaves the others to register and run.
+
 ## Adding an app or an integration
 
-1. Write `server/apps/<id>/app.toml` (above), then `manage.py app check` and `make api-types`.
+1. Write `server/apps/<id>/app.toml` (above) and its `app.py` with `register(ctx)`, then `manage.py app check` and
+   `make api-types`.
 2. Add its id to `APP_IDS` in `frontend/src/lib/apps.ts`, its entry to `ALL_APPS` in `components/nav.ts` (as its
    `[web] nav` says), and tag its routes in `main.tsx` with `app: '<id>'`.
 3. Anything that uses another app's data is an integration: add it to the manifest of the app named before the dot,
    with `requires`, list the other app in `enhances`, add its id to `INTEGRATION_IDS`, and wrap the feature in
-   `registry.on(...)` / `enabled(...)`. Put endpoints that need the other app in their own router listed under the
-   integration's `api`, so the app alone never imports the other.
+   `registry.on(...)` / `enabled(...)` (or `services.get(...)`, None while it's off). Put code that needs the other
+   app's models in an integration module (a router listed under the integration's `api`, or a module loaded with
+   `ctx.when`), so the app alone never imports the other.
 4. `nilaya/tests/test_apps.py` then tests it like the others: off, alone, and its integrations off.
 
 Apps installed into a server's data folder (`<data>/apps/<id>/app.toml`) come in through the same loader later

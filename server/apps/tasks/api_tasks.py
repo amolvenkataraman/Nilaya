@@ -13,6 +13,7 @@ from ninja.errors import HttpError
 
 from nilaya import registry
 from nilaya.ids import uuid7
+from nilaya.sdk import services
 from nilaya.users.models import User
 from nilaya.users import preferences
 
@@ -127,24 +128,21 @@ def quick_add(request, payload: QuickIn):
 @router.post("/from-event/{event_id}", response={201: TaskOut},
              summary="Make a task from a calendar event/deadline (or one occurrence: <series id>:<start>)")
 def from_event(request, event_id: str, project_id: Optional[uuid.UUID] = None):
-    if not registry.on("calendar.tasks"):
+    calendar = services.get("calendar") if registry.on("calendar.tasks") else None
+    if calendar is None:
         raise HttpError(404, "Not found")
-    from apps.calendar import service as cal_svc
-    from apps.calendar.models import Event
     from nilaya.apikeys.auth import require_also
     require_also(request, "calendar")  # copies an event's title and details
-    series, original = cal_svc.resolve(event_id, Event.objects.filter(calendar__members__user=request.user))
-    e = cal_svc.occurrence_view(series, original) if series is not None and original is not None else series
-    if e is None:
+    e = calendar.event(request.user, event_id)
+    if e is None:  # not one of yours, or someone else's private event (you see only "Busy")
         raise HttpError(404, "Event not found")
-    if cal_svc.masked_for(e, request.user, cal_svc.role(cal_svc.subscription(request.user, e.calendar_id))):
-        raise HttpError(404, "Event not found")  # someone else's private event: subscribers only see "Busy"
-    ident = e.ident()
+    ident = e["id"]
     existing = Task.objects.filter(owner=request.user, event_ref=ident).first()
     if existing:
         return 201, _task(request.user, existing.id)
-    data = {"title": e.name[:256], "description": e.description, "project_id": project_id, "due": e.start_at,
-            "priority": e.priority, "reminders": [{"relative_to": "due", "offset_s": -86400, "at": None}]}
+    data = {"title": e["name"][:256], "description": e["description"], "project_id": project_id,
+            "due": e["start_at"], "priority": e["priority"],
+            "reminders": [{"relative_to": "due", "offset_s": -86400, "at": None}]}
     t = _create(request.user, data)
     t.event_ref = ident
     t.save(update_fields=["event_ref"])

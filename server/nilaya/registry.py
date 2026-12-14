@@ -13,7 +13,9 @@
 
 Read once at start-up (nilaya/settings.py calls load()); a restart applies a change. Everything derived from the
 switches (URL list, routers, beat schedule, scopes) is worked out here once, so a request pays nothing for them.
-Code asks with on("photos") or on("calendar.photos"): that is the one check for every cross-app feature.
+Code asks with on("photos") or on("calendar.photos"): that is the one check for every cross-app feature. What runs
+(an app's feeds, jobs, services, receivers) each app registers once Django is ready (nilaya/sdk/context.py); an app
+whose register fails is skipped too (skip()).
 docs/APPS.md explains it all for people running a server.
 """
 
@@ -29,7 +31,7 @@ log = logging.getLogger(__name__)
 
 LOADED = loader.load()
 CORE, APPS, INTEGRATIONS, SHARED = LOADED.core, LOADED.apps, LOADED.integrations, LOADED.shared
-SKIPPED = LOADED.skipped  # app id -> why its manifest wasn't loaded: known, and always off
+SKIPPED = LOADED.skipped  # app id -> why it was skipped (its manifest, or its register: skip()): known, always off
 KNOWN = frozenset(APPS) | frozenset(INTEGRATIONS) | frozenset(SHARED) | frozenset(SKIPPED)  # what on() answers for
 SWITCHABLE = (frozenset(a for a in APPS if not APPS[a].get("core")) | frozenset(INTEGRATIONS)
               | frozenset(SKIPPED))  # what can be off: not the platform's parts, nor shared services
@@ -43,7 +45,7 @@ class Switches:
         self.off_requested = frozenset(off) & SWITCHABLE  # core apps and shared services are never switched
         apps = []
         for a, spec in APPS.items():  # load order: an app's required apps come before it
-            if a not in self.off_requested and all(r in apps for r in spec.get("requires", ())):
+            if a not in self.off_requested and a not in SKIPPED and all(r in apps for r in spec.get("requires", ())):
                 apps.append(a)
         self.apps = tuple(apps)
         self.integrations = tuple(i for i, spec in INTEGRATIONS.items()
@@ -110,7 +112,7 @@ class Switches:
     def off(self):
         """Everything off (apps, skipped apps, integrations, shared services) in load order: the app learns it from
         index.html (spa.py)."""
-        return [name for name in (*APPS, *SKIPPED, *INTEGRATIONS, *SHARED) if name not in self.ids]
+        return [name for name in dict.fromkeys((*APPS, *SKIPPED, *INTEGRATIONS, *SHARED)) if name not in self.ids]
 
     def _of_off_apps(self, key):
         return [item for a in APPS if a not in self.apps for item in APPS[a].get(key, ())]
@@ -192,6 +194,19 @@ def load(config, secrets):
                     config.path, ", ".join(ignored))
     active = Switches(() if testing else off)
     return active
+
+
+def skip(reasons):
+    """Apps whose register(ctx) failed once Django was ready (nilaya/sdk/context.py), {app: why}: off from then on,
+    like an app whose manifest was skipped, with the apps and integrations that need them. The URL list, API, scopes
+    and task modules are worked out after this; the beat schedule (worked out with the settings) drops their
+    entries here."""
+    global active
+    SKIPPED.update(reasons)
+    active = Switches(active.off_requested)
+    from django.conf import settings
+    for name in [n for n in settings.CELERY_BEAT_SCHEDULE if n not in active.beat]:
+        del settings.CELERY_BEAT_SCHEDULE[name]
 
 
 def on(name):

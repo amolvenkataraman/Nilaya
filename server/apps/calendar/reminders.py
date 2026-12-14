@@ -6,7 +6,7 @@
   lead for it; a member who muted a calendar (Member.notify=False) gets none from it.
   Repeating events remind per occurrence; cancelled events never remind.
 - an optional morning agenda                                  (daily_agenda, agenda_time)
-- optionally copy upcoming deadlines into the Tasks Inbox     (deadlines_to_tasks)
+- optionally copy upcoming deadlines into the Tasks Inbox     (deadlines_to_tasks: with_tasks.py)
 
 Events, deadlines and the agenda run while calendar.reminders is on, deadline copies while calendar.tasks is on (the
 agenda counts due tasks only then); beat schedules the job while either is. Each reminder is sent once (SentReminder
@@ -18,12 +18,13 @@ import datetime
 import logging
 from collections import defaultdict
 
-from django.db.models import Max, Q
+from django.db.models import Max
 from django.utils import timezone
 
 from nilaya import registry
 from nilaya.notifications.models import SentReminder
 from nilaya.notifications.service import Priority, notify, when_text
+from nilaya.sdk import services
 from nilaya.users import preferences
 
 from .models import Calendar, EventReminder, Member, Settings
@@ -96,43 +97,16 @@ def daily_agendas(now):
         lines = [f"{timezone.localtime(e.start_at, tz).strftime('%-I:%M %p') if e.kind != 'all_day' else 'All day'} · "
                  f"{'Busy' if masked_for(e, user, roles.get(e.calendar_id)) else e.name}" for e in events[:6]]
         summary = f"{len(events)} event{'s' * (len(events) != 1)}"
-        if registry.on("calendar.tasks"):
-            from apps.tasks.service import visible_tasks
-            due = visible_tasks(user).filter(done=False, due_at__lt=day_end)
-            overdue = due.filter(due_at__lt=now).count()
-            summary += f", {due.count()} task{'s' * (due.count() != 1)} due"
+        tasks = services.get("calendar.tasks")
+        if tasks:
+            due, overdue = tasks.due(user, day_end, now)
+            summary += f", {due} task{'s' * (due != 1)} due"
             if overdue:
                 summary += f" ({overdue} overdue)"
         notify(user, f"Today: {summary}", "\n".join(lines) or "Nothing scheduled.", source="Agenda", url="/",
                priority=Priority.NORMAL, expires_in=datetime.timedelta(days=1))
         sent += 1
     return sent
-
-
-def deadlines_to_tasks(now):
-    from apps.tasks.models import Reminder, Task
-    from apps.tasks.service import ensure_inbox
-
-    made = 0
-    for st in Settings.objects.filter(deadlines_to_tasks=True).select_related("user"):
-        user = st.user
-        roles = {s.calendar_id: s.role for s in Member.objects.filter(
-            user=user, visible=True, calendar__active=True).select_related("calendar")}
-        for e in events_in_range(list(roles), now, now + datetime.timedelta(days=14), extra=Q(kind="deadline"),
-                                 related=("calendar",)):
-            if e.start_at < now or masked_for(e, user, roles.get(e.calendar_id)):
-                continue  # someone else's private deadline stays out of this Inbox
-            ident = e.ident()
-            if (Task.objects.filter(owner=user, event_ref=ident).exists()
-                    or not SentReminder.claim(user, f"d2t:{ident}")):
-                continue
-            inbox = ensure_inbox(user)
-            t = Task.objects.create(owner=user, title=e.name[:256], description=e.description, due_at=e.start_at,
-                                    priority=e.priority, project=inbox, bucket=inbox.buckets.filter(is_done=False).first(),
-                                    event_ref=ident)
-            Reminder.objects.create(task=t, relative_to="due", offset_s=-86400, fire_at=e.start_at - datetime.timedelta(days=1))
-            made += 1
-    return made
 
 
 def _guarded(fn, *args):
@@ -149,6 +123,7 @@ def run(now=None):
     out = {}
     if registry.on("calendar.reminders"):
         out.update(events=_guarded(event_reminders, now), agendas=_guarded(daily_agendas, now))
-    if now.minute % 10 == 0 and registry.on("calendar.tasks"):
-        out["deadline_tasks"] = _guarded(deadlines_to_tasks, now)
+    tasks = services.get("calendar.tasks")
+    if now.minute % 10 == 0 and tasks:
+        out["deadline_tasks"] = _guarded(tasks.deadlines_to_tasks, now)
     return out

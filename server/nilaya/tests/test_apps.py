@@ -312,9 +312,12 @@ class AppOffTests(SignedIn):
             self.assertEqual(self.get("/" + route.split("<")[0] + "x/y.jpg").status_code, 404, route)
 
     def test_each_app_off(self):
+        """Any app can be switched off and everything else still works (nilaya/tests/test_boundaries.py: no app
+        imports another, and the others register without it)."""
         for app in ALL_APPS:
             with self.subTest(app=app), switched(app) as switches:
                 self.assert_gone(app, switches)
+                call_command("app", "check", stdout=io.StringIO())  # raises CommandError on a problem
                 page = self.get("/settings").content.decode()
                 self.assertIn(f'<meta name="nilaya-off" content="{" ".join(switches.off)}">', page)
                 for other in SMOKE:

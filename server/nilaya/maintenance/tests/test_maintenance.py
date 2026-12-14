@@ -55,9 +55,9 @@ class RunTests(TestCase):
 
     def test_run_job_only_runs_a_queued_run(self):
         run = Run.objects.create(job="photo-caches", status=Run.DONE, summary="earlier")
-        with mock.patch("nilaya.maintenance.tasks.JOBS") as jobs:
+        with mock.patch("nilaya.maintenance.tasks.available") as jobs:
             run_job(str(run.id))
-        jobs.__getitem__.assert_not_called()
+        jobs.assert_not_called()
         run.refresh_from_db()
         self.assertEqual((run.status, run.summary), (Run.DONE, "earlier"))
 

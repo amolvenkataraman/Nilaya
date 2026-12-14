@@ -1,9 +1,10 @@
 """/api/v3/places/: the photo-derived features of Places (photos near a place or a point, visits, suggested places),
-read from the photos the user can see through `photos.api_v2.library` (which also leaves hidden photos out). An API
-key needs photos access for them as well as places access (apikeys.auth.require_also).
+read from the photos the user can see through Photos' service (services.get("photos").library, which also leaves
+hidden photos out). An API key needs photos access for them as well as places access (apikeys.auth.require_also).
 
 The places.photos integration (apps/places/app.toml) mounts this router next to places/api_v2.py's only while both
-apps are on, so Places alone never imports Photos. Operation ids stay map_api_v2_* (nilaya/api_v2.py SPLIT_FROM).
+apps are on: an integration module, the one places module that may import Photos (its photo schema and broken-GPS
+filter), so Places alone never does. Operation ids stay map_api_v2_* (nilaya/api.py SPLIT_FROM).
 """
 
 import datetime
@@ -19,12 +20,14 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from ninja import Query, Router, Schema
 
-from nilaya.apikeys.auth import require_also
-from apps.photos.api_v2 import PhotoOut, library
+from apps.photos.api_common import PhotoOut
 from apps.photos.models import BROKEN_GPS
+from nilaya.apikeys.auth import require_also
+from nilaya.sdk import services
 
-from .api_v2 import CELL, _dist_m, _index, _near, _visible_groups
+from .api_v2 import CELL, _dist_m, _index, _near
 from .models import Place
+from .service import visible_groups
 
 router = Router(tags=["places"])
 
@@ -55,11 +58,15 @@ class SuggestionOut(Schema):
     address: str
 
 
+def _library(user):
+    return services.get("photos").library(user)  # mounted only while Photos is on
+
+
 def _photos_near(user, lat, lon, r=PHOTO_RADIUS_M):
     """(id, date_taken) of the user's photos within r metres: a bounding-box query, then exact distance."""
     dlat = r / 111_320
     dlon = r / (111_320 * max(math.cos(math.radians(lat)), 0.01))
-    rows = library(user).filter(latitude__range=(lat - dlat, lat + dlat),
+    rows = _library(user).filter(latitude__range=(lat - dlat, lat + dlat),
                                 longitude__range=(lon - dlon, lon + dlon)).exclude(BROKEN_GPS) \
         .values_list("id", "latitude", "longitude", "date_taken")
     return [(pid, when) for pid, la, lo, when in rows if _dist_m(lat, lon, la, lo) <= r]
@@ -74,7 +81,7 @@ def _photo_cells(user):
     except Exception:  # the cache is never required: if it's down, compute as before
         cells = None
     if cells is None:
-        rows = (library(user).filter(latitude__isnull=False, longitude__isnull=False)
+        rows = (_library(user).filter(latitude__isnull=False, longitude__isnull=False)
                 .exclude(BROKEN_GPS)  # a 0 coordinate is broken GPS, not a visit to the equator/meridian
                 .annotate(cy=Round(F("latitude") * CELL), cx=Round(F("longitude") * CELL),
                           day=TruncDate("date_taken"))
@@ -129,7 +136,7 @@ def suggestions(request, min_photos: int = Query(5, ge=2, le=1000), limit: int =
     clusters = [c for c in _clusters(_photo_cells(request.user))
                 if c["photos"] >= min_photos and c["days"] >= SUGGEST_MIN_DAYS]
     places = _index((float(la), float(lo)) for la, lo in Place.objects.filter(
-        group__in=_visible_groups(request.user)).values_list("latitude", "longitude"))
+        group__in=visible_groups(request.user)).values_list("latitude", "longitude"))
     out = []
     for c in sorted(clusters, key=lambda c: (c["days"], c["photos"]), reverse=True):
         if next(_near(places, c["latitude"], c["longitude"], SUGGEST_EXCLUDE_M), None):
@@ -154,7 +161,7 @@ def _photos_payload(user, lat, lon, limit):
     days = sorted({timezone.localtime(when).date() for _, when in near if when})
     oldest = datetime.datetime.min.replace(tzinfo=datetime.timezone.utc)
     newest = sorted(near, key=lambda p: p[1] or oldest, reverse=True)[:limit]
-    photos = library(user).filter(id__in=[pid for pid, _ in newest]).select_related("library").order_by("-date_taken")
+    photos = _library(user).filter(id__in=[pid for pid, _ in newest]).select_related("library").order_by("-date_taken")
     return {"count": len(near), "visits": len(days), "first_visit": days[0] if days else None,
             "last_visit": days[-1] if days else None, "photos": list(photos)}
 
@@ -163,7 +170,7 @@ def _photos_payload(user, lat, lon, limit):
             summary=f"Your photos within {PHOTO_RADIUS_M} m of a place, newest first, and visits (distinct days)")
 def place_photos(request, place_id: uuid.UUID, limit: int = Query(24, ge=1, le=100)):
     require_also(request, "photos")  # returns photo links
-    place = get_object_or_404(Place, id=place_id, group__in=_visible_groups(request.user))
+    place = get_object_or_404(Place, id=place_id, group__in=visible_groups(request.user))
     return _photos_payload(request.user, float(place.latitude), float(place.longitude), limit)
 
 

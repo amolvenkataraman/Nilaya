@@ -10,6 +10,7 @@ federates = ["contact"]
 
 [server]
 package = "apps.contacts"
+register = "apps.contacts.app:register"  # what it plugs in once Django is ready (app.py)
 api = { "/contacts/" = "apps.contacts.api.router" }
 scopes = { contacts = "Contacts" }
 

@@ -323,7 +323,7 @@ Thumbnails are stored outside the Django media root:
 - **Path:** `/www/private/photo_cache/thumbnail/{photo_id}.webp`
 - **Dimensions:** Max 500×200 px (aspect ratio preserved)
 - **Videos:** First frame is extracted
-- **Access:** the `thumb_url` of a photo in the API: `/private/<signature>/photo_cache/thumbnail/{photo_id}.webp`, plus `?v=<thumb_version>` once remade. Library files are `url`: `/photo_cdn/<signature>/<path>`. Paths are percent-encoded and the signature is MD5 of everything after it as sent (query included) + SALT, which is what nginx's `secure_link_secret` checks; nginx then serves the decoded path with `Cache-Control: public, max-age=31536000, immutable` (`nginx.conf`; `Comptech/localfiles.py` does the same locally)
+- **Access:** the `thumb_url` of a photo in the API: `/private/<signature>/photo_cache/thumbnail/{photo_id}.webp`, plus `?v=<thumb_version>` once remade. Library files are `url`: `/photo_cdn/<signature>/<path>`. Paths are percent-encoded and the signature is MD5 of everything after it as sent (query included) + SALT, which is what nginx's `secure_link_secret` checks; nginx then serves the decoded path with `Cache-Control: public, max-age=31536000, immutable` (`nginx.conf`; `server/apps/photos/localfiles.py` does the same locally)
 
 ---
 

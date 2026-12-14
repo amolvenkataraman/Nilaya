@@ -413,3 +413,20 @@ def clean_url(value):
 def in_tags(e, tag):
     t = tag.strip().lower()
     return any(x.lower() == t for x in (e.tags or []))
+
+
+# ---------------------------------------------------------------- for other apps
+
+class CalendarService:
+    """What Calendar offers other apps (services.get("calendar"): None while Calendar is off)."""
+
+    def event(self, user, ident):
+        """An event, or one occurrence of a series ('<series id>:<start>'), as the user sees it, for copying
+        elsewhere (a task from an event): {"id": its ident, "name", "description", "start_at", "priority"}. None when
+        the user can't see it, or it's someone else's private event (they see only "Busy")."""
+        series, original = resolve(ident, Event.objects.filter(calendar__members__user=user))
+        e = occurrence_view(series, original) if series is not None and original is not None else series
+        if e is None or masked_for(e, user, role(subscription(user, e.calendar_id))):
+            return None
+        return {"id": e.ident(), "name": e.name, "description": e.description, "start_at": e.start_at,
+                "priority": e.priority}

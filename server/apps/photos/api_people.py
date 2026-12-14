@@ -15,6 +15,7 @@ from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
 from nilaya import registry
+from nilaya.sdk import services
 
 from . import people, signed
 from .AI import faces as ai
@@ -175,7 +176,6 @@ class FacePersonPatch(Schema):
 
 @router.patch("/people/{int:person_id}", response=FacePersonOut, summary="Name, link to a contact, hide or pick the cover")
 def update_person(request, person_id: int, payload: FacePersonPatch):
-    from apps.contacts.service import named
     person = _mine(request, person_id)
     sent = payload.model_dump(exclude_unset=True)
     fields = []
@@ -184,7 +184,8 @@ def update_person(request, person_id: int, payload: FacePersonPatch):
         fields.append("name")
     if "contact_ref" in sent:
         ref = sent["contact_ref"]
-        if ref and not (registry.on("photos.contacts") and named(request.user.id, [ref])):
+        contacts = services.get("contacts") if registry.on("photos.contacts") else None
+        if ref and not (contacts and contacts.named(request.user.id, [ref])):
             raise HttpError(404, "No such contact")
         person.contact_ref = ref
         fields.append("contact_ref")

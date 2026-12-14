@@ -7,6 +7,3 @@ class CalendarConfig(AppConfig):
 
     def ready(self):
         import nilaya.celery  # noqa: F401
-
-        from . import receivers
-        receivers.connect()

@@ -166,7 +166,7 @@ p.date_taken = dt
 
 If `latitude` and `longitude` are set (and non-zero):
 
-`p.refresh_city_data()` asks the placewise service (`geo.naming`, offline) for the photo's place
+`p.refresh_city_data()` asks the placewise service (`apps/photos/place_names.py`, offline) for the photo's place
 (`location_city`: the city, or the national park with the city it's in), state (`location_admin1`) and
 country. When the service isn't running the photo keeps no names; Settings › Maintenance › Name photo
 places fills them in later.

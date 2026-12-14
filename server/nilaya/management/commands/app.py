@@ -5,7 +5,8 @@ docs/APPS.md).
     manage.py app disable photos                   # switch an app off (or an integration: calendar.photos)
                                                    # Home and Notifications are the platform's: always on
     manage.py app enable photos calendar.photos    # back on
-    manage.py app check                            # check every manifest (and the code it names); exit 1 on problems
+    manage.py app check                            # check every manifest, the code it names and its register; exit 1
+                                                   # on problems
     manage.py app nginx                            # nginx rules for the apps that are off
     manage.py app manifest                         # write frontend/src/lib/app-manifest.json (make api-types)
 
@@ -24,6 +25,7 @@ from django.utils.module_loading import import_string
 
 from nilaya import loader, registry
 from nilaya.config import Config, set_apps_off
+from nilaya.sdk import context
 
 MANIFEST_JSON = Path(settings.REPO_DIR) / "frontend" / "src" / "lib" / "app-manifest.json"
 
@@ -106,12 +108,14 @@ class Command(BaseCommand):
     def _list(self, switches, ignored):
         self.stdout.write("Apps:")
         for name, spec in registry.APPS.items():
+            if name in registry.SKIPPED:  # its register failed: listed with the skipped manifests below
+                continue
             missing = [a for a in spec.get("requires", ()) if not switches.on(a)]
             note = ("  (platform: always on)" if spec.get("core") else
                     f"  [needs {', '.join(missing)}]" if missing and name not in switches.off_requested else "")
             self.stdout.write(f"  {'on ' if switches.on(name) else 'off'}  {name:<15} {spec['name']}{note}")
         for name in registry.SKIPPED:
-            self.stdout.write(f"  off  {name:<15} (skipped: its manifest has a problem, see below)")
+            self.stdout.write(f"  off  {name:<15} (skipped: see below)")
         self.stdout.write("Integrations (on while the apps they need are on, unless switched off):")
         for name, spec in registry.INTEGRATIONS.items():
             missing = [a for a in spec["requires"] if not switches.on(a)]
@@ -122,7 +126,7 @@ class Command(BaseCommand):
             self.stdout.write(f"  {'on ' if switches.on(name) else 'off'}  {name:<15} {spec['name']}"
                               f"  [used by {', '.join(spec['used_by'])}]")
         if registry.SKIPPED:
-            self.stdout.write("Skipped manifests (these apps aren't loaded; manage.py app check):")
+            self.stdout.write("Skipped (a problem in the manifest or the register; manage.py app check):")
             for name, reason in registry.SKIPPED.items():
                 self.stdout.write(f"  {name}: {reason}")
         if ignored:
@@ -130,18 +134,23 @@ class Command(BaseCommand):
                               f"{', '.join(ignored)}")
 
     def _check(self, ignored):
-        """Every manifest read afresh and checked, and the code each part names imported."""
+        """Every manifest read afresh and checked, the code each part names imported, and every app's register run
+        (with everything on, into a record of its own: nilaya/sdk/context.py)."""
         loaded = loader.load()
         problems = [f"{name}: {reason}" for name, reason in loaded.skipped.items()]
         parts = {"the core": loaded.core, **loaded.apps, **loaded.shared, **loaded.integrations}
         for name, spec in parts.items():
             modules = [*spec.get("tasks", ()), *([spec["package"]] if "package" in spec else ())]
             objects = [target for key in ("api", "urls", "local_files") for target in spec.get(key, {}).values()]
+            if "register" in spec:
+                objects.append(spec["register"].replace(":", "."))
             for target, load in (*((m, import_module) for m in modules), *((o, import_string) for o in objects)):
                 try:
                     load(target)
                 except Exception as e:  # anything that stops it loading: ImportError, SyntaxError, ...
                     problems.append(f"{name}: {target} can't be imported ({type(e).__name__}: {e})")
+        _, failed = context.collect(registry.Switches())
+        problems += [f"{name}: {reason}" for name, reason in failed.items()]
         self.stdout.write(f"Platform {loaded.version} (nilaya/platform.toml): ok")
         for name, spec in loaded.apps.items():
             if not spec.get("core"):

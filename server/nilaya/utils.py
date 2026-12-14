@@ -14,6 +14,12 @@ def random_characters(length: int = 32):
     return secrets.token_urlsafe(length)
 
 
+def site_url(request):
+    """This server's origin for links people open elsewhere (feed URLs, feed items): [site] url, else the request's."""
+    from django.conf import settings
+    return getattr(settings, "SITE_URL", "") or request.build_absolute_uri("/").rstrip("/")
+
+
 def local_path(url, default="/"):
     """`url` as a path on this site, for redirects: its leading slashes and backslashes collapse to one
     ("//evil.com" becomes "/evil.com"). Anything else (a scheme or host, control characters) gives default."""

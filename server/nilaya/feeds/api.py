@@ -5,13 +5,13 @@ import datetime
 import uuid
 from typing import Literal, Optional
 
-from django.conf import settings
 from django.shortcuts import get_object_or_404
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
 
 from nilaya import registry
+from nilaya.utils import site_url
 
 from .models import Feed
 
@@ -42,8 +42,7 @@ def create_feed(request, payload: FeedIn):
     if payload.kind not in registry.active.feeds:
         raise HttpError(404, "Not found")
     feed, token = Feed.issue(request.user, payload.kind, payload.name.strip())
-    base = getattr(settings, "SITE_URL", "") or request.build_absolute_uri("/").rstrip("/")
-    return 201, {"feed": FeedOut.from_orm(feed).dict(), "url": f"{base}/feeds/{token}.ics"}
+    return 201, {"feed": FeedOut.from_orm(feed).dict(), "url": f"{site_url(request)}/feeds/{token}.ics"}
 
 
 @router.delete("/{uuid:feed_id}", response={204: None}, summary="Revoke")

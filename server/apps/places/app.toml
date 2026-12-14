@@ -11,6 +11,7 @@ federates = ["place"]
 
 [server]
 package = "apps.places"
+register = "apps.places.app:register"  # what it plugs in once Django is ready (app.py)
 api = { "/places/" = "apps.places.api_v2.router" }
 scopes = { places = "Places" }
 

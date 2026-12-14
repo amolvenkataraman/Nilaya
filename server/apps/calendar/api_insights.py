@@ -7,6 +7,7 @@ from django.http import Http404
 from ninja import Router, Schema
 
 from nilaya import registry
+from nilaya.sdk import services
 from nilaya.users import preferences
 
 from . import service as svc
@@ -100,12 +101,8 @@ def agenda(request, days: int = 14, include_overdue: bool = True):
     start, end = preferences.midnight_bounds(tz_.localtime(now, tz).date(), tz, days)
     subs = {s.calendar_id: s for s in Member.objects.filter(user=request.user, visible=True, calendar__active=True)
             .select_related("calendar")}
-    with_tasks = registry.on("calendar.tasks")  # due tasks, and which events already have one
-    if with_tasks:
-        from apps.tasks.models import Task
-        from apps.tasks.service import visible_tasks
-    task_events = set(Task.objects.filter(owner=request.user).exclude(event_ref="")
-                      .values_list("event_ref", flat=True)) if with_tasks else set()
+    tasks = services.get("calendar.tasks")  # due tasks, and which events already have one
+    task_events = tasks.event_refs(request.user) if tasks else set()
     items = []
     for e in svc.events_in_range(list(subs), now if not include_overdue else start, end, limit=500):
         if e.end_at and e.end_at < now and e.kind != "all_day":
@@ -118,14 +115,8 @@ def agenda(request, days: int = 14, include_overdue: bool = True):
                       "location": None if masked else e.location, "priority": 10 if masked else e.priority,
                       "has_task": e.ident() in task_events, "series_id": str(e.series()) if e.series() else None,
                       "status": e.status, "icon": icon, "start_on": e.start_on, "end_on": e.end_on})
-    if with_tasks:
-        tasks = visible_tasks(request.user).filter(done=False, due_at__lt=end)
-        if not include_overdue:
-            tasks = tasks.filter(due_at__gte=now)
-        for t in tasks.select_related("project").order_by("due_at")[:200]:
-            items.append({"kind": "task", "id": str(t.id), "title": t.title, "start_at": t.due_at, "end_at": None,
-                          "colour": (t.project.colour if t.project_id and t.project.colour else "#64748b"),
-                          "calendar": t.project.name if t.project_id else "Tasks", "priority": t.priority})
+    if tasks:
+        items += tasks.agenda(request.user, end, None if include_overdue else now)
     items.sort(key=lambda i: (i["start_at"] or end, i["kind"] != "all_day"))
     return items
 
@@ -279,17 +270,11 @@ def insights(request, period: Literal["week", "month"] = "week", date: Optional[
         "by_weekday": cur["by_weekday"], "by_hour": cur["by_hour"], "heat": cur["heat"], "per_day": cur["per_day"],
         "top_locations": cur["top_locations"],
     }
-    if registry.on("calendar.tasks"):
-        from apps.tasks.service import visible_tasks
-        tasks = visible_tasks(request.user)
-        out["tasks"] = {"done": tasks.filter(done_at__gte=start, done_at__lt=end).count(),
-                        "done_previous": tasks.filter(done_at__gte=prev_start, done_at__lt=start).count(),
-                        "created": tasks.filter(created_at__gte=start, created_at__lt=end).count(),
-                        "due": tasks.filter(due_at__gte=start, due_at__lt=end).count(),
-                        "overdue_now": tasks.filter(done=False, due_at__lt=tz_.now()).count()}
-    if registry.on("calendar.photos"):
-        from apps.photos.api_v2 import library
-        photos = library(request.user)
-        out["photos"] = photos.filter(date_taken__gte=start, date_taken__lt=end).count()
-        out["previous"]["photos"] = photos.filter(date_taken__gte=prev_start, date_taken__lt=start).count()
+    tasks = services.get("calendar.tasks")
+    if tasks:
+        out["tasks"] = tasks.insights(request.user, prev_start, start, end)
+    photos = services.get("photos") if registry.on("calendar.photos") else None
+    if photos:
+        out["photos"] = photos.taken(request.user, start, end)
+        out["previous"]["photos"] = photos.taken(request.user, prev_start, start)
     return out

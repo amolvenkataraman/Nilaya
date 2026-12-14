@@ -60,15 +60,16 @@ Tick items off as they land. Phase letters follow the 3.0 plan.
 
 ## Into the app that owns it (phase D: apps register these through register(ctx))
 
-- [ ] Feeds: calendar and tasks build their own feeds (apps/calendar/feed.py, apps/tasks/feed.py); nilaya/feeds
+- [x] Feeds: calendar and tasks build their own feeds (apps/calendar/feed.py, apps/tasks/feed.py); nilaya/feeds
   keeps tokens, routing and headers (once).
-- [ ] Maintenance jobs: the photo jobs move to apps/photos/maintenance.py; the platform keeps Job, Option and the
+- [x] Maintenance jobs: the photo jobs move to apps/photos/maintenance.py; the platform keeps Job, Option and the
   registry.
-- [ ] Photo place naming (nilaya/geo/naming.py) → apps/photos; local file serving (nilaya/localfiles.py, uses
+- [x] Photo place naming (nilaya/geo/naming.py) → apps/photos (place_names.py; geo/naming.py keeps what a place is
+  called, which place search shows too); local file serving (nilaya/localfiles.py, uses
   photos' signing) → apps/photos.
-- [ ] Reminders: calendar event reminders, the daily agenda and deadline copies leave tasks/auto_reminders.py
+- [x] Reminders: calendar event reminders, the daily agenda and deadline copies leave tasks/auto_reminders.py
   for apps/calendar/reminders.py (each app its own settings: the model work splits ReminderSettings).
-- [ ] API guide intros: each app's own (nilaya/api_guides.py keeps the machinery).
-- [ ] No app imports another's API modules (places and calendar import photos.api_v2 `library`, PhotoOut):
+- [x] API guide intros: each app's own (nilaya/api_guides.py keeps the machinery).
+- [x] No app imports another's API modules (places and calendar import photos.api_v2 `library`, PhotoOut):
   photos offers `library` as a service.
-- [ ] Contacts merge stops editing calendar rows: calendar listens to contacts_merged (the model work).
+- [x] Contacts merge stops editing calendar rows: calendar listens to contacts_merged (the model work).

@@ -11,6 +11,7 @@ federates = ["album", "photo"]
 
 [server]
 package = "apps.photos"
+register = "apps.photos.app:register"  # what it plugs in once Django is ready (app.py)
 tasks = ["apps.photos.tasks"]
 beat = ["photos-faces"]
 scopes = { photos = "Photos" }
@@ -29,8 +30,8 @@ nginx = ["^/photo_cdn/", "^/private/[0-9a-f]{32}/photo_cache/", "^/media/photos/
 
 # Files nginx serves in production; Django serves them only with [photos] serve_files (the local test instance).
 [server.local_files]
-"private/<str:signature>/<path:path>" = "nilaya.localfiles.private"
-"photo_cdn/<str:signature>/<path:path>" = "nilaya.localfiles.photo_cdn"
+"private/<str:signature>/<path:path>" = "apps.photos.localfiles.private"
+"photo_cdn/<str:signature>/<path:path>" = "apps.photos.localfiles.photo_cdn"
 
 [web]
 routes = ["photos", "shared"]

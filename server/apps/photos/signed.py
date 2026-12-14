@@ -1,4 +1,4 @@
-"""Signed media URLs: the scheme nginx's `secure_link_secret` checks (nginx.conf; nilaya/localfiles.py locally).
+"""Signed media URLs: the scheme nginx's `secure_link_secret` checks (nginx.conf; localfiles.py locally).
 
 A URL is /<prefix>/<md5(tail + SALT)>/<tail>. The tail is the file's path percent-encoded, plus the query
 string if there is one, exactly as a client sends it: nginx hashes the raw request URI after the hash

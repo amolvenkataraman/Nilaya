@@ -10,6 +10,7 @@ federates = []
 
 [server]
 package = "apps.habits"
+register = "apps.habits.app:register"  # what it plugs in once Django is ready (app.py)
 api = { "/habits/" = "apps.habits.api.router" }
 scopes = { habits = "Habits" }
 

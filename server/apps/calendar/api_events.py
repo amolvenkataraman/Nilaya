@@ -12,6 +12,7 @@ from ninja import Field, Query, Router, Schema
 from ninja.errors import HttpError
 
 from nilaya import registry
+from nilaya.sdk import services
 from nilaya.text import plain
 from nilaya.colours import HexColourOrEmpty
 from nilaya.users import preferences
@@ -161,16 +162,21 @@ MASKED = {"name": "Busy", "description": "", "location": None, "place": None, "m
           "recurrence_text": "", "exdates": [], "rdates": [], "priority": 10, "created_by": None}
 
 
+def _places():
+    """The Places service while calendar.places is on, else None."""
+    return services.get("places") if registry.on("calendar.places") else None
+
+
 def places_for(events):
     """{place_ref: the place's output} for the events' saved places, in one query; {} while Places is off. A place
     that's gone (its ref not cleared yet) is left out."""
     refs = {e.place_ref for e in events if e.place_ref}
-    if not refs or not registry.on("calendar.places"):
+    places = _places() if refs else None
+    if places is None:
         return {}
-    from apps.places.models import Place
-    return {p.id: {"id": str(p.id), "name": p.name, "lat": float(p.latitude), "lon": float(p.longitude),
-                   "latitude": float(p.latitude), "longitude": float(p.longitude)}
-            for p in Place.objects.filter(id__in=refs).only("id", "name", "latitude", "longitude")}
+    return {pid: {"id": str(pid), "name": p["name"], "lat": p["latitude"], "lon": p["longitude"],
+                  "latitude": p["latitude"], "longitude": p["longitude"]}
+            for pid, p in places.brief(refs).items()}
 
 
 def _event_out(e, role, member_colour="", detail=False, user=None, places=None):
@@ -206,10 +212,9 @@ def _event_out(e, role, member_colour="", detail=False, user=None, places=None):
         src = e.recurrence_parent_id or e.pk  # occurrences share their series' reminders and attendees
         out["reminders"] = list(EventReminder.objects.filter(event_id=src).values_list("minutes_before", flat=True))
         out["attendees"] = [] if masked else [_attendee_out(a) for a in Attendee.objects.filter(event_id=src)]
-        if user is not None and registry.on("calendar.tasks"):
-            from apps.tasks.models import Task
-            t = Task.objects.filter(owner=user, event_ref=out["id"]).values_list("id", flat=True).first()
-            out["task_id"] = str(t) if t else None
+        tasks = services.get("calendar.tasks") if user is not None else None
+        if tasks is not None:
+            out["task_id"] = tasks.task_for(user, out["id"])
     return out
 
 
@@ -288,10 +293,9 @@ def _apply(e, data, user):
             if c is None:
                 raise HttpError(400, "Unknown category (use one of the calendar owner's)")
             e.category = c
-        if "place_ref" in data and registry.on("calendar.places"):  # Places off: there's no place to set
-            from apps.places.models import Place
-            if data["place_ref"] is not None and not Place.objects.filter(
-                    Q(group__owner=user) | Q(group__public=True), id=data["place_ref"]).exists():
+        places = _places() if "place_ref" in data else None  # Places off: there's no place to set
+        if places is not None:
+            if data["place_ref"] is not None and not places.visible(user, data["place_ref"]):
                 raise HttpError(400, "Unknown place")
             e.place_ref = data["place_ref"]
         if "meeting_url" in data:
@@ -628,10 +632,8 @@ def add_attendee(request, event_id: str, payload: AttendeeIn):
                       is_organizer=payload.is_organizer)
     contact = None
     if payload.contact_ref:
-        if not registry.on("calendar.contacts"):
-            raise HttpError(400, "Unknown contact")
-        from apps.contacts.models import Contact
-        contact = Contact.objects.filter(id=payload.contact_ref, owner=request.user).first()
+        contacts = services.get("contacts") if registry.on("calendar.contacts") else None
+        contact = contacts.named(request.user.id, [payload.contact_ref]).get(payload.contact_ref) if contacts else None
         if contact is None:
             raise HttpError(400, "Unknown contact")
         a.contact_ref = contact.id
@@ -656,10 +658,7 @@ def add_attendee(request, event_id: str, payload: AttendeeIn):
     # Meeting a contact counts as contact: move their last-contacted date forward.
     when = (svc.occurrence_view(e, original).start_at if original is not None else e.start_at)
     if contact is not None and when <= timezone.now():
-        day = timezone.localtime(when, e.calendar.tz).date()
-        if contact.last_contacted is None or contact.last_contacted < day:
-            contact.last_contacted = day
-            contact.save(update_fields=["last_contacted"])
+        contacts.met(request.user.id, contact.id, timezone.localtime(when, e.calendar.tz).date())
     return 201, _attendee_out(a)
 
 

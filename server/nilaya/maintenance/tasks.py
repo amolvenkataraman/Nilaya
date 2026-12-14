@@ -6,7 +6,7 @@ from celery.utils.log import get_task_logger
 from django.db import connection
 from django.utils import timezone
 
-from .jobs import JOBS
+from .jobs import available
 from .models import HEARTBEAT, Run
 
 log = get_task_logger(__name__)  # shows in the worker log (deploy/nilaya.sh window 2)
@@ -34,7 +34,7 @@ def run_job(run_id):
         log.warning("maintenance run %s isn't queued any more (it already ran, or was given up on); not running it", run_id)
         return
     run = Run.objects.get(id=run_id)
-    job = JOBS[run.job]
+    job = available()[run.job]
     log.info("maintenance %s started (run %s, options %s, by %s)", run.job, run.id, run.options, run.started_by)
     last, logged = [0.0], [time.monotonic()]
 

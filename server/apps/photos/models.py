@@ -11,6 +11,7 @@ from apps.photos import signed
 from apps.photos.photofile import EXIF_FIELDS, PhotoFile
 from nilaya import registry
 from nilaya.colours import validate_hex
+from nilaya.sdk import services
 from nilaya.sdk.models import Member, uuid_pk
 from nilaya.users.models import User
 
@@ -121,7 +122,7 @@ class Photo(PhotoFile, models.Model):
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
     altitude = models.FloatField(null=True, blank=True)
-    # Named by placewise from latitude/longitude (geo.naming): the city people would say, its state or
+    # Named by placewise from latitude/longitude (place_names.py): the city people would say, its state or
     # province, and the country. Filled on ingest and location edits; Settings › Maintenance renames them all.
     location_city = models.CharField(max_length=128, null=True, blank=True)
     location_admin1 = models.CharField(max_length=128, null=True, blank=True)
@@ -247,11 +248,13 @@ class Photo(PhotoFile, models.Model):
     def refresh_city_data(self, print_=False):
         """Name the photo's place (city, state, country) from its coordinates with placewise. Left as it was
         when placewise isn't running; Settings › Maintenance can name the photos it missed later."""
-        from nilaya.geo import naming, service
+        from nilaya.geo import service
+
+        from .place_names import name_point
         if not self.latitude or not self.longitude:
             return
         try:
-            names = naming.name_point(self.latitude, self.longitude)
+            names = name_point(self.latitude, self.longitude)
         except service.Unavailable:
             return
         for field, value in names.items():
@@ -388,14 +391,14 @@ class FacePerson(models.Model):
 
 def with_contacts(persons):
     """Look up the linked contacts of these people (FacePerson.contact) in one query per owner. Returns them."""
-    from apps.contacts.service import named
+    contacts = services.get("contacts")  # there while photos.contacts is on (FacePerson.linked)
     owners = {}
     for person in persons:
         if person.linked:
             owners.setdefault(person.owner_id, set()).add(person.contact_ref)
     found = {}
     for owner_id, refs in owners.items():
-        found.update(named(owner_id, refs))
+        found.update(contacts.named(owner_id, refs) if contacts else {})
     for person in persons:
         if person.linked:
             person._contact, person._contact_of = found.get(person.contact_ref), person.contact_ref

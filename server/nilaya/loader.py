@@ -2,9 +2,9 @@
 
 - nilaya/platform.toml describes the platform: its version, the core, the parts that are always there (Home,
   Notifications), the shared services (placewise) and Home's integrations. A broken platform.toml is a hard error.
-- apps/<id>/app.toml describes one app: its Django package, API routers, other URLs, Celery task modules and beat
-  entries, API-key scopes, feed kinds, page routes, menu entry, the paths nginx serves for it, the apps it requires
-  and its integrations with other apps. A broken manifest skips that app (it isn't installed or mounted, and counts
+- apps/<id>/app.toml describes one app: its Django package, its register function (run once Django is ready:
+  nilaya/sdk/context.py), API routers, other URLs, Celery task modules and beat entries, API-key scopes, feed kinds,
+  page routes, menu entry, the paths nginx serves for it, the apps it requires and its integrations with other apps. A broken manifest skips that app (it isn't installed or mounted, and counts
   as off): the reason is logged and kept in Loaded.skipped (`manage.py app list` and `check` show it).
 
 load() reads them with tomllib, checks each manifest (its keys and their types, id = folder name, not a platform
@@ -30,13 +30,14 @@ APP_DIRS = (SERVER_DIR / "apps",)
 
 ID = re.compile(r"^[a-z][a-z0-9_]*$")
 DOTTED = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
+FUNCTION = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*:[A-Za-z_][A-Za-z0-9_]*$")  # module:function
 RESERVED = frozenset({"nilaya", "core", "platform", "settings", "admin", "api", "apps"})  # + the platform's parts
 
 # Each manifest key and its type: str, [str] (a list of strings), {str} (a table of strings), or a dict of the keys
 # its table may have. Keys left out are empty.
 STR, LIST, TABLE = "str", "[str]", "{str}"
-SERVER = {"package": STR, "django": LIST, "api": TABLE, "urls": TABLE, "local_files": TABLE, "nginx": LIST,
-          "tasks": LIST, "beat": LIST, "scopes": TABLE, "feeds": LIST}
+SERVER = {"package": STR, "register": STR, "django": LIST, "api": TABLE, "urls": TABLE, "local_files": TABLE,
+          "nginx": LIST, "tasks": LIST, "beat": LIST, "scopes": TABLE, "feeds": LIST}
 NAV = {"label": STR, "icon": STR, "group": STR, "key": STR, "hue": STR, "order": "int"}
 WEB = {"routes": LIST, "nav": NAV}
 INTEGRATION = {"name": STR, "requires": LIST, "api": TABLE, "urls": TABLE, "tasks": LIST, "beat": LIST}
@@ -129,6 +130,8 @@ def _dotted(spec, where):
     for target in (*spec.get("tasks", ()), *([spec["package"]] if "package" in spec else ())):
         if not DOTTED.match(target):
             raise ManifestError(f"{where}: {target!r} isn't a dotted Python path")
+    if "register" in spec and not FUNCTION.match(spec["register"]):
+        raise ManifestError(f"{where} register: {spec['register']!r} isn't a module and function (apps.<id>.app:register)")
 
 
 def _part(data, where, **extra):

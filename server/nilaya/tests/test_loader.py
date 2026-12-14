@@ -47,6 +47,7 @@ class LoaderTests(SimpleTestCase):
         self.add("moss", manifest("moss", top="enhances = []", rest='[integrations."moss.lawn"]\nname = "x"\n'
                                                                      'requires = ["moss", "lawn"]'))
         self.add("ivy", manifest("ivy", top="colour = 'green'"))
+        self.add("fern", manifest("fern", server='register = "garden.fern.app.register"'))  # needs module:function
         loaded = self.load()
         self.assertEqual(loaded.packages, ["garden.lawn"])
         reasons = {app: why.partition(": ")[2] for app, why in loaded.skipped.items()}
@@ -58,6 +59,7 @@ class LoaderTests(SimpleTestCase):
         self.assertIn("vines.<name>", reasons["vines"])
         self.assertIn("enhances = [], but its integrations need ['lawn']", reasons["moss"])
         self.assertIn("unknown key 'colour'", reasons["ivy"])
+        self.assertIn("isn't a module and function", reasons["fern"])
         self.assertTrue(loaded.skipped["pond"].startswith(str(self.dir / "pond" / "app.toml")))
 
     def test_the_skipped_are_logged(self):

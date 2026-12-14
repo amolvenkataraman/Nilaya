@@ -5,6 +5,7 @@
 - plan_import / commit_import: preview counts and the actual import, with dedupe (rules in matching.py)
 - duplicates(owner) / merge(keep, other, choices) / delete(owner, qs); merge and delete send nilaya.sdk.signals
 - export_vcf / export_csv, sanitize_photo
+- ContactsService: what other apps may call (services.get("contacts"), registered in app.py)
 Every function takes an owner or an owner-scoped object; nothing crosses users.
 """
 
@@ -35,12 +36,6 @@ MERGE_FIELDS = SCALARS + LONG_TEXT + ["birthday", "anniversary_on", "keep_in_tou
 # What Person.name reads: load these (with .only()) wherever a list shows names, so no row loads a deferred field.
 NAME_FIELDS = ("id", "first_name", "middle_name", "last_name", "display_name", "nickname", "company", "emails")
 BIRTHDAY_FIELDS = ("birthday_year", "birthday_month", "birthday_day")  # with NAME_FIELDS where birthdays and ages show
-
-
-def named(owner_id, ids):
-    """{id: contact} of the owner's contacts among `ids`, with only their name fields loaded (NAME_FIELDS): for other
-    apps that show a linked contact's name by its ref."""
-    return {c.id: c for c in Contact.objects.filter(owner_id=owner_id, id__in=ids).only(*NAME_FIELDS)}
 
 
 # ------------------------------------------------------------------ validation (API)
@@ -635,3 +630,21 @@ def sanitize_photo(data):
             return out.getvalue()
     except Exception:  # any decoder error: just no photo
         return None
+
+
+# ------------------------------------------------------------------ for other apps
+
+class ContactsService:
+    """What Contacts offers other apps (services.get("contacts"): None while Contacts is off)."""
+
+    def named(self, owner_id, ids):
+        """{id: contact} of the owner's contacts among `ids`, with only their name fields loaded (NAME_FIELDS, which
+        include emails): for other apps that show a linked contact's name by its ref."""
+        return {c.id: c for c in Contact.objects.filter(owner_id=owner_id, id__in=ids).only(*NAME_FIELDS)}
+
+    def met(self, owner_id, contact_id, day):
+        """The owner met the contact on `day` (a date): its last-contacted date moves forward to it."""
+        contact = Contact.objects.filter(owner_id=owner_id, id=contact_id).first()
+        if contact is not None and (contact.last_contacted is None or contact.last_contacted < day):
+            contact.last_contacted = day
+            contact.save(update_fields=["last_contacted"])

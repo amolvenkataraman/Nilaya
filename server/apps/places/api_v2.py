@@ -30,6 +30,7 @@ from nilaya.users import preferences
 
 from .importers import ALTITUDE_LIMIT, CATEGORIES, STATUSES, _parse_geojson, _parse_kml
 from .models import Group, Place
+from .service import visible_groups
 
 router = Router(tags=["places"])
 Status = Literal["saved", "want_to_go", "visited"]
@@ -148,10 +149,6 @@ class ImportOut(Schema):
 
 # ---------- helpers ----------
 
-def _visible_groups(user):
-    return Group.objects.filter(Q(owner=user) | Q(public=True))
-
-
 def _own_group(user, group_id):
     return get_object_or_404(Group, id=group_id, owner=user)
 
@@ -206,7 +203,7 @@ def categories(request):
 @router.get("/groups", response=list[GroupOut])
 def list_groups(request, include_archived: bool = False):
     from .models import GroupPreference
-    groups = _visible_groups(request.user).annotate(count=Count("places")).order_by("name")
+    groups = visible_groups(request.user).annotate(count=Count("places")).order_by("name")
     if not include_archived:
         groups = groups.filter(archived=False)
     shown = set(GroupPreference.objects.filter(user=request.user, visible=True).values_list("group_id", flat=True))
@@ -216,7 +213,7 @@ def list_groups(request, include_archived: bool = False):
 
 def _set_visible(user, group_id, visible):
     from .models import GroupPreference
-    get_object_or_404(_visible_groups(user), id=group_id)
+    get_object_or_404(visible_groups(user), id=group_id)
     GroupPreference.objects.update_or_create(user=user, group_id=group_id, defaults={"visible": visible})
 
 
@@ -268,7 +265,7 @@ def delete_group(request, group_id: uuid.UUID):
 
 @router.get("/groups/{uuid:group_id}/export", summary="Download a group as GeoJSON")
 def export_group(request, group_id: uuid.UUID):
-    group = get_object_or_404(_visible_groups(request.user), id=group_id)
+    group = get_object_or_404(visible_groups(request.user), id=group_id)
     features = []
     for p in group.places.all():
         coords = [float(p.longitude), float(p.latitude)] + ([float(p.altitude)] if p.altitude is not None else [])
@@ -370,7 +367,7 @@ def list_places(request, group: Optional[uuid.UUID] = None, category: Optional[s
 
 
 def _places(request, group, category, q, status, min_rating, south, west, north, east, visible):
-    groups = _visible_groups(request.user)
+    groups = visible_groups(request.user)
     if visible:  # only the groups I've turned on (and never archived ones): the map's normal load
         from .models import GroupPreference
         groups = groups.filter(archived=False, id__in=GroupPreference.objects.filter(
@@ -404,7 +401,7 @@ def create_place(request, payload: PlaceIn):
 
 @router.get("/{uuid:place_id}", response=PlaceOut)
 def get_place(request, place_id: uuid.UUID):
-    return get_object_or_404(Place, id=place_id, group__in=_visible_groups(request.user))
+    return get_object_or_404(Place, id=place_id, group__in=visible_groups(request.user))
 
 
 @router.patch("/{uuid:place_id}", response=PlaceOut)
