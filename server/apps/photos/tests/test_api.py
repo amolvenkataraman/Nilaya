@@ -68,6 +68,7 @@ class PhotosApiTests(TestCase):
 
     def test_stats_and_storage(self):
         Photo.objects.filter(id=self.photos[1].id).update(video=True, size_kb=1000, size_total_kb=1500, duration_s=30)
+        refresh_photo_matviews()  # the per-day figures read the daily view
         self.client.force_login(self.user)
         s = self.client.get("/api/v3/photos/stats").json()
         self.assertEqual((s["totals"]["photos"], s["totals"]["videos"]), (2, 1))

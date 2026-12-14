@@ -7,6 +7,7 @@ import functools
 
 from django.db.models import DateField, F, Func
 
+from nilaya import zones
 from nilaya.users import preferences
 
 
@@ -20,7 +21,7 @@ class LocalDay(Func):
 
     def __init__(self, expression, tz, offset: datetime.timedelta):
         super().__init__(F(expression) if isinstance(expression, str) else expression)
-        self.tzname, self.offset = str(tz), offset
+        self.tzname, self.offset = zones.canonical(getattr(tz, "key", None) or str(tz)), offset
 
     def as_postgresql(self, compiler, connection, **extra):
         sql, params = compiler.compile(self.source_expressions[0])

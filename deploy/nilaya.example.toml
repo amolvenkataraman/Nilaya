@@ -12,7 +12,7 @@ off = []
 [site]
 url = "https://example.com"              # links in notifications pushed to phones and email
 origins = ["https://example.com"]        # every scheme://host people open the site at
-time_zone = "Canada/Eastern"
+time_zone = "America/Toronto"
 internal_ips = ["127.0.0.1"]
 trusted_proxies = ["127.0.0.1", "::1"]   # nginx; add its address if it runs elsewhere
 secure_cookies = true                    # false only for a site opened over plain http

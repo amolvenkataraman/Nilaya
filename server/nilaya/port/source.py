@@ -1,7 +1,8 @@
 """The v2 database, opened read-only, and the converters from its stored values.
 
 SQLite (local copies, tests) stores datetimes as UTC text, UUIDs as 32 hex digits and JSON as text; PostgreSQL
-gives Python values. Every converter takes either and returns the Python value, or None for NULL.
+gives Python values (except IP addresses, read as text like SQLite's). Every converter takes either and returns
+the Python value, or None for NULL.
 """
 
 import datetime as dt
@@ -21,9 +22,13 @@ class Source:
         if self.where.startswith(("postgres://", "postgresql://")):
             import psycopg
             from psycopg.rows import dict_row
+            from psycopg.types.string import TextLoader
             self.kind = "postgres"
             self.conn = psycopg.connect(self.where, row_factory=dict_row)
             self.conn.read_only = True
+            # IP addresses as text, as SQLite gives them: Django's GenericIPAddressField can't save ipaddress objects.
+            for name in ("inet", "cidr"):
+                self.conn.adapters.register_loader(name, TextLoader)
         else:
             path = Path(self.where).resolve()
             if not path.is_file():

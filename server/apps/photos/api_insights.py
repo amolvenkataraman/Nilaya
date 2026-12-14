@@ -15,6 +15,7 @@ from django.utils import timezone
 from ninja import Router, Schema
 from ninja.errors import HttpError
 
+from nilaya import zones
 from nilaya.users import preferences as prefs
 
 from . import browse, signed
@@ -212,7 +213,7 @@ def _stats(request):
     live = dict(photos=Count("id", filter=Q(video=False)), videos=Count("id", filter=Q(video=True)),
                 length_s=Sum("duration_s", filter=Q(video=True)))
     # Hour of day needs the live table (the rollup is per day); in the viewer's time zone.
-    by_hour = _by_type(dated.annotate(h=ExtractHour("date_taken", tzinfo=tz)).values("h").annotate(**live), "h", 24)
+    by_hour = _by_type(dated.annotate(h=ExtractHour("date_taken", tzinfo=zones.for_sql(tz))).values("h").annotate(**live), "h", 24)
     rollup = daily(request)
     if rollup is not None:  # per-day rollup: day of month, weekday, month of year and months without touching photos
         summed = dict(photos=Sum("photos"), videos=Sum("videos"), length_s=Sum("length_s"))
@@ -287,7 +288,7 @@ def _storage(request):
                         key=lambda r: (-r["total_kb"], r["name"].lower()))
     # By month in the viewer's time zone (one grouped query); years are sums of their months. No limit.
     by_month = [{"month": r["m"].strftime("%Y-%m"), **_breakdown(r)} for r in
-                qs.exclude(date_taken__isnull=True).annotate(m=TruncMonth("date_taken", tzinfo=tz)).values("m")
+                qs.exclude(date_taken__isnull=True).annotate(m=TruncMonth("date_taken", tzinfo=zones.for_sql(tz))).values("m")
                 .annotate(**_BREAKDOWN).order_by("-m") if r["m"] is not None]
     years = {}
     for m in by_month:

@@ -286,10 +286,11 @@ class FeedTests(Base):
         url = self.client.post("/api/v3/feeds/", {"kind": "calendar", "name": "Phone"},
                                content_type="application/json").json()["url"]
         body = self.client.get("/" + url.split("://", 1)[-1].split("/", 1)[1]).content.decode().replace("\r\n ", "")
-        self.assertIn("DTSTART;TZID=Canada/Eastern:20261020T090000", body)
+        # The server zone in its canonical name (Canada/Eastern is an alias of America/Toronto: nilaya/zones.py).
+        self.assertIn("DTSTART;TZID=America/Toronto:20261020T090000", body)
         self.assertIn("RRULE:FREQ=WEEKLY", body)
-        self.assertIn("EXDATE;TZID=Canada/Eastern:20261110T090000", body)
-        self.assertIn("RECURRENCE-ID;TZID=Canada/Eastern:20261117T090000", body)
+        self.assertIn("EXDATE;TZID=America/Toronto:20261110T090000", body)
+        self.assertIn("RECURRENCE-ID;TZID=America/Toronto:20261117T090000", body)
         self.assertIn("CATEGORIES:Mine,team", body)
         self.assertIn("COLOR:#abcdef", body)
         self.assertIn("BEGIN:VTIMEZONE", body)

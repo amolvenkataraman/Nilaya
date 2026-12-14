@@ -9,6 +9,7 @@ from celery.schedules import crontab
 
 from nilaya import config as _config
 from nilaya import registry as _registry
+from nilaya.zones import canonical
 
 BASE_DIR = Path(__file__).resolve().parent.parent  # server/
 REPO_DIR = BASE_DIR.parent
@@ -53,7 +54,8 @@ DEBUG = _c("site", "debug", False)
 LOCAL = _c("site", "local", False)        # the local test instance: seed_local may run
 ONLINE_MODE = _c("site", "online", True)  # False: no calendar sync or other outbound calls
 SITE_URL = _c("site", "url", "https://example.com")  # links in notifications pushed to phones and email
-TIME_ZONE = _c("site", "time_zone", "Canada/Eastern")
+# Canonical name (Canada/Eastern → America/Toronto): it goes into SQL, and PostgreSQL may not know aliases (nilaya/zones.py).
+TIME_ZONE = canonical(_c("site", "time_zone", "America/Toronto"))
 # Origins (scheme://host) people open the site at; hosts are derived from them, plus localhost.
 CSRF_TRUSTED_ORIGINS = _c("site", "origins", [SITE_URL])
 ALLOWED_HOSTS = sorted({urlsplit(o).hostname for o in CSRF_TRUSTED_ORIGINS} | {'localhost', '127.0.0.1', '[::1]'})
