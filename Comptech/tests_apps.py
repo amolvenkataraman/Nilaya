@@ -426,11 +426,12 @@ class IntegrationTests(SignedIn):
             self.assertEqual(stats.status_code, 200)
             self.assertEqual(stats.json()["most_visited"], [])
 
-    def test_a_key_needs_no_photos_scope_for_places_stats_without_photos(self):
+    def test_a_places_key_gets_places_stats_with_or_without_photos(self):
         token = self.post("/api/v2/keys/", {"name": "Map", "scopes": ["places:read"]}).json()["token"]
         self.client.logout()
         auth = {"HTTP_AUTHORIZATION": f"Bearer {token}"}
-        self.assertEqual(self.get("/api/v2/places/stats", **auth).status_code, 403)  # visits need photos:read
+        r = self.get("/api/v2/places/stats", **auth)
+        self.assertEqual((r.status_code, r.json()["most_visited"]), (200, []))  # most visited needs photos:read
         with switched("places.photos"):
             self.assertEqual(self.get("/api/v2/places/stats", **auth).status_code, 200)
 
