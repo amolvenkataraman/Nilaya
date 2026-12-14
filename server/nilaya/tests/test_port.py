@@ -72,6 +72,34 @@ class PortFromV2Tests(TestCase):
         self.assertFalse(GroupPreference.objects.get().visible)
         self.assertEqual(Feed.objects.get().fetches, 3)
 
+    def test_calendar_and_tasks_mappings(self):
+        from apps.calendar.models import Attendee, Calendar, Category, Event, Member
+        from apps.tasks.models import Bucket, SavedView, Task
+        v2 = sqlite3.connect(self.v2)
+        for c in Calendar.objects.all():  # the v2 id stays for old links; every owner has an owner row
+            self.assertEqual(v2.execute("select name from scheduler_calendar where id = ?", (c.legacy_id,)).fetchone()[0],
+                             c.name)
+            self.assertEqual(Member.objects.get(calendar=c, user=c.owner).role, "owner")
+        self.assertEqual(Member.objects.filter(role="viewer").count(),
+                         v2.execute("select count(*) from scheduler_subscriber where subscribe_type = 2").fetchone()[0])
+        amol = User.objects.get(username="amol")
+        self.assertEqual(Category.objects.get(owner=amol, key="uncategorized").name, "Uncategorized")
+        ev = Event.objects.filter(attendees__isnull=False).distinct().get()
+        self.assertEqual(ev.priority, 15)  # v2's custom_info.legacy_priority
+        v2_priorities = sorted(p for (p,) in v2.execute(
+            "select json_extract(custom_info, '$.legacy_priority') from scheduler_event "
+            "where json_extract(custom_info, '$.legacy_priority') not in (10)"))
+        self.assertEqual(sorted(Event.objects.exclude(priority=10).values_list("priority", flat=True)), v2_priorities)
+        self.assertFalse(any(k.startswith("legacy_") for k in ev.custom_info))
+        self.assertEqual(Attendee.objects.filter(event=ev).exclude(contact_ref=None).count(), 1)
+        linked = Task.objects.exclude(event_ref="").get()
+        self.assertEqual(linked.event_ref, str(ev.id))
+        self.assertEqual(Task.objects.filter(repeat="after_due", repeat_every_s=7 * 86400).count(), 1)
+        bucket = SavedView.objects.get(name="Bucket view").filters["bucket"]
+        self.assertTrue(Bucket.objects.filter(id=bucket).exists())  # v2's integer id became the bucket's UUID
+        errands = SavedView.objects.get(name="Errands").filters["labels"]
+        self.assertEqual(Task.objects.filter(labels__id__in=errands).count(), 2)
+
     def test_refuses_a_database_with_accounts(self):
         with self.assertRaises(CommandError):
             call_command("port_from_v2", str(self.v2), stdout=io.StringIO())

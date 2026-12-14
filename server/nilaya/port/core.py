@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from django.apps import apps as django_apps
 from django.core.management.color import no_style
 from django.db import connection, models
+from django.utils import timezone
 
 from nilaya.ids import uuid7
 
@@ -35,6 +36,7 @@ class Port:
     lines: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
     models: list = field(default_factory=list)
+    started: object = field(default_factory=timezone.now)
 
     def rows(self, table, order="id"):
         return self.src.rows(table, order)
@@ -53,17 +55,17 @@ class Port:
         self.models.append(model)
         return made
 
-    def copy(self, model, table, *, rename=None, maps=None, set=None, new_ids=False, where=None, expected=None,
+    def copy(self, model, table, *, rename=None, maps=None, values=None, new_ids=False, where=None, expected=None,
              note=""):
         """Copy one v2 table into `model`, column by column, converting each value for its 3.0 field's type.
 
         rename: {3.0 attname: v2 column} where the name changed ("owner_id": "user_id").
         maps:   {3.0 attname: v2 table} for references to rows whose ids changed (recorded by new_ids).
-        set:    {3.0 attname: value or function(row)} computed values; they win over columns.
+        values: {3.0 attname: value or function(row)} computed values; they win over columns.
         new_ids: the v2 integer id becomes a new UUID (recorded in self.ids[table]).
         where:  function(row) -> bool, to leave rows out (give `expected`).
         Columns 3.0 doesn't have are dropped; 3.0 fields v2 didn't have get their defaults."""
-        rename, maps, set = rename or {}, maps or {}, set or {}
+        rename, maps, values = rename or {}, maps or {}, values or {}
         fields = [f for f in model._meta.concrete_fields]
         pk = model._meta.pk.attname
 
@@ -71,8 +73,8 @@ class Port:
             data = {}
             for f in fields:
                 name = f.attname
-                if name in set:
-                    v = set[name]
+                if name in values:
+                    v = values[name]
                     data[name] = v(row) if callable(v) else v
                     continue
                 if name == pk and new_ids:
@@ -80,6 +82,9 @@ class Port:
                     continue
                 column = rename.get(name, name)
                 if column not in row:
+                    if isinstance(f, models.DateTimeField) and not f.null and not f.has_default():
+                        data[name] = self.started  # an auto_now time v2 didn't have
+                        filled.add(name)
                     continue
                 v = row[column]
                 if name in maps and v is not None:
@@ -89,8 +94,12 @@ class Port:
                 data[name] = convert(f, v)
             return model(**data)
 
+        filled = set()
         rows = (build(r) for r in self.rows(table) if where is None or where(r))
-        return self.save(model, rows, v2=table, expected=expected, note=note)
+        made = self.save(model, rows, v2=table, expected=expected, note=note)
+        if filled and made:
+            self.lines[-1].note = "; ".join(filter(None, [note, f"no v2 {', '.join(sorted(filled))}: the copy's time"]))
+        return made
 
     def warn(self, text):
         self.warnings.append(text)
@@ -138,6 +147,8 @@ def convert(f, v):
         return conv.blob(v)
     if kind == "DecimalField":
         return conv.dec(v)
+    if f.name == "colour":
+        return conv.colour(v)
     if kind in ("CharField", "TextField", "EmailField", "URLField", "SlugField") and not f.null:
         return conv.text(v)
     return v

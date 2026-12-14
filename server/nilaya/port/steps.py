@@ -5,11 +5,12 @@ both sides for the report. v2 ids that became UUIDs are recorded in port.ids["<v
 """
 
 from django.contrib.auth.models import Group, Permission
-from django.utils import timezone
 
+from apps.calendar import models as cal
 from apps.contacts.models import Contact, ContactSettings, DismissedDuplicate, Interaction, Relationship, Tag
 from apps.habits.models import Entry, Habit, HabitSettings
 from apps.places.models import Group as PlaceGroup, GroupPreference, Place
+from apps.tasks import models as tk
 from nilaya.analytics.models import Usage
 from nilaya.apikeys.models import ApiKey, Device
 from nilaya.feeds.models import Feed
@@ -17,7 +18,7 @@ from nilaya.maintenance.models import Run
 from nilaya.notifications.models import Notification, NotificationChannel, SentReminder
 from nilaya.users.models import TwoFactor, User, UserGroup
 
-from .source import text
+from .source import colour, flag, js, text, uid, when
 
 NO_DESCRIPTION = "No description"  # v2's default for user and group descriptions; 3.0's is ''
 
@@ -50,9 +51,9 @@ def _on(*names):
 def users(p):
     """Accounts, groups and Django permissions."""
     plain = lambda r: "" if r["description"] == NO_DESCRIPTION else text(r["description"])
-    p.copy(UserGroup, "users_usergroup", set={"description": plain})
+    p.copy(UserGroup, "users_usergroup", values={"description": plain})
     p.copy(User, "users_comptechuser", rename={"time_zone": "timezone"},
-           set={"description": plain, "kind": User.Kind.MEMBER, "home": ""})
+           values={"description": plain, "kind": User.Kind.MEMBER, "home": ""})
     p.copy(User.user_groups.through, "users_comptechuser_user_groups", rename={"user_id": "comptechuser_id"})
     p.copy(TwoFactor, "users_twofactor", rename=_on("enabled_at"))
 
@@ -65,11 +66,11 @@ def users(p):
     perms = _permissions(p)
     grant = lambda r: r["permission_id"] in perms
     to_new = {"permission_id": lambda r: perms[r["permission_id"]]}
-    p.copy(Group.permissions.through, "auth_group_permissions", set=to_new, where=grant,
+    p.copy(Group.permissions.through, "auth_group_permissions", values=to_new, where=grant,
            expected=sum(1 for r in p.rows("auth_group_permissions") if grant(r)))
     p.copy(User.groups.through, "users_comptechuser_groups", rename={"user_id": "comptechuser_id"})
     p.copy(User.user_permissions.through, "users_comptechuser_user_permissions", rename={"user_id": "comptechuser_id"},
-           set=to_new, where=grant, expected=sum(1 for r in p.rows("users_comptechuser_user_permissions") if grant(r)))
+           values=to_new, where=grant, expected=sum(1 for r in p.rows("users_comptechuser_user_permissions") if grant(r)))
 
 
 def platform(p):
@@ -108,12 +109,150 @@ def contacts(p):
 
 def places(p):
     """Place groups (new UUIDs), places and per-person group visibility."""
-    now = timezone.now()
-    p.copy(PlaceGroup, "map_locationgroup", new_ids=True, rename={"public": "is_public"},
-           set={"created_at": now, "updated_at": now}, note="no v2 times: created/updated set to the copy's time")
+    p.copy(PlaceGroup, "map_locationgroup", new_ids=True, rename={"public": "is_public"})
     p.copy(Place, "map_location", maps={"group_id": "map_locationgroup"},
            rename={"created_at": "updated_on", "updated_at": "updated_on"}, note="created_at: v2's last update")
     p.copy(GroupPreference, "map_grouppreference", maps={"group_id": "map_locationgroup"})
+
+
+# v2 calendar_type, subscribe_type/role numbers, category legacy ids, todo repeat_mode -> 3.0 text
+SOURCES = {0: "", 1: "ics", 2: "google", 50: "wcms"}
+BUSY = {0: "none", 1: "type", 2: "all"}
+INVITE_ROLES = {1: "admin", 2: "viewer"}
+CATEGORY_KEYS = {0: "uncategorized", 1: "meeting", 2: "focus", 3: "break", 4: "study", 5: "work", 6: "personal",
+                 7: "tech_break", 8: "exam", 9: "lecture", 100: "other"}
+REPEATS = {0: "", 1: "after_due", 2: "monthly", 3: "after_done"}
+TASK_ROLES = {0: "read", 1: "write", 2: "admin"}
+REPEAT_STATE = ("repeat_day", "last_shift_s", "last_done", "times_done")
+CALENDAR_RANK = {"owner": 3, "admin": 2, "viewer": 1}
+
+
+def calendar(p):
+    """Calendars (new UUIDs, v2 ids kept as legacy_id), members, invites, categories, events, settings."""
+    owners = {}
+
+    def legacy(r):
+        owners[r["id"]] = uid(r["owner_id"])
+        return r["id"]
+
+    p.copy(cal.Calendar, "scheduler_calendar", new_ids=True,
+           values={"legacy_id": legacy, "source": lambda r: SOURCES.get(r["calendar_type"], "")})
+
+    # Members: the owner keeps a row (owner), other v2 owner/admin rows are admins; one row per (calendar, user).
+    best = {}
+    for r in p.rows("scheduler_subscriber"):
+        user = uid(r["user_id"])
+        role = ("owner" if user == owners.get(r["calendar_id"]) else "admin") if r["subscribe_type"] in (0, 1) \
+            else "viewer"
+        key = (r["calendar_id"], user)
+        if key not in best or CALENDAR_RANK[role] > CALENDAR_RANK[best[key][0]]:
+            best[key] = (role, r)
+    missing = [(c, o) for c, o in owners.items() if (c, o) not in best]
+    rows = [cal.Member(calendar_id=p.ids["scheduler_calendar"][c], user_id=u, role=role, visible=flag(r["visible"]),
+                       busy_detail=BUSY.get(r["display_busy"], "none"), colour=colour(r["colour"]),
+                       notify=flag(r["notify"])) for (c, u), (role, r) in best.items()]
+    rows += [cal.Member(calendar_id=p.ids["scheduler_calendar"][c], user_id=o, role="owner") for c, o in missing]
+    p.save(cal.Member, rows, v2="scheduler_subscriber", expected=len(best) + len(missing),
+           note=f"one row per person and calendar; {len(missing)} owner rows added")
+
+    p.copy(cal.Invite, "scheduler_invite", maps={"calendar_id": "scheduler_calendar"}, rename=_on("expires_at"),
+           values={"role": lambda r: INVITE_ROLES.get(r["role"], "viewer")})
+
+    legacy_category = {}  # (owner, v2 number) -> 3.0 id, for events that only have v2's number
+
+    def key(r):
+        k = CATEGORY_KEYS.get(r["legacy_id"], "") if r["legacy_id"] is not None else ""
+        if k:
+            legacy_category[(uid(r["owner_id"]), r["legacy_id"])] = p.ids["scheduler_eventcategory"][r["id"]]
+        return k
+
+    p.copy(cal.Category, "scheduler_eventcategory", new_ids=True,
+           values={"key": key})
+
+    def category(r):
+        if r["event_category_id"] is not None:
+            return p.ids["scheduler_eventcategory"].get(r["event_category_id"])
+        return legacy_category.get((owners.get(r["calendar_id"]), r["category"] or 0))
+
+    def info(r):
+        return {k: v for k, v in (js(r["custom_info"], {}) or {}).items() if not k.startswith("legacy_")}
+
+    def priority(r):
+        v = (js(r["custom_info"], {}) or {}).get("legacy_priority", 10)
+        try:
+            return max(0, min(20, int(v)))
+        except (TypeError, ValueError):
+            return 10
+
+    p.copy(cal.Event, "scheduler_event", maps={"calendar_id": "scheduler_calendar"},
+           rename={"start_at": "startdate", "end_at": "enddate", "start_on": "start_date", "end_on": "end_date",
+                   "place_ref": "place_id", **_on("created_at", "updated_at")},
+           values={"category_id": category, "custom_info": info, "priority": priority,
+})
+    p.copy(cal.EventReminder, "scheduler_eventreminder")
+    p.copy(cal.Attendee, "scheduler_eventattendee", rename={"contact_ref": "contact_id"})
+    p.copy(cal.Settings, "notifications_remindersettings", rename={"deadlines_to_tasks": "deadlines_to_todos"})
+
+
+def tasks(p):
+    """Projects, members, buckets and labels (new UUIDs), tasks (v2 todos), their links, comments, reminders."""
+    p.copy(tk.Project, "tasks_project", rename=_on("created_at", "updated_at"))
+    p.copy(tk.Member, "tasks_projectmember", values={"role": lambda r: TASK_ROLES.get(r["role"], "write")})
+    p.copy(tk.Bucket, "tasks_bucket", new_ids=True)
+    p.copy(tk.Label, "tasks_label", new_ids=True)
+
+    def ci(r):
+        return js(r["custom_info"], {}) or {}
+
+    p.copy(tk.Task, "scheduler_todo", maps={"bucket_id": "tasks_bucket"},
+           rename={"owner_id": "user_id", "title": "name", "due_at": "complete_by", "done": "completed",
+                   "done_at": "completed_on", "repeat_every_s": "repeat_every", "time_spent_min": "time_spent",
+                   "start_at": "start_on",
+                   **_on("created_at", "updated_at")},
+           values={"repeat": lambda r: REPEATS.get(r["repeat_mode"], ""),
+                "event_ref": lambda r: str(ci(r).get("event_id") or "")[:80],
+                "end_at": lambda r: when(ci(r).get("end")),
+                "import_ref": lambda r: str(ci(r).get("ref") or "")[:64],
+                "repeat_state": lambda r: {k: ci(r)[k] for k in REPEAT_STATE if k in ci(r)}})
+    done_mismatch = sum(1 for r in p.rows("scheduler_todo") if (r["status"] == 100) != flag(r["completed"]))
+    if done_mismatch:
+        p.warn(f"{done_mismatch} v2 todos had status 'Completed' and completed disagreeing: 3.0 keeps `completed`.")
+    p.copy(tk.Task.labels.through, "scheduler_todo_labels", rename={"task_id": "todo_id"},
+           maps={"label_id": "tasks_label"})
+    p.copy(tk.Task.assignees.through, "scheduler_todo_assignees", rename={"task_id": "todo_id",
+                                                                         "user_id": "comptechuser_id"})
+    p.copy(tk.Reminder, "tasks_reminder", rename={"task_id": "todo_id", "offset_s": "offset"})
+    p.copy(tk.Comment, "tasks_comment", rename={"task_id": "todo_id", **_on("created_at", "edited_at")})
+    p.copy(tk.Relation, "tasks_relation", rename={"task_id": "todo_id"})
+    p.copy(tk.SavedView, "tasks_savedview", values={"filters": lambda r: _view_filters(p, js(r["filters"], {}) or {})})
+    p.copy(tk.Settings, "notifications_remindersettings", rename={"reminder_minutes": "todo_minutes"})
+
+
+def _view_filters(p, filters):
+    """A saved view's list filters with v2 label and bucket numbers turned into the new UUIDs."""
+    labels, buckets = p.ids["tasks_label"], p.ids["tasks_bucket"]
+
+    def label(v):
+        try:
+            return str(labels.get(int(v), v))
+        except (TypeError, ValueError):
+            return v
+
+    out = dict(filters)
+    if "label" in out:
+        out["label"] = ",".join(label(v) for v in str(out["label"]).split(",") if v)
+    if "labels" in out and isinstance(out["labels"], list):
+        out["labels"] = [label(v) for v in out["labels"]]
+    if out.get("bucket") is not None:
+        out["bucket"] = str(buckets.get(_int(out["bucket"]), out["bucket"]))
+    return out
+
+
+def _int(v):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return v
 
 
 def _permissions(p):
@@ -138,4 +277,4 @@ def _permissions(p):
     return out
 
 
-STEPS = [users, platform, habits, contacts, places]
+STEPS = [users, platform, habits, contacts, places, calendar, tasks]
