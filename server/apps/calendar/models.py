@@ -24,16 +24,19 @@ ICONS = (
     "run", "bike", "dumbbell", "pill", "stethoscope", "bed", "moon", "sun", "leaf", "tree", "drop", "paw",
     "baby", "plane", "car", "train", "map-pin", "globe", "wrench", "sparkles", "ban",
 )
-# The categories a new person starts with: (name, icon); colour "" = use the calendar colour. The first is their
-# default ("Uncategorized": can't be deleted, events without a category get it).
+# The categories a new person starts with: (key, name, icon); colour "" = use the calendar colour. The key stays when
+# the category is renamed, so code can find "the meeting category" whatever it's called. The first is the default
+# ("Uncategorized": can't be deleted, events without a category get it). "tech_break" exists only in data from v2.
 STARTER_CATEGORIES = (
-    ("Uncategorized", ""), ("Meeting", "users"), ("Focus Time", "target"), ("Break Time", "coffee"), ("Study", "book"),
-    ("Work", "briefcase"), ("Personal", "smile"), ("Test / Exam", "alert"), ("Lecture", "school"), ("Other", "dots"),
+    ("uncategorized", "Uncategorized", ""), ("meeting", "Meeting", "users"), ("focus", "Focus Time", "target"),
+    ("break", "Break Time", "coffee"), ("study", "Study", "book"), ("work", "Work", "briefcase"),
+    ("personal", "Personal", "smile"), ("exam", "Test / Exam", "alert"), ("lecture", "Lecture", "school"),
+    ("other", "Other", "dots"),
 )
-# Categories known by their (starter) names: whose events someone sharing only event types as busy shares
-# (Member.busy_detail "type"; "Tech Break" was a v2 category), and the ones Insights counts as meeting and focus hours.
-TYPE_BUSY_CATEGORIES = ("Meeting", "Focus Time", "Study", "Work", "Personal", "Tech Break", "Lecture")
-MEETING_CATEGORY, FOCUS_CATEGORY = "Meeting", "Focus Time"
+DEFAULT_CATEGORY = "uncategorized"
+# Whose events someone sharing only event types as busy shares (Member.busy_detail "type").
+TYPE_BUSY_CATEGORIES = ("meeting", "focus", "study", "work", "personal", "tech_break", "lecture")
+MEETING_CATEGORY, FOCUS_CATEGORY = "meeting", "focus"  # Insights' meeting and focus hours
 ROLES = ("owner", "admin", "viewer")
 EDITORS = ("owner", "admin")
 # Calendar kinds, the fields of a synced event people may change, and the registry of generated calendars'
@@ -164,7 +167,7 @@ class Member(SdkMember):
 
 class Category(models.Model):
     """A user's own event categories. Events use their calendar owner's categories. Each owner has one default
-    (their "Uncategorized"): it can't be deleted and isn't exported as a category."""
+    (their "Uncategorized", key DEFAULT_CATEGORY): it can't be deleted and isn't exported as a category."""
     id = uuid_pk()
     owner = models.ForeignKey(User, on_delete=models.CASCADE, related_name='event_categories')
     name = models.CharField(max_length=64)
@@ -172,18 +175,22 @@ class Category(models.Model):
     colour = models.CharField(max_length=7, blank=True, default='', validators=[validate_hex])
     icon = models.CharField(max_length=24, blank=True, default='')
     position = models.IntegerField(default=0)
-    default = models.BooleanField(default=False)
+    key = models.CharField(max_length=16, blank=True, default='')  # a starter category's (STARTER_CATEGORIES); '' = made by the user
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         verbose_name_plural = 'categories'
         ordering = ['position', 'name']
-        constraints = [models.UniqueConstraint(fields=['owner'], condition=Q(default=True),
-                                               name='calendar_category_one_default')]
+        constraints = [models.UniqueConstraint(fields=['owner', 'key'], condition=~Q(key=''),
+                                               name='calendar_category_one_per_key')]
 
     def __str__(self):
         return f"{self.name} ({self.owner_id})"
+
+    @property
+    def default(self):
+        return self.key == DEFAULT_CATEGORY
 
     @classmethod
     def ensure_defaults(cls, owner_id):
@@ -192,8 +199,8 @@ class Category(models.Model):
             return
         try:
             with transaction.atomic():
-                cls.objects.bulk_create([cls(owner_id=owner_id, name=name, icon=icon, position=pos, default=pos == 0)
-                                         for pos, (name, icon) in enumerate(STARTER_CATEGORIES)])
+                cls.objects.bulk_create([cls(owner_id=owner_id, key=key, name=name, icon=icon, position=pos)
+                                         for pos, (key, name, icon) in enumerate(STARTER_CATEGORIES)])
         except IntegrityError:  # made concurrently
             pass
 
@@ -202,17 +209,17 @@ class Category(models.Model):
         """The owner's default category (made, with the starter set, on first use)."""
         if cache is not None and owner_id in cache:
             return cache[owner_id]
-        cat = cls.objects.filter(owner_id=owner_id, default=True).first()
+        cat = cls.objects.filter(owner_id=owner_id, key=DEFAULT_CATEGORY).first()
         if cat is None:
             cls.ensure_defaults(owner_id)
-            cat = cls.objects.filter(owner_id=owner_id, default=True).first()
+            cat = cls.objects.filter(owner_id=owner_id, key=DEFAULT_CATEGORY).first()
         if cat is None:  # they had categories but lost the default somehow
-            name, icon = STARTER_CATEGORIES[0]
+            key, name, icon = STARTER_CATEGORIES[0]
             try:
                 with transaction.atomic():
-                    cat = cls.objects.create(owner_id=owner_id, name=name, icon=icon, position=-1, default=True)
+                    cat = cls.objects.create(owner_id=owner_id, key=key, name=name, icon=icon, position=-1)
             except IntegrityError:
-                cat = cls.objects.get(owner_id=owner_id, default=True)
+                cat = cls.objects.get(owner_id=owner_id, key=DEFAULT_CATEGORY)
         if cache is not None:
             cache[owner_id] = cat
         return cat

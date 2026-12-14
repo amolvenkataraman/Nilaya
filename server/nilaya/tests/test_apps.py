@@ -402,6 +402,20 @@ class IntegrationTests(SignedIn):
             self.assertEqual(self.post(url, {"contact_ref": str(person.id)}).status_code, 400)
             self.assertEqual(self.post(url, {"name": "Bo", "email": "bo@example.com"}).status_code, 201)
 
+    def test_merging_contacts_keeps_their_calendar_attendance(self):
+        from apps.calendar.models import Attendee
+        from apps.contacts.models import Contact
+        keep = Contact.objects.create(owner=self.user, first_name="Ana")
+        dup = Contact.objects.create(owner=self.user, first_name="Ana", nickname="dup")
+        event = self.post("/api/v3/calendar/events", self.event_body).json()
+        url = f"/api/v3/calendar/events/{event['id']}/attendees"
+        self.assertEqual(self.post(url, {"contact_ref": str(dup.id)}).status_code, 201)
+        r = self.post("/api/v3/contacts/merge", {"keep_id": str(keep.id), "other_id": str(dup.id), "fields": {}})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(Attendee.objects.get().contact_ref, keep.id)  # moved by calendar's contacts_merged receiver
+        self.client.delete(f"/api/v3/contacts/{keep.id}")
+        self.assertIsNone(Attendee.objects.get().contact_ref)  # and cleared when the contact goes
+
     def test_photos_contacts(self):
         from apps.contacts.models import Contact
         from apps.photos.models import Person

@@ -263,11 +263,14 @@ def _apply(e, data, user):
             new_cal = _sub(user, data["calendar_id"], editor=True).calendar
             _own(new_cal)
             if e.category_id and new_cal.owner_id != cal.owner_id and "category_id" not in data:
-                # Categories are the calendar owner's: the new owner's default, or theirs of the same name.
+                # Categories are the calendar owner's: theirs with the same starter key (whatever they renamed it
+                # to), else theirs of the same name (made if missing).
                 old = e.category
-                e.category = (Category.default_for(new_cal.owner_id) if old.default
-                              else Category.objects.get_or_create(owner_id=new_cal.owner_id, name=old.name,
-                                                                  defaults={"colour": old.colour, "icon": old.icon})[0])
+                Category.default_for(new_cal.owner_id)  # the starter set, the first time
+                same = Category.objects.filter(owner_id=new_cal.owner_id, key=old.key).first() if old.key else None
+                e.category = same or Category.objects.get_or_create(
+                    owner_id=new_cal.owner_id, name=old.name, key="",
+                    defaults={"colour": old.colour, "icon": old.icon})[0]
             e.calendar = cal = new_cal
             tz = cal.tz
         if data.get("name") is None:

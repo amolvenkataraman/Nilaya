@@ -84,7 +84,7 @@ def availability(request, username: str, date: datetime.date):
     every = [s.calendar_id for s in subs if s.busy_detail == "all"]
     evs = svc.events_in_range(some + every, *preferences.midnight_bounds(date, tz), related=("calendar",), extra=(
         Q(transparency="busy", end_at__isnull=False, kind="event")  # timed events only: not all-day or deadlines
-        & (Q(calendar__in=every) | Q(calendar__in=some, category__name__in=TYPE_BUSY_CATEGORIES))))
+        & (Q(calendar__in=every) | Q(calendar__in=some, category__key__in=TYPE_BUSY_CATEGORIES))))
     return {"username": user.username, "name": user.get_full_name() or user.username, "date": date,
             "busy": [{"start": e.start_at, "end": e.end_at} for e in evs],
             "working": _working(user, date, tz) if some or every else None}
@@ -210,7 +210,8 @@ def _period_stats(user, start, end, tz):
                 "default": ec.default if ec else True, "hours": 0, "events": 0})
             if ec and ec.owner_id == user.id and c["id"] != ec.id:
                 c.update(id=ec.id, label=ec.name, name=ec.name, colour=ec.colour, icon=ec.icon, default=ec.default)
-            named_hours[name] = named_hours.get(name, 0) + h_total
+            if ec and ec.key:
+                named_hours[ec.key] = named_hours.get(ec.key, 0) + h_total
         c["hours"] += h_total
         c["events"] += 1
         colour, name = colours[e.calendar_id]

@@ -64,6 +64,9 @@ class CalendarApiTests(TestCase):
         self.assertEqual(r["totals"]["hours"], 3.5)
         self.assertEqual(r["totals"]["deadlines"], 1)
         self.assertEqual((r["totals"]["meeting_hours"], r["totals"]["focus_hours"]), (2, 1.5))
+        Category.objects.filter(owner=self.user, key="meeting").update(name="Standups")  # renamed: still meetings
+        r = self.client.get("/api/v3/calendar/insights?period=week&date=2026-11-04").json()
+        self.assertEqual(r["totals"]["meeting_hours"], 2)
         self.assertEqual(r["start"], "2026-11-01")  # weeks begin on Sunday by default (Settings › Preferences)
         wed, thu = r["per_day"][3], r["per_day"][4]
         self.assertEqual((wed["hours"], thu["hours"]), (1, 2.5))
