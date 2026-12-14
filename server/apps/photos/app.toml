@@ -19,7 +19,7 @@ scopes = { photos = "Photos" }
 nginx = ["^/photo_cdn/", "^/private/[0-9a-f]{32}/photo_cache/", "^/media/photos/"]
 
 [server.api]
-"/photos/" = "apps.photos.api_v2.router"
+"/photos/" = "apps.photos.api.router"
 "/photos/locate/" = "apps.photos.api_presets.router"
 "/photos/search" = "apps.photos.api_search.router"
 "/photos/public/" = "apps.photos.api_public.router"

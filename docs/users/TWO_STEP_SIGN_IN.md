@@ -3,7 +3,7 @@
 Each person can turn it on in **Settings › Two-step sign-in**. After that, signing in on a new browser or phone asks
 for a 6-digit code from an authenticator app (any TOTP app: Aegis, 2FAS, Google or Microsoft Authenticator, password
 managers) after the password. Code, under `server/nilaya/users/`: `two_factor.py`, the sign-in step in `auth_api.py`
-(`check_code`), the endpoints in `api_v2.py` (`/api/v3/me/2fa/...`); phones sign in through
+(`check_code`), the endpoints in `api.py` (`/api/v3/me/2fa/...`); phones sign in through
 `server/nilaya/apikeys/devices.py`.
 
 ## For people

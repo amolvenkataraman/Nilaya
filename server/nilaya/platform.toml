@@ -15,8 +15,8 @@ scopes = { me = "Profile" }
 
 [core.server.api]
 "/auth/" = "nilaya.users.auth_api.router"
-"/me" = "nilaya.users.api_v2.router"
-"/users/" = "nilaya.users.api_v2.people"
+"/me" = "nilaya.users.api.router"
+"/users/" = "nilaya.users.api.people"
 "/keys/" = "nilaya.apikeys.api.router"
 "/devices/" = "nilaya.apikeys.devices.router"
 "/analytics/" = "nilaya.analytics.api.router"

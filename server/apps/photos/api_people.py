@@ -22,7 +22,7 @@ from .AI import faces as ai
 from .api_common import PageOut, _page, library
 from .models import Face, FaceAssignment, FacePerson, LibraryMember, with_contacts
 
-router = Router()  # tags come from photos.api_v2.router
+router = Router()  # tags come from photos.api.router
 
 HIDDEN = FaceAssignment.HIDDEN
 MAX_FACES = 1000  # most faces in one list
@@ -262,7 +262,7 @@ def place_faces(request, payload: FacesIn):
     return {"count": count, "person": person.id if person else None}
 
 
-# ---------------------------------------------------------------- the info panel (photos.api_v2.PhotoDetailOut)
+# ---------------------------------------------------------------- the info panel (photos.api.PhotoDetailOut)
 
 class PhotoFaceOut(Schema):
     id: int

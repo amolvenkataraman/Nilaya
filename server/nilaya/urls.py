@@ -50,11 +50,11 @@ def media(off_files):
 
 
 def build(switches):
-    from nilaya.api import api as api_v2, build as build_api
+    from nilaya.api import api as full_api, build as build_api
 
     # The API built at start-up (nilaya/api.py) is this server's; any other choice of switches (tests) builds its
     # own: ninja refuses a second API under the same namespace outside tests.
-    api = api_v2 if switches is registry.active else build_api(switches)
+    api = full_api if switches is registry.active else build_api(switches)
     patterns = [
         path("api/v3/", api.urls),
         # Passwords are checked (with a limit on failures) and changed only in the app, never in the admin.

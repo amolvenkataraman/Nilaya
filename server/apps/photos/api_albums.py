@@ -16,7 +16,7 @@ from . import hidden as hidden_mode
 from .api_common import AlbumOut, IdsIn, PageOut, _page, library
 from .models import PHOTO, Album, Photo
 
-router = Router()  # tags come from photos.api_v2.router
+router = Router()  # tags come from photos.api.router
 
 
 def _album_totals(request):

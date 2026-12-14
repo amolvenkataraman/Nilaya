@@ -49,7 +49,7 @@ from .models import (
     user_brief,
 )
 
-router = Router()  # tags come from calendar.api_v2.router
+router = Router()  # tags come from calendar.api.router
 
 
 # ---------------------------------------------------------------- calendars

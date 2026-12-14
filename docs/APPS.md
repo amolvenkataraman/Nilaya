@@ -121,7 +121,7 @@ federates = ["calendar", "event"] # declared, not used yet
 [server]
 package = "apps.calendar"         # its Django app: INSTALLED_APPS gets it
 register = "apps.calendar.app:register"  # what it plugs in once Django is ready (below)
-api = { "/calendar/public/" = "apps.calendar.api_public.router", "/calendar/" = "apps.calendar.api_v2.router" }
+api = { "/calendar/public/" = "apps.calendar.api_public.router", "/calendar/" = "apps.calendar.api.router" }
 tasks = ["apps.calendar.tasks"]   # Celery task modules
 beat = ["calendar-autosync"]      # its entries in settings.CELERY_BEAT_SCHEDULE
 scopes = { calendar = "Calendar" }

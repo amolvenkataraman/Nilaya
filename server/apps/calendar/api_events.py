@@ -25,7 +25,7 @@ from . import service as svc
 from .api_common import ICON, Scope, _bad, _sub
 from .models import SYNCED_EDITABLE, Attendee, Category, Event, EventReminder, Member
 
-router = Router()  # tags come from calendar.api_v2.router
+router = Router()  # tags come from calendar.api.router
 
 
 # ---------------------------------------------------------------- events: schemas

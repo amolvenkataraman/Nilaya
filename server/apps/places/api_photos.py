@@ -2,9 +2,9 @@
 read from the photos the user can see through Photos' service (services.get("photos").library, which also leaves
 hidden photos out). An API key needs photos access for them as well as places access (apikeys.auth.require_also).
 
-The places.photos integration (apps/places/app.toml) mounts this router next to places/api_v2.py's only while both
+The places.photos integration (apps/places/app.toml) mounts this router next to places/api.py's only while both
 apps are on: an integration module, the one places module that may import Photos (its photo schema and broken-GPS
-filter), so Places alone never does. Operation ids stay map_api_v2_* (nilaya/api.py SPLIT_FROM).
+filter), so Places alone never does. Operation ids stay places_api_* (nilaya/api.py SPLIT_FROM).
 """
 
 import datetime
@@ -25,7 +25,7 @@ from apps.photos.models import BROKEN_GPS
 from nilaya.apikeys.auth import require_also
 from nilaya.sdk import services
 
-from .api_v2 import CELL, _dist_m, _index, _near
+from .api import CELL, _dist_m, _index, _near
 from .models import Place
 from .service import visible_groups
 

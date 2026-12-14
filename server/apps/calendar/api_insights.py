@@ -13,7 +13,7 @@ from nilaya.users import preferences
 from . import service as svc
 from .models import FOCUS_CATEGORY, MEETING_CATEGORY, TYPE_BUSY_CATEGORIES, Member
 
-router = Router()  # tags come from scheduler.api_v2.router
+router = Router()  # tags come from calendar.api.router
 
 
 # ---------------------------------------------------------------- agenda + insights

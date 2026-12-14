@@ -23,7 +23,7 @@ from .api_common import PhotoOut, daily, library
 from .days import photo_day
 from .models import LibraryMember, Photo
 
-router = Router()  # tags come from photos.api_v2.router
+router = Router()  # tags come from photos.api.router
 
 ITEM = ("biggest-files", "longest-videos", "biggest-orig-videos", "biggest-resolution", "biggest-photos",
         "biggest-overhead", "biggest-raw")

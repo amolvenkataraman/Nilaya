@@ -63,7 +63,7 @@ export interface paths {
             cookie?: never;
         };
         /** Upcoming events, deadlines and due tasks, merged */
-        get: operations["calendar_api_v2_agenda"];
+        get: operations["calendar_api_agenda"];
         put?: never;
         post?: never;
         delete?: never;
@@ -80,7 +80,7 @@ export interface paths {
             cookie?: never;
         };
         /** Someone's busy times and working hours on a day, only from calendars they share as busy (times only; no sign-in needed, but signed out, someone who shares no calendar as busy is a 404) */
-        get: operations["calendar_api_v2_availability"];
+        get: operations["calendar_api_availability"];
         put?: never;
         post?: never;
         delete?: never;
@@ -97,10 +97,10 @@ export interface paths {
             cookie?: never;
         };
         /** Your calendars (generated=true: your generated calendars instead, which aren't in the list) */
-        get: operations["calendar_api_v2_list_calendars"];
+        get: operations["calendar_api_list_calendars"];
         put?: never;
         /** Create Calendar */
-        post: operations["calendar_api_v2_create_calendar"];
+        post: operations["calendar_api_create_calendar"];
         delete?: never;
         options?: never;
         head?: never;
@@ -115,15 +115,15 @@ export interface paths {
             cookie?: never;
         };
         /** Get Calendar */
-        get: operations["calendar_api_v2_get_calendar"];
+        get: operations["calendar_api_get_calendar"];
         put?: never;
         post?: never;
         /** Delete a calendar and all its events */
-        delete: operations["calendar_api_v2_delete_calendar"];
+        delete: operations["calendar_api_delete_calendar"];
         options?: never;
         head?: never;
         /** Update Calendar */
-        patch: operations["calendar_api_v2_update_calendar"];
+        patch: operations["calendar_api_update_calendar"];
         trace?: never;
     };
     "/api/v3/calendar/calendars/{calendar_id}/invites": {
@@ -134,10 +134,10 @@ export interface paths {
             cookie?: never;
         };
         /** List Invites */
-        get: operations["calendar_api_v2_list_invites"];
+        get: operations["calendar_api_list_invites"];
         put?: never;
         /** Create Invite */
-        post: operations["calendar_api_v2_create_invite"];
+        post: operations["calendar_api_create_invite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -155,11 +155,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete Invite */
-        delete: operations["calendar_api_v2_delete_invite"];
+        delete: operations["calendar_api_delete_invite"];
         options?: never;
         head?: never;
         /** Update Invite */
-        patch: operations["calendar_api_v2_update_invite"];
+        patch: operations["calendar_api_update_invite"];
         trace?: never;
     };
     "/api/v3/calendar/calendars/{calendar_id}/members": {
@@ -170,7 +170,7 @@ export interface paths {
             cookie?: never;
         };
         /** List Members */
-        get: operations["calendar_api_v2_list_members"];
+        get: operations["calendar_api_list_members"];
         put?: never;
         post?: never;
         delete?: never;
@@ -190,11 +190,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove Member */
-        delete: operations["calendar_api_v2_remove_member"];
+        delete: operations["calendar_api_remove_member"];
         options?: never;
         head?: never;
         /** Update Member */
-        patch: operations["calendar_api_v2_update_member"];
+        patch: operations["calendar_api_update_member"];
         trace?: never;
     };
     "/api/v3/calendar/calendars/{calendar_id}/subscription": {
@@ -208,7 +208,7 @@ export interface paths {
         put?: never;
         post?: never;
         /** Unsubscribe */
-        delete: operations["calendar_api_v2_unsubscribe"];
+        delete: operations["calendar_api_unsubscribe"];
         options?: never;
         head?: never;
         patch?: never;
@@ -227,7 +227,7 @@ export interface paths {
          * Sync a calendar from its source now (its window, or a chosen range of months)
          * @description Body optional: {start, end, token} (SyncIn). Without one, the calendar's own window.
          */
-        post: operations["calendar_api_v2_sync_now"];
+        post: operations["calendar_api_sync_now"];
         delete?: never;
         options?: never;
         head?: never;
@@ -242,10 +242,10 @@ export interface paths {
             cookie?: never;
         };
         /** Event categories (yours, or a calendar owner's) */
-        get: operations["calendar_api_v2_categories"];
+        get: operations["calendar_api_categories"];
         put?: never;
         /** Create Category */
-        post: operations["calendar_api_v2_create_category"];
+        post: operations["calendar_api_create_category"];
         delete?: never;
         options?: never;
         head?: never;
@@ -263,11 +263,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete; its events get your default category (which can't be deleted) */
-        delete: operations["calendar_api_v2_delete_category"];
+        delete: operations["calendar_api_delete_category"];
         options?: never;
         head?: never;
         /** Update Category */
-        patch: operations["calendar_api_v2_update_category"];
+        patch: operations["calendar_api_update_category"];
         trace?: never;
     };
     "/api/v3/calendar/events": {
@@ -278,10 +278,10 @@ export interface paths {
             cookie?: never;
         };
         /** Events overlapping [start, end), repeating events expanded. Generated calendars only when asked for */
-        get: operations["calendar_api_v2_list_events"];
+        get: operations["calendar_api_list_events"];
         put?: never;
         /** Create Event */
-        post: operations["calendar_api_v2_create_event"];
+        post: operations["calendar_api_create_event"];
         delete?: never;
         options?: never;
         head?: never;
@@ -296,15 +296,15 @@ export interface paths {
             cookie?: never;
         };
         /** One event or occurrence */
-        get: operations["calendar_api_v2_get_event"];
+        get: operations["calendar_api_get_event"];
         put?: never;
         post?: never;
         /** Delete; for repeating events scope = this (one occurrence), following or all */
-        delete: operations["calendar_api_v2_delete_event"];
+        delete: operations["calendar_api_delete_event"];
         options?: never;
         head?: never;
         /** Edit; for repeating events scope = this (one occurrence), following or all */
-        patch: operations["calendar_api_v2_update_event"];
+        patch: operations["calendar_api_update_event"];
         trace?: never;
     };
     "/api/v3/calendar/events/{event_id}/attendees": {
@@ -315,10 +315,10 @@ export interface paths {
             cookie?: never;
         };
         /** List Attendees */
-        get: operations["calendar_api_v2_list_attendees"];
+        get: operations["calendar_api_list_attendees"];
         put?: never;
         /** Add an attendee (a contact, a user, or a name/email) */
-        post: operations["calendar_api_v2_add_attendee"];
+        post: operations["calendar_api_add_attendee"];
         delete?: never;
         options?: never;
         head?: never;
@@ -336,11 +336,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove Attendee */
-        delete: operations["calendar_api_v2_remove_attendee"];
+        delete: operations["calendar_api_remove_attendee"];
         options?: never;
         head?: never;
         /** Update Attendee */
-        patch: operations["calendar_api_v2_update_attendee"];
+        patch: operations["calendar_api_update_attendee"];
         trace?: never;
     };
     "/api/v3/calendar/events/{event_id}/duplicate": {
@@ -353,7 +353,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Duplicate Event */
-        post: operations["calendar_api_v2_duplicate_event"];
+        post: operations["calendar_api_duplicate_event"];
         delete?: never;
         options?: never;
         head?: never;
@@ -385,7 +385,7 @@ export interface paths {
             cookie?: never;
         };
         /** Icon keys for calendars, categories and events */
-        get: operations["calendar_api_v2_icons"];
+        get: operations["calendar_api_icons"];
         put?: never;
         post?: never;
         delete?: never;
@@ -402,7 +402,7 @@ export interface paths {
             cookie?: never;
         };
         /** Where your time went this week/month, compared with the previous one */
-        get: operations["calendar_api_v2_insights"];
+        get: operations["calendar_api_insights"];
         put?: never;
         post?: never;
         delete?: never;
@@ -419,7 +419,7 @@ export interface paths {
             cookie?: never;
         };
         /** The fields a synced event accepts, and the providers of generated calendars */
-        get: operations["calendar_api_v2_kinds"];
+        get: operations["calendar_api_kinds"];
         put?: never;
         post?: never;
         delete?: never;
@@ -438,7 +438,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Read a calendar link (or public Google calendar ID) without saving: name, counts, next events */
-        post: operations["calendar_api_v2_preview_source"];
+        post: operations["calendar_api_preview_source"];
         delete?: never;
         options?: never;
         head?: never;
@@ -521,14 +521,14 @@ export interface paths {
             cookie?: never;
         };
         /** Your automatic calendar reminder settings (0 minutes = off) */
-        get: operations["calendar_api_v2_get_settings"];
+        get: operations["calendar_api_get_settings"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         /** Update Settings */
-        patch: operations["calendar_api_v2_update_settings"];
+        patch: operations["calendar_api_update_settings"];
         trace?: never;
     };
     "/api/v3/calendar/subscribe": {
@@ -541,7 +541,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Subscribe with an invite code */
-        post: operations["calendar_api_v2_subscribe"];
+        post: operations["calendar_api_subscribe"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1372,14 +1372,14 @@ export interface paths {
             cookie?: never;
         };
         /** The signed-in user */
-        get: operations["users_api_v2_me"];
+        get: operations["users_api_me"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         /** Update Me */
-        patch: operations["users_api_v2_update_me"];
+        patch: operations["users_api_update_me"];
         trace?: never;
     };
     "/api/v3/me/2fa": {
@@ -1390,7 +1390,7 @@ export interface paths {
             cookie?: never;
         };
         /** Whether two-step sign-in is on */
-        get: operations["users_api_v2_two_factor_status"];
+        get: operations["users_api_two_factor_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1409,7 +1409,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Turn two-step sign-in off */
-        post: operations["users_api_v2_two_factor_disable"];
+        post: operations["users_api_two_factor_disable"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1426,7 +1426,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Turn two-step sign-in on with a code from the new key; returns the recovery codes */
-        post: operations["users_api_v2_two_factor_enable"];
+        post: operations["users_api_two_factor_enable"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1443,7 +1443,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** New recovery codes; the old ones stop working */
-        post: operations["users_api_v2_two_factor_recovery_codes"];
+        post: operations["users_api_two_factor_recovery_codes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1460,7 +1460,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Start turning two-step sign-in on: a new key for the authenticator app (replaces one not yet confirmed) */
-        post: operations["users_api_v2_two_factor_setup"];
+        post: operations["users_api_two_factor_setup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1494,7 +1494,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Change your password (browser session only) */
-        post: operations["users_api_v2_change_password"];
+        post: operations["users_api_change_password"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1511,7 +1511,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Set your profile picture from a data URL (re-encoded as JPEG) */
-        post: operations["users_api_v2_set_picture"];
+        post: operations["users_api_set_picture"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1532,7 +1532,7 @@ export interface paths {
         options?: never;
         head?: never;
         /** Change some preferences (null resets one to its default) */
-        patch: operations["users_api_v2_update_preferences"];
+        patch: operations["users_api_update_preferences"];
         trace?: never;
     };
     "/api/v3/notifications/": {
@@ -1766,7 +1766,7 @@ export interface paths {
             cookie?: never;
         };
         /** One photo (from your libraries or a shared album you're in) */
-        get: operations["photos_api_v2_photo"];
+        get: operations["photos_api_photo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1785,7 +1785,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Delete the original/RAW kept next to a photo (owners/editors, browser only) */
-        post: operations["photos_api_v2_delete_original"];
+        post: operations["photos_api_delete_original"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1800,7 +1800,7 @@ export interface paths {
             cookie?: never;
         };
         /** Everything known about one photo (info panel) */
-        get: operations["photos_api_v2_photo_details"];
+        get: operations["photos_api_photo_details"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1819,7 +1819,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Set a photo's location (library owners/editors) */
-        post: operations["photos_api_v2_set_location"];
+        post: operations["photos_api_set_location"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1834,10 +1834,10 @@ export interface paths {
             cookie?: never;
         };
         /** Shared albums you own or were added to */
-        get: operations["photos_api_v2_albums"];
+        get: operations["photos_api_albums"];
         put?: never;
         /** Create a shared album */
-        post: operations["photos_api_v2_create_album"];
+        post: operations["photos_api_create_album"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1855,11 +1855,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete a shared album (owner); the photos stay */
-        delete: operations["photos_api_v2_delete_album"];
+        delete: operations["photos_api_delete_album"];
         options?: never;
         head?: never;
         /** Rename, describe, make public, set the cover (owner) */
-        patch: operations["photos_api_v2_update_album"];
+        patch: operations["photos_api_update_album"];
         trace?: never;
     };
     "/api/v3/photos/albums/{album_id}/members": {
@@ -1870,10 +1870,10 @@ export interface paths {
             cookie?: never;
         };
         /** People an album is shared with (owner) */
-        get: operations["photos_api_v2_album_members"];
+        get: operations["photos_api_album_members"];
         put?: never;
         /** Share an album with someone (owner) */
-        post: operations["photos_api_v2_add_album_member"];
+        post: operations["photos_api_add_album_member"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1891,11 +1891,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Stop sharing with someone (owner) */
-        delete: operations["photos_api_v2_remove_album_member"];
+        delete: operations["photos_api_remove_album_member"];
         options?: never;
         head?: never;
         /** Change someone's role (owner) */
-        patch: operations["photos_api_v2_update_album_member"];
+        patch: operations["photos_api_update_album_member"];
         trace?: never;
     };
     "/api/v3/photos/albums/{album_id}/photos": {
@@ -1906,12 +1906,12 @@ export interface paths {
             cookie?: never;
         };
         /** Album Photos */
-        get: operations["photos_api_v2_album_photos"];
+        get: operations["photos_api_album_photos"];
         put?: never;
         /** Add photos you can see to a shared album you own or edit */
-        post: operations["photos_api_v2_add_to_album"];
+        post: operations["photos_api_add_to_album"];
         /** Remove photos from a shared album you own or edit */
-        delete: operations["photos_api_v2_remove_from_album"];
+        delete: operations["photos_api_remove_from_album"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1925,7 +1925,7 @@ export interface paths {
             cookie?: never;
         };
         /** Cities, countries, cameras or objects with counts (for search pages) */
-        get: operations["photos_api_v2_browse_category"];
+        get: operations["photos_api_browse_category"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1942,7 +1942,7 @@ export interface paths {
             cookie?: never;
         };
         /** Photos per day in [start, end] (the user's days; max 400) */
-        get: operations["photos_api_v2_counts"];
+        get: operations["photos_api_counts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1959,7 +1959,7 @@ export interface paths {
             cookie?: never;
         };
         /** Per day in [start, end] (the user's days): photos, videos, size_kb (day headers) */
-        get: operations["photos_api_v2_days"];
+        get: operations["photos_api_days"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1978,7 +1978,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Delete photos (removes the files; library owners/editors only) */
-        post: operations["photos_api_v2_delete_photos"];
+        post: operations["photos_api_delete_photos"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2027,7 +2027,7 @@ export interface paths {
             cookie?: never;
         };
         /** Geoguessr: a random geotagged photo from your libraries */
-        get: operations["photos_api_v2_game_round"];
+        get: operations["photos_api_game_round"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2068,7 +2068,7 @@ export interface paths {
          *     show as one. Hidden photos and libraries switched off in Sources count too: the question is whether the
          *     bytes are on the server, not whether they're showing.
          */
-        post: operations["photos_api_v2_have"];
+        post: operations["photos_api_have"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2083,10 +2083,10 @@ export interface paths {
             cookie?: never;
         };
         /** Whether show-hidden mode is on for this browser session */
-        get: operations["photos_api_v2_get_hidden_mode"];
+        get: operations["photos_api_get_hidden_mode"];
         put?: never;
         /** Turn show-hidden mode on or off (browser session only; off after 30 minutes) */
-        post: operations["photos_api_v2_set_hidden_mode"];
+        post: operations["photos_api_set_hidden_mode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2103,7 +2103,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Hide or unhide photos in a library you own, or that you imported to one you still own or edit */
-        post: operations["photos_api_v2_hide"];
+        post: operations["photos_api_hide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2120,7 +2120,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Import new files from your libraries' Ingest folders, screenshot libraries included (owners/editors) */
-        post: operations["photos_api_v2_ingest"];
+        post: operations["photos_api_ingest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2135,10 +2135,10 @@ export interface paths {
             cookie?: never;
         };
         /** Libraries (camera folders) you can see */
-        get: operations["photos_api_v2_libraries"];
+        get: operations["photos_api_libraries"];
         put?: never;
         /** Add a library in a folder no other library uses; you own it (staff, browser only) */
-        post: operations["photos_api_v2_add_library"];
+        post: operations["photos_api_add_library"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2159,7 +2159,7 @@ export interface paths {
         options?: never;
         head?: never;
         /** Show or hide a library in the timeline and stats (Sources); switch its face scanning (owners and editors) */
-        patch: operations["photos_api_v2_update_library"];
+        patch: operations["photos_api_update_library"];
         trace?: never;
     };
     "/api/v3/photos/libraries/{library_id}/only": {
@@ -2172,7 +2172,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Show only this library */
-        post: operations["photos_api_v2_only_library"];
+        post: operations["photos_api_only_library"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2188,7 +2188,7 @@ export interface paths {
         };
         get?: never;
         /** Where a photo library's screenshots go: one of your screenshot libraries, or nowhere (owner) */
-        put: operations["photos_api_v2_set_screenshots_to"];
+        put: operations["photos_api_set_screenshots_to"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2204,7 +2204,7 @@ export interface paths {
             cookie?: never;
         };
         /** Folders a new library could use, under the libraries' folder (staff, browser only) */
-        get: operations["photos_api_v2_library_folders"];
+        get: operations["photos_api_library_folders"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2221,7 +2221,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your libraries of either kind, with their folders and where their screenshots go */
-        get: operations["photos_api_v2_manage_libraries"];
+        get: operations["photos_api_manage_libraries"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2238,7 +2238,7 @@ export interface paths {
             cookie?: never;
         };
         /** Location entry: the next photo without a location (optionally a year/month) */
-        get: operations["photos_api_v2_locate_next"];
+        get: operations["photos_api_locate_next"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2272,7 +2272,7 @@ export interface paths {
             cookie?: never;
         };
         /** Photos from today's date in earlier years */
-        get: operations["photos_api_v2_on_this_day"];
+        get: operations["photos_api_on_this_day"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2429,7 +2429,7 @@ export interface paths {
          * @description year with until_year: every year up to and including it. max_alt: only photos taken at or below
          *     that altitude (metres; unknown altitude counts). library_id: one library only.
          */
-        get: operations["photos_api_v2_points"];
+        get: operations["photos_api_points"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2689,7 +2689,7 @@ export interface paths {
             cookie?: never;
         };
         /** Summary, shared albums, libraries and show-hidden mode in one request */
-        get: operations["photos_api_v2_sidebar"];
+        get: operations["photos_api_sidebar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2706,7 +2706,7 @@ export interface paths {
             cookie?: never;
         };
         /** Library statistics (counts, activity, when you take photos, equipment, places) */
-        get: operations["photos_api_v2_stats"];
+        get: operations["photos_api_stats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2723,7 +2723,7 @@ export interface paths {
             cookie?: never;
         };
         /** Storage used: optimized vs total (originals/RAW) by library, year and month, camera and type */
-        get: operations["photos_api_v2_storage"];
+        get: operations["photos_api_storage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2740,7 +2740,7 @@ export interface paths {
             cookie?: never;
         };
         /** Summary */
-        get: operations["photos_api_v2_summary"];
+        get: operations["photos_api_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2757,7 +2757,7 @@ export interface paths {
             cookie?: never;
         };
         /** Rankings: largest, longest, highest resolution, biggest originals/RAW, busiest days (top 20-200) */
-        get: operations["photos_api_v2_superlatives"];
+        get: operations["photos_api_superlatives"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2774,7 +2774,7 @@ export interface paths {
             cookie?: never;
         };
         /** Newest first (order=oldest: oldest first); pass next_before and next_before_id back to get the next page */
-        get: operations["photos_api_v2_timeline"];
+        get: operations["photos_api_timeline"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2791,10 +2791,10 @@ export interface paths {
             cookie?: never;
         };
         /** Places (optionally one group, a category, a search or a map box) */
-        get: operations["places_api_v2_list_places"];
+        get: operations["places_api_list_places"];
         put?: never;
         /** Create Place */
-        post: operations["places_api_v2_create_place"];
+        post: operations["places_api_create_place"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2809,15 +2809,15 @@ export interface paths {
             cookie?: never;
         };
         /** Get Place */
-        get: operations["places_api_v2_get_place"];
+        get: operations["places_api_get_place"];
         put?: never;
         post?: never;
         /** Delete Place */
-        delete: operations["places_api_v2_delete_place"];
+        delete: operations["places_api_delete_place"];
         options?: never;
         head?: never;
         /** Update Place */
-        patch: operations["places_api_v2_update_place"];
+        patch: operations["places_api_update_place"];
         trace?: never;
     };
     "/api/v3/places/{place_id}/photos": {
@@ -2828,7 +2828,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your photos within 150 m of a place, newest first, and visits (distinct days) */
-        get: operations["places_api_v2_place_photos"];
+        get: operations["places_api_place_photos"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2845,7 +2845,7 @@ export interface paths {
             cookie?: never;
         };
         /** Place categories */
-        get: operations["places_api_v2_categories"];
+        get: operations["places_api_categories"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2866,7 +2866,7 @@ export interface paths {
          * @description Up to 6 places: towns, states, parks, lakes, airports (IATA codes), landmarks, postcodes; typos and
          *     old names work. near_lat/near_lon (the map's centre) rank nearby places first.
          */
-        get: operations["places_api_v2_geocode"];
+        get: operations["places_api_geocode"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2883,10 +2883,10 @@ export interface paths {
             cookie?: never;
         };
         /** List Groups */
-        get: operations["places_api_v2_list_groups"];
+        get: operations["places_api_list_groups"];
         put?: never;
         /** Create Group */
-        post: operations["places_api_v2_create_group"];
+        post: operations["places_api_create_group"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2904,11 +2904,11 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete Group */
-        delete: operations["places_api_v2_delete_group"];
+        delete: operations["places_api_delete_group"];
         options?: never;
         head?: never;
         /** Update Group */
-        patch: operations["places_api_v2_update_group"];
+        patch: operations["places_api_update_group"];
         trace?: never;
     };
     "/api/v3/places/groups/{group_id}/export": {
@@ -2919,7 +2919,7 @@ export interface paths {
             cookie?: never;
         };
         /** Download a group as GeoJSON */
-        get: operations["places_api_v2_export_group"];
+        get: operations["places_api_export_group"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2938,7 +2938,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Show only this group on your map */
-        post: operations["places_api_v2_only_group"];
+        post: operations["places_api_only_group"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2954,7 +2954,7 @@ export interface paths {
         };
         get?: never;
         /** Show or hide a group's places on your map */
-        put: operations["places_api_v2_set_group_visibility"];
+        put: operations["places_api_set_group_visibility"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2987,7 +2987,7 @@ export interface paths {
             cookie?: never;
         };
         /** Everything placewise knows about a point: its names, areas, parks, water, airport, nearby */
-        get: operations["places_api_v2_here"];
+        get: operations["places_api_here"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3006,7 +3006,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Import GeoJSON, Google Takeout 'Saved Places.json' or KML into one of your groups */
-        post: operations["places_api_v2_import_places"];
+        post: operations["places_api_import_places"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3021,7 +3021,7 @@ export interface paths {
             cookie?: never;
         };
         /** A place's outline as GeoJSON (placewise), for drawing it on the map */
-        get: operations["places_api_v2_outline"];
+        get: operations["places_api_outline"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3038,7 +3038,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your photos within 150 m of a point */
-        get: operations["places_api_v2_photos_near"];
+        get: operations["places_api_photos_near"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3055,7 +3055,7 @@ export interface paths {
             cookie?: never;
         };
         /** Map pins: like the list (same filters) with only the fields a map needs */
-        get: operations["places_api_v2_list_pins"];
+        get: operations["places_api_list_pins"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3072,7 +3072,7 @@ export interface paths {
             cookie?: never;
         };
         /** Where place names, outlines and search data come from, with their licences */
-        get: operations["places_api_v2_sources"];
+        get: operations["places_api_sources"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3089,7 +3089,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your places by category and status, and the most visited (an API key needs photos access too for most visited, else it's empty) */
-        get: operations["places_api_v2_stats"];
+        get: operations["places_api_stats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3106,7 +3106,7 @@ export interface paths {
             cookie?: never;
         };
         /** Frequent photo spots (on 2+ days) that aren't near any place you can see */
-        get: operations["places_api_v2_suggestions"];
+        get: operations["places_api_suggestions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3649,7 +3649,7 @@ export interface paths {
             cookie?: never;
         };
         /** Someone's profile (name, picture, description, public groups); username or id */
-        get: operations["users_api_v2_person"];
+        get: operations["users_api_person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9038,7 +9038,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_agenda: {
+    calendar_api_agenda: {
         parameters: {
             query?: {
                 days?: number;
@@ -9061,7 +9061,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_availability: {
+    calendar_api_availability: {
         parameters: {
             query: {
                 date: string;
@@ -9085,7 +9085,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_list_calendars: {
+    calendar_api_list_calendars: {
         parameters: {
             query?: {
                 generated?: boolean;
@@ -9108,7 +9108,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_create_calendar: {
+    calendar_api_create_calendar: {
         parameters: {
             query?: never;
             header?: never;
@@ -9132,7 +9132,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_get_calendar: {
+    calendar_api_get_calendar: {
         parameters: {
             query?: never;
             header?: never;
@@ -9154,7 +9154,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_delete_calendar: {
+    calendar_api_delete_calendar: {
         parameters: {
             query: {
                 confirm: string;
@@ -9176,7 +9176,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_update_calendar: {
+    calendar_api_update_calendar: {
         parameters: {
             query?: never;
             header?: never;
@@ -9202,7 +9202,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_list_invites: {
+    calendar_api_list_invites: {
         parameters: {
             query?: never;
             header?: never;
@@ -9224,7 +9224,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_create_invite: {
+    calendar_api_create_invite: {
         parameters: {
             query?: never;
             header?: never;
@@ -9250,7 +9250,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_delete_invite: {
+    calendar_api_delete_invite: {
         parameters: {
             query?: never;
             header?: never;
@@ -9271,7 +9271,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_update_invite: {
+    calendar_api_update_invite: {
         parameters: {
             query?: never;
             header?: never;
@@ -9298,7 +9298,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_list_members: {
+    calendar_api_list_members: {
         parameters: {
             query?: never;
             header?: never;
@@ -9320,7 +9320,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_remove_member: {
+    calendar_api_remove_member: {
         parameters: {
             query?: never;
             header?: never;
@@ -9341,7 +9341,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_update_member: {
+    calendar_api_update_member: {
         parameters: {
             query?: never;
             header?: never;
@@ -9368,7 +9368,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_unsubscribe: {
+    calendar_api_unsubscribe: {
         parameters: {
             query?: never;
             header?: never;
@@ -9388,7 +9388,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_sync_now: {
+    calendar_api_sync_now: {
         parameters: {
             query?: never;
             header?: never;
@@ -9408,7 +9408,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_categories: {
+    calendar_api_categories: {
         parameters: {
             query?: {
                 calendar?: string | null;
@@ -9430,7 +9430,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_create_category: {
+    calendar_api_create_category: {
         parameters: {
             query?: never;
             header?: never;
@@ -9454,7 +9454,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_delete_category: {
+    calendar_api_delete_category: {
         parameters: {
             query?: never;
             header?: never;
@@ -9474,7 +9474,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_update_category: {
+    calendar_api_update_category: {
         parameters: {
             query?: never;
             header?: never;
@@ -9500,7 +9500,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_list_events: {
+    calendar_api_list_events: {
         parameters: {
             query: {
                 calendar?: string[];
@@ -9529,7 +9529,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_create_event: {
+    calendar_api_create_event: {
         parameters: {
             query?: never;
             header?: never;
@@ -9553,7 +9553,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_get_event: {
+    calendar_api_get_event: {
         parameters: {
             query?: never;
             header?: never;
@@ -9575,7 +9575,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_delete_event: {
+    calendar_api_delete_event: {
         parameters: {
             query?: {
                 scope?: ("this" | "following" | "all") | null;
@@ -9597,7 +9597,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_update_event: {
+    calendar_api_update_event: {
         parameters: {
             query?: {
                 scope?: ("this" | "following" | "all") | null;
@@ -9625,7 +9625,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_list_attendees: {
+    calendar_api_list_attendees: {
         parameters: {
             query?: never;
             header?: never;
@@ -9647,7 +9647,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_add_attendee: {
+    calendar_api_add_attendee: {
         parameters: {
             query?: never;
             header?: never;
@@ -9673,7 +9673,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_remove_attendee: {
+    calendar_api_remove_attendee: {
         parameters: {
             query?: never;
             header?: never;
@@ -9694,7 +9694,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_update_attendee: {
+    calendar_api_update_attendee: {
         parameters: {
             query?: never;
             header?: never;
@@ -9721,7 +9721,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_duplicate_event: {
+    calendar_api_duplicate_event: {
         parameters: {
             query?: {
                 days?: number;
@@ -9763,7 +9763,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_icons: {
+    calendar_api_icons: {
         parameters: {
             query?: never;
             header?: never;
@@ -9781,7 +9781,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_insights: {
+    calendar_api_insights: {
         parameters: {
             query?: {
                 date?: string | null;
@@ -9804,7 +9804,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_kinds: {
+    calendar_api_kinds: {
         parameters: {
             query?: never;
             header?: never;
@@ -9824,7 +9824,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_preview_source: {
+    calendar_api_preview_source: {
         parameters: {
             query?: never;
             header?: never;
@@ -9941,7 +9941,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_get_settings: {
+    calendar_api_get_settings: {
         parameters: {
             query?: never;
             header?: never;
@@ -9961,7 +9961,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_update_settings: {
+    calendar_api_update_settings: {
         parameters: {
             query?: never;
             header?: never;
@@ -9985,7 +9985,7 @@ export interface operations {
             };
         };
     };
-    calendar_api_v2_subscribe: {
+    calendar_api_subscribe: {
         parameters: {
             query: {
                 code: string;
@@ -11499,7 +11499,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_me: {
+    users_api_me: {
         parameters: {
             query?: never;
             header?: never;
@@ -11519,7 +11519,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_update_me: {
+    users_api_update_me: {
         parameters: {
             query?: never;
             header?: never;
@@ -11543,7 +11543,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_two_factor_status: {
+    users_api_two_factor_status: {
         parameters: {
             query?: never;
             header?: never;
@@ -11563,7 +11563,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_two_factor_disable: {
+    users_api_two_factor_disable: {
         parameters: {
             query?: never;
             header?: never;
@@ -11585,7 +11585,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_two_factor_enable: {
+    users_api_two_factor_enable: {
         parameters: {
             query?: never;
             header?: never;
@@ -11609,7 +11609,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_two_factor_recovery_codes: {
+    users_api_two_factor_recovery_codes: {
         parameters: {
             query?: never;
             header?: never;
@@ -11633,7 +11633,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_two_factor_setup: {
+    users_api_two_factor_setup: {
         parameters: {
             query?: never;
             header?: never;
@@ -11671,7 +11671,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_change_password: {
+    users_api_change_password: {
         parameters: {
             query?: never;
             header?: never;
@@ -11693,7 +11693,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_set_picture: {
+    users_api_set_picture: {
         parameters: {
             query?: never;
             header?: never;
@@ -11717,7 +11717,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_update_preferences: {
+    users_api_update_preferences: {
         parameters: {
             query?: never;
             header?: never;
@@ -12059,7 +12059,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_photo: {
+    photos_api_photo: {
         parameters: {
             query?: never;
             header?: never;
@@ -12081,7 +12081,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_delete_original: {
+    photos_api_delete_original: {
         parameters: {
             query?: never;
             header?: never;
@@ -12101,7 +12101,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_photo_details: {
+    photos_api_photo_details: {
         parameters: {
             query?: never;
             header?: never;
@@ -12123,7 +12123,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_set_location: {
+    photos_api_set_location: {
         parameters: {
             query?: never;
             header?: never;
@@ -12149,7 +12149,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_albums: {
+    photos_api_albums: {
         parameters: {
             query?: never;
             header?: never;
@@ -12169,7 +12169,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_create_album: {
+    photos_api_create_album: {
         parameters: {
             query?: never;
             header?: never;
@@ -12193,7 +12193,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_delete_album: {
+    photos_api_delete_album: {
         parameters: {
             query?: never;
             header?: never;
@@ -12213,7 +12213,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_update_album: {
+    photos_api_update_album: {
         parameters: {
             query?: never;
             header?: never;
@@ -12239,7 +12239,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_album_members: {
+    photos_api_album_members: {
         parameters: {
             query?: never;
             header?: never;
@@ -12259,7 +12259,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_add_album_member: {
+    photos_api_add_album_member: {
         parameters: {
             query?: never;
             header?: never;
@@ -12287,7 +12287,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_remove_album_member: {
+    photos_api_remove_album_member: {
         parameters: {
             query?: never;
             header?: never;
@@ -12308,7 +12308,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_update_album_member: {
+    photos_api_update_album_member: {
         parameters: {
             query?: never;
             header?: never;
@@ -12333,7 +12333,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_album_photos: {
+    photos_api_album_photos: {
         parameters: {
             query?: {
                 before?: string | null;
@@ -12359,7 +12359,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_add_to_album: {
+    photos_api_add_to_album: {
         parameters: {
             query?: never;
             header?: never;
@@ -12383,7 +12383,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_remove_from_album: {
+    photos_api_remove_from_album: {
         parameters: {
             query?: never;
             header?: never;
@@ -12407,7 +12407,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_browse_category: {
+    photos_api_browse_category: {
         parameters: {
             query?: never;
             header?: never;
@@ -12427,7 +12427,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_counts: {
+    photos_api_counts: {
         parameters: {
             query: {
                 end: string;
@@ -12452,7 +12452,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_days: {
+    photos_api_days: {
         parameters: {
             query: {
                 end: string;
@@ -12473,7 +12473,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_delete_photos: {
+    photos_api_delete_photos: {
         parameters: {
             query?: never;
             header?: never;
@@ -12535,7 +12535,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_game_round: {
+    photos_api_game_round: {
         parameters: {
             query?: never;
             header?: never;
@@ -12573,7 +12573,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_have: {
+    photos_api_have: {
         parameters: {
             query?: never;
             header?: never;
@@ -12599,7 +12599,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_get_hidden_mode: {
+    photos_api_get_hidden_mode: {
         parameters: {
             query?: never;
             header?: never;
@@ -12617,7 +12617,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_set_hidden_mode: {
+    photos_api_set_hidden_mode: {
         parameters: {
             query?: never;
             header?: never;
@@ -12639,7 +12639,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_hide: {
+    photos_api_hide: {
         parameters: {
             query?: never;
             header?: never;
@@ -12661,7 +12661,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_ingest: {
+    photos_api_ingest: {
         parameters: {
             query?: never;
             header?: never;
@@ -12683,7 +12683,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_libraries: {
+    photos_api_libraries: {
         parameters: {
             query?: never;
             header?: never;
@@ -12703,7 +12703,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_add_library: {
+    photos_api_add_library: {
         parameters: {
             query?: never;
             header?: never;
@@ -12727,7 +12727,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_update_library: {
+    photos_api_update_library: {
         parameters: {
             query?: never;
             header?: never;
@@ -12751,7 +12751,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_only_library: {
+    photos_api_only_library: {
         parameters: {
             query?: never;
             header?: never;
@@ -12771,7 +12771,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_set_screenshots_to: {
+    photos_api_set_screenshots_to: {
         parameters: {
             query?: never;
             header?: never;
@@ -12797,7 +12797,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_library_folders: {
+    photos_api_library_folders: {
         parameters: {
             query?: {
                 path?: string;
@@ -12819,7 +12819,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_manage_libraries: {
+    photos_api_manage_libraries: {
         parameters: {
             query?: never;
             header?: never;
@@ -12839,7 +12839,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_locate_next: {
+    photos_api_locate_next: {
         parameters: {
             query?: {
                 /** @description Photos skipped this session */
@@ -12885,7 +12885,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_on_this_day: {
+    photos_api_on_this_day: {
         parameters: {
             query?: {
                 per_year?: number;
@@ -13097,7 +13097,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_points: {
+    photos_api_points: {
         parameters: {
             query: {
                 east: number;
@@ -13452,7 +13452,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_sidebar: {
+    photos_api_sidebar: {
         parameters: {
             query?: never;
             header?: never;
@@ -13472,7 +13472,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_stats: {
+    photos_api_stats: {
         parameters: {
             query?: never;
             header?: never;
@@ -13490,7 +13490,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_storage: {
+    photos_api_storage: {
         parameters: {
             query?: never;
             header?: never;
@@ -13508,7 +13508,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_summary: {
+    photos_api_summary: {
         parameters: {
             query?: never;
             header?: never;
@@ -13528,7 +13528,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_superlatives: {
+    photos_api_superlatives: {
         parameters: {
             query?: {
                 limit?: number;
@@ -13552,7 +13552,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_timeline: {
+    photos_api_timeline: {
         parameters: {
             query?: {
                 after?: string | null;
@@ -13591,7 +13591,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_list_places: {
+    places_api_list_places: {
         parameters: {
             query?: {
                 category?: string | null;
@@ -13622,7 +13622,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_create_place: {
+    places_api_create_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13646,7 +13646,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_get_place: {
+    places_api_get_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13668,7 +13668,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_delete_place: {
+    places_api_delete_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13688,7 +13688,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_update_place: {
+    places_api_update_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13714,7 +13714,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_place_photos: {
+    places_api_place_photos: {
         parameters: {
             query?: {
                 limit?: number;
@@ -13738,7 +13738,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_categories: {
+    places_api_categories: {
         parameters: {
             query?: never;
             header?: never;
@@ -13756,7 +13756,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_geocode: {
+    places_api_geocode: {
         parameters: {
             query: {
                 near_lat?: number | null;
@@ -13778,7 +13778,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_list_groups: {
+    places_api_list_groups: {
         parameters: {
             query?: {
                 include_archived?: boolean;
@@ -13800,7 +13800,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_create_group: {
+    places_api_create_group: {
         parameters: {
             query?: never;
             header?: never;
@@ -13824,7 +13824,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_delete_group: {
+    places_api_delete_group: {
         parameters: {
             query?: never;
             header?: never;
@@ -13844,7 +13844,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_update_group: {
+    places_api_update_group: {
         parameters: {
             query?: never;
             header?: never;
@@ -13870,7 +13870,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_export_group: {
+    places_api_export_group: {
         parameters: {
             query?: never;
             header?: never;
@@ -13890,7 +13890,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_only_group: {
+    places_api_only_group: {
         parameters: {
             query?: never;
             header?: never;
@@ -13910,7 +13910,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_set_group_visibility: {
+    places_api_set_group_visibility: {
         parameters: {
             query?: never;
             header?: never;
@@ -13952,7 +13952,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_here: {
+    places_api_here: {
         parameters: {
             query: {
                 latitude: number;
@@ -13973,7 +13973,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_import_places: {
+    places_api_import_places: {
         parameters: {
             query?: never;
             header?: never;
@@ -14013,7 +14013,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_outline: {
+    places_api_outline: {
         parameters: {
             query: {
                 id: string;
@@ -14033,7 +14033,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_photos_near: {
+    places_api_photos_near: {
         parameters: {
             query: {
                 latitude: number;
@@ -14057,7 +14057,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_list_pins: {
+    places_api_list_pins: {
         parameters: {
             query?: {
                 category?: string | null;
@@ -14088,7 +14088,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_sources: {
+    places_api_sources: {
         parameters: {
             query?: never;
             header?: never;
@@ -14106,7 +14106,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_stats: {
+    places_api_stats: {
         parameters: {
             query?: never;
             header?: never;
@@ -14126,7 +14126,7 @@ export interface operations {
             };
         };
     };
-    places_api_v2_suggestions: {
+    places_api_suggestions: {
         parameters: {
             query?: {
                 limit?: number;
@@ -15228,7 +15228,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_person: {
+    users_api_person: {
         parameters: {
             query?: never;
             header?: never;

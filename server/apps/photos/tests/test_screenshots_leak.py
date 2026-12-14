@@ -185,7 +185,7 @@ ALLOWED = {
     "apps/photos/models.py": 7,          # the managers themselves; merging ai_index_info; matview refresh
     "apps/photos/indeximg.py": 3,        # ingest's name check, RAW pairing, deleting an item's orig/RAW rows: every kind
     "apps/photos/tasks.py": 1,           # Ingest runs over every library the user owns or edits, screenshot ones too
-    "apps/photos/api_v2.py": 1,          # ...and so may start for a user whose only library holds screenshots
+    "apps/photos/api.py": 1,          # ...and so may start for a user whose only library holds screenshots
     "apps/photos/screenshots/moves.py": 2,
     "apps/photos/screenshots/ingest.py": 1,  # held_in: an Ingest file already a photo or a screenshot isn't routed again
     "apps/photos/screenshots/api.py": 2,  # the user's libraries of one kind (memberships filtered by library kind)

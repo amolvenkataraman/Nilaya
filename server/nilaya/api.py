@@ -44,11 +44,11 @@ class PerPrincipalThrottle(AuthRateThrottle):
 class Api(NinjaAPI):
     # Modules split out of a bigger one keep the operation ids (module_function) they had, so the schema,
     # generated clients and guides don't change when code moves.
-    SPLIT_FROM = {"apps.calendar.api_calendars": "apps.calendar.api_v2", "apps.calendar.api_events": "apps.calendar.api_v2",
-                  "apps.calendar.api_insights": "apps.calendar.api_v2", "apps.tasks.api_projects": "apps.tasks.api",
-                  "apps.tasks.api_tasks": "apps.tasks.api", "apps.photos.api_albums": "apps.photos.api_v2",
-                  "apps.photos.api_insights": "apps.photos.api_v2", "apps.photos.api_libraries": "apps.photos.api_v2",
-                  "apps.places.api_photos": "apps.places.api_v2", "nilaya.geo.api": "apps.places.api_v2"}
+    SPLIT_FROM = {"apps.calendar.api_calendars": "apps.calendar.api", "apps.calendar.api_events": "apps.calendar.api",
+                  "apps.calendar.api_insights": "apps.calendar.api", "apps.tasks.api_projects": "apps.tasks.api",
+                  "apps.tasks.api_tasks": "apps.tasks.api", "apps.photos.api_albums": "apps.photos.api",
+                  "apps.photos.api_insights": "apps.photos.api", "apps.photos.api_libraries": "apps.photos.api",
+                  "apps.places.api_photos": "apps.places.api", "nilaya.geo.api": "apps.places.api"}
 
     def get_openapi_operation_id(self, operation):
         module = operation.view_func.__module__
@@ -67,7 +67,7 @@ def build(switches):
         description="The typed API of Nilaya, a self-hosted life management and logging platform: "
                     "calendar, tasks, habits, contacts, photos, places and notifications.",
         version="3.0",
-        urls_namespace="api-v2",
+        urls_namespace="api",
         auth=[BearerKey(), HeaderKey(), django_auth],
         throttle=[PerPrincipalThrottle("600/m")],
         docs_url="/docs",

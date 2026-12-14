@@ -225,7 +225,7 @@ class ExportImportTests(PlacesTestCase):
         bomb = b'<?xml version="1.0"?><!DOCTYPE kml [<!ENTITY a "aaaa">]><kml><Placemark><name>&a;</name></Placemark></kml>'
         self.assertEqual(self.upload("b.kml", bomb).status_code, 400)
 
-    @mock.patch("apps.places.api_v2.MAX_IMPORT_BYTES", 10)
+    @mock.patch("apps.places.api.MAX_IMPORT_BYTES", 10)
     def test_size_limit(self):
         self.assertEqual(self.upload("big.geojson", b"x" * 11).status_code, 413)
 

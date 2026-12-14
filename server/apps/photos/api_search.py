@@ -39,7 +39,7 @@ class TermOut(Schema):
 
 
 def _schemas():
-    from .api_v2 import PhotoOut
+    from .api import PhotoOut
 
     class SearchOut(Schema):
         items: list[PhotoOut]
@@ -56,7 +56,7 @@ def _schemas():
 def vocab(request):
     """The library's places and cameras, from the cached browse lists (no extra scans when they're warm)."""
     from . import browse
-    from .api_v2 import library
+    from .api import library
 
     def lists():
         def items(cat):
@@ -85,7 +85,7 @@ def _named(terms):
 def base_queryset(request, terms):
     """Photos the user may see: their visible libraries; a named library (even if switched off in Sources);
     a named shared album (its photos, from any library)."""
-    from .api_v2 import library
+    from .api import library
     libs, albums = _named(terms)
     qs = library(request.user, request).filter(library_id__in=libs) if libs else None
     if albums:
@@ -97,7 +97,7 @@ def base_queryset(request, terms):
 @router.get("", response=_schemas(), summary="Search photos by person, place, object, camera, date, type, album; newest first")
 def search_photos(request, q: str = "", before: Optional[datetime.datetime] = None,
                   before_id: Optional[uuid.UUID] = None, limit: int = 120):
-    from .api_v2 import _page, library
+    from .api import _page, library
     tz = preferences.zone(request.user)
     v = vocab(request)
     from nilaya.geo.places import resolve, term_box

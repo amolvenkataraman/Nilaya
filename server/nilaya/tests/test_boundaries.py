@@ -104,7 +104,7 @@ class ImportTests(SimpleTestCase):
         with tempfile.TemporaryDirectory() as d:
             path = Path(d) / "apps" / "garden" / "mod.py"
             path.parent.mkdir(parents=True)
-            path.write_text("import apps.tasks.models\nfrom apps import photos\nfrom ..places import api_v2\n"
+            path.write_text("import apps.tasks.models\nfrom apps import photos\nfrom ..places import api\n"
                             "def f():\n    from apps.contacts.service import X\n"
                             "    importlib.import_module('apps.habits.api')\n    import_string('apps.calendar.app:x')\n")
             found = {app_of(name) for _, name in imports(path, root=Path(d))}

@@ -11,7 +11,7 @@ federates = ["calendar", "event"]
 [server]
 package = "apps.calendar"
 register = "apps.calendar.app:register"  # what it plugs in once Django is ready (app.py)
-api = { "/calendar/public/" = "apps.calendar.api_public.router", "/calendar/" = "apps.calendar.api_v2.router" }
+api = { "/calendar/public/" = "apps.calendar.api_public.router", "/calendar/" = "apps.calendar.api.router" }
 tasks = ["apps.calendar.tasks"]
 beat = ["calendar-autosync"]
 scopes = { calendar = "Calendar" }
