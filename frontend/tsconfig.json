@@ -15,7 +15,11 @@
     "skipLibCheck": true,
     "resolveJsonModule": true,
     "allowImportingTsExtensions": false,
-    "types": ["vite/client"]
+    "types": ["vite/client"],
+    "paths": {
+      "@nilaya/sdk": ["./src/sdk/index.ts"],
+      "@nilaya/sdk/*": ["./src/sdk/*"]
+    }
   },
   "include": ["src"]
 }

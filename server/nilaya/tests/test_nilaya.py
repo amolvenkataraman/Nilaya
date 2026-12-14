@@ -1,5 +1,8 @@
 """The app is served at / (nilaya/spa.py): public and private routes, old-URL redirects, headers."""
 
+import json
+import re
+
 from django.test import TestCase
 
 from nilaya.users.models import User
@@ -25,6 +28,16 @@ class SpaTests(TestCase):
         self.assertEqual(self.client.get("/photos/upload/").status_code, 404)  # removed upload portal
         self.client.force_login(User.objects.create_user("amy", password="pw"))
         self.assertContains(self.client.get("/places"), '<meta name="nilaya-session" content="1">')
+        # What's on: a JSON block (data, never run, so the CSP needs nothing more), each app with its menu entry.
+        page = self.client.get("/places").content.decode()
+        block = re.search(r'<script id="nilaya-apps" type="application/json">(.*?)</script>', page)
+        on = json.loads(block[1])
+        places = next(a for a in on["apps"] if a["id"] == "places")
+        self.assertEqual(places["name"], "Places")
+        self.assertEqual(places["routes"], ["places"])
+        self.assertEqual(places["nav"]["label"], "Places")
+        self.assertIn("integrations", on)
+        self.assertIn("shared", on)
         self.assertEqual(self.client.get("/photos/upload").status_code, 404)
 
     def test_old_urls_redirect_to_their_routes_with_the_query(self):

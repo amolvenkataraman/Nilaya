@@ -48,15 +48,17 @@ Tick items off as they land. Phase letters follow the 3.0 plan.
   - [x] one infinite-scroll hook (lib/scroll: useLoadMore, useNextPage, pageScroller; PhotoStream, tasks, Inbox,
     SharedAlbum)
   - [x] one element-size hook (lib/useSize: charts, photo grids, shared albums, the month view).
-  - [ ] SharedAlbum reuses PhotoStream's tile.
+  - [x] SharedAlbum reuses PhotoStream's tile (apps/photos/PhotoTile.tsx).
   - [x] one colour palette in lib/colour.ts (calendar, tasks, habits) and ColourPicker everywhere.
   - [x] calendar's contact search uses the contacts hook (one cache: contacts' usePeopleSearch).
   - [x] lib/format.ts for durations (calendar Insights and dashboard WeekCard disagree: "45 min" vs "0.8 h"),
     sizes (fmtFileSize for bytes), video lengths; lib/dates dayLabel (past) and dayHeading (upcoming). Relative
     times stay in lib/dates (relTime; the bell's compact `ago`).
-  - [x] the bell's app icons/colours come from nav's ALL_APPS.
-  - [ ] shared pieces out of pages/: photos/util (used by places, public), settings ItemRow and PictureDialog,
-    contacts FileDrop (places import and the picture dialog build their own).
+  - [x] the bell's app icons/colours come from the apps' manifests (every app's menu entry, lib/apps.ts EVERYTHING).
+  - [x] shared pieces out of pages/: photos/util (used by places, public), settings ItemRow and PictureDialog,
+    contacts FileDrop (places import and the picture dialog build their own). photos/util is Photos' areaLink.ts
+    (Places gets it through Photos' exports); ItemRow and FileDrop are in components/ui (the SDK's UI kit), and the
+    places import and the picture dialog use FileDrop; PictureDialog is the shell's (shell/users/).
 
 ## Into the app that owns it (phase D: apps register these through register(ctx))
 

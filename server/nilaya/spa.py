@@ -7,7 +7,8 @@ This view also:
 - sends signed-out visitors of private routes to /login?next=<path> (public routes: sign-in,
   public calendars, countdowns, availability and public shared albums);
 - answers 404 for the removed upload portal (/photos/upload), signed in or not, and for the pages of apps that are
-  off (nilaya/registry.py), which the app is told about in <meta name="nilaya-off">;
+  off (nilaya/registry.py);
+- tells the app which apps, integrations and shared services are on, in a JSON block (apps_json);
 - sets the CSRF cookie (the sign-in form posts with it) and a strict Content-Security-Policy.
 
 admin_login replaces Django admin's own sign-in page (nilaya/urls.py).
@@ -22,6 +23,7 @@ from django.contrib import admin
 from django.http import (HttpResponse, HttpResponseForbidden, HttpResponseNotFound, HttpResponsePermanentRedirect,
                          HttpResponseRedirect)
 from django.middleware.csrf import get_token
+from django.utils.html import json_script
 
 from nilaya import registry
 from nilaya.utils import local_path
@@ -114,6 +116,19 @@ def legacy_target(request):
     return None
 
 
+def apps_json(switches):
+    """What's on, for the app (frontend/src/lib/apps.ts): each app and platform part with its name, page routes and
+    menu entry (its manifest's [web]), then the integrations and shared services. A <script type="application/json">
+    block: data, never run, so the strict CSP (script-src 'self') stays as it is; json_script escapes it for HTML."""
+    data = {
+        "apps": [{"id": a, "name": registry.APPS[a]["name"], **({"core": True} if registry.APPS[a].get("core") else {}),
+                  "routes": registry.APPS[a].get("routes", []), "nav": registry.APPS[a].get("nav")} for a in switches.apps],
+        "integrations": list(switches.integrations),
+        "shared": list(switches.shared),
+    }
+    return json_script(data, "nilaya-apps")
+
+
 _cache = {"mtime": None, "html": ""}
 
 
@@ -141,10 +156,10 @@ def index(request):
         return HttpResponse("The interface isn't built on this server yet: run frontend/build.sh.",
                             status=503, content_type="text/plain")
     get_token(request)  # the CSRF cookie, for the sign-in form and every later write
-    # The app reads these to pick its routes before any request (no inline script needed): signed in or not, and
-    # the apps and integrations that are off (lib/apps.ts; no tag when everything is on).
-    off = f'<meta name="nilaya-off" content="{" ".join(switches.off)}">' if switches.off else ""
-    html = _index_html().replace("<head>", f'<head><meta name="nilaya-session" content="{int(signed_in)}">{off}', 1)
+    # The app reads these to pick its routes before any request (no inline script runs): signed in or not, and
+    # what's on (lib/apps.ts).
+    head = f'<head><meta name="nilaya-session" content="{int(signed_in)}">{apps_json(switches)}'
+    html = _index_html().replace("<head>", head, 1)
     response = HttpResponse(html, content_type="text/html")
     # index.html names the hashed bundles: never cache it, so a deploy is picked up on the next load.
     response["Cache-Control"] = "no-cache"

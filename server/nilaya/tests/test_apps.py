@@ -5,6 +5,8 @@ on, and placewise on while an app that uses it is."""
 
 import datetime
 import io
+import json
+import re
 import sys
 import tempfile
 import types
@@ -57,6 +59,12 @@ def urlconf(switches):
         sys.modules[name] = module
         _URLCONFS[key] = name
     return _URLCONFS[key]
+
+
+def page_apps(page):
+    """What a page tells the app is on: its JSON block (nilaya/spa.py apps_json)."""
+    m = re.search(r'<script id="nilaya-apps" type="application/json">(.*?)</script>', page)
+    return json.loads(m[1])
 
 
 @contextmanager
@@ -319,7 +327,11 @@ class AppOffTests(SignedIn):
                 self.assert_gone(app, switches)
                 call_command("app", "check", stdout=io.StringIO())  # raises CommandError on a problem
                 page = self.get("/settings").content.decode()
-                self.assertIn(f'<meta name="nilaya-off" content="{" ".join(switches.off)}">', page)
+                on = page_apps(page)
+                self.assertEqual([a["id"] for a in on["apps"]], list(switches.apps))
+                self.assertNotIn(app, [a["id"] for a in on["apps"]])
+                self.assertEqual(on["integrations"], list(switches.integrations))
+                self.assertEqual(on["shared"], list(switches.shared))
                 for other in SMOKE:
                     if other != app:
                         self.assertEqual(self.get(SMOKE[other]).status_code, 200, f"{other} with {app} off")
@@ -336,8 +348,10 @@ class AppOffTests(SignedIn):
                 clear_url_caches()
                 self.assert_gone("photos", switches)
                 self.assertEqual(self.get(SMOKE["calendar"]).status_code, 200)
-                self.assertIn('<meta name="nilaya-off" content="photos calendar.photos photos.contacts places.photos">',
-                              self.get("/settings").content.decode())
+                on = page_apps(self.get("/settings").content.decode())
+                self.assertNotIn("photos", [a["id"] for a in on["apps"]])
+                for gone in ("calendar.photos", "photos.contacts", "places.photos"):
+                    self.assertNotIn(gone, on["integrations"])
             clear_url_caches()
 
     def test_only_one_app_on(self):
@@ -356,9 +370,11 @@ class AppOffTests(SignedIn):
                 self.assertEqual(self.get("/api/v3/me").status_code, 200)
                 self.assertEqual(self.get("/api/v3/openapi.json").status_code, 200)
 
-    def test_all_on_has_no_meta_and_everything_answers(self):
-        page = self.get("/settings").content.decode()
-        self.assertNotIn("nilaya-off", page)
+    def test_all_on_lists_everything_and_everything_answers(self):
+        on = page_apps(self.get("/settings").content.decode())
+        self.assertEqual({a["id"] for a in on["apps"]}, set(registry.APPS))
+        self.assertEqual(set(on["integrations"]), set(registry.INTEGRATIONS))
+        self.assertEqual(set(on["shared"]), set(registry.SHARED))
         for path in SMOKE.values():
             self.assertEqual(self.get(path).status_code, 200, path)
 

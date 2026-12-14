@@ -160,12 +160,46 @@ From the manifests, `nilaya/registry.py` works out everything else once, at star
 (`settings.py`), the URL list (`nilaya/urls.py`), the API (`nilaya/api.py`), the beat schedule (`settings.py`,
 `nilaya/beat.py`), the worker's task modules (`nilaya/celery.py`), the scopes (`apikeys/`), feed kinds (`feeds/`),
 the page routes and the upload paths the dev server refuses (the nginx paths of apps that are off).
-`nilaya/spa.py` puts what's off into the page, `<meta name="nilaya-off" content="photos calendar.photos">` (no tag
-when everything is on). The React app reads it once (`lib/apps.ts`) and leaves out routes, menu entries and
-features; Vite never downloads the chunks of an app that has no route.
+`nilaya/spa.py` puts what's on into the page as a JSON block, `<script id="nilaya-apps" type="application/json">`:
+each app and platform part that's on with its name, page routes and menu entry (its `[web]`), then the integrations
+and shared services that are on. It's data, never run, so the strict Content-Security-Policy stays as it is. The
+React app reads it once (`lib/apps.ts`; the Vite dev server's page has none: everything is on) and builds its routes,
+menu, palette, Home, shortcuts and reminder settings from the apps that are on (below); the code of an app that's off
+is never downloaded.
 
 `make api-types` also writes `frontend/src/lib/app-manifest.json` (`manage.py app manifest`): each app's name,
 routes and menu entry, the integrations and shared services, as the React app's tests check them.
+
+## The web side of an app
+
+Each built-in app's pages live in `frontend/src/apps/<id>/`, with an `app.ts` that hands the shell what it adds,
+`defineApp({ ... })` from the SDK (`@nilaya/sdk`, `frontend/src/sdk/app.ts`):
+
+```ts
+export default defineApp({
+  id: 'tasks',
+  routes: [{ path: '/tasks', page: () => import('./TasksPage'), prefetch: (qc) => qc.prefetchQuery(overviewQuery(qc)) }],
+  create: [{ id: 'task', label: 'New task', short: 'Task', icon: 'plus', key: 'q', dialog: () => import('./QuickAddDialog') }],  // or to: a page
+  palette: { actions: [...], search: () => import('./paletteSearch') },   // a hook: its views, projects, task search
+  home: [{ id: 'tasks', label: 'tasks', when: 'home.tasks', card: () => import('./TasksCard') }],
+  links: [{ label: 'New task', sub: 'Quick add', create: 'task' }],        // Home's quick links
+  shortcuts: [['Tasks', [['j / k', 'Next / previous'], ...]]],            // Settings › Keyboard shortcuts
+  settings: [{ id: 'set-tasks', title: 'Tasks', icon: 'tasks', section: () => import('./Settings') }],  // none yet
+  reminders: { section: 'auto', settings: 'tasks/settings', rows: [{ kind: 'minutes', field: 'reminder_minutes', ... }] },
+  feeds: [{ kind: 'tasks', label: 'Tasks with due dates', name: 'Tasks', icon: 'tasks' }],
+  exports: () => import('./exports'),                                     // what other apps may use
+})
+```
+
+Its menu entry (label, icon, colour, launcher group, g-key) is the manifest's `[web] nav`, not repeated here. The
+shell (`frontend/src/shell/registry.ts`) keeps the definitions of the apps that are on, in menu order, and builds
+the routes, palette, Home, Settings sections, shortcuts, the Reminders page and the feed kinds from them. Everything
+is data or a loader (`() => import(...)`), so an app's pages stay in their own chunks.
+
+An app imports only its own folder, `@nilaya/sdk` (`/ui`, `/charts`, `/map`) and npm packages, never another app
+(`frontend/src/layering.test.ts` checks it). It uses another app's pieces through that app's `exports`:
+`useExport('tasks', 'TaskDrawer')` returns the drawer, or **undefined while Tasks is off**, so the feature just isn't
+there. What each built-in app exports is a typed contract, `AppExports` in `frontend/src/sdk/exports.ts`.
 
 ## register(ctx): what an app plugs in
 
@@ -225,11 +259,12 @@ too) and that each app, switched off, leaves the others to register and run.
 
 1. Write `server/apps/<id>/app.toml` (above) and its `app.py` with `register(ctx)`, then `manage.py app check` and
    `make api-types`.
-2. Add its id to `APP_IDS` in `frontend/src/lib/apps.ts`, its entry to `ALL_APPS` in `components/nav.ts` (as its
-   `[web] nav` says), and tag its routes in `main.tsx` with `app: '<id>'`.
+2. Add its id to `APP_IDS` in `frontend/src/lib/apps.ts`, its pages and `app.ts` under `frontend/src/apps/<id>/`
+   (above), and a line in `frontend/src/apps/builtin.ts`. Its routes, menu entry and the rest follow from those.
 3. Anything that uses another app's data is an integration: add it to the manifest of the app named before the dot,
    with `requires`, list the other app in `enhances`, add its id to `INTEGRATION_IDS`, and wrap the feature in
-   `registry.on(...)` / `enabled(...)` (or `services.get(...)`, None while it's off). Put code that needs the other
+   `registry.on(...)` / `enabled(...)` (or `services.get(...)`, None while it's off; in the web app,
+   `useExport(...)`, undefined while it's off, with the piece added to `AppExports`). Put code that needs the other
    app's models in an integration module (a router listed under the integration's `api`, or a module loaded with
    `ctx.when`), so the app alone never imports the other.
 4. `nilaya/tests/test_apps.py` then tests it like the others: off, alone, and its integrations off.

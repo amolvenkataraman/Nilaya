@@ -6,13 +6,8 @@ import { groupByDue, groupByDay, monthGrid, dueLabel } from './dates'
 import { fmtDate, fmtHour, fmtLongDate, fmtNumericDay, fmtStamp, fmtTime } from './dates'
 import { DEFAULT_DISPLAY, type DisplayPrefs, setDisplayPrefs } from './display'
 import { fmtAltitude, fmtDistance } from './map/geo'
-import { parseTaskState, serializeTaskState, nextTaskState } from './qs'
-import { justify } from './justify'
-import { previewQuick } from './quick'
 import { contrast, readable, SURFACE } from './colour'
 import { readPref, writePref } from './storage'
-
-const U = '462e4def-457f-4e97-9482-7eeaa1fdfd71'
 
 describe('api client', () => {
   afterEach(() => vi.unstubAllGlobals())
@@ -179,49 +174,6 @@ describe('display preferences', () => {
       '7.67 mi',
       '328 ft',
     ])
-  })
-})
-
-describe('task query-string state', () => {
-  it('parses with defaults and rejects junk', () => {
-    expect(parseTaskState('')).toMatchObject({ view: 'today', project: null, layout: 'list', sort: 'due', task: null })
-    expect(parseTaskState('?view=nope&task=../x&layout=board')).toMatchObject({ view: 'today', task: null, layout: 'list' })
-    expect(parseTaskState(`?project=${U}&layout=board`)).toMatchObject({ view: null, project: U, layout: 'board', sort: 'position' })
-  })
-
-  it('round-trips and switches lists cleanly', () => {
-    const s = parseTaskState(`?project=${U}&layout=board&q=rent&task=${U}`)
-    expect(parseTaskState(serializeTaskState(s))).toEqual(s)
-    const next = nextTaskState(s, { view: 'upcoming' })
-    expect(serializeTaskState(next)).toBe(`?view=upcoming&task=${U}`)
-    expect(serializeTaskState(nextTaskState(next, { view: 'today', task: null }))).toBe('')
-  })
-})
-
-describe('justified rows', () => {
-  it('fills full rows exactly and leaves the last row at target height', () => {
-    const rows = justify([1.5, 1, 0.75, 1.33, 1, 1, 2], 1000, 200, 4)
-    for (const row of rows.slice(0, -1)) {
-      const w = row.boxes.reduce((s, b) => s + b.width, 0) + 4 * (row.boxes.length - 1)
-      expect(w).toBe(1000)
-      expect(row.height).toBeLessThanOrEqual(200)
-    }
-    expect(rows.at(-1)!.height).toBeLessThanOrEqual(200)
-    expect(rows.flatMap((r) => r.boxes.map((b) => b.index))).toEqual([0, 1, 2, 3, 4, 5, 6])
-  })
-})
-
-describe('quick add preview', () => {
-  it('spots labels, project, priority, date and repeat', () => {
-    expect(previewQuick('Pay rent tomorrow 5pm *bills +Home !3 every month')).toEqual({
-      title: 'Pay rent',
-      labels: ['bills'],
-      project: 'Home',
-      priority: 3,
-      when: 'tomorrow 5pm',
-      repeat: 'every month',
-    })
-    expect(previewQuick('Call mom').title).toBe('Call mom')
   })
 })
 

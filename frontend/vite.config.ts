@@ -8,6 +8,8 @@ import type { Plugin, ProxyOptions } from 'vite'
 const DJANGO = process.env.DJANGO_URL || 'http://127.0.0.1:8000'
 const PORT = Number(process.env.VITE_PORT || 5173)
 const outDir = fileURLToPath(new URL('./dist/', import.meta.url))
+// The apps' SDK (src/sdk/): '@nilaya/sdk' and its entry points '@nilaya/sdk/ui', '/charts', '/map' (tsconfig.json paths too).
+const sdk = fileURLToPath(new URL('./src/sdk/', import.meta.url))
 
 // Django owns the API, admin, feeds, media and signed photo files; every other path is the app
 // (nilaya/spa.py does the same in production). The dev server rewrites Origin/Referer so Django's
@@ -43,10 +45,20 @@ function spaFallback(): Plugin {
 // Rollup so lets a page that imports only plain primitives from the components/ui barrel, like the public ones
 // (sign-in, shared album, public calendar), skip them and vendor-ui under them.
 const OVERLAYS = /\/src\/components\/ui\/(dialog|menu)\.tsx$/
+// The SDK's entry points only re-export (src/sdk/): side-effect-free, so a module that imports one piece from
+// '@nilaya/sdk' depends on that piece's own module, not on everything the SDK offers (the app definitions are in the
+// entry chunk, and would otherwise pull every lib module into it).
+const SDK_BARRELS = /\/src\/sdk\/(index|ui|charts|map)\.ts$/
 
 export default defineConfig({
   base: '/static/app/',
   plugins: [react(), tailwindcss(), spaFallback()],
+  resolve: {
+    alias: [
+      { find: /^@nilaya\/sdk$/, replacement: `${sdk}index.ts` },
+      { find: /^@nilaya\/sdk\/(ui|charts|map)$/, replacement: `${sdk}$1.ts` },
+    ],
+  },
   build: {
     outDir,
     emptyOutDir: true,
@@ -54,7 +66,7 @@ export default defineConfig({
     sourcemap: false,
     chunkSizeWarningLimit: 600,
     rollupOptions: {
-      treeshake: { moduleSideEffects: (id) => !OVERLAYS.test(id) },
+      treeshake: { moduleSideEffects: (id) => !OVERLAYS.test(id) && !SDK_BARRELS.test(id) },
       output: {
         // Libraries in their own chunks: they change far less often than the app, so a deploy doesn't make
         // browsers download them again (hashed names, cached for a year).

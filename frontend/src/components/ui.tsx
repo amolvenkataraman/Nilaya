@@ -74,6 +74,9 @@ export { Field, FieldGroup, FieldRow, fieldClass, Input, Select, Textarea } from
 export { Menu, MenuItem, MenuLabel, MenuSeparator, Popover, type TriggerProps } from './ui/menu'
 export { PageHead, pageClass } from './ui/page'
 export { QueryView } from './ui/query-view'
+export { FileDrop } from './ui/file-drop'
+export { ItemRow } from './ui/item-row'
+export { SIDE_EMPTY, SIDE_SECTION, SIDE_TITLE, SideItem, SideSection, sideItemClass } from './ui/side'
 export {
   PanelRow,
   PanelSection,

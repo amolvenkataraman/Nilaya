@@ -12,28 +12,34 @@ runtime: everything is bundled. **Conventions for changing the code: [AGENTS.md]
 
 ```
 src/
-  main.tsx               routes (public pages; the signed-in apps inside <Shell>), React Query client
-  lib/                   api client (CSRF, 401 -> login), types, query hooks, dates, URL state, layout maths;
-                         api-schema.json/.d.ts: the server's OpenAPI schema and the types generated from it
-  components/            AppShell (per-app chrome), command palette, bell, task row, charts
-  components/ui/         shared primitives: button, dialog/confirm/drawer, menu/popover, loading and error states
-  pages/<app>/           one folder per app: dashboard, tasks, calendar, photos, places, habits, notifications, settings
-  pages/public/          pages anyone may open: sign-in, request access, public calendar, countdown,
-                         shared album (PublicFrame chrome, no signed-in requests)
-  styles/                theme.css (the design tokens), tailwind.css (Tailwind on those tokens), older shared CSS
+  main.tsx               boot: React Query client, theme, cache; the router from shell/routes.tsx
+  apps/<id>/             one folder per app (calendar, tasks, habits, contacts, photos, places): its pages, its
+                         app.ts (defineApp: routes, palette, Home cards, shortcuts, reminders, exports), its api
+  apps/builtin.ts        the apps built into the bundle
+  shell/                 the platform's own pages and chrome: AppPage (every page's chrome), Shell (palette, create
+                         dialogs, hotkeys), registry.ts (what the apps that are on add), routes.tsx, nav; home/,
+                         notifications/, settings/, users/, auth/ (sign-in, register)
+  sdk/                   @nilaya/sdk, all an app may import besides npm packages: defineApp and its types,
+                         useExport, and the shared pieces (index: lib; ui: AppPage and the UI kit; charts; map)
+  lib/                   api client (CSRF, 401 -> login), types, account, dates, formats, colour, URL state,
+                         which apps are on (apps.ts); api-schema.json/.d.ts: the server's OpenAPI schema and its types
+  components/            the UI kit (components/ui/: button, dialog/confirm/drawer, menu/popover, forms, loading and
+                         error states, …), charts, icons, PublicFrame (public pages' chrome)
+  styles/                theme.css (the design tokens), tailwind.css (Tailwind on those tokens), base.css
 public/                  theme.js (pre-paint theme) and favicon.ico, copied next to the bundles
 ```
 
-Every app renders `<AppShell app="…" topbar={…} sidebar={…}>`: a compact top bar with the app's own
-controls, an optional collapsible sidebar (a slide-over drawer on phones), and the global items
-(search / Ctrl-K palette, notifications, theme, app launcher, account).
+Every page renders `<AppPage toolbar={…} sidebar={…}>` (from `@nilaya/sdk/ui`): a compact top bar with the app's
+own controls, an optional collapsible sidebar (a slide-over drawer on phones), and the global items (search /
+Ctrl-K palette, notifications, theme, app launcher, account). Which app it belongs to comes from its route.
 
 Theme: per device, `localStorage["theme"]` = `light` | `dark` (absent = system); `public/theme.js` runs
 before first paint, `src/lib/theme.ts` does the same in the app.
 
-Routes: the server (`nilaya/spa.py`) writes `<meta name="nilaya-session" content="1|0">` into `index.html`;
-signed out, only the public routes exist (anything else goes to `/login?next=…`), so a signed-out visitor
-never triggers a signed-in API request.
+Routes: the server (`nilaya/spa.py`) writes `<meta name="nilaya-session" content="1|0">` and what's on (a JSON block,
+`<script id="nilaya-apps" type="application/json">`) into `index.html`; the routes are those of the apps that are on
+(`shell/routes.tsx`). Signed out, only the public routes exist (anything else goes to `/login?next=…`), so a
+signed-out visitor never triggers a signed-in API request.
 
 ## Develop
 

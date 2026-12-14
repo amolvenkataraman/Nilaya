@@ -6,7 +6,8 @@ import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-q
 import { patch } from './api'
 import { addDays, dayKey } from './dates'
 import { DEFAULT_DISPLAY, setDisplayPrefs } from './display'
-import { cancelRefetches, keys, useMe } from './queries'
+import { meKey, useMe } from './account'
+import { cancelRefetches } from './optimistic'
 import type { Me, Schemas } from './types'
 import { atZoneMin, HOME_ZONE, validZone, wallParts, type Zone } from './zones'
 
@@ -34,12 +35,12 @@ export function usePreferences(): Preferences {
  *  React re-renders with it. Signed out, /me never loads and the browser's formats stay. */
 export function followDisplayPrefs(qc: QueryClient): void {
   const apply = () => {
-    const p = qc.getQueryData<Me>(keys.me)?.preferences
+    const p = qc.getQueryData<Me>(meKey)?.preferences
     if (p) setDisplayPrefs(p)
   }
   apply()
   qc.getQueryCache().subscribe((e) => {
-    if (e.type === 'updated' && e.query.queryKey.length === 1 && e.query.queryKey[0] === keys.me[0]) apply()
+    if (e.type === 'updated' && e.query.queryKey.length === 1 && e.query.queryKey[0] === meKey[0]) apply()
   })
 }
 
@@ -53,7 +54,7 @@ let overlapped = false
 export function useSavePreferences() {
   const qc = useQueryClient()
   const setPrefs = (fn: (p: Preferences) => Preferences) =>
-    qc.setQueryData<Me>(keys.me, (me) => (me ? { ...me, preferences: fn(me.preferences) } : me))
+    qc.setQueryData<Me>(meKey, (me) => (me ? { ...me, preferences: fn(me.preferences) } : me))
   // This save is the only one out (a mutation counts itself until its callbacks have run).
   const alone = () => qc.isMutating({ mutationKey: SAVE_KEY }) === 1
   return useMutation({
@@ -61,8 +62,8 @@ export function useSavePreferences() {
     mutationFn: (body: PreferencesPatch) => patch<Preferences>('me/preferences', body),
     onMutate: async (body) => {
       if (!alone()) overlapped = true
-      await cancelRefetches(qc, keys.me)
-      const before = qc.getQueryData<Me>(keys.me)?.preferences
+      await cancelRefetches(qc, meKey)
+      const before = qc.getQueryData<Me>(meKey)?.preferences
       setPrefs((p) => ({ ...p, ...stripNulls(body) }))
       return { before }
     },
@@ -78,7 +79,7 @@ export function useSavePreferences() {
     onSettled: () => {
       if (!alone() || !overlapped) return
       overlapped = false
-      qc.invalidateQueries({ queryKey: keys.me })
+      qc.invalidateQueries({ queryKey: meKey })
     },
   })
 }

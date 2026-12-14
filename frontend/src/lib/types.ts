@@ -94,6 +94,10 @@ export interface Insights {
   photos: number | null
 }
 
+// ---------- contacts
+/** A contact in lists and name searches (Contacts, and other apps through its usePeopleSearch). */
+export type ContactBrief = S['ContactBrief']
+
 // ---------- tasks
 export type UserBrief = S['TasksUserBrief']
 export type Overview = S['TasksOverviewOut']
