@@ -17,7 +17,7 @@ Calendar, tasks, habits, contacts, photos, places and notifications for a family
 
 <p align="center"><img alt="Nilaya home dashboard: today's agenda, tasks, a weekly time chart, habits and quick links" src="docs/screenshots/home-light-desktop.png" width="900"></p>
 
-**Nilaya** (निलय, *ni-LAI-yuh*) is Sanskrit for "home" or "abode". Until 3.0 the code was called **Comptech**, the name I picked at 12; 3.0 renamed it throughout.
+**Nilaya** (निलय, *ni-LAI-yuh*) is Sanskrit for "home" or "abode".
 
 ## What it is
 
@@ -29,7 +29,7 @@ Production holds about 80,000 to 100,000 photos. Photo search was also load-test
 
 ### Provenance (or: this is not a weekend AI project)
 
-Parts of this code go back to 2020, written in high school, long before AI coding tools existed. The calendar's first JavaScript came byte for byte from [Docket](https://github.com/amolvenkataraman/Docket), the school scheduler I built during the COVID lockdowns, and Photos goes back to PikPic, my Hack the North 2021 project. Comptech's first commit landed in February 2021, and it has run in production ever since, through four calendar rewrites, an SSD failure and a backup restore. The code has the scars to prove it: names I picked as a teenager, years of migrations around real, messy data, and quirks that only exist because real people used it every day.
+Parts of this code go back to 2020, written in high school, long before AI coding tools existed. The calendar's first JavaScript came byte for byte from [Docket](https://github.com/amolvenkataraman/Docket), the school scheduler I built during the COVID lockdowns, and Photos goes back to PikPic, my Hack the North 2021 project. Its first commit landed in February 2021, and it has run in production ever since, through four calendar rewrites, an SSD failure and a backup restore. The code has the scars to prove it: names I picked as a teenager, years of migrations around real, messy data, and quirks that only exist because real people used it every day.
 
 That history is the point. Think of it as proof of age on an art piece: here's [the full story](docs/HISTORY.md), with commit hashes, and [every app through the years](docs/SCREENSHOTS-HISTORY.md) in screenshots.
 
@@ -104,11 +104,17 @@ Production runs on one Linux server: Postgres 14+, Redis, Django under Daphne, a
 
 ## Roadmap
 
-Planned, not built:
+3.0 is the foundation: the platform, the app loader and the new data model. Planned after it, not built yet:
 
-- **Structured photo search:** objects, places, people and dates together. No whole-photo embeddings; text in photos (OCR) may come later as an option, never a default.
-- **Phone apps**, location history (OwnTracks), a journal, finances and health, and a local copy of the map tiles.
-- **After 3.0:** federation between paired servers (off by default), container images, and more of the SDK for apps you write. See [What's next](docs/HISTORY.md#whats-next).
+- **Federation between homes:** servers that their admins pair (only admins can), off by default and built to work over a LAN or a VPN. Calendar and Tasks first, then Photos. Each app shares only what its manifest declares.
+- **Calendar and contacts sync** with phones and desktop apps over CalDAV and CardDAV.
+- **Container images** for Docker and Podman as the main way to install, with the raw code kept for developers.
+- **Trust for installed apps:** signing with your own keys (trust on first install, a signed-only mode, a developer mode with every check off), checks at install time, and installs handled by the server itself.
+- **More ways to build:** plugins (small pieces of logic inside one app, through that app's own plugin SDK), integrations (separate programs that sign people in with Nilaya), and bigger apps that can also run on their own.
+- **More kinds of account:** friends with per-app access, temporary access for guests, and service accounts.
+- **A network guard with two doors:** a private one for the LAN or VPN with everything, and a public one with only guest access, scheduling and federation.
+- **Photos:** structured search (objects, places, people and dates together), smart albums, motion photos, bursts, star ratings, favourites and captions, and swapping photos with other self-hosted photo apps through add-ons that use an account their admin made.
+- **Phone apps** on F-Droid or sideloaded, never in the big app stores.
 
 ## Documentation
 

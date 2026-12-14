@@ -5,12 +5,12 @@ database. Going back is stopping 3.0 and starting v2 again, until you decide to 
 
 | | v2 (v2-final) | 3.0 |
 |---|---|---|
-| Checkout | `/opt/Comptech` | `/opt/nilaya` (a new checkout, side by side) |
-| Settings | `Comptech/site.json`, `Comptech/apps.json`, settings.py | `nilaya.toml` (deploy/nilaya.example.toml) |
-| Secrets | `Comptech/*.txt` | `[paths] secrets` folder, same files |
-| Database | `comptech` (or yours) | a new one, e.g. `nilaya` |
+| Checkout | v2's checkout | `/opt/nilaya` (a new checkout, side by side) |
+| Settings | `site.json`, `apps.json` and settings.py in v2's settings package | `nilaya.toml` (deploy/nilaya.example.toml) |
+| Secrets | the `*.txt` files in v2's settings package | `[paths] secrets` folder, same files |
+| Database | v2's | a new one, e.g. `nilaya` |
 | API | `/api/v2` | `/api/v3` (the phone app needs its 3.0 update, which works with both) |
-| Start | `Comptech.sh` | `deploy/nilaya.sh` |
+| Start | v2's start script | `deploy/nilaya.sh` |
 
 ## Before the day: two clean rehearsals
 
@@ -41,13 +41,13 @@ Allow an hour. Tell people beforehand; uploads and edits made during it would be
    `requirements.txt`, the frontend built (`frontend/build.sh`), `nilaya.toml` written from `site.json`
    (`site_url` → `[site] url`, `csrf_trusted_origins` → `origins`, `internal_ips`, `trusted_proxies`,
    `secure_cookies`, `default_from_email` → `[email] from`) and from settings.py's paths and database, the
-   secrets copied into `[paths] secrets` (`chmod 600`). Apps switched off in `Comptech/apps.json` go into
+   secrets copied into `[paths] secrets` (`chmod 600`). Apps switched off in v2's `apps.json` go into
    `[apps] off`; don't copy apps.json (3.0 refuses to start while one sits in its secrets folder and nilaya.toml
    has no `[apps]`). The empty `nilaya` database
    created and migrated: `python manage.py migrate`. `python manage.py app check` and `python manage.py check
    --deploy` clean.
 2. **Stop v2**: `tmux kill-session -t <v2 session>` (Daphne, the Celery worker and beat stop with it). Check
-   nothing of v2's still runs: `pgrep -af "Comptech|celery"`.
+   nothing of v2's still runs: `pgrep -af "daphne|celery"`.
 3. **Back up**: `pg_dump -Fc -f /backup/v2-final-$(date +%F).dump <v2 database>`, and keep it.
 4. **Copy**: `cd /opt/nilaya/server && ../.venv/bin/python manage.py port_from_v2 "postgres://…/<v2 database>"
    --report /backup/cutover-report.md`. A mismatch rolls back and nothing is kept: read the report, stop here,
@@ -62,12 +62,12 @@ Allow an hour. Tell people beforehand; uploads and edits made during it would be
    a calendar feed in a calendar app; an API key; notifications arrive (a test reminder). `python manage.py app
    list`. Watch the worker and beat windows for errors for a few minutes.
 8. **The way back**, if something is wrong: `tmux kill-session -t nilaya`, put v2's nginx config back and reload,
-   start v2 with `Comptech.sh`. v2's database was never written to, so nothing is lost but what was done in 3.0
+   start v2 with its start script. v2's database was never written to, so nothing is lost but what was done in 3.0
    since the switch.
 
 ## After
 
-- Keep `/opt/Comptech`, the v2 database and the backup until you're sure; then drop the v2 database to retire
+- Keep v2's checkout, the v2 database and the backup until you're sure; then drop the v2 database to retire
   the way back.
 - Update the phone app before the switch: an older build can't sign in or load photos on 3.0. The update works with both servers, so it can go on phones days ahead. It asks each server once which API it speaks (an unsigned `GET /api/v3/me`: 401 on 3.0, 404 before) and uses `/api/v3` or `/api/v2`, and it reads a video's length as `duration_s` or, from an older server, `length`. Every other endpoint and field it uses is unchanged (checked against the 3.0 schema). A phone that had the app open during the switch picks up the new API when the app restarts.
 - Calendar subscriptions and feed links keep working (same tokens). API keys keep working (same keys).

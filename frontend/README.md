@@ -83,9 +83,9 @@ The build isn't committed. Build locally, then copy the folder to the same path 
 
 ```
 frontend/build.sh
-rsync -av --delete static_files/static/app/ server:/path/to/Comptech_V1/static_files/static/app/
-# on the server, if static files are collected (nginx serves STATIC_ROOT):
-python manage.py collectstatic --noinput
+rsync -av --delete frontend/dist/ server:/path/to/nilaya/frontend/dist/
+# on the server (nginx serves [paths] static):
+python server/manage.py collectstatic --noinput
 ```
 
 Hashed asset names mean browsers never mix old and new chunks; an open tab that hits a removed chunk

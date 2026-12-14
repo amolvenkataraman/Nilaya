@@ -1,7 +1,7 @@
 """Rename Python identifiers exactly: only NAME tokens change, never text inside strings or comments.
 
     python3 tools/rename_names.py server/ Old=New [Other=Next ...]
-    python3 tools/rename_names.py server/ Old=New --strings 'users.ComptechUser=users.User'
+    python3 tools/rename_names.py server/ Old=New --strings 'users.OldUser=users.User'
 
 --strings: exact replacements inside string literals too (each old text must be a whole dotted word there).
 Migrations are skipped (they're regenerated). Prints the files it changed.

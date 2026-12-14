@@ -28,7 +28,7 @@ from a v2 database. This page is the rule book and the field-by-field list; the 
 
 | v2 | 3.0 | Changes |
 |---|---|---|
-| `users.ComptechUser` | `users.User` | + `kind` (member, friend, guest, remote, service; default member), + `home` (blank: this server). `timezone` → `time_zone`. `description` default `''`. Dropped: `friends`, `newuser`, `birthday`. |
+| `users` (v2's user model) | `users.User` | + `kind` (member, friend, guest, remote, service; default member), + `home` (blank: this server). `timezone` → `time_zone`. `description` default `''`. Dropped: `friends`, `newuser`, `birthday`. |
 | `users.UserGroup` | same | `picture` upload path `users/group_pictures` (no doubled `media/`); `description` default `''` |
 | `users.FriendRequest` | dropped | |
 | `users.TwoFactor` | same | `enabled_on` → `enabled_at` |

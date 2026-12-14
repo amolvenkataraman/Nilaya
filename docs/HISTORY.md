@@ -8,7 +8,7 @@ Every big tech company has an origin story with a garage in it. Mine has a schoo
 
 - **Dates** are git author dates. For the precursor projects without git history, I use file dates and mark them *inferred*.
 - **Hashes** are short hashes in this repository: `git show <hash>` takes you to the moment.
-- **Names.** The project was **Comptech** until November 2026, when the visible product became **Nilaya** (Sanskrit for "home, abode"). The code still says `Comptech` everywhere, and so does this history when it talks about the old days.
+- **Names.** The project was **Comptech** until November 2026, when the visible product became **Nilaya** (Sanskrit for "home, abode"). The code kept the old name until 3.0 renamed it, and this history uses it when it talks about the old days.
 - **Authorship.** Everything up to the 2025 backup restore I wrote by hand, starting in high school, with no AI tools. After the restore, AI editors helped (Cursor, Windsurf and Google Antigravity). From November 2026 the work was done with Claude Code, and I reviewed, tested and ran every change. Each chapter says which era it is.
 
 Every major version, rendered from its own commit: **[Screenshots through the years](SCREENSHOTS-HISTORY.md)**.
@@ -322,7 +322,7 @@ One idea was firmly rejected: generating smaller preview copies of photos. With 
 - **Smart search** (`9085a26`): free text such as `dog toronto 2019` is read into places, objects, cameras, dates, types, albums and libraries, with typo matching, shown as removable chips.
 - **Smaller files.** The biggest API modules (`scheduler/api_v2.py` at 1,420 lines, `tasks/api.py`, `photos/api_v2.py`) were split, each checked against an identical OpenAPI schema.
 - **Going public.** Site-specific values moved into an untracked `site.json`, personal details left seed data, scripts and docs, `nginx.conf` became a template, the history was cleaned of private details, and the [screenshots through the years](SCREENSHOTS-HISTORY.md) were rendered offline from each version's own code with fictional data. The project was licensed under the AGPL-3.0 (`875be96`).
-- **Nilaya.** Just before going public, the product got its final name: Sanskrit for "home, abode", with Indian roots, at home anywhere. Page titles, emails, notifications, feeds and the API key prefix (`nly_`) changed; the code name `Comptech` stays, because it runs through the Django project and the database schema.
+- **Nilaya.** Just before going public, the product got its final name: Sanskrit for "home, abode", with Indian roots, at home anywhere. Page titles, emails, notifications, feeds and the API key prefix (`nly_`) changed; the code name stayed, because it ran through the Django project and the database schema, until 3.0 renamed them too.
 
 ## After going public (November to December 2026)
 
