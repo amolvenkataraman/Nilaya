@@ -194,6 +194,7 @@ ALLOWED = {
                                          # the screenshot libraries a photo library may send its screenshots to
     "nilaya/analytics/middleware.py": 1,   # its own table
     "nilaya/port/core.py": 4,              # the v2 copy: bulk saves of every kind, sequence resets
+    "nilaya/port/checks.py": 2,            # the copy's checks: every photo and library, hidden or not
 }
 
 

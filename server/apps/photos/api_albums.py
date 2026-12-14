@@ -10,6 +10,8 @@ from django.shortcuts import get_object_or_404
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
+from nilaya.text import plain
+
 from . import hidden as hidden_mode
 from .api_common import AlbumOut, IdsIn, PageOut, _page, library
 from .models import PHOTO, Album, Photo
@@ -103,26 +105,22 @@ def _own_album(user, album_id):
 
 @router.post("/albums", response={201: AlbumOut}, summary="Create a shared album")
 def create_album(request, payload: AlbumIn):
-    import bleach
-
     from .models import AlbumMember
-    a = Album.objects.create(owner=request.user, name=bleach.clean(payload.name),
-                                  description=bleach.clean(payload.description), public=payload.public)
+    a = Album.objects.create(owner=request.user, name=plain(payload.name), description=plain(payload.description),
+                             public=payload.public)
     AlbumMember.objects.create(album=a, user=request.user, role="owner")
     return 201, _album_out(a, request)
 
 
 @router.patch("/albums/{uuid:album_id}", response=AlbumOut, summary="Rename, describe, make public, set the cover (owner)")
 def update_album(request, album_id: uuid.UUID, payload: AlbumPatch):
-    import bleach
-
     from .models import AlbumPhoto
     a = _own_album(request.user, album_id)
     data = payload.dict(exclude_unset=True)
     if data.get("name") is not None:
-        a.name = bleach.clean(data["name"])
+        a.name = plain(data["name"])
     if "description" in data:
-        a.description = bleach.clean(data["description"] or "")
+        a.description = plain(data["description"])
     if data.get("public") is not None:
         a.public = data["public"]
     if data.get("cover_photo_id"):

@@ -104,12 +104,14 @@ class PortFromV2Tests(TestCase):
         with self.assertRaises(CommandError):
             call_command("port_from_v2", str(self.v2), stdout=io.StringIO())
 
+
+
+class RefusalTests(TestCase):
     def test_refuses_an_older_v2(self):
         with tempfile.TemporaryDirectory() as d:
             path = v2_database(d)
             with sqlite3.connect(path) as c:
                 c.execute("delete from django_migrations where app = 'users' and name = '0008_two_factor'")
-            User.objects.all().delete()
             with self.assertRaisesMessage(CommandError, "isn't at v2-final"):
                 call_command("port_from_v2", str(path), stdout=io.StringIO())
 

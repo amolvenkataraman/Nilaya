@@ -11,7 +11,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
-from nilaya.port import steps
+from nilaya.port import checks, steps
 from nilaya.port.core import Port, keep_times
 from nilaya.port.source import Source
 
@@ -48,14 +48,18 @@ class Command(BaseCommand):
                     self.stdout.write(f"- {step.__doc__.splitlines()[0] if step.__doc__ else step.__name__}")
                     step(port)
                 port.reset_sequences()
-                text = port.report()
-                if dry_run or not port.ok:
+                for step in port.after:
+                    step()
+                verified = checks.run(port)
+                text = port.report() + "\n\n" + checks.table(verified)
+                ok = port.ok and all(c.ok for c in verified)
+                if dry_run or not ok:
                     transaction.set_rollback(True)
         finally:
             src.close()
         self.stdout.write("\n" + text + "\n")
         if report:
             Path(report).write_text(f"# Nilaya 2 → 3.0 copy\n\nFrom: {src.kind}\n\n{text}\n")
-        if not port.ok:
-            raise CommandError("Some counts don't match (see the report): nothing was kept.")
+        if not ok:
+            raise CommandError("Some counts or checks don't match (see the report): nothing was kept.")
         self.stdout.write(self.style.SUCCESS("Copied." if not dry_run else "Dry run: everything matched, nothing kept."))

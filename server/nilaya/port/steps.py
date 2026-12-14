@@ -11,6 +11,8 @@ from django.contrib.auth.models import Group, Permission
 from apps.calendar import models as cal
 from apps.contacts.models import Contact, ContactSettings, DismissedDuplicate, Interaction, Relationship, Tag
 from apps.habits.models import Entry, Habit, HabitSettings
+from apps.photos import models as ph
+from apps.photos.screenshots.models import ScreenshotCandidate
 from apps.places.models import Group as PlaceGroup, GroupPreference, Place
 from apps.tasks import models as tk
 from nilaya.analytics.models import Usage
@@ -273,6 +275,68 @@ def _int(v):
         return v
 
 
+LIBRARY_ROLES = {0: "owner", 1: "editor", 2: "viewer"}
+PHOTO_KINDS = {0: "photo", 1: "screenshot"}
+DEVICES = {0: "", 1: "phone", 2: "tablet", 3: "computer"}
+FACE_SOURCES = {0: "auto", 1: "confirmed", 2: "rejected", 3: "hidden"}
+ORIENTATIONS = {"Horizontal (normal)": 1, "Mirror horizontal": 2, "Rotate 180": 3, "Mirror vertical": 4,
+                "Mirror horizontal and rotate 270 CW": 5, "Rotate 90 CW": 6, "Mirror horizontal and rotate 90 CW": 7,
+                "Rotate 270 CW": 8}
+ROLE_RANK = {"owner": 3, "editor": 2, "viewer": 1}
+
+
+def _orientation(v):
+    """v2 kept the EXIF orientation as text: "1"–"8", an EXIF name, or '' (videos)."""
+    v = (v or "").strip()
+    if not v:
+        return None
+    if v.isdigit() and 1 <= int(v) <= 8:
+        return int(v)
+    return ORIENTATIONS.get(v, 1)
+
+
+def _first_of_each(p, table, key, rank=None):
+    """where= for tables 3.0 makes unique: keep one row per key (the highest rank, else the first), and the count."""
+    best = {}
+    for r in p.rows(table):
+        k = key(r)
+        if k not in best or (rank and rank(r) > rank(best[k])):
+            best[k] = r
+    ids = {r["id"] for r in best.values()}
+    return (lambda r: r["id"] in ids), len(best)
+
+
+def photos(p):
+    """Libraries, their members, photos, shared albums, faces and people, screenshot reviews; then the photo views.
+    Paths, hashes, ids and photo times are copied exactly as they are."""
+    p.copy(ph.Library, "photos_album", rename={"path": "location"})
+    role = lambda r: LIBRARY_ROLES.get(r["subscribe_type"], "viewer")  # noqa: E731
+    where, n = _first_of_each(p, "photos_album_subscriber", lambda r: (r["album_id"], r["user_id"]),
+                              lambda r: ROLE_RANK[role(r)])
+    p.copy(ph.LibraryMember, "photos_album_subscriber", rename={"library_id": "album_id"}, values={"role": role},
+           where=where, expected=n, note="one row per person and library")
+    p.copy(ph.Photo, "photos_photo",
+           rename={"library_id": "album_id", "size_kb": "size", "size_total_kb": "size_total", "duration_s": "length",
+                   "colour": "main_color", "exif": "photo_exif_tags"},
+           values={"kind": lambda r: PHOTO_KINDS.get(r["kind"], "photo"), "device": lambda r: DEVICES.get(r["device"], ""),
+                   "orientation": lambda r: _orientation(r["orientation"])})
+    p.copy(ph.Album, "photos_sharealbum", values=_typed({"name": "name", "description": "description"}))
+    where, n = _first_of_each(p, "photos_sharealbum_photo", lambda r: (r["sharealbum_id"], r["photo_id"]))
+    p.copy(ph.AlbumPhoto, "photos_sharealbum_photo", rename={"album_id": "sharealbum_id"}, where=where, expected=n,
+           note="one row per photo and album")
+    where, n = _first_of_each(p, "photos_sharealbum_subscriber", lambda r: (r["album_id"], r["user_id"]),
+                              lambda r: ROLE_RANK[role(r)])
+    p.copy(ph.AlbumMember, "photos_sharealbum_subscriber", values={"role": role}, where=where, expected=n,
+           note="one row per person and album")
+    p.copy(ph.Face, "photos_face")
+    p.copy(ph.FacePerson, "photos_person", rename={"contact_ref": "contact_id"})
+    p.copy(ph.FaceAssignment, "photos_faceassignment", rename={"user_id": "account_id"},
+           values={"source": lambda r: FACE_SOURCES.get(r["source"], "auto")})
+    p.copy(ScreenshotCandidate, "photos_screenshotcandidate",
+           values={"verdict": lambda r: None if r["verdict"] is None else PHOTO_KINDS.get(r["verdict"])})
+    p.after.append(ph.refresh_photo_matviews)
+
+
 def _permissions(p):
     """v2 permission id -> 3.0 permission id, for those that still exist."""
     if not p.src.has("auth_permission"):
@@ -295,4 +359,4 @@ def _permissions(p):
     return out
 
 
-STEPS = [users, platform, habits, contacts, places, calendar, tasks]
+STEPS = [users, platform, habits, contacts, places, calendar, tasks, photos]

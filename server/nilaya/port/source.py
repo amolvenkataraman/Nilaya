@@ -32,6 +32,7 @@ class Source:
             self.conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
             self.conn.row_factory = sqlite3.Row
         self._tables = None
+        self._columns = {}
 
     @property
     def tables(self):
@@ -52,10 +53,22 @@ class Source:
         row = next(iter(self._execute(f'select count(*) as n from "{table}"')))
         return self._get(row, "n")
 
+    def columns(self, table):
+        if table not in self._columns:
+            if self.kind == "sqlite":
+                self._columns[table] = [r[1] for r in self.conn.execute(f'pragma table_info("{table}")')]
+            else:
+                with self.conn.cursor() as cur:
+                    cur.execute(f'select * from "{table}" limit 0')
+                    self._columns[table] = [d.name for d in cur.description]
+        return self._columns[table]
+
     def rows(self, table, order="id"):
-        """Every row of a v2 table as a dict, in batches (a missing table has none)."""
+        """Every row of a v2 table as a dict, in batches (a missing table has none), ordered by `order` when the
+        table has that column (join tables and one-to-one rows may have no id)."""
         if not self.has(table):
             return
+        order = order if order in self.columns(table) else None
         sql = f'select * from "{table}"' + (f' order by "{order}"' if order else "")
         if self.kind == "postgres":
             with self.conn.cursor(name=f"port_{table}") as cur:

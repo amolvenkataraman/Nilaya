@@ -37,6 +37,7 @@ class Port:
     warnings: list = field(default_factory=list)
     models: list = field(default_factory=list)
     started: object = field(default_factory=timezone.now)
+    after: list = field(default_factory=list)  # run once everything is copied (e.g. refresh the photo views)
 
     def rows(self, table, order="id"):
         return self.src.rows(table, order)
