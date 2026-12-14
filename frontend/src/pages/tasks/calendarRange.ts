@@ -1,5 +1,5 @@
-// The task calendar's date range and requests: the weeks a month grid shows, the list params for a range, and
-// which parts of a range still need fetching (lib/spans). Pure, unit-tested.
+// The task calendar's date range and requests: the weeks a month grid shows and the list params for a range (the
+// parts still to fetch come from lib/spans rangeGaps). Pure, unit-tested.
 import { addDays, type FirstDay, startOfWeek } from '../../lib/dates'
 import type { TaskQuery } from '../../lib/queries'
 

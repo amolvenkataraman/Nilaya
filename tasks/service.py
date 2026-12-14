@@ -37,10 +37,13 @@ def accessible_projects(user):
     return Project.objects.filter(id__in=_project_ids(user))
 
 
-def project_role(user, project):
-    """2 = admin (owner), 1 = can edit, 0 = can view, None = no access."""
+def project_role(user, project, members=None):
+    """2 = admin (owner), 1 = can edit, 0 = can view, None = no access. `members`: the project's members when
+    already loaded (a list's prefetch), read instead of querying."""
     if project.owner_id == user.id:
         return ProjectMember.Role.ADMIN
+    if members is not None:
+        return next((m.role for m in members if m.user_id == user.id), None)
     m = ProjectMember.objects.filter(project=project, user=user).first()
     return m.role if m else None
 

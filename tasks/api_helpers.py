@@ -58,13 +58,10 @@ def _project(user, project_id, role=ProjectMember.Role.READ):
 
 
 def _project_out(p, user, counts):
-    # The role from the members (prefetched for lists): svc.project_role would query once per shared project.
-    members = p.members.all()
-    role = (ProjectMember.Role.ADMIN if p.owner_id == user.id
-            else next((m.role for m in members if m.user_id == user.id), None))
+    members = p.members.all()  # prefetched for lists
     return {**{f: getattr(p, f) for f in ("id", "parent_id", "name", "description", "colour", "is_inbox",
                                           "archived", "favorite", "position", "default_view")},
-            "role": role, "shared": p.owner_id != user.id or bool(members), "owner": p.owner,
+            "role": svc.project_role(user, p, members), "shared": p.owner_id != user.id or bool(members), "owner": p.owner,
             "open_count": counts.get(p.id, (0, 0))[0], "done_count": counts.get(p.id, (0, 0))[1]}
 
 

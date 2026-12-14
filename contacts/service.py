@@ -33,6 +33,7 @@ LISTS = {"emails": "value", "phones": "phone", "addresses": None, "links": "url"
 MERGE_FIELDS = SCALARS + LONG_TEXT + ["birthday", "anniversary", "keep_in_touch_days", "user", "avatar"]
 # What Person.name reads: load these (with .only()) wherever a list shows names, so no row loads a deferred field.
 NAME_FIELDS = ("id", "first_name", "middle_name", "last_name", "display_name", "nickname", "company", "emails")
+BIRTHDAY_FIELDS = ("birthday_year", "birthday_month", "birthday_day")  # with NAME_FIELDS where birthdays and ages show
 
 
 # ------------------------------------------------------------------ validation (API)

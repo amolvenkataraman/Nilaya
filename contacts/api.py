@@ -343,9 +343,6 @@ class SettingsPatch(Schema):
 
 # ================================================================ helpers
 
-BIRTHDAY_FIELDS = ("birthday_year", "birthday_month", "birthday_day")
-
-
 def _people(user):
     return Person.objects.filter(owner=user)
 
@@ -404,7 +401,7 @@ def birthdays(request, start: datetime.date, end: datetime.date):
         raise HttpError(400, "Pick a range of up to 400 days")
     out = []
     for p in _people(request.user).filter(birthday_month__isnull=False, birthday_day__isnull=False).only(
-            *svc.NAME_FIELDS, *BIRTHDAY_FIELDS):
+            *svc.NAME_FIELDS, *svc.BIRTHDAY_FIELDS):
         day = start
         while day <= end:
             nxt = p.next_birthday(day)  # Feb 29 falls on Feb 28 in other years
@@ -421,7 +418,7 @@ def stats(request):
     today = timezone.localdate()
     qs = _people(request.user)
     upcoming = []
-    for p in qs.filter(birthday_month__isnull=False).only(*svc.NAME_FIELDS, *BIRTHDAY_FIELDS):
+    for p in qs.filter(birthday_month__isnull=False).only(*svc.NAME_FIELDS, *svc.BIRTHDAY_FIELDS):
         nb = p.next_birthday(today)
         if nb and (nb - today).days <= 30:
             upcoming.append({"id": p.id, "name": p.name, "date": nb, "days": (nb - today).days,

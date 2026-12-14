@@ -201,7 +201,10 @@ def _stats(request):
     year_ago = tz.localize(wall.replace(year=now.year - 1, day=28) if (now.month, now.day) == (2, 29)
                            else wall.replace(year=now.year - 1))
     spans["ytd"] = ((year_start(now.year), None), (year_start(now.year - 1), year_ago))
-    between = lambda lo, hi: Count("id", filter=Q(date_taken__gte=lo) & (Q(date_taken__lt=hi) if hi else Q()))  # noqa: E731
+
+    def between(lo, hi):
+        return Count("id", filter=Q(date_taken__gte=lo) & (Q(date_taken__lt=hi) if hi else Q()))
+
     agg = qs.aggregate(total=Count("id"), videos=Count("id", filter=Q(video=True)), mp=Avg("megapixels", filter=Q(video=False)),
                        length_s=Sum("length", filter=Q(video=True)), first=Min("date_taken"), last=Max("date_taken"),
                        **{f"{k}_{n}": between(*span) for k, pair in spans.items() for n, span in zip(("cur", "prev"), pair)})

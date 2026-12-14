@@ -19,7 +19,7 @@ from notifications.service import Priority, notify
 from users import preferences
 
 from .models import ContactSettings, Person
-from .service import NAME_FIELDS
+from .service import BIRTHDAY_FIELDS, NAME_FIELDS
 
 DIGEST_OVER = 3
 DEFAULTS = ContactSettings()
@@ -43,7 +43,7 @@ def birthday_reminders(today, settings, local):
     for offset in range(-1, 3):  # owners' local dates can differ from the server's by a day
         window |= _md(today + datetime.timedelta(days=offset))
     for p in Person.objects.filter(window).select_related("owner").only(
-            *NAME_FIELDS, "birthday_year", "birthday_month", "birthday_day", "owner"):
+            *NAME_FIELDS, *BIRTHDAY_FIELDS, "owner"):
         st = settings(p.owner_id)
         if st.birthday_reminders == "off":
             continue
