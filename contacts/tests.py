@@ -397,6 +397,16 @@ class ImportMatchingTests(Base):
         r = self.commit("Bobby Smith,bob@x.io,\n", accept=str(bobby["id"]))
         self.assertEqual((r["created"], r["updated"], r["duplicates"]), (0, 0, 1))
 
+    def test_a_reimport_with_a_changed_custom_value_appends_it(self):
+        def commit(child):
+            text = f"Name,E-mail 1 - Value,Custom Field 1 - Label,Custom Field 1 - Value\r\nAnn Lee,ann@x.io,Child,{child}\r\n"
+            return self.client.post(API + "import/commit", {"file": upload("g.csv", text)}).json()
+
+        self.assertEqual(commit("Tom")["created"], 1)
+        self.assertEqual(commit("Sue")["updated"], 1)  # a second child, not a changed one
+        self.assertEqual(commit("Tom")["duplicates"], 1)
+        self.assertEqual(Person.objects.get().custom_fields, [{"key": "Child", "value": "Tom"}, {"key": "Child", "value": "Sue"}])
+
     def test_merging_keeps_custom_fields_with_the_same_key(self):
         a = self.make(first_name="Ann", custom_fields=[{"key": "Child", "value": "Tom"}])
         b = self.make(first_name="Ann", custom_fields=[{"key": "Child", "value": "Sue"}, {"key": "Child", "value": "Tom"}])
