@@ -1,6 +1,6 @@
 // The month grid. On desktop each day lists as many chips as fit (birthdays, events, tasks) and "N more" opens
 // the rest; on phones (compact) days show coloured dots and a tap selects the day for the list below.
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { Dialog } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { dayKey, fmtDate, isSameDay } from '../../lib/dates'
@@ -8,6 +8,7 @@ import { plural } from '../../lib/format'
 import type { CalEvent, Task } from '../../lib/types'
 import { BirthdayChip, EventChip, PhotoBadge, TaskChip } from './chips'
 import { isAllDayTask } from './layers'
+import { useSize } from '../../lib/useSize'
 import type { Birthday, Layers } from './types'
 
 interface Props {
@@ -49,19 +50,9 @@ const HEAD_REM = 1.875
 export function MonthView({ days, month, byDay, colour, layers, today, selected, compact, onSelect, onOpenDay, onCreate, onEvent }: Props) {
   const [moreDay, setMoreDay] = useState<Date | null>(null)
   // As many chips as fit in a row's height (rows share the viewport; 4K scales with rem).
-  const grid = useRef<HTMLDivElement>(null)
-  const [maxChips, setMaxChips] = useState(3)
-  useLayoutEffect(() => {
-    const el = grid.current
-    if (!el) return
-    const ro = new ResizeObserver(() => {
-      const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-      const rowH = el.clientHeight / 6
-      setMaxChips(Math.max(1, Math.floor((rowH - HEAD_REM * rem) / (CHIP_REM * rem))))
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
+  const [grid, { h: gridH }] = useSize<HTMLDivElement>()
+  const rem = Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
+  const maxChips = gridH ? Math.max(1, Math.floor((gridH / 6 - HEAD_REM * rem) / (CHIP_REM * rem))) : 3
   const entries = (d: Date) => dayEntries(byDay.get(dayKey(d)) ?? [], layers.tasks.get(dayKey(d)), layers.birthdays.get(dayKey(d)))
   const head = days.slice(0, 7)
   const weeks = Array.from({ length: 6 }, (_, w) => days.slice(w * 7, w * 7 + 7))

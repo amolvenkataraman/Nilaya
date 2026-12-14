@@ -3,7 +3,7 @@
 // viewport in the DOM, so a long scroll through a big library stays light. Tiles are memoized and subscribe
 // to their own selected state, so selecting one photo or loading a page doesn't re-render every tile.
 import { useInfiniteQuery, useQueries } from '@tanstack/react-query'
-import { memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, type ReactNode, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { Icon } from '../../components/Icon'
 import { layerOpen } from '../../components/layers'
@@ -28,6 +28,7 @@ import { dayLabel } from '../../lib/dates'
 import { fmtDuration } from '../../lib/format'
 import { Viewer } from './Viewer'
 import { useNextPage } from '../../lib/scroll'
+import { useSize } from '../../lib/useSize'
 import { pulse } from './skeleton'
 
 const PAGE = 120
@@ -38,21 +39,6 @@ export const ROW_REM: Record<Zoom, [number, number]> = { s: [4.5, 8], m: [7, 12.
 
 function remPx(): number {
   return Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16
-}
-
-/** Width of an element, tracked with ResizeObserver. */
-function useWidth<T extends HTMLElement>(): [RefObject<T | null>, number] {
-  const ref = useRef<T>(null)
-  const [w, setW] = useState(0)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el) return
-    setW(el.clientWidth)
-    const ro = new ResizeObserver(([e]) => setW(Math.floor(e.contentRect.width)))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-  return [ref, w]
 }
 
 /** Shared by the video length badge here and on Superlatives thumbnails. */
@@ -336,7 +322,7 @@ export function PhotoStream<P extends StreamPage = PhotoPage>({
  *  [phone, desktop]), the gaps between tiles and between sections, and a section header's height until one is
  *  measured; with the container's ref and width. Shared with the Screenshots grid. */
 export function useStreamLayout(rowRem: Record<Zoom, [number, number]>, zoom: Zoom) {
-  const [ref, width] = useWidth<HTMLDivElement>()
+  const [ref, { w: width }] = useSize<HTMLDivElement>()
   const phone = useIsPhone()
   const rem = remPx()
   return {

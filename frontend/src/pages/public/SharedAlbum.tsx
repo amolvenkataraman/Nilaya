@@ -2,7 +2,7 @@
 // members. Read-only: a justified grid paged by (date_taken, id) and a lightweight viewer. Only the
 // signed thumbnail and original URLs are used; nothing is generated per photo. The grid is Photos'
 // JustifiedDays (one section), so a big album keeps only the rows near the viewport in the DOM.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ApiError, get, safeHref } from '../../lib/api'
@@ -15,6 +15,7 @@ import { cn } from '../../lib/cn'
 import { JustifiedDays } from '../photos/JustifiedDays'
 import { fmtDuration } from '../../lib/format'
 import { useLoadMore } from '../../lib/scroll'
+import { useSize } from '../../lib/useSize'
 import { fmtBytes, plural, placeText } from '../../lib/format'
 import { PublicFrame, PublicNotice, loginHere, usePublicTitle } from './PublicFrame'
 import { useLayer } from '../../components/layers'
@@ -166,17 +167,9 @@ function Grid({
   more: (() => unknown) | null
   loading: boolean
 }) {
-  const box = useRef<HTMLDivElement>(null)
+  const [box, { w: width }] = useSize<HTMLDivElement>()
   const sentinel = useRef<HTMLDivElement>(null)
-  const [width, setWidth] = useState(0)
   const phone = useMediaQuery('(max-width: 640px)')
-  useLayoutEffect(() => {
-    const el = box.current
-    if (!el) return
-    const ro = new ResizeObserver(([e]) => setWidth(Math.floor(e.contentRect.width)))
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
   const sections = useMemo(() => [{ key: 'all', items }], [items])
   const indexOf = useMemo(() => new Map(items.map((p, i) => [p.id, i])), [items])
   const onOpenRef = useRef(onOpen)

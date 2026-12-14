@@ -47,7 +47,8 @@ Tick items off as they land. Phase letters follow the 3.0 plan.
 - Frontend:
   - [x] one infinite-scroll hook (lib/scroll: useLoadMore, useNextPage, pageScroller; PhotoStream, tasks, Inbox,
     SharedAlbum)
-  - [ ] one element-size hook (charts/Frame useSize); SharedAlbum reuses PhotoStream's tile.
+  - [x] one element-size hook (lib/useSize: charts, photo grids, shared albums, the month view).
+  - [ ] SharedAlbum reuses PhotoStream's tile.
   - [x] one colour palette in lib/colour.ts (calendar, tasks, habits) and ColourPicker everywhere.
   - [x] calendar's contact search uses the contacts hook (one cache: contacts' usePeopleSearch).
   - [x] lib/format.ts for durations (calendar Insights and dashboard WeekCard disagree: "45 min" vs "0.8 h"),
