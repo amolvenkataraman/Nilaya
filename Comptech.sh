@@ -29,7 +29,7 @@ tmux new-window -t "$SESSION:2" -n idle
 tmux send-keys -t "$SESSION:2" "cd $WORKDIR" C-m
 tmux send-keys -t "$SESSION:2" "source $VENV" C-m
 tmux send-keys -t "$SESSION:2" "export DJANGO_SETTINGS_MODULE=$SESSION.settings" C-m
-tmux send-keys -t "$SESSION:2" "$WORKDIR/CT_env/bin/celery -A $SESSION worker --loglevel=info --concurrency=$CONCURRENCY -Q celery" C-m
+tmux send-keys -t "$SESSION:2" "$WORKDIR/CT_env/bin/celery -A $SESSION worker --loglevel=info --concurrency=$CONCURRENCY -Q Comptech" C-m
 
 # Window 3: ...
 tmux new-window -t "$SESSION:3" -n idle
