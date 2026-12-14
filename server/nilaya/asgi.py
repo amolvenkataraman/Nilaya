@@ -1,21 +1,8 @@
-"""
-ASGI config for Nilaya .
-
-It exposes the ASGI callable as a module-level variable named ``application``.
-
-For more information on this file, see
-https://docs.djangoproject.com/en/3.1/howto/deployment/asgi/
-"""
+"""The ASGI application Daphne serves (`make ct`): plain HTTP, Django's own handler."""
 
 import os
-import django
 
-os.environ.setdefault("DJANGO_SETTINGS_MODULE", "nilaya.settings")
-django.setup()
-
-from channels.routing import ProtocolTypeRouter
 from django.core.asgi import get_asgi_application
 
-application = ProtocolTypeRouter({
-  "http": get_asgi_application(),
-})
+os.environ.setdefault("DJANGO_SETTINGS_MODULE", "nilaya.settings")
+application = get_asgi_application()

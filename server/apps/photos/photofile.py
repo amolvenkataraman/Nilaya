@@ -9,7 +9,6 @@ import re
 
 import exiftool
 from django.utils import timezone
-from GPSPhoto import gpsphoto
 
 from apps.photos import imaging
 
@@ -37,14 +36,7 @@ EXIF_MAX_TEXT = 256  # longer values are file data, not details
 
 
 def read_gps(path, img=None):
-    """(latitude, longitude, altitude or None) of a photo file, or None. GPSPhoto first (JPEGs); Pillow's
-    reading (photos/imaging.py) when GPSPhoto finds nothing or can't parse the file (HEIF)."""
-    try:
-        data = gpsphoto.getGPSData(path)
-        if data.get("Latitude") is not None and data.get("Longitude") is not None:
-            return data["Latitude"], data["Longitude"], data.get("Altitude")
-    except Exception:
-        pass
+    """(latitude, longitude, altitude or None) of a photo file, or None, from its EXIF GPS block (imaging.gps)."""
     try:
         if img is not None:
             return imaging.gps(img)
@@ -258,7 +250,7 @@ class PhotoFile:
         self.size_total_kb = int(sz / 1024)
 
     def update_info_photo(self):
-        """Extract dimensions, megapixels, GPS data, and EXIF tags for photo files using PIL and GPSPhoto."""
+        """Extract dimensions, megapixels, GPS data, and EXIF tags for photo files using Pillow."""
         from PIL import UnidentifiedImageError
         from PIL.ExifTags import TAGS
 

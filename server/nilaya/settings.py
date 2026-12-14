@@ -95,17 +95,15 @@ else:
         'OPTIONS': {'pool': {'min_size': 1, 'max_size': 8, 'timeout': 10}} if _db.get('pool', True) else {},
     }}
 
-# ---- [redis]: Celery broker and results (db 1), the shared cache (db 2), channels. redis = false: none of them
+# ---- [redis]: Celery broker and results (db 1), the shared cache (db 2). redis = false: none of them
 # (the local test instance: in-memory cache, Celery tasks run inline).
 _redis = _c("redis", "url", "redis://localhost:6379")
 if CONFIG.data.get("redis", {}).get("enabled", True):
     CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': f'{_redis}/2',
                           'KEY_PREFIX': 'nilaya', 'TIMEOUT': 300}}
-    CHANNEL_LAYERS = {'default': {'BACKEND': 'channels_redis.core.RedisChannelLayer', 'CONFIG': {"hosts": [_redis]}}}
     CELERY_BROKER_URL = CELERY_RESULT_BACKEND = f'{_redis}/1'
 else:
     CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}}
-    CHANNEL_LAYERS = {'default': {'BACKEND': 'channels.layers.InMemoryChannelLayer'}}
     CELERY_TASK_ALWAYS_EAGER = CELERY_TASK_EAGER_PROPAGATES = True
     CELERY_BROKER_URL = 'memory://'
     CELERY_RESULT_BACKEND = 'cache+memory://'
@@ -148,7 +146,6 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
     'django.contrib.postgres',  # GIN index (postgres.E005 on Django 6 without it); harmless on SQLite
-    'channels',
     'ninja',  # listed so its docs use bundled (not CDN) assets
     'django_celery_beat',
 

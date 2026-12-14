@@ -68,8 +68,8 @@ Photos and videos go first, then RAW files, so a RAW finds the photo it belongs 
    can't be saved, the copied file is removed again, so it can't pass for imported next time.
 6. **Details**, each step on its own (one that fails is logged, and the photo is kept without it):
    - `update_all_metadata`: sizes (`size_kb`, `size_total_kb`); for a photo, through Pillow: width and height (as
-     displayed), orientation, camera make and model, every plain EXIF tag (`exif`), and GPS (GPSPhoto, or Pillow
-     for HEIF); for a video, through exiftool: make and model (Android's tags), MIME type, megapixels, bitrate and
+     displayed), orientation, camera make and model, every plain EXIF tag (`exif`), and GPS (Pillow,
+     every format); for a video, through exiftool: make and model (Android's tags), MIME type, megapixels, bitrate and
      GPS; then the place names from placewise (`place_names.py`; left empty when the service isn't running:
      Settings › Maintenance › Name photo places fills them later) and the file's MD5.
    - `gen_thumbnail`: a WebP at most 500 × 200 (screenshots get a bigger box), from the upright picture (JPEGs

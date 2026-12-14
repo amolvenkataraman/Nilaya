@@ -53,8 +53,8 @@ flowchart LR
 
 | Layer | Tools |
 |---|---|
-| Backend | Python, Django 5.2, Django Ninja, Channels + Daphne, Celery + django-celery-beat |
-| Data | PostgreSQL 14+ (psycopg 3 pool, materialized views), Redis (cache, broker, channels) |
+| Backend | Python, Django 5.2, Django Ninja, Daphne (ASGI), Celery + django-celery-beat |
+| Data | PostgreSQL 14+ (psycopg 3 pool, materialized views), Redis (cache, Celery broker) |
 | Photos | Pillow, pi-heif, OpenCV, PyExifTool, placewise, D-FINE object detection on ONNX Runtime (optional) |
 | Calendar | icalendar, python-dateutil (RRULE), zoneinfo |
 | Frontend | React 19, React Router 7, TanStack Query 5, TypeScript, Vite 7, Tailwind 4, Base UI, Leaflet; no chart library |

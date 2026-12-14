@@ -6,7 +6,7 @@ as it decodes and resets the EXIF orientation to 1, so `ImageOps.exif_transpose`
 don't turn the picture a second time.
 
 HEIF files have no JPEG-style `_getexif()`, so `exif()` builds the same flat {tag id: value} from Pillow's
-standard calls, and `gps()` reads the GPS block the same way (GPSPhoto, used for JPEGs, can't parse HEIF).
+standard calls, and `gps()` reads the GPS block the same way, for every format.
 
 Browsers other than Safari can't show HEIF, so the viewer, photo tools and shared albums are given a JPEG made
 when asked for: `heif_as_jpeg`, at /photo_view/<signature>/<path>, signed like /photo_cdn/ (photos/signed.py
@@ -35,7 +35,7 @@ MAX_PIXELS = 300_000_000
 
 def register():
     from PIL import EpsImagePlugin
-    EpsImagePlugin.gs_binary = False  # never run Ghostscript, whichever code opens an image (GPSPhoto, ...)
+    EpsImagePlugin.gs_binary = False  # never run Ghostscript, whichever code opens an image
     Image.MAX_IMAGE_PIXELS = MAX_PIXELS // 2  # Pillow warns above this and refuses above twice it
     try:
         from pi_heif import register_heif_opener
