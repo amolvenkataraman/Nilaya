@@ -45,7 +45,7 @@ class KindTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user("kin", password="pw", time_zone="America/Toronto")
         self.client.force_login(self.user)
-        guard = mock.patch("apps.calendar.sync._check_host")  # test hosts like "x" don't resolve
+        guard = mock.patch("nilaya.netguard.resolve")  # test hosts like "x" don't resolve
         guard.start()
         self.addCleanup(guard.stop)
 

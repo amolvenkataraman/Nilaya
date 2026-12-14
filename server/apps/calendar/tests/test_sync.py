@@ -9,6 +9,7 @@ from unittest import mock
 from zoneinfo import ZoneInfo
 
 from django.test import TestCase, override_settings
+from nilaya import netguard
 
 from nilaya.users.models import User
 
@@ -36,7 +37,7 @@ class SyncTests(TestCase):
         self.cal = Calendar.objects.create(name="Feed", owner=self.user, calendar_type=1, calendar_url="https://x/f.ics")
         Subscriber.objects.create(calendar=self.cal, user=self.user, subscribe_type=0)
         self.client.force_login(self.user)
-        self.guard = mock.patch("apps.calendar.sync._check_host")  # test hosts like "x" don't resolve
+        self.guard = mock.patch("nilaya.netguard.resolve")  # test hosts like "x" don't resolve
         self.guard.start()
         self.addCleanup(self.guard.stop)
 
@@ -120,11 +121,12 @@ class SyncTests(TestCase):
 
     def test_feed_links_cannot_point_at_this_server(self):
         self.guard.stop()
-        from apps.calendar.sync import BlockedSource, _check_host
+        from apps.calendar.sync import BlockedSource, fetch_feed
         for url in ("http://127.0.0.1:8000/admin/", "http://[::1]/", "http://169.254.169.254/latest/", "ftp://example.org/"):
-            with self.assertRaises(BlockedSource, msg=url):
-                _check_host(url)
-        _check_host("http://192.168.1.20/cal.ics")  # the LAN is allowed (e.g. Nextcloud)
+            with self.assertRaises(BlockedSource, msg=url), mock.patch("apps.calendar.sync.requests.get") as get:
+                fetch_feed(url)
+            get.assert_not_called()
+        netguard.resolve("http://192.168.1.20/cal.ics")  # the LAN is allowed (e.g. Nextcloud)
 
     def test_ics_not_modified_skips_the_import(self):
         with mock.patch("apps.calendar.sync.requests.get", return_value=response(b"", status=304)):
@@ -167,12 +169,13 @@ class FeedSafetyTests(TestCase):
     def test_this_hosts_lan_address_is_blocked_and_big_feeds_are_cut_off(self):
         import ipaddress
         from apps.calendar import sync
-        with mock.patch("apps.calendar.sync._own_addresses", return_value=frozenset({ipaddress.ip_address("192.168.1.5")})):
+        own = ipaddress.ip_address("192.168.1.5")
+        with mock.patch("nilaya.netguard._is_own_address", side_effect=lambda ip: ip == own):
             with self.assertRaises(sync.BlockedSource):
-                sync._check_host("http://192.168.1.5:8000/")
-            sync._check_host("http://192.168.1.20/cal.ics")  # the rest of the LAN is fine
+                sync.fetch_feed("http://192.168.1.5:8000/")
+            netguard.resolve("http://192.168.1.20/cal.ics")  # the rest of the LAN is fine
         feed = (DATA / "feed.ics").read_bytes()
-        with mock.patch("apps.calendar.sync._check_host"), mock.patch("apps.calendar.sync.FEED_MAX_BYTES", len(feed) - 1), \
+        with mock.patch("nilaya.netguard.resolve"), mock.patch("apps.calendar.sync.FEED_MAX_BYTES", len(feed) - 1), \
                 mock.patch("apps.calendar.sync.requests.get", return_value=response(feed)):
             self.assertFalse(sync_ical(self.cal, *WINDOW))
         self.assertFalse(Event.objects.exists())
@@ -196,7 +199,7 @@ class FeedSafetyTests(TestCase):
         clock = iter(range(0, 1000, 25))  # every read takes 25 "seconds"
         r = mock.Mock(status_code=200, headers={}, raise_for_status=lambda: None)
         r.raw.read = lambda n, decode_content=True: b"BEGIN:VCALENDAR\r\n"
-        with mock.patch("apps.calendar.sync._check_host"), mock.patch("apps.calendar.sync.requests.get", return_value=r), \
+        with mock.patch("nilaya.netguard.resolve"), mock.patch("apps.calendar.sync.requests.get", return_value=r), \
                 mock.patch("apps.calendar.sync.time.monotonic", side_effect=lambda: next(clock)):
             self.assertFalse(sync_ical(self.cal, *WINDOW))
         r.close.assert_called()

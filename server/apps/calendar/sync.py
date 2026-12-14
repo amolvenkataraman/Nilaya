@@ -20,14 +20,14 @@ from dateutil import parser
 import bleach
 import copy
 import datetime
-import functools
-import ipaddress
 import icalendar
 import requests
 import pytz
 import time
+from urllib.parse import urlsplit
 
 from django.db import transaction
+from nilaya import netguard
 from nilaya.colours import to_hex
 from nilaya.utils import cache_lock as _cache_lock
 from django.utils import timezone
@@ -57,96 +57,26 @@ def source_url(url):
 
 
 class BlockedSource(requests.RequestException):
-    """A feed link that points at this server itself or a link-local address."""
+    """A feed link that points at this server itself or a link-local address (nilaya/netguard.py)."""
 
 
-@functools.lru_cache(maxsize=1)
-def _own_addresses():
-    """This machine's own addresses (its LAN address too, where Django and friends may also listen):
-    what its hostname resolves to, plus the source address the kernel would pick for an outside
-    route (a UDP connect() sends nothing)."""
-    import socket
-    found = set()
-    for name in {socket.gethostname(), socket.getfqdn()}:
-        try:
-            found |= {info[4][0].split("%")[0] for info in socket.getaddrinfo(name, None)}
-        except OSError:
-            pass
-    for family, probe in ((socket.AF_INET, "192.0.2.1"), (socket.AF_INET6, "2001:db8::1")):
-        try:
-            with socket.socket(family, socket.SOCK_DGRAM) as sock:
-                sock.connect((probe, 9))
-                found.add(sock.getsockname()[0].split("%")[0])
-        except OSError:
-            pass
-    return frozenset(ipaddress.ip_address(a) for a in found)
-
-
-def _blocked_ip(address):
-    ip = ipaddress.ip_address(str(address).split("%")[0])
-    if getattr(ip, "ipv4_mapped", None):
-        ip = ip.ipv4_mapped
-    return (ip.is_loopback or ip.is_link_local or ip.is_unspecified or ip.is_multicast or ip.is_reserved
-            or ip in _own_addresses())
-
-
-def _check_host(url):
-    """Feeds may live on the LAN (Nextcloud and the like), but never on this machine (Django,
-    Redis, Postgres listen on localhost and maybe on its LAN address) or a link-local/metadata address."""
-    import socket
-    from urllib.parse import urlsplit
-    parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or not parts.hostname:
-        raise BlockedSource("Only http(s) links can be synced")
-    try:
-        infos = socket.getaddrinfo(parts.hostname, parts.port or (443 if parts.scheme == "https" else 80))
-    except socket.gaierror as ex:
-        raise requests.ConnectionError(f"Unknown host {parts.hostname}") from ex
-    for info in infos:
-        if _blocked_ip(info[4][0]):
-            raise BlockedSource("That link points at this server or a reserved address")
-
-
-def _check_peer(r):
-    """Re-check the address the response actually came from. The name is resolved again when
-    connecting, so a DNS answer that changes between _check_host and the request (DNS rebinding)
-    could reach this machine; the request has gone out by then, but its answer is never read.
-    (Through an HTTP proxy, the proxy is the peer.) Mocked responses (tests) have no socket."""
-    import urllib3
-    if not isinstance(getattr(r, "raw", None), urllib3.response.HTTPResponse):
-        return
-    sock = getattr(getattr(r.raw, "_connection", None), "sock", None)
-    if sock is None:  # a "Connection: close" answer: http.client let go of the connection, its reader still has the socket
-        try:
-            sock = r.raw._fp.fp.raw._sock
-        except AttributeError:
-            sock = None
-    if sock is None:
-        if r.raw.length_remaining:  # a body we can't vouch for
-            r.close()
-            raise BlockedSource("Couldn't verify where the feed came from")
-        return
-    if _blocked_ip(sock.getpeername()[0]):
-        r.close()
-        raise BlockedSource("That link points at this server or a reserved address")
+GUARD_MESSAGES = {
+    "invalid": "Only http(s) links can be synced",
+    "forbidden": "That link points at this server or a reserved address",
+    "unverified": "Couldn't verify where the feed came from",
+}
 
 
 def fetch_feed(url, **kwargs):
-    """GET a user-supplied feed link: webcal → https, host checked on every redirect (at most 5) and
-    the connected address checked again before anything is read. Streams: read the body with read_body."""
+    """GET a user-supplied feed link through the outbound guard (webcal → https; every redirect and the connected
+    address checked). Streams: read the body with read_body."""
     url = source_url(url)
-    kwargs["stream"] = True
-    for _ in range(6):
-        _check_host(url)
-        r = requests.get(url, allow_redirects=False, **kwargs)
-        _check_peer(r)
-        if r.status_code in (301, 302, 303, 307, 308) and r.headers.get("Location"):
-            from urllib.parse import urljoin
-            url = urljoin(url, r.headers["Location"])
-            r.close()
-            continue
-        return r
-    raise requests.TooManyRedirects("Too many redirects")
+    try:
+        return netguard.get(url, **kwargs)
+    except netguard.Blocked as exc:
+        if exc.reason == "unresolvable":
+            raise requests.ConnectionError(f"Unknown host {urlsplit(url).hostname}") from exc
+        raise BlockedSource(GUARD_MESSAGES.get(exc.reason, GUARD_MESSAGES["forbidden"])) from exc
 
 
 class FeedTooLarge(requests.RequestException):
