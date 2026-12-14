@@ -1,4 +1,4 @@
-"""Make every screenshot's thumbnail again: the ones from before migration 0042 get their monitors, their device
+"""Make every screenshot's thumbnail again: the ones made before screenshots had their own thumbnail style get their monitors, their device
 read again with them, and the bigger screenshot thumbnail (Photo.thumbnail_box). Apps and monitor picks set by hand
 stay. Files are never changed.
 

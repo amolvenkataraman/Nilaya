@@ -186,6 +186,10 @@ Needs Postgres 14 or newer. Check with `psql -h 127.0.0.1 -U postgres -c 'SHOW s
 
 Session and CSRF cookies are HTTPS-only, and Django reads `X-Forwarded-Proto` from nginx. Make sure your live config has `proxy_set_header X-Forwarded-Proto $scheme;` in `location /` (as the template does). If people sign in over plain http, set `"secure_cookies": false` in `site.json` (3.0: `[site] secure_cookies = false`). If nginx runs on another machine or in Docker, set `trusted_proxies`.
 
+### 2026-12-09: object detection without ultralytics
+
+Object tags come from D-FINE-N on ONNX Runtime instead of YOLO11n: [UPGRADE-object-detection.md](UPGRADE-object-detection.md).
+
 ### 2026-12-09: lowercase usernames
 
 `users.0007` lowercases usernames (a-z and 0-9 only) and prints any it couldn't fix. Rename those in the admin: a username whose lowercase belongs to someone else can't sign in until it's renamed.

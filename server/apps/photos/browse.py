@@ -1,4 +1,4 @@
-"""Shared photo browsing helpers for the V2 API (photos/api_insights.py, photos/api_search.py).
+"""Shared photo browsing helpers for the API (photos/api_insights.py, photos/api_search.py).
 
 - object_names(ids) / object_ids(names): stored object ids <-> names (photos/AI/objects.json).
 - with_objects(qs, ids): photos containing ALL the given objects, on Postgres and SQLite.

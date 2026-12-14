@@ -2,7 +2,7 @@
 
 Everything a person opens in the browser is the React app (nilaya/spa.py): the catch-all at the
 end serves it for every path outside the reserved prefixes below, and redirects old URLs. The
-server itself only answers the V2 API, Django admin, ICS feeds and (locally) files.
+server itself only answers the API, Django admin, ICS feeds and (locally) files.
 
 Only the apps and integrations that are on are mounted (nilaya/registry.py): an app that's off has no URLs, so
 they 404 like any unknown path. The list is built once, at start-up.

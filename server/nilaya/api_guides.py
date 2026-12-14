@@ -1,4 +1,4 @@
-"""Per-app API guides in Markdown, for people and AI agents building on the V2 API.
+"""Per-app API guides in Markdown, for people and AI agents building on the API.
 
 GET /api/v3/<app>/guide.md (needs a session or an API key with <app>:read). Generated from
 the live OpenAPI schema, so it never drifts from the code, plus hand-written domain notes: the platform's own

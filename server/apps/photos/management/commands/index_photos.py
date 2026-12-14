@@ -13,7 +13,7 @@ Features
                Score guide: < 30 = blurry, 30–80 = soft, > 80 = acceptable.
 
   objects      Object detection (D-FINE on ONNX Runtime, CPU, one thread: PHOTOS_AI_THREADS).
-               Slow: ~0.5 s/photo on one laptop core, more on a Pi. Images + video.
+               Slow: ~0.2 s/photo on one laptop core, more on a Pi. Images + video.
                Needs the optional AI install (requirements-ai.txt) and the model file
                (manage.py fetch_object_model); without them it's skipped with one line.
 
@@ -128,7 +128,7 @@ class Command(BaseCommand):
                 qs = qs.filter(todo)
             photos = list(qs.select_related("library").iterator(chunk_size=200))
             self.stdout.write(f"Running {' and '.join(steps)} on up to {len(photos)} photo(s)...\n"
-                              f"  (slow on CPU: ~0.5 s/photo per core)")
+                              f"  (slow on CPU: ~0.2 s/photo per core)")
             failed = pipeline.run(photos, steps, force=force, delay=sleep)
             for step in steps:
                 if step in failed:

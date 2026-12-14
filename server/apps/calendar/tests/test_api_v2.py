@@ -1,4 +1,4 @@
-"""Calendar V2 API: roles, event validation, insights arithmetic, agenda merge."""
+"""Calendar API: roles, event validation, insights arithmetic, agenda merge."""
 
 import datetime
 

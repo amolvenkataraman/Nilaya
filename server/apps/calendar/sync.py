@@ -557,39 +557,33 @@ def sync_google(calendar, start, end, token, url=None):
     return True
 
 def sync_uwaterloo(calendar, start, end):
-    url = calendar.calendar_url
-
-    r = requests.get(f"https://openapi.data.uwaterloo.ca/v3/Wcms/{url}/events", headers={'x-api-key': settings.UWATERLOO_API_KEY}, timeout=SYNC_TIMEOUT)
-    res = r.json()
-
+    """University of Waterloo WCMS events: wall-clock times in Toronto, keyed by uniqueKey."""
+    toronto = zone_named("America/Toronto")
     try:
+        r = requests.get(f"https://openapi.data.uwaterloo.ca/v3/Wcms/{calendar.calendar_url}/events",
+                         headers={'x-api-key': settings.UWATERLOO_API_KEY}, timeout=SYNC_TIMEOUT)
+        r.raise_for_status()
+        res = r.json()
         keys = set()
         for i in res:
             keys.add(i['uniqueKey'])
-            toronto = zone_named("America/Toronto")
             sd = parser.parse(i['eventStartDate']).replace(tzinfo=toronto)
             ed = parser.parse(i['eventEndDate']).replace(tzinfo=toronto)
-
-            if (sd >= parser.parse(start) and ed <= parser.parse(end)):
-                try:
-                    e = Event.objects.filter(calendar=calendar, sync_id=i['uniqueKey'])[0]
-                except IndexError:
-                    e = Event()
-
-                e.name = _clean(i['title'])
-                e.calendar = calendar
-                e.description = _clean_desc(i['content'])
-                e.sync_id = i['uniqueKey']
-                e.start_at = str(i['eventStartDate'])
-                e.end_at = str(i['eventEndDate'])
-                e.save()
+            if not (sd >= parser.parse(start) and ed <= parser.parse(end)):
+                continue
+            e = Event.objects.filter(calendar=calendar, sync_id=i['uniqueKey']).first()
+            before = None if e is None else _state(e)
+            if e is None:
+                e = Event(calendar=calendar, sync_id=i['uniqueKey'])
+            e.name = _clean(i['title'])
+            e.description = _clean_desc(i['content'])
+            e.start_at, e.end_at = sd, ed
+            _save_if_changed(e, before)
         if calendar.kind == "subscribed":  # an exact copy: what left the source goes
             Event.objects.filter(calendar=calendar).exclude(sync_id__in=keys).delete()
-
     except Exception as ex:
-        print(f"A(n) {type(ex).__name__} occurred. {ex.args}")
+        print(f"UWaterloo fetch failed for {calendar.name}: {type(ex).__name__} {ex.args}")
         return False
-
     return True
 
 

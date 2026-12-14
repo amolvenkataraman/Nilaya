@@ -18,6 +18,7 @@ trusted_proxies = ["127.0.0.1", "::1"]   # nginx; add its address if it runs els
 secure_cookies = true                    # false only for a site opened over plain http
 debug = false
 online = true                            # false: no calendar sync or other outbound calls
+local = false                            # true only on the local test instance: lets seed_local run
 
 [paths]
 secrets = "secrets"
@@ -47,6 +48,8 @@ port = 587
 user = ""
 tls = true
 from = "Nilaya <noreply@example.com>"
+backend = "smtp"                         # or "file": each email is written into path instead of sent
+path = "emails"
 
 [placewise]
 url = "http://127.0.0.1:8770"
@@ -54,3 +57,7 @@ url = "http://127.0.0.1:8770"
 [photos]
 index_on_ingest = true
 ai_threads = 1
+# objects_model = "/full/path/model.onnx"  # default: dfine_n_coco.onnx in [paths] models; "" switches object tags off
+# face_models = "/full/path/folder"        # default: [paths] models (the two face models); "" switches faces off
+serve_files = false                      # true: Django serves /private/ and /photo_cdn/ (no nginx: local only)
+ingest_hardlink = false                  # true: ingest links files instead of copying (local only)

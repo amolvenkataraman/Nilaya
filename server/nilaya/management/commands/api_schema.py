@@ -1,4 +1,4 @@
-"""Write the V2 API's OpenAPI schema to frontend/src/lib/api-schema.json, which the React app's types are
+"""Write the API's OpenAPI schema to frontend/src/lib/api-schema.json, which the React app's types are
 generated from (`npm run api:types`). No server, database or cache needed: it only walks the routers.
 
     manage.py api_schema              # write the file
@@ -150,7 +150,7 @@ def render() -> str:
 
 
 class Command(BaseCommand):
-    help = "Write the V2 API's OpenAPI schema to frontend/src/lib/api-schema.json (or -o PATH, '-' for stdout)"
+    help = "Write the API's OpenAPI schema to frontend/src/lib/api-schema.json (or -o PATH, '-' for stdout)"
 
     def add_arguments(self, parser):
         parser.add_argument("-o", "--output", default=str(OUTPUT))

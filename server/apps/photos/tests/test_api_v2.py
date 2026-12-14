@@ -1,4 +1,4 @@
-"""Photos V2 API: only photos from albums you subscribe to; cursor paging."""
+"""Photos API: only photos from albums you subscribe to; cursor paging."""
 
 import datetime
 from unittest import mock

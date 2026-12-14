@@ -37,7 +37,7 @@ flowchart LR
 
 | Folder | What |
 |---|---|
-| `server/nilaya/` | The platform: settings (read from `nilaya.toml`), the loader and registry, `users` (`User`, preferences, sign-in), `apikeys`, `notifications`, `feeds`, `analytics`, `maintenance`, `geo` (placewise client), `netguard` (every outbound request), `sdk` (what apps build on), `port` (the v2 copy) |
+| `server/nilaya/` | The platform: settings (read from `nilaya.toml`), the loader and registry, `users` (`User`, preferences, sign-in), `apikeys`, `notifications`, `feeds`, `analytics`, `maintenance`, `geo` (placewise client), `netguard` (outbound requests to URLs people supply), `sdk` (what apps build on), `port` (the v2 copy) |
 | `server/apps/calendar/` | Calendars, members, invites, categories, events, attendees, sync |
 | `server/apps/tasks/` | Projects, buckets, labels, tasks, comments, relations, saved views |
 | `server/apps/habits/`, `server/apps/contacts/` | Habits and check-ins; people, tags, interactions, imports |

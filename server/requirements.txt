@@ -14,7 +14,7 @@ celery
 daphne
 psycopg[pool]
 django_celery_beat
-django-ninja>=1.3,<2  # V2 API (/api/v3/); 1.x API (throttling, Schema resolvers)
+django-ninja>=1.3,<2  # the API (/api/v3/); 1.x API (throttling, Schema resolvers)
 requests
 cryptography==50.0.2  # users/two_factor.py: authenticator keys encrypted at rest (Fernet). Apache-2.0 or BSD
 segno==1.6.6         # users/two_factor.py: the setup QR code, drawn on this server (no QR service sees the key). BSD
