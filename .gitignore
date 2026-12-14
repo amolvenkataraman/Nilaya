@@ -1,42 +1,35 @@
-staticfiles
-.vscode
-*.sqlite3
-*.pyc
-*.db
-__pycache__
-media
-media_private
-SSL
-CT_env
-secret.txt
-google_api_key.txt
-uwaterloo_api_key.txt
-db_password.txt
-salt.txt
-photos_locate.json
-site.json
-server/nilaya/apps.json
-# This server's configuration and secrets (deploy/nilaya.example.toml)
+# This server's configuration, secrets and data (deploy/nilaya.example.toml)
 /nilaya.toml
 /secrets/
 /data/
-nohup.out
-celerybeat-schedule.db
-data.json
-*.pt
+# Secret files, wherever [paths] secrets points: a safety net
+secret.txt
+salt.txt
+totp_key.txt
+db_password.txt
+email_password.txt
+google_api_key.txt
+uwaterloo_api_key.txt
+photos_locate.json
+
+# Python
+.venv
+__pycache__/
+*.pyc
+*.sqlite3
+
+# The web app's dependencies and build (frontend/build.sh), and any app's built in place (examples/)
+node_modules
+frontend/dist/
+*.tsbuildinfo
+
+# Model files (fetched with manage.py fetch_object_model)
+models/*.onnx
 
 # Local testing (localdev/)
-.venv
 localdev/data/
-
-# The React app (frontend/): dependencies and build output (built by frontend/build.sh)
-frontend/node_modules/
-frontend/dist/
-
-*.tsbuildinfo
 
 # Mobile apps (mobile/): local-only until they're ready to publish
 mobile/
 
-# Model files (photos/AI/objects.json; fetched with manage.py fetch_object_model)
-models/*.onnx
+.vscode/
