@@ -133,7 +133,7 @@ PikPic set the idea of *searching your photos by what's in them*. Comptech's own
 
 ## 2021: Comptech is born
 
-**February to July 2021 · 37 commits · all handwritten**
+**February to July 2021 · 33 commits · all handwritten**
 
 The README written on 2021-06-06 states the mission in four words: **"My very own tech giant."** It also set rules that have survived every rewrite: never load CSS or JS from a CDN, and never call another company's servers without my consent.
 
@@ -236,7 +236,7 @@ Then nine months of quiet.
 
 ## 2026: the renaissance
 
-**February to early November 2026 · 62 commits · AI-assisted**
+**February to early November 2026 · 54 commits · AI-assisted**
 
 2026 is when the project woke up properly. Commits arrived in themed bursts, and mid-year a new author appeared in `git log`: **Claude**, opening pull requests from Claude on the web.
 
@@ -271,7 +271,7 @@ Then nine months of quiet.
 
 ## November 2026: the Claude Code overhaul
 
-**About 130 commits on 4 and 5 November, two dozen more on 7 November · Claude Code, reviewed and run by me**
+**About 130 commits on 4 and 5 November, nearly 40 more on 7 November · Claude Code, reviewed and run by me**
 
 Three moves: an audit-driven hardening pass, a platform-wide upgrade on top of it, and then one interface and preparation for going public. The commit timestamps record when finished work was committed in reviewable slices, not every hour it took.
 
@@ -299,7 +299,7 @@ Five years on a private family server had left assumptions that only hold when e
 - **Analytics**: privacy-respecting usage counts, simplified within hours to per-person, per-app, per-day counters: no URLs, IPs or browser details. The opposite of Docket's 2020 device table.
 - **A React interface** at `/app/`: React 19, React Router, TanStack Query, TypeScript and Vite, built only on the V2 API, with no UI kit, no CDN and a strict Content-Security-Policy.
 
-By the numbers, this era added **38,439 lines and removed 57,863**: the only era in which the codebase got both much bigger and much cleaner.
+It is the only era in which the codebase got both much bigger and much cleaner (see [Numbers](#numbers)).
 
 ### The morning after: parity, speed and hardening (5 November)
 
@@ -326,7 +326,7 @@ One idea was firmly rejected: generating smaller preview copies of photos. With 
 
 ## After going public (November to December 2026)
 
-**About 190 commits · Claude Code, reviewed and run by me**
+**About 200 commits · Claude Code, reviewed and run by me**
 
 Going public raised the bar: every dependency's licence checked, every outbound call justified, and the security model written down.
 
@@ -367,27 +367,30 @@ If V1's story has a moral, it's that the ship of Theseus does sail. Docket's `ca
 
 ## Numbers
 
-**Commits per year** (on `master`, merges excluded, to 14 December 2026):
+**Commits per year** (merges excluded, to mid-December 2026):
 
 | Year | Commits | |
 |---|---:|---|
-| 2021 | 42 | ███ |
+| 2021 | 39 | ███ |
 | 2022 | 3 | ▏ |
 | 2023 | 5 | ▏ |
 | 2024 | 4 | ▏ |
 | 2025 | 19 | █ |
-| 2026 | 435 | ████████████████████████████████ |
+| 2026 | 417 | ████████████████████████████████ |
 
-**Lines added and removed per era**, to 5 November 2026, not counting vendored third-party files (I committed whole libraries in 2021 and deleted them later; Moment.js alone was 18,083 lines):
+**Lines added and removed per era** (merges excluded; not counting the generated API schema and the npm lockfile):
 
-| Era | Commits | Lines + / − |
-|---|---:|---:|
-| Beginnings, 2021 | 37 | +10,227 / −3,161 |
-| Great revamps, 2021 to 2022 | 9 | +6,113 / −5,184 |
-| Quiet years, 2023 to 2024 | 9 | +4,962 / −2,878 |
-| Recovery and first AI help, 2025 | 19 | +3,613 / −721 |
-| 2026 renaissance | 62 | +17,580 / −4,295 |
-| Claude Code overhaul, 4 to 5 November | 65 | +37,728 / −12,974 |
+| Era | Dates | Commits | Lines + / − |
+|---|---|---:|---:|
+| Beginnings | 2021-02 → 2021-07 | 33 | +10,230 / −3,163 |
+| Great revamps | 2021-07 → 2022-05 | 9 | +6,117 / −5,188 |
+| Quiet years | 2023-02 → 2024-05 | 9 | +4,962 / −2,878 |
+| Recovery and first AI help | 2025-02 → 2025-05 | 19 | +3,611 / −719 |
+| 2026 renaissance | 2026-02 → 2026-11-02 | 54 | +17,580 / −4,295 |
+| Claude Code overhaul | 2026-11-04 → 11-07 | 167 | +95,739 / −64,419 |
+| After going public | 2026-11-08 → 12-14 | 196 | +87,374 / −48,794 |
+
+About 25,000 lines of handwritten churn in 2021 and 2022, then a slow drip, then a flood. The overhaul deleted more than any other era: the classic UI, chat and years of one-off scripts went out as the React app and the V2 API came in.
 
 **Fun facts**
 
