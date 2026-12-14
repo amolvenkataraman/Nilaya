@@ -86,7 +86,7 @@ class Switches:
 
     @cached_property
     def routers(self):
-        """(prefix, dotted router) for the V2 API, in mounting order."""
+        """(prefix, dotted router) for the API, in mounting order."""
         return self._collect("api")
 
     @cached_property

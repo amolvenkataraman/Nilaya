@@ -60,6 +60,9 @@ The Vite dev server proxies `/api`, `/admin`, `/feeds`, `/media`, `/private` and
 and the proxy rewrites `Origin`/`Referer` so Django's CSRF check accepts POST/PATCH/DELETE. The dev
 server has no session tag, so it assumes you're signed in: sign in at http://127.0.0.1:5173/login first.
 
+Installed apps (`manage.py app install`) aren't loaded by the dev server: its page has no list of the apps that are
+on and no import map. Try one against a production build served by Django (docs/APPS.md › The web side of an app).
+
 ## Build
 
 ```
@@ -67,7 +70,8 @@ frontend/build.sh      # nvm use 22 if available, npm ci, tests, typecheck + vit
 ```
 
 Output goes to `static_files/static/app/` (gitignored). It is self-contained under `/static/app/`:
-hashed JS/CSS in `assets/`, plus `index.html`, `theme.js` and `favicon.ico`. `nilaya/spa.py` serves
+hashed JS/CSS in `assets/`, plus `index.html`, `theme.js`, `favicon.ico` and `importmap.json` (the
+shared modules installed apps import: below). `nilaya/spa.py` serves
 `index.html` for every page URL (signed-out visitors only on public routes) and returns 503 if the build
 is missing.
 Each JS/CSS/SVG/HTML file also gets a `.gz` copy (gzip -9) for nginx's `gzip_static on`, so nginx sends
@@ -92,7 +96,9 @@ after a deploy reloads itself once.
 - Session-cookie auth (signed in through `POST /api/v3/auth/login`); unsafe requests send `X-CSRFToken`
   from the `csrftoken` cookie. A 401 redirects to `/login?next=<current path>`; the server only accepts
   `next` paths on this site.
-- Strict Content-Security-Policy on `index.html`: same-origin scripts only, no inline scripts.
+- Strict Content-Security-Policy on `index.html`: same-origin scripts only, no inline scripts. The one exception
+  is the import map for installed apps (`<script type="importmap">`, signed in and only when an installed app with a
+  web module is on): `nilaya/spa.py` allows exactly that map, by its sha256 in `script-src`, never `'unsafe-inline'`.
 - All API strings render as React text: no `dangerouslySetInnerHTML`, no `eval`, Leaflet popups are
   built from DOM text nodes. Links from API data (`notification.url`, photo URLs) go through
   `safeHref`, which only allows same-site paths and http(s) URLs.

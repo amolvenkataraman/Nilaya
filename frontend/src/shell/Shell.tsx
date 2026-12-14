@@ -8,7 +8,7 @@ import { useMe } from '../lib/account'
 import { useDisplayVersion } from '../lib/display'
 import { CommandPalette } from './CommandPalette'
 import { type Globals, GlobalsContext } from './globals'
-import { NAV } from './nav'
+import { menu } from './nav'
 import { CREATE, DIALOGS } from './registry'
 
 /** Create entries with a key of their own ("q": New task). */
@@ -59,7 +59,7 @@ export function Shell() {
         return
       }
       setG(false)
-      const hit = NAV.find((n) => n.key === e.key)
+      const hit = menu().keys.find((n) => n.key === e.key)
       if (hit) {
         e.preventDefault()
         navigate(hit.to)

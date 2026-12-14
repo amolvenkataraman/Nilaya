@@ -2,8 +2,10 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
+import { createRequire } from 'node:module'
+import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Plugin, ProxyOptions } from 'vite'
+import type { Plugin, ProxyOptions, Rollup } from 'vite'
 
 const DJANGO = process.env.DJANGO_URL || 'http://127.0.0.1:8000'
 const PORT = Number(process.env.VITE_PORT || 5173)
@@ -41,6 +43,97 @@ function spaFallback(): Plugin {
   }
 }
 
+// What installed apps share with the app (docs/APPS.md › The web side of an app). An installed app's module (served from
+// /static/apps/<id>/) imports these by bare name; the page's import map (nilaya/spa.py) points each name at a chunk of
+// this build that only re-exports the module the app's own code uses, so there is one React, one router, one query
+// cache and one SDK. The build lists the chunks in importmap.json, next to index.html. Not in the dev server: there
+// installed apps aren't loaded (the dev server's page doesn't list them).
+//
+// Each name with what it offers: '*' everything (the SDK's entry points), 'commonjs' every name of a CommonJS package
+// (React and React DOM are whole in the bundle anyway; their internals left out), or a list: React Router's and React
+// Query's page-level API, what the app's own pages use, since anything more would put code that nothing runs into
+// the first download of every page.
+const SHARED: Record<string, '*' | 'commonjs' | readonly string[]> = {
+  react: 'commonjs',
+  'react/jsx-runtime': 'commonjs',
+  'react-dom': 'commonjs',
+  'react-router': ['Link', 'Navigate', 'Outlet', 'Route', 'Routes', 'useLocation', 'useNavigate', 'useParams', 'useSearchParams'],
+  '@tanstack/react-query': [
+    'infiniteQueryOptions',
+    'keepPreviousData',
+    'queryOptions',
+    'useInfiniteQuery',
+    'useMutation',
+    'useQueries',
+    'useQuery',
+    'useQueryClient',
+  ],
+  '@nilaya/sdk': '*',
+  '@nilaya/sdk/ui': '*',
+  '@nilaya/sdk/charts': '*',
+  '@nilaya/sdk/map': '*',
+}
+
+/** Every name a module exports, following `export *` (as Rollup sees it: TypeScript's types are gone). */
+async function exportNames(ctx: Rollup.PluginContext, id: string): Promise<string[]> {
+  const info = await ctx.load({ id })
+  const names = (info.exports ?? []).filter((n) => n !== '*' && n !== 'default')
+  for (const [source, bound] of Object.entries(info.exportedBindings ?? {}))
+    if (bound.includes('*')) names.push(...(await exportNames(ctx, (await ctx.resolve(source, id))!.id)))
+  return [...new Set(names)].sort()
+}
+
+function sharedModules(): Plugin {
+  const PREFIX = '\0nilaya-shared:'
+  const require = createRequire(import.meta.url)
+  const chunks = new Map<string, string>()
+  let base = '/'
+  let main = ''
+  return {
+    name: 'nilaya-shared-modules',
+    apply: 'build',
+    configResolved(config) {
+      base = config.base
+      main = path.resolve(config.root, 'index.html')
+    },
+    // One chunk per name, keeping every export it offers ('strict'). Installed apps load only after the app's own
+    // entry has run (shell/installed.ts), so the modules that entry has stay in its chunks: the first download of a
+    // page is what it was without these chunks.
+    buildStart() {
+      for (const name of Object.keys(SHARED))
+        chunks.set(
+          name,
+          this.emitFile({
+            type: 'chunk',
+            id: PREFIX + name,
+            name: `shared-${name.replace(/^@/, '').replace(/\W+/g, '-')}`,
+            preserveSignature: 'strict',
+            implicitlyLoadedAfterOneOf: [main],
+          }),
+        )
+    },
+    resolveId: (id) => (id.startsWith(PREFIX) ? id : null),
+    async load(id) {
+      if (!id.startsWith(PREFIX)) return null
+      const name = id.slice(PREFIX.length)
+      const offers = SHARED[name]
+      if (offers === 'commonjs') {
+        const names = Object.keys(require(name)).filter((n) => !n.startsWith('__'))
+        return `export { ${names.join(', ')} } from '${name}'\nexport { default } from '${name}'\n`
+      }
+      if (offers !== '*') return `export { ${offers.join(', ')} } from '${name}'\n`
+      // The SDK's names are bound once from its namespace rather than re-exported (`export *`), which Rollup 4 fails
+      // to render for a chunk loaded after the entry. The SDK has no `export let`, so nothing goes stale.
+      const names = await exportNames(this, (await this.resolve(name))!.id)
+      return `import * as m from '${name}'\nexport const { ${names.join(', ')} } = m\n`
+    },
+    generateBundle() {
+      const imports = Object.fromEntries([...chunks].map(([name, ref]) => [name, base + this.getFileName(ref)]))
+      this.emitFile({ type: 'asset', fileName: 'importmap.json', source: `${JSON.stringify({ imports }, null, 2)}\n` })
+    },
+  }
+}
+
 // The overlays (Dialog, Drawer, Menu, Popover: everything on Base UI) have no side effects of their own. Telling
 // Rollup so lets a page that imports only plain primitives from the components/ui barrel, like the public ones
 // (sign-in, shared album, public calendar), skip them and vendor-ui under them.
@@ -52,7 +145,7 @@ const SDK_BARRELS = /\/src\/sdk\/(index|ui|charts|map)\.ts$/
 
 export default defineConfig({
   base: '/static/app/',
-  plugins: [react(), tailwindcss(), spaFallback()],
+  plugins: [react(), tailwindcss(), spaFallback(), sharedModules()],
   resolve: {
     alias: [
       { find: /^@nilaya\/sdk$/, replacement: `${sdk}index.ts` },

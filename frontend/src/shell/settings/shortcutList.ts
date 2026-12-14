@@ -4,7 +4,7 @@
 // caps, a lone "/" or "–" between them is text. Each app's list mirrors the handlers it names; update it when they
 // change (Tasks' comes from its own help table, so it can't drift).
 import type { ShortcutGroup } from '../../sdk/app'
-import { APPS } from '../nav'
+import { menu } from '../nav'
 import { CREATE, SHORTCUTS as APP_SHORTCUTS } from '../registry'
 
 export const SHORTCUTS: ShortcutGroup[] = [
@@ -14,7 +14,9 @@ export const SHORTCUTS: ShortcutGroup[] = [
       ['Ctrl K', 'Search or jump to'],
       ['/', 'Search'],
       ...CREATE.filter((c) => c.key).map((c): [string, string] => [c.key!, c.label]),
-      ...APPS.filter((a) => a.key).map((a): [string, string] => [`g ${a.key}`, `Go to ${a.label}`]),
+      ...menu()
+        .apps.filter((a) => a.key)
+        .map((a): [string, string] => [`g ${a.key}`, `Go to ${a.label}`]),
     ],
   ],
   ...APP_SHORTCUTS,

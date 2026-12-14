@@ -11,6 +11,7 @@ import { checkOwnerAtBoot, claimOwner } from './lib/owner'
 import { signedIn } from './lib/session'
 import { followDisplayPrefs } from './lib/preferences'
 import type { Me } from './lib/types'
+import { loadInstalled } from './shell/installed'
 import { RouteError } from './shell/RouteError'
 import { buildRoutes } from './shell/routes'
 import './styles/tailwind.css'
@@ -61,22 +62,26 @@ queryClient.getQueryCache().subscribe((e) => {
   if (id && claimOwner(id)) queryClient.resetQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
 })
 
-// The routes come from the apps that are on (shell/routes.tsx).
+// The routes come from the apps that are on (shell/routes.tsx). Signed in, installed apps' modules load first
+// (shell/installed.ts; with none, nothing waits): their routes, menu entries and the rest are then the registry's like
+// a built-in app's. A promise, not a top-level await: their modules import this entry's chunks.
 const authed = signedIn()
 
-const router = createBrowserRouter([
-  {
-    errorElement: <RouteError />,
-    hydrateFallbackElement: <div className="app-loading" aria-busy="true" />,
-    children: buildRoutes(queryClient, authed),
-  },
-])
+;(authed ? loadInstalled() : Promise.resolve()).then(() => {
+  const router = createBrowserRouter([
+    {
+      errorElement: <RouteError />,
+      hydrateFallbackElement: <div className="app-loading" aria-busy="true" />,
+      children: buildRoutes(queryClient, authed),
+    },
+  ])
 
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-      <Toaster />
-    </QueryClientProvider>
-  </StrictMode>,
-)
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+        <Toaster />
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+})

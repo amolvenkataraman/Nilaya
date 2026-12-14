@@ -127,6 +127,20 @@ class InstallTests(TransactionTestCase):
         self.assertEqual(self.tables(), [])
 
 
+class CopyTests(SimpleTestCase):
+    def test_build_folders_stay_behind(self):
+        tmp = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        source, target = tmp / "src", tmp / "dst"
+        for folder in ("web/node_modules/react", ".git", "web/src/__pycache__"):
+            (source / folder).mkdir(parents=True)
+            (source / folder / "x").write_text("x")
+        (source / "web" / "node_modules" / ".bin").symlink_to(source / "web")  # npm's links don't stop the install
+        (source / "web" / "index.js").write_text("export default {}")
+        installer._copy(source, target)
+        self.assertEqual(sorted(p.relative_to(target).as_posix() for p in target.rglob("*") if p.is_file()),
+                         ["web/index.js"])
+
+
 class ZipTests(SimpleTestCase):
     def setUp(self):
         self.data = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -158,7 +172,7 @@ class ZipTests(SimpleTestCase):
 
 
 class ManifestTests(SimpleTestCase):
-    """What an installed app's manifest may name, and its [web] module."""
+    """What an installed app's manifest may name, and its [web] module and style."""
 
     def setUp(self):
         self.folder = Path(self.enterContext(tempfile.TemporaryDirectory())) / "bookmarks"
@@ -181,17 +195,20 @@ class ManifestTests(SimpleTestCase):
             with self.subTest(replace), self.assertRaisesMessage(loader.ManifestError, message):
                 self.read(find, replace)
 
-    def test_web_module(self):
-        module = '[web]\nmodule = "web/index.js"'
-        with self.assertRaisesMessage(loader.ManifestError, "there's no such file"):
-            self.read("[web]", module)
-        (self.folder / "web" / "index.js").write_text("export default {}\n")
-        self.assertEqual(self.read("[web]", module)["module"], "web/index.js")
-        for bad in ("../index.js", "web/../app.py", "/web/index.js", "index.js", "web/index.css"):
-            with self.subTest(bad), self.assertRaisesMessage(loader.ManifestError, "a .js file in its web/ folder"):
-                self.read("[web]", f'[web]\nmodule = "{bad}"')
-        with self.assertRaisesMessage(loader.ManifestError, "[web] module is for installed apps"):
-            self.read("[web]", module, installed=False)
+    def test_web_module_and_style(self):
+        spec = self.read()
+        self.assertEqual((spec["module"], spec["style"]), ("web/index.js", "web/index.css"))
+        for key, kind in (("module", ".js"), ("style", ".css")):
+            line = f'{key} = "web/index{kind}"'
+            for bad in (f"../index{kind}", "web/../app.py", f"/web/index{kind}", f"index{kind}", "web/README.md"):
+                with self.subTest(bad), self.assertRaisesMessage(loader.ManifestError, f"a {kind} file in its web/ folder"):
+                    self.read(line, f'{key} = "{bad}"')
+            with self.subTest(key), self.assertRaisesMessage(loader.ManifestError, "there's no such file"):
+                self.read(line, f'{key} = "web/gone{kind}"')
+        with self.assertRaisesMessage(loader.ManifestError, "[web] style needs a module"):
+            self.read('module = "web/index.js"', "")
+        with self.assertRaisesMessage(loader.ManifestError, "[web] module and style are for installed apps"):
+            self.read(installed=False)
 
     def test_an_installed_app_with_a_built_in_id_is_ignored(self):
         data = self.folder.parent / "data"

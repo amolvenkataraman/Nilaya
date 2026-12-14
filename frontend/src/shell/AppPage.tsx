@@ -10,7 +10,7 @@ import { Icon } from '../components/Icon'
 import { Avatar, Menu, MenuItem, MenuLabel, MenuSeparator, useIsPhone } from '../components/ui'
 import { AppIdContext } from './appId'
 import { NotificationBell } from './NotificationBell'
-import { APPS, GROUPS, STAFF_APPS, type AppDef } from './nav'
+import { type AppDef, menu, STAFF_APPS } from './nav'
 import { logout, useGlobals, usePageTitle } from './globals'
 import { useMe } from '../lib/account'
 import { Boundary, NetworkBanner } from '../components/resilience'
@@ -54,7 +54,8 @@ export function AppLogo({ app, size = 1.5 }: { app: AppDef; size?: number }) {
 
 export function AppPage({ title, pageTitle, toolbar, sidebar, sidebarWidth, fullHeight, children }: AppPageProps) {
   const appId = useContext(AppIdContext)
-  const app = APPS.find((a) => a.id === appId) ?? APPS[0]
+  const { apps } = menu()
+  const app = apps.find((a) => a.id === appId) ?? apps[0]
   usePageTitle(pageTitle ?? app.label)
   useAppFavicon(app)
   const phone = useIsPhone()
@@ -174,6 +175,7 @@ const LAUNCHER_APP =
 function GlobalItems() {
   const { openPalette } = useGlobals()
   const me = useMe().data
+  const { apps: all, groups } = menu()
   const { pref } = useTheme()
   const navigate = useNavigate()
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
@@ -221,8 +223,8 @@ function GlobalItems() {
       >
         {(close) => (
           <div className="grid max-h-[calc(100vh-5rem)] gap-1 overflow-y-auto px-1.5 pt-1 pb-1.5">
-            {GROUPS.map((g) => {
-              const apps = [...APPS, ...(me?.is_staff ? STAFF_APPS : [])].filter((a) => (a.group ?? '') === g)
+            {groups.map((g) => {
+              const apps = [...all, ...(me?.is_staff ? STAFF_APPS : [])].filter((a) => (a.group ?? '') === g)
               return (
                 // biome-ignore lint/a11y/useSemanticElements: a labelled group of links, not form controls (fieldset)
                 <div

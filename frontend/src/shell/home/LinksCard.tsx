@@ -4,7 +4,7 @@ import { Link } from 'react-router'
 import { AppLogo } from '../AppPage'
 import { DashCard } from '../../components/DashCard'
 import { useGlobals } from '../globals'
-import { APPS } from '../nav'
+import { menu } from '../nav'
 import { LINKS } from '../registry'
 
 export default function LinksCard() {
@@ -15,7 +15,7 @@ export default function LinksCard() {
     <DashCard title="Quick links" icon="zap" titleId="links-h">
       <div className="grid grid-cols-[repeat(auto-fill,minmax(11rem,1fr))] gap-0.5 p-1.5 max-md:grid-cols-2">
         {LINKS.map((l) => {
-          const app = APPS.find((a) => a.id === l.app)
+          const app = menu().apps.find((a) => a.id === l.app)
           const inner = (
             <>
               {app && <AppLogo app={app} size={2} />}

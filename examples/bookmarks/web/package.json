@@ -1,0 +1,12 @@
+{
+  "name": "nilaya-app-bookmarks",
+  "private": true,
+  "license": "MIT",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Bookmarks' web half: built into index.js and index.css, which Nilaya serves at /static/apps/bookmarks/.",
+  "scripts": {
+    "build": "node ../../../frontend/node_modules/vite/bin/vite.js build",
+    "check": "node ../../../frontend/node_modules/typescript/bin/tsc -p ."
+  }
+}

@@ -1,8 +1,8 @@
 // Which apps, cross-app integrations and shared services are on (their manifests, server/apps/<id>/app.toml and
 // nilaya/platform.toml; switched in nilaya.toml with `manage.py app`; docs/APPS.md).
 // The server (nilaya/spa.py) writes what's on into index.html as a JSON block, <script type="application/json"
-// id="nilaya-apps">: each app that's on with its name, page routes and menu entry, then the integrations and shared
-// services that are on. JSON is data, not a script, so the strict CSP stays as it is. Routes, navigation and
+// id="nilaya-apps">: each app that's on with its name, page routes and menu entry (an installed app also with its
+// module's URL), then the integrations and shared services that are on. JSON is data, not a script, so the strict CSP stays as it is. Routes, navigation and
 // cross-app features are decided once from it, before any request. No block (the Vite dev server's own index.html):
 // everything in the manifests (app-manifest.json, written by `make api-types`) is on.
 //
@@ -55,6 +55,9 @@ export interface AppEntry {
   routes: string[]
   nav?: NavEntry | null
   core?: boolean
+  /** An installed app's built ES module and stylesheet (/static/apps/<id>/…), loaded by the shell (shell/installed.ts). */
+  module?: string
+  style?: string
 }
 export interface PageApps {
   apps: AppEntry[]
@@ -78,10 +81,20 @@ export function readApps(doc: Document | undefined = typeof document === 'undefi
 const PAGE = readApps()
 /** The ids that are on: apps, integrations and shared services. */
 export const onIds = (page: PageApps): ReadonlySet<string> => new Set([...page.apps.map((a) => a.id), ...page.integrations, ...page.shared])
-const ON = onIds(PAGE)
+const ON = new Set(onIds(PAGE))
+const SORTED = [...PAGE.apps].sort((a, b) => (a.nav?.order ?? 1000) - (b.nav?.order ?? 1000))
 
-/** The apps and platform parts that are on, in menu order (their manifests' nav order). Fixed for the page's life. */
-export const APPS_ON: readonly AppEntry[] = [...PAGE.apps].sort((a, b) => (a.nav?.order ?? 1000) - (b.nav?.order ?? 1000))
+/** The apps and platform parts that are on, in menu order (their manifests' nav order). Fixed for the page's life
+ *  once the shell has loaded the installed apps' modules (dropApp). */
+export const APPS_ON: readonly AppEntry[] = SORTED
+
+/** An installed app whose module didn't load is off for this page, with its integrations (shell/installed.ts, before
+ *  anything renders from APPS_ON). */
+export function dropApp(id: string) {
+  const i = SORTED.findIndex((a) => a.id === id)
+  if (i >= 0) SORTED.splice(i, 1)
+  for (const on of [...ON]) if (on === id || on.startsWith(`${id}.`)) ON.delete(on)
+}
 
 /** Whether an app or integration is on. Fixed for the page's life: a server restart applies a change. */
 export function enabled(id: SwitchId, on: ReadonlySet<string> = ON): boolean {

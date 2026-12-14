@@ -10,7 +10,8 @@
 - Apps installed with `manage.py app install` (nilaya/installer.py) are <data>/apps/<id>/, outside the checkout,
   imported as nilaya_apps.<id> (mount()). They come in through the same door, with three more checks: their files
   match the checksums apps.lock recorded when they were installed (tampered()), every Python path in their
-  manifest is inside nilaya_apps.<id>, and a [web] module, if they have one, is a file in their web/ folder.
+  manifest is inside nilaya_apps.<id>, and a [web] module and style, if they have them, are files in their web/
+  folder.
 
 load() reads them with tomllib, checks each manifest (its keys and their types, id = folder name, not a platform
 name, the platform's version in its `nilaya` range, integrations named <id>.<something>), orders the apps by
@@ -53,7 +54,7 @@ STR, LIST, TABLE = "str", "[str]", "{str}"
 SERVER = {"package": STR, "register": STR, "django": LIST, "api": TABLE, "urls": TABLE, "local_files": TABLE,
           "nginx": LIST, "tasks": LIST, "beat": LIST, "scopes": TABLE, "feeds": LIST}
 NAV = {"label": STR, "icon": STR, "group": STR, "key": STR, "hue": STR, "order": "int"}
-WEB = {"routes": LIST, "nav": NAV, "module": STR}  # module: an installed app's built ES module, web/...
+WEB = {"routes": LIST, "nav": NAV, "module": STR, "style": STR}  # module, style: an installed app's web/ files
 INTEGRATION = {"name": STR, "requires": LIST, "api": TABLE, "urls": TABLE, "tasks": LIST, "beat": LIST}
 APP = {"id": STR, "name": STR, "version": STR, "nilaya": STR, "requires": LIST, "enhances": LIST, "federates": LIST,
        "server": SERVER, "web": WEB, "integrations": {}}
@@ -236,8 +237,9 @@ def read_app(path, platform, installed=False):
                  federates=data.get("federates", []))
     if installed:
         _installed(spec, data, Path(path).parent)
-    elif "module" in spec:
-        raise ManifestError("[web] module is for installed apps: a built-in app's pages are part of frontend/")
+    elif "module" in spec or "style" in spec:
+        raise ManifestError("[web] module and style are for installed apps: a built-in app's pages are part of "
+                            "frontend/")
     spec.setdefault("django", [server["package"].rpartition(".")[2]])
     if app_id in spec["requires"]:
         raise ManifestError("requires itself")
@@ -265,7 +267,7 @@ def _inside(spec, package, where):
 def _installed(spec, data, folder):
     """What an installed app's manifest must also hold to: its package is nilaya_apps.<id>, everything it names is
     in there, no Django labels or beat entries of its own (3.0: the beat schedule is settings.py's), and its [web]
-    module a file in its web/ folder (served at /static/apps/<id>/)."""
+    module (and style) files in its web/ folder (served at /static/apps/<id>/)."""
     package = f"{PACKAGE}.{spec['id']}"
     if spec["package"] != package:
         raise ManifestError(f"package = {spec['package']!r}: an installed app's package is {package!r}")
@@ -274,14 +276,18 @@ def _installed(spec, data, folder):
                      ("beat", "installed apps can't add beat entries yet (the schedule is in settings.py)")):
         if key in data["server"]:
             raise ManifestError(f"[server] {key}: {why}")
-    module = spec.get("module")
-    if module is not None:
-        parts = Path(module).parts
-        if (module.startswith("/") or "\\" in module or ".." in parts or len(parts) < 2 or parts[0] != "web"
-                or not module.endswith((".js", ".mjs"))):
-            raise ManifestError(f"[web] module = {module!r}: a .js file in its web/ folder, like \"web/index.js\"")
-        if not (folder / module).is_file():
-            raise ManifestError(f"[web] module = {module!r}: there's no such file")
+    for key, kind, suffixes in (("module", ".js", (".js", ".mjs")), ("style", ".css", (".css",))):
+        name = spec.get(key)
+        if name is None:
+            continue
+        parts = Path(name).parts
+        if (name.startswith("/") or "\\" in name or ".." in parts or len(parts) < 2 or parts[0] != "web"
+                or not name.endswith(suffixes)):
+            raise ManifestError(f"[web] {key} = {name!r}: a {kind} file in its web/ folder, like \"web/index{kind}\"")
+        if not (folder / name).is_file():
+            raise ManifestError(f"[web] {key} = {name!r}: there's no such file")
+    if "style" in spec and "module" not in spec:
+        raise ManifestError("[web] style needs a module: the shell loads the stylesheet with the app's module")
     spec["installed"], spec["folder"] = True, str(folder)
 
 

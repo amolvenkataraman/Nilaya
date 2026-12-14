@@ -8,7 +8,7 @@ import { useLayer } from '../components/layers'
 import { cn } from '../lib/cn'
 import { cycleTheme } from '../lib/theme'
 import type { PaletteEntry } from '../sdk/app'
-import { NAV } from './nav'
+import { menu } from './nav'
 import { CREATE, PALETTE_ACTIONS, SEARCHES } from './registry'
 
 interface Item {
@@ -54,7 +54,7 @@ export function CommandPalette({ open, onClose, onCreate }: { open: boolean; onC
       onClose()
       navigate(to)
     }
-    const pages: Item[] = NAV.map((n) => ({
+    const pages: Item[] = menu().keys.map((n) => ({
       id: 'p' + n.to,
       group: 'Pages',
       label: n.label,

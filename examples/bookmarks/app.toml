@@ -18,5 +18,6 @@ scopes = { bookmarks = "Bookmarks" }             # API keys: bookmarks:read, boo
 
 [web]
 routes = ["bookmarks"]
-nav = { label = "Bookmarks", icon = "bookmark", group = "Media", key = "k", hue = "#4f46e5", order = 75 }
-# module = "web/index.js"                        # its page, Home card and the rest: not built yet (web/README.md)
+nav = { label = "Bookmarks", icon = "link", group = "Media", key = "k", hue = "#4f46e5", order = 75 }
+module = "web/index.js"                          # its page, Home card, palette entries and settings (web/README.md)
+style = "web/index.css"                          # its own styles, loaded with the module

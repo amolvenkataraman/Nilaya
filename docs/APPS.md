@@ -139,7 +139,8 @@ requires = ["calendar", "photos"] # this app first; the platform's parts needn't
 `[server]` may also have `django` (its Django app labels, or `label.Model` for one model, when they aren't just the
 package's last part), `urls` and `local_files` (Django path to dotted view, outside the API) and `nginx` (regexes of
 the paths nginx serves for it without Django). An integration may have `api`, `urls`, `tasks` and `beat`, mounted
-or run only while it's on.
+or run only while it's on. An installed app's `[web]` also names its built code, `module` (and optionally `style`,
+its stylesheet): see [The web side of an app](#the-web-side-of-an-app).
 
 `nilaya/platform.toml` describes the platform with the same keys: its `version`, the core (`[core]`), the parts
 that are always on (`[parts.home]`, `[parts.notifications]`), the shared services (`[shared.placewise]`, with
@@ -200,6 +201,80 @@ An app imports only its own folder, `@nilaya/sdk` (`/ui`, `/charts`, `/map`) and
 (`frontend/src/layering.test.ts` checks it). It uses another app's pieces through that app's `exports`:
 `useExport('tasks', 'TaskDrawer')` returns the drawer, or **undefined while Tasks is off**, so the feature just isn't
 there. What each built-in app exports is a typed contract, `AppExports` in `frontend/src/sdk/exports.ts`.
+
+### Installed apps' web code
+
+A built-in app is part of the bundle (`frontend/src/apps/builtin.ts`). An installed app isn't: it ships its web half
+already built, as one ES module (and optionally one stylesheet) in its `web/` folder, named in its manifest:
+
+```toml
+[web]
+routes = ["bookmarks"]
+nav = { label = "Bookmarks", icon = "link", group = "Media", key = "k", hue = "#4f46e5", order = 75 }
+module = "web/index.js"           # its defineApp({ ... }) as the default export
+style = "web/index.css"           # optional; needs module
+```
+
+The loader checks both are files in `web/` (`.js`/`.mjs`, `.css`); a built-in app can't have them. Nilaya serves the
+folder at `/static/apps/<id>/` (above), and `nilaya/spa.py` adds each URL to the app's entry in the page's list of
+what's on. Signed in, the shell (`frontend/src/shell/installed.ts`, from `main.tsx`) imports the module of each
+installed app that's on, and its stylesheet, **before it builds the router**, checks the default export (an object
+whose `id` is the app's, its lists arrays, its routes signed-in pages under the manifest's `routes`) and hands it to
+the registry (`addApps`). From then on it's like a built-in app: menu entry, routes, palette actions and search, Home
+cards, Settings sections, create entries, shortcuts. Signed out, nothing is loaded: an installed app has no public
+pages.
+
+**A module that doesn't load doesn't break the shell.** A missing file, an error while it runs, an import the page
+doesn't offer, a stylesheet that doesn't load, or a default export that isn't the app's definition: that app is left
+out of this page (no menu entry, no routes, nothing in the palette, `enabled('<id>')` false) with a console error
+naming it, and everything else works. Fix it and reload.
+
+**Shared modules.** The module imports React and the SDK by bare name, as a built-in app does, and gets **the page's
+own copies**: one React, one router, one query cache, one SDK, so its pages render inside the shell's tree and its
+queries share the cache. The production build (`frontend/vite.config.ts`, `sharedModules`) emits one small chunk per
+shared name that re-exports it, and writes `importmap.json` next to `index.html`; `nilaya/spa.py` puts that map into
+the page as `<script type="importmap">`, first in `<head>`, only when someone is signed in and an installed app with a
+module is on. The names, and what each offers:
+
+| Import | Offers |
+|---|---|
+| `react`, `react/jsx-runtime`, `react-dom` | everything |
+| `react-router` | `Link`, `Navigate`, `Outlet`, `Route`, `Routes`, `useLocation`, `useNavigate`, `useParams`, `useSearchParams` |
+| `@tanstack/react-query` | `infiniteQueryOptions`, `keepPreviousData`, `queryOptions`, `useInfiniteQuery`, `useMutation`, `useQueries`, `useQuery`, `useQueryClient` |
+| `@nilaya/sdk`, `/ui`, `/charts`, `/map` | everything |
+
+Anything else (another npm package) the app bundles into its own module. The router's and React Query's lists are
+the page-level API the built-in apps use: offering all of either would put code nobody runs into every page's first
+download. The chunks only re-export modules the page already has, so a page without installed apps downloads what
+it did before (the entry's files are the same; the sign-in page gets one 0.1 KB file more).
+
+**Content-Security-Policy.** Scripts stay same-origin only, with no `'unsafe-inline'`. An import map is an inline
+script, so when the page has one, `spa.py` adds exactly its sha256 to `script-src`
+(`script-src 'self' 'sha256-…'`); every other directive stays as it is. The map is the build's file, written
+compactly with `<` escaped, and hashed byte for byte as sent (`nilaya/tests/test_nilaya.py`, `ImportMapTests`).
+
+**Styling.** The shell's stylesheet is Tailwind, generated from `frontend/src`: a utility class that only an installed
+app uses isn't in it. So an installed app styles itself with:
+
+- the SDK's components (`@nilaya/sdk/ui`: AppPage, PageHead, QueryView, ItemRow, Dialog, Field, Input, Button,
+  Switch, SettingsSection, DashCard, …) and its class helpers (`pageClass`, `cardClass`, `chipClass`,
+  `buttonClass`, `sideItemClass`, `SIDE_*`), whose classes the shell's own pages use, so they're always there;
+- for anything else, its own stylesheet (`[web] style`), using only the theme's variables (`--app-fg`, `--app-muted`,
+  `--app-surface`, `--app-border`, `--app-accent`, `--app-radius-sm`, …: `frontend/src/styles/theme.css`) so light
+  and dark follow Nilaya's, with every class prefixed by the app's id (`.bookmarks-title`) and nothing that styles the
+  shell's elements.
+
+A Tailwind class in an installed app's code may happen to work (a built-in page uses it) but isn't guaranteed to.
+
+**Dev server.** The Vite dev server's page has no list of what's on and no import map, so **installed apps aren't
+loaded there** (everything built-in is on). Try an installed app against a production build (`npm run build`, or
+frontend/build.sh) served by Django: the Django dev server serves the app's `web/` folder straight from
+`<data>/apps/<id>/web/`, no collectstatic needed. A build from before 3.0's import map has no `importmap.json`:
+the page then has no map, and an installed app's module fails to load (and is left out, as above).
+
+**Building one.** [examples/bookmarks/web/](../examples/bookmarks/web/README.md) is the worked example (MIT): its
+own small package, TypeScript, Vite in library mode, the shared names external, types from Nilaya's
+`frontend/src/sdk`. It's also the first chapter of the app guide: how to build, install and remove it.
 
 ## register(ctx): what an app plugs in
 
@@ -343,5 +418,6 @@ The same as a built-in app (manifest, `register(ctx)`, Django app, migrations), 
   the loader checks the file is there). Nilaya serves the `web/` folder at `/static/apps/<id>/`: the dev server
   from the app's folder, a production server after `manage.py collectstatic` (which copies it to
   `<static>/apps/<id>/`; deploy/nginx.conf serves `/static/apps/` without long caching, since the names aren't
-  hashed). The React app doesn't load installed apps' modules yet (that's the web shell's next step), and
-  `frontend/src/lib/app-manifest.json` lists only the built-in apps: installed ones differ from server to server.
+  hashed). The shell loads that module when someone signs in (see
+  [Installed apps' web code](#installed-apps-web-code)). `frontend/src/lib/app-manifest.json` lists only the
+  built-in apps: installed ones differ from server to server.

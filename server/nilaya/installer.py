@@ -66,10 +66,13 @@ def _unzip(archive, into):
     return Path(into) / tops.pop()
 
 
+SKIPPED = {"__pycache__", "node_modules", ".git"}  # caches and build tools: never installed, and so never served
+
+
 def _copy(source, target):
-    """An app's folder copied, without what Python caches (__pycache__); links and special files are refused."""
+    """An app's folder copied, without SKIPPED folders; links and special files are refused."""
     for root, dirs, files in os.walk(source):
-        dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+        dirs[:] = sorted(d for d in dirs if d not in SKIPPED)
         here = Path(root)
         for name in [*dirs, *files]:
             mode = (here / name).lstat().st_mode

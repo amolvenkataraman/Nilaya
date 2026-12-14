@@ -26,6 +26,8 @@ flowchart LR
 - **One React app at `/`** (`frontend/`): a shell (`src/shell/`: menu, palette, Home, notifications, settings) and
   the apps' web code (`src/apps/<id>/`, each with a `defineApp`), built only on the API. nginx serves its hashed
   bundles and checks signed `secure_link` URLs for photos and private files, so image bytes never pass through Python.
+  An installed app ships a prebuilt module that the shell loads at run time; an import map (allowed by its hash in
+  the CSP) hands it the shell's own React, router, query client and `@nilaya/sdk`.
 - **Django** under Daphne serves the API, sign-in, ICS feeds and admin.
 - **placewise**, a local service started with the platform (`deploy/nilaya.sh`, `127.0.0.1:8770`), names photos'
   places and answers place search offline from data packs on the server. The packs are chosen per server, so a small

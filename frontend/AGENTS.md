@@ -9,8 +9,8 @@ Rules for people and coding agents changing `frontend/`. [README.md](README.md) 
 | `src/main.tsx` | The React Query client, boot (theme, cache, stale-build reload), the router |
 | `src/apps/<id>/` | One folder per app. `app.ts` is what it adds to the shell (`defineApp`: routes, palette, Home cards, create entries, shortcuts, reminders, feeds, exports; docs/APPS.md); `api.ts` (or `queries.ts`) its types, queries and mutations. It imports only its own folder, `@nilaya/sdk*` and npm packages (`src/layering.test.ts`) |
 | `src/apps/builtin.ts` | The apps built into the bundle |
-| `src/shell/` | The platform's own: `AppPage` (every page's chrome), `Shell` (palette, create dialogs, hotkeys), `registry.ts` (what the apps that are on add), `routes.tsx`, `nav.ts`, `parts.ts` (Home and Notifications as registry parts), and the pages `home/`, `notifications/`, `settings/`, `users/`, `auth/` |
-| `src/sdk/` | `@nilaya/sdk` (tsconfig + vite aliases): `index.ts` (defineApp, useExport and the lib pieces), `ui.ts` (AppPage and the UI kit), `charts.ts`, `map.ts`. Only re-exports: each piece has one home in lib/, components/ or shell/AppPage |
+| `src/shell/` | The platform's own: `AppPage` (every page's chrome), `Shell` (palette, create dialogs, hotkeys), `registry.ts` (what the apps that are on add), `installed.ts` (loads installed apps' modules before the router is built), `routes.tsx`, `nav.ts` (`menu()`: built once the installed apps are in), `parts.ts` (Home and Notifications as registry parts), and the pages `home/`, `notifications/`, `settings/`, `users/`, `auth/` |
+| `src/sdk/` | `@nilaya/sdk` (tsconfig + vite aliases): `index.ts` (defineApp, useExport and the lib pieces), `ui.ts` (AppPage and the UI kit), `charts.ts`, `map.ts`. Only re-exports: each piece has one home in lib/, components/ or shell/AppPage. It's also what installed apps import at run time (the build's shared chunks and `importmap.json`, `sharedModules` in vite.config.ts), so removing or renaming an export breaks them: `example.test.ts` builds examples/bookmarks/web against it |
 | `src/styles/theme.css` | **The design tokens** (`--app-*` colours, radii, fonts, light + dark). The phone apps generate theirs from this file (`mobile/tools/gen_tokens.py`): keep its three token blocks and their selectors |
 | `src/styles/tailwind.css` | Tailwind wired to those tokens. Only the design system's values exist (see below) |
 | `src/styles/base.css` | Shadow/scrim/easing tokens, element resets (in `@layer base`) and the shared keyframes. No component CSS |
@@ -94,3 +94,5 @@ npm run api:types # regenerate src/lib/api-schema.d.ts from api-schema.json (see
 - Tests cover pure logic only, and only cases nothing else covers.
 - For visual changes, compare screenshots before and after (`localdev/screens.py`, light/dark × desktop/phone).
 - Watch the bundle: libraries go to `vendor-*` chunks (vite.config.ts), and a new dependency needs a reason.
+- After changing the SDK or examples/bookmarks/web/src, rebuild the example (`npm run build` in examples/bookmarks/web)
+  and commit its index.js and index.css: `src/sdk/example.test.ts` fails while they're stale.

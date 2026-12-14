@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { BUILTIN } from '../apps/builtin'
 import manifest from '../lib/app-manifest.json'
 import { APPS, CREATE, HOME_CARDS, ROUTES } from './registry'
-import { APPS as NAV_APPS } from './nav'
+import { menu } from './nav'
 import { PARTS } from './parts'
 
 const apps = manifest.apps as Record<string, { routes: string[]; nav: { order: number; label: string } | null }>
@@ -15,7 +15,7 @@ describe('the registry', () => {
   it('lists the apps in menu order (everything is on in tests)', () => {
     const byOrder = Object.entries(apps).sort(([, a], [, b]) => (a.nav?.order ?? 1000) - (b.nav?.order ?? 1000))
     expect(APPS.map((d) => d.id)).toEqual(byOrder.map(([id]) => id))
-    expect(NAV_APPS.map((a) => a.id)).toEqual([...byOrder.filter(([, a]) => a.nav).map(([id]) => id), 'settings'])
+    expect(menu().apps.map((a) => a.id)).toEqual([...byOrder.filter(([, a]) => a.nav).map(([id]) => id), 'settings'])
   })
 
   it("routes each app only under its manifest's paths (what nilaya/spa.py serves and 404s)", () => {
