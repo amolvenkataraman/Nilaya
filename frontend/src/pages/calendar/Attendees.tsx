@@ -5,7 +5,8 @@ import { Icon } from '../../components/Icon'
 import { Button, fieldClass, useDebounced } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import type { Attendee } from '../../lib/types'
-import { useAttendeeMutations, useContactSearch } from './api'
+import { usePeopleSearch } from '../contacts/api'
+import { useAttendeeMutations } from './api'
 import { pillSm } from './chips'
 import { WITH } from './layers'
 
@@ -33,7 +34,7 @@ export function Attendees({
 }) {
   const [text, setText] = useState('')
   const q = useDebounced(text.trim(), 250)
-  const people = useContactSearch(WITH.contacts ? q : '')
+  const people = usePeopleSearch(WITH.contacts ? q : '')
   const { add, rsvp, remove } = useAttendeeMutations()
   const pick = (a: AttendeeDraft) => {
     setText('')

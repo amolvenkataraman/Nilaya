@@ -49,7 +49,7 @@ Tick items off as they land. Phase letters follow the 3.0 plan.
     SharedAlbum)
   - [ ] one element-size hook (charts/Frame useSize); SharedAlbum reuses PhotoStream's tile.
   - [x] one colour palette in lib/colour.ts (calendar, tasks, habits) and ColourPicker everywhere.
-  - [ ] calendar's contact search uses the contacts hook (one cache).
+  - [x] calendar's contact search uses the contacts hook (one cache: contacts' usePeopleSearch).
   - [x] lib/format.ts for durations (calendar Insights and dashboard WeekCard disagree: "45 min" vs "0.8 h"),
     sizes (fmtFileSize for bytes), video lengths; lib/dates dayLabel (past) and dayHeading (upcoming). Relative
     times stay in lib/dates (relTime; the bell's compact `ago`).

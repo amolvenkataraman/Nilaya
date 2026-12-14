@@ -36,7 +36,6 @@ export const ck = {
   availability: (username: string, day: string) => ['calendar', 'availability', username, day] as const,
   icons: ['calendar', 'icons'] as const,
   user: (username: string) => ['users', username] as const,
-  contactSearch: (q: string) => ['contacts', 'search', q] as const,
   /** The Places app's "every place" list (pages/places/api.ts useAllPlaces): one cached copy for both. */
   places: ['places', 'list', 'all'] as const,
 }
@@ -147,15 +146,6 @@ export const usePlaces = (enabled: boolean) =>
     queryFn: ({ signal }) => get<PlaceOption[]>('places/', undefined, signal),
     staleTime: 5 * 60_000,
     enabled,
-  })
-
-export type ContactHit = Pick<Schemas['ContactBrief'], 'id' | 'name' | 'email'>
-export const useContactSearch = (q: string) =>
-  useQuery({
-    queryKey: ck.contactSearch(q),
-    queryFn: ({ signal }) => get<{ items: ContactHit[] }>('contacts/', { q, sort: 'name', limit: 8 }, signal),
-    enabled: q.length >= 2,
-    staleTime: 60_000,
   })
 
 // ---------------------------------------------------------------- events

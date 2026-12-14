@@ -49,7 +49,6 @@ export const AVATAR_MAX = 2_000_000
 
 export const contactKeys = {
   all: ['contacts'] as const,
-  /** The calendar's attendee search uses the same shape, so a name search is cached once for both. */
   list: (params: Record<string, unknown>) => ['contacts', 'list', params] as const,
   person: (id: string) => ['contacts', 'person', id] as const,
   duplicates: ['contacts', 'duplicates'] as const,
@@ -75,12 +74,12 @@ export const exportHref = (format: 'vcf' | 'csv', ids?: string[]) =>
 
 export const usePeople = (params: { q?: string; filter?: Filter; tag?: string; group?: string; sort?: string }) =>
   useQuery({
-    // `limit` is part of the key so the calendar's 8-result attendee search never fills this list.
+    // `limit` is part of the key so usePeopleSearch's 8 results never fill this list.
     queryKey: contactKeys.list({ ...params, limit: 500 }),
     queryFn: ({ signal }) => get<{ items: ContactBrief[]; total: number }>('contacts/', { ...params, limit: 500 }, signal),
     placeholderData: keepPreviousData,
   })
-/** Small name search (relationship picker); same key and size as the calendar's attendee search. */
+/** Small name search, the one every app uses (relationships, calendar attendees, photo people). */
 export const usePeopleSearch = (q: string) =>
   useQuery({
     queryKey: contactKeys.list({ q, filter: undefined, tag: undefined, sort: 'name' }),
