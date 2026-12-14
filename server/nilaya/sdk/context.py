@@ -11,6 +11,9 @@ register of every app that's on, in load order, with a Context that records what
     ctx.service(name, obj)            what other apps may call: services.get(name) (nilaya/sdk/services.py). name is
                                       the app's id, or one of its integrations ("calendar.tasks")
     ctx.on(signal, receiver, sender)  a receiver (nilaya.sdk.signals, or Django's model signals for its own models)
+    ctx.on(..., always=True)          one that keeps the app's own rows right when other apps' rows change (a
+                                      place deleted, contacts merged): connected while the app is installed, even
+                                      switched off, since its tables are still there and would point at nothing
     ctx.guide(intro)                  the intro of its API guide, /api/v3/<app>/guide.md (nilaya/api_guides.py)
     ctx.when(integration, module)     module's register(ctx) runs too, only while that integration (one of the app's
                                       own) is on: code that needs the other app lives there, and only there may
@@ -19,7 +22,8 @@ register of every app that's on, in load order, with a Context that records what
 Each register writes into its own record, kept only when it returns: one that raises (or records something another
 app already has) is logged and its app is skipped like an app with a broken manifest (registry.skip: off, the reason
 in registry.SKIPPED and `manage.py app list`), with the apps and integrations that need it. What the apps that are
-on offer is HOOKS, which the platform reads; an app that is off registers nothing, so its receivers aren't connected.
+on offer is HOOKS, which the platform reads. An app that is off offers nothing: its register runs only so that its
+always=True receivers are kept (HOOKS.kept), and everything else it records is dropped.
 """
 
 import logging
@@ -38,6 +42,8 @@ class Hooks:
     services: dict = field(default_factory=dict)  # app id or integration -> what it offers
     guides: dict = field(default_factory=dict)  # app id -> its API guide's intro
     receivers: list = field(default_factory=list)  # (app, signal, receiver, sender)
+    always: list = field(default_factory=list)  # the receivers above registered with always=True
+    kept: list = field(default_factory=list)  # always=True receivers of installed apps that are off
     when: list = field(default_factory=list)  # (app, integration, module): every one asked for, on or not
 
     def merge(self, other, app):
@@ -49,6 +55,7 @@ class Hooks:
         for kind in ("feeds", "jobs", "services", "guides"):
             getattr(self, kind).update(getattr(other, kind))
         self.receivers += other.receivers
+        self.always += other.always
         self.when += other.when
 
 
@@ -77,8 +84,12 @@ class Context:
             raise ValueError(f"{self.app}: a service is named after the app or one of its integrations, not {name!r}")
         self._hooks.services[name] = obj
 
-    def on(self, signal, receiver, sender=None):
+    def on(self, signal, receiver, sender=None, *, always=False):
         self._hooks.receivers.append((self.app, signal, receiver, sender))
+        if always:
+            if self.integration:
+                raise ValueError(f"{self.app}: always=True receivers belong in the app's own register, not {self.integration}'s")
+            self._hooks.always.append((self.app, signal, receiver, sender))
 
     def guide(self, intro):
         self._hooks.guides[self.app] = intro
@@ -126,6 +137,17 @@ def collect(switches):
         except Failed as f:
             failed[f.app] = f.reason
             continue
+        for app, spec in registry.APPS.items():  # installed but off: only the receivers that keep its rows right
+            if app in on.apps or app in failed or app in registry.SKIPPED or "register" not in spec:
+                continue
+            own = Hooks()
+            try:
+                module, _, function = spec["register"].partition(":")
+                getattr(import_module(module), function)(Context(app, own))
+            except Exception:
+                log.exception("App %s (off): its register failed; none of its receivers are connected", app)
+                continue
+            hooks.kept += own.always
         return hooks, failed
 
 
@@ -135,7 +157,7 @@ def start():
     hooks, failed = collect(registry.active)
     if failed:
         registry.skip(failed)
-    for app, signal, receiver, sender in hooks.receivers:
+    for app, signal, receiver, sender in hooks.receivers + hooks.kept:
         signal.connect(receiver, sender=sender, weak=False,
                        dispatch_uid=f"{app}:{receiver.__module__}.{receiver.__qualname__}")
     HOOKS = hooks

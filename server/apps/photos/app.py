@@ -23,8 +23,8 @@ INTRO = """Read-only access to the photo library the user can see.
 def register(ctx):
     ctx.jobs(JOBS)
     ctx.service("photos", PhotosService())
-    ctx.on(signals.contact_deleted, receivers.contact_deleted)
-    ctx.on(signals.contacts_merged, receivers.contacts_merged)
+    ctx.on(signals.contact_deleted, receivers.contact_deleted, always=True)
+    ctx.on(signals.contacts_merged, receivers.contacts_merged, always=True)
     ctx.on(post_save, receivers.photo_changed, sender=Photo)  # the cached library aggregates are stale (cache.py)
     ctx.on(post_delete, receivers.photo_changed, sender=Photo)
     ctx.on(post_save, receivers.library_given, sender=LibraryMember)  # group the faces in it into people

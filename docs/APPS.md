@@ -166,15 +166,16 @@ routes and menu entry, the integrations and shared services, as the React app's 
 The manifest holds what the server needs before Django is ready (the routers, task modules, beat entries, scopes,
 routes, menu entries, integrations). What runs, an app wires in its `register(ctx)`, which the manifest names
 (`register = "apps.calendar.app:register"`, in `apps/<id>/app.py`). Once Django is ready, the platform
-(`nilaya/apps.py`, `nilaya/sdk/context.py`) calls the register of every app that's on, in load order; an app that's
-off registers nothing, so none of its receivers run. Calendar's:
+(`nilaya/apps.py`, `nilaya/sdk/context.py`) calls the register of every app that's on, in load order. An app that's
+off offers nothing (no feed, service, job, guide or receiver), except its `always=True` receivers: those keep its
+own rows right while its tables are still there. Calendar's:
 
 ```python
 def register(ctx):
     ctx.feed("calendar", feed.build)                # its private ICS feed: build(feed, request) -> the ICS text
     ctx.service("calendar", CalendarService())      # what other apps may call
-    ctx.on(signals.place_deleted, receivers.place_deleted)  # a receiver (nilaya.sdk.signals, or its own models')
-    ctx.on(signals.contacts_merged, receivers.contacts_merged)
+    ctx.on(signals.place_deleted, receivers.place_deleted, always=True)  # a receiver; always: even while it's off
+    ctx.on(signals.contacts_merged, receivers.contacts_merged, always=True)
     ctx.guide(INTRO)                                # the intro of /api/v3/calendar/guide.md
     ctx.when("calendar.tasks", "apps.calendar.with_tasks")  # that module's register(ctx), while the integration is on
 ```
@@ -194,7 +195,8 @@ An app imports only its own package and the platform (`nilaya.*`, above all `nil
 It reaches another app in one of three ways:
 
 - **Its rows**: by UUID (`place_ref`, `contact_ref`), cleared or moved when they go by listening to the owner's
-  signal (`nilaya.sdk.signals`: `place_deleted`, `contact_deleted`, `contacts_merged`) with `ctx.on`.
+  signal (`nilaya.sdk.signals`: `place_deleted`, `contact_deleted`, `contacts_merged`) with
+  `ctx.on(..., always=True)`, so a reference follows its row even while the app holding it is switched off.
 - **A service**: `services.get("photos")` (`nilaya/sdk/services.py`) returns what Photos registered with
   `ctx.service`, or **None while Photos is off** (or skipped, or not installed). Every caller handles None, which is
   what lets any app be switched off. Today: `calendar` (an event as a person sees it, for a task made from it),

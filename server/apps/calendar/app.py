@@ -24,8 +24,8 @@ INTRO = """Calendars the user owns or subscribes to, and their events.
 def register(ctx):
     ctx.feed("calendar", feed.build)
     ctx.service("calendar", CalendarService())
-    ctx.on(signals.place_deleted, receivers.place_deleted)
-    ctx.on(signals.contact_deleted, receivers.contact_deleted)
-    ctx.on(signals.contacts_merged, receivers.contacts_merged)
+    ctx.on(signals.place_deleted, receivers.place_deleted, always=True)
+    ctx.on(signals.contact_deleted, receivers.contact_deleted, always=True)
+    ctx.on(signals.contacts_merged, receivers.contacts_merged, always=True)
     ctx.guide(INTRO)
     ctx.when("calendar.tasks", "apps.calendar.with_tasks")  # Calendar's side of tasks, while Tasks is on too

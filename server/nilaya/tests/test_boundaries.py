@@ -124,6 +124,20 @@ class RegisterTests(SimpleTestCase):
         self.assertEqual(set(hooks.feeds), registry.Switches().feeds)  # every feed kind has its builder
         self.assertEqual(hooks.services.keys(), context.HOOKS.services.keys())  # start() kept what they registered
 
+    def test_an_app_off_still_keeps_its_rows_right(self):
+        """Its tables are still there: references to places and contacts follow deletes and merges while it's off."""
+        from nilaya.sdk import signals
+        for app, expected in (("calendar", {signals.place_deleted, signals.contact_deleted, signals.contacts_merged}),
+                              ("photos", {signals.contact_deleted, signals.contacts_merged})):
+            with self.subTest(app=app):
+                hooks, failed = context.collect(registry.Switches([app]))
+                self.assertEqual(failed, {})
+                kept = [(sig, receiver) for owner, sig, receiver, _ in hooks.kept if owner == app]
+                self.assertEqual({sig for sig, _ in kept}, expected)  # and nothing else of the app's (photo cache etc.)
+                self.assertNotIn(app, hooks.services)
+        hooks, _ = context.collect(registry.Switches([]))
+        self.assertEqual(hooks.kept, [])  # with everything on, they're ordinary receivers
+
     def test_each_app_off_registers_nothing_of_its_own_and_the_rest_register(self):
         for app in SWITCHABLE_APPS:
             with self.subTest(app=app):
