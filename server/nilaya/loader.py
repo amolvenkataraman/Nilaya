@@ -4,8 +4,13 @@
   Notifications), the shared services (placewise) and Home's integrations. A broken platform.toml is a hard error.
 - apps/<id>/app.toml describes one app: its Django package, its register function (run once Django is ready:
   nilaya/sdk/context.py), API routers, other URLs, Celery task modules and beat entries, API-key scopes, feed kinds,
-  page routes, menu entry, the paths nginx serves for it, the apps it requires and its integrations with other apps. A broken manifest skips that app (it isn't installed or mounted, and counts
-  as off): the reason is logged and kept in Loaded.skipped (`manage.py app list` and `check` show it).
+  page routes, menu entry, the paths nginx serves for it, the apps it requires and its integrations with other apps.
+  A broken manifest skips that app (it isn't installed or mounted, and counts as off): the reason is logged and kept
+  in Loaded.skipped (`manage.py app list` and `check` show it).
+- Apps installed with `manage.py app install` (nilaya/installer.py) are <data>/apps/<id>/, outside the checkout,
+  imported as nilaya_apps.<id> (mount()). They come in through the same door, with three more checks: their files
+  match the checksums apps.lock recorded when they were installed (tampered()), every Python path in their
+  manifest is inside nilaya_apps.<id>, and a [web] module, if they have one, is a file in their web/ folder.
 
 load() reads them with tomllib, checks each manifest (its keys and their types, id = folder name, not a platform
 name, the platform's version in its `nilaya` range, integrations named <id>.<something>), orders the apps by
@@ -14,9 +19,14 @@ scope, beat entry, page route or Django label another already has, and returns t
 nilaya/registry.py derives everything from. No Django here: settings.py calls it for INSTALLED_APPS.
 """
 
+import hashlib
+import importlib.machinery
+import json
 import logging
 import re
+import sys
 import tomllib
+import types
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -25,8 +35,12 @@ log = logging.getLogger(__name__)
 SERVER_DIR = Path(__file__).resolve().parent.parent  # server/
 PLATFORM_FILE = Path(__file__).with_name("platform.toml")
 MANIFEST = "app.toml"
-# Folders whose subfolders hold app manifests. Phase D2 (installed apps) adds <data>/apps here, from nilaya.toml.
-APP_DIRS = (SERVER_DIR / "apps",)
+APP_DIRS = (SERVER_DIR / "apps",)  # folders whose subfolders are the built-in apps
+# Installed apps: <data>/apps/<id>/ ([paths] data in nilaya.toml), importable as nilaya_apps.<id>, and the checksums
+# of their files, <data>/apps.lock (JSON: {id: {"version": ..., "files": {path: sha256}}}).
+INSTALLED, LOCK, PACKAGE = "apps", "apps.lock", "nilaya_apps"
+# Files that may not appear in an installed app after it was installed: what Python imports or the loader reads.
+CHECKED = frozenset({".py", ".pyc", ".so", ".toml", ".json"})
 
 ID = re.compile(r"^[a-z][a-z0-9_]*$")
 DOTTED = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*$")
@@ -39,7 +53,7 @@ STR, LIST, TABLE = "str", "[str]", "{str}"
 SERVER = {"package": STR, "register": STR, "django": LIST, "api": TABLE, "urls": TABLE, "local_files": TABLE,
           "nginx": LIST, "tasks": LIST, "beat": LIST, "scopes": TABLE, "feeds": LIST}
 NAV = {"label": STR, "icon": STR, "group": STR, "key": STR, "hue": STR, "order": "int"}
-WEB = {"routes": LIST, "nav": NAV}
+WEB = {"routes": LIST, "nav": NAV, "module": STR}  # module: an installed app's built ES module, web/...
 INTEGRATION = {"name": STR, "requires": LIST, "api": TABLE, "urls": TABLE, "tasks": LIST, "beat": LIST}
 APP = {"id": STR, "name": STR, "version": STR, "nilaya": STR, "requires": LIST, "enhances": LIST, "federates": LIST,
        "server": SERVER, "web": WEB, "integrations": {}}
@@ -69,6 +83,7 @@ class Loaded:
     integrations: dict  # name -> integration: the platform's, then each app's in load order
     shared: dict  # name -> shared service
     skipped: dict = field(default_factory=dict)  # id -> why its manifest wasn't loaded
+    ignored: list = field(default_factory=list)  # installed apps whose id a built-in app has: why each isn't loaded
 
     @property
     def packages(self):
@@ -191,8 +206,9 @@ def read_platform(path=PLATFORM_FILE):
     return Loaded(version=data["version"], core=core, apps=parts, integrations=integrations, shared=shared)
 
 
-def read_app(path, platform):
-    """One app's manifest, checked on its own (not yet against the other apps). Raises ManifestError."""
+def read_app(path, platform, installed=False):
+    """One app's manifest, checked on its own (not yet against the other apps); `installed`: an app installed into
+    <data>/apps (its files' checksums are checked before this, in load()). Raises ManifestError."""
     try:
         data = tomllib.loads(Path(path).read_text())
     except (OSError, UnicodeDecodeError) as e:
@@ -218,15 +234,106 @@ def read_app(path, platform):
     spec = _part(data, f"{app_id}:", id=app_id, version=data["version"], nilaya=data["nilaya"],
                  requires=data.get("requires", []), enhances=data.get("enhances", []),
                  federates=data.get("federates", []))
+    if installed:
+        _installed(spec, data, Path(path).parent)
+    elif "module" in spec:
+        raise ManifestError("[web] module is for installed apps: a built-in app's pages are part of frontend/")
     spec.setdefault("django", [server["package"].rpartition(".")[2]])
     if app_id in spec["requires"]:
         raise ManifestError("requires itself")
     integrations = _integrations(data, app_id, "", platform.apps)
+    if installed:
+        for name, item in integrations.items():
+            _inside(item, spec["package"], f"integration {name!r}")
     needed = {r for i in integrations.values() for r in i["requires"]} - {app_id} - set(platform.apps)
     if set(spec["enhances"]) != needed:
         raise ManifestError(f"enhances = {sorted(spec['enhances'])}, but its integrations need {sorted(needed)}: "
                             "list exactly the other apps they require")
     return spec, integrations
+
+
+def _inside(spec, package, where):
+    """Every Python path a part names is inside the installed app's package."""
+    targets = [*(t for key in ("api", "urls", "local_files") for t in spec.get(key, {}).values()),
+               *spec.get("tasks", ()), *([spec["register"].partition(":")[0]] if "register" in spec else ())]
+    outside = [t for t in targets if not t.startswith(package + ".")]
+    if outside:
+        raise ManifestError(f"{where}: {', '.join(map(repr, outside))} outside {package}: an installed app names only "
+                            "its own code")
+
+
+def _installed(spec, data, folder):
+    """What an installed app's manifest must also hold to: its package is nilaya_apps.<id>, everything it names is
+    in there, no Django labels or beat entries of its own (3.0: the beat schedule is settings.py's), and its [web]
+    module a file in its web/ folder (served at /static/apps/<id>/)."""
+    package = f"{PACKAGE}.{spec['id']}"
+    if spec["package"] != package:
+        raise ManifestError(f"package = {spec['package']!r}: an installed app's package is {package!r}")
+    _inside(spec, package, "[server]")
+    for key, why in (("django", "its Django app label is its id"),
+                     ("beat", "installed apps can't add beat entries yet (the schedule is in settings.py)")):
+        if key in data["server"]:
+            raise ManifestError(f"[server] {key}: {why}")
+    module = spec.get("module")
+    if module is not None:
+        parts = Path(module).parts
+        if (module.startswith("/") or "\\" in module or ".." in parts or len(parts) < 2 or parts[0] != "web"
+                or not module.endswith((".js", ".mjs"))):
+            raise ManifestError(f"[web] module = {module!r}: a .js file in its web/ folder, like \"web/index.js\"")
+        if not (folder / module).is_file():
+            raise ManifestError(f"[web] module = {module!r}: there's no such file")
+    spec["installed"], spec["folder"] = True, str(folder)
+
+
+def mount(folder):
+    """Make a folder of installed apps importable as nilaya_apps: nilaya_apps.bookmarks is <folder>/bookmarks/. A
+    different folder (tests) drops the modules imported from the last one."""
+    module = sys.modules.get(PACKAGE)
+    if module is None:
+        module = sys.modules[PACKAGE] = types.ModuleType(PACKAGE, "The apps installed into [paths] data (apps/).")
+        module.__spec__ = importlib.machinery.ModuleSpec(PACKAGE, None, is_package=True)
+    path = [str(Path(folder).resolve())]
+    if getattr(module, "__path__", None) != path:
+        for name in [n for n in sys.modules if n.startswith(PACKAGE + ".")]:
+            del sys.modules[name]
+        module.__path__ = module.__spec__.submodule_search_locations = path
+        importlib.invalidate_caches()
+
+
+def read_lock(data):
+    """apps.lock in a data folder: {id: {"version": ..., "files": {path: sha256}}}; empty when there's none."""
+    path = Path(data) / LOCK
+    if not path.exists():
+        return {}
+    try:
+        lock = json.loads(path.read_text())
+    except (OSError, ValueError) as e:
+        raise ManifestError(f"{path} can't be read: {e}") from None
+    if not isinstance(lock, dict):
+        raise ManifestError(f"{path} isn't a table of apps")
+    return lock
+
+
+def checksums(folder):
+    """{path inside the folder: sha256} of every file of an installed app, but what Python caches (__pycache__)."""
+    folder = Path(folder)
+    return {p.relative_to(folder).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(folder.rglob("*")) if p.is_file() and "__pycache__" not in p.relative_to(folder).parts}
+
+
+def tampered(folder, entry):
+    """Why an installed app's files aren't the ones apps.lock recorded (None when they are): a recorded file changed
+    or missing, or a file Python or the loader would read that wasn't there when it was installed."""
+    recorded = entry.get("files") if isinstance(entry, dict) else None
+    if not isinstance(recorded, dict):
+        return "it isn't in apps.lock: install apps with manage.py app install"
+    found = checksums(folder)
+    changes = [*(f"{f} changed" for f in recorded if f in found and found[f] != recorded[f]),
+               *(f"{f} missing" for f in recorded if f not in found),
+               *(f"{f} added" for f in found if f not in recorded and Path(f).suffix in CHECKED)]
+    if changes:
+        return f"its files don't match apps.lock ({', '.join(changes)}): reinstall it (manage.py app remove, install)"
+    return None
 
 
 def _claims(*specs):
@@ -240,10 +347,11 @@ def manifests(dirs=APP_DIRS):
                   key=lambda p: (p.parent.name, str(p)))
 
 
-def load(dirs=APP_DIRS, platform_file=PLATFORM_FILE):
-    """The platform and the apps whose manifests are good, in load order. Broken ones are skipped and logged."""
+def load(dirs=APP_DIRS, platform_file=PLATFORM_FILE, data=None):
+    """The platform and the apps whose manifests are good, in load order: the built-in apps (in `dirs`) and, given
+    a data folder ([paths] data), the apps installed there. Broken ones are skipped and logged."""
     loaded = read_platform(platform_file)
-    skipped, candidates = {}, {}
+    skipped, candidates, ignored = {}, {}, []
     for path in manifests(dirs):
         app_id = path.parent.name
         if app_id in candidates or app_id in skipped:
@@ -254,6 +362,24 @@ def load(dirs=APP_DIRS, platform_file=PLATFORM_FILE):
             candidates[app_id] = read_app(path, loaded)
         except ManifestError as e:
             skipped[app_id] = f"{path}: {e}"
+    if data is not None:
+        mount(Path(data) / INSTALLED)
+        try:
+            lock, unreadable = read_lock(data), None
+        except ManifestError as e:  # every installed app is skipped, not the start stopped
+            lock, unreadable = {}, str(e)
+        for path in manifests((Path(data) / INSTALLED,)):
+            app_id = path.parent.name
+            if app_id in candidates or app_id in skipped:
+                ignored.append(f"{path.parent}: Nilaya has a built-in app with the id {app_id!r}")
+                continue
+            try:
+                why = unreadable or tampered(path.parent, lock.get(app_id))
+                if why:
+                    raise ManifestError(why)
+                candidates[app_id] = read_app(path, loaded, installed=True)
+            except ManifestError as e:
+                skipped[app_id] = f"{path}: {e}"
 
     # The claims of the platform (not its shared services), then of each app as it loads, requires first.
     owners = {claim: "the platform's" for claim in _claims(loaded.core, *loaded.apps.values(),
@@ -279,7 +405,10 @@ def load(dirs=APP_DIRS, platform_file=PLATFORM_FILE):
 
     for app_id, reason in skipped.items():
         log.warning("App %s skipped: %s", app_id, reason)
+    for reason in ignored:
+        log.warning("Installed app ignored: %s", reason)
     loaded.apps = {**loaded.apps, **apps}
     loaded.integrations = {**loaded.integrations, **integrations}
     loaded.skipped = dict(sorted(skipped.items()))
+    loaded.ignored = ignored
     return loaded

@@ -13,7 +13,7 @@ from ninja.errors import HttpError
 
 from nilaya import registry
 from nilaya.sdk import services
-from nilaya.text import plain
+from nilaya.sdk.text import plain
 from nilaya.colours import HexColourOrEmpty
 from nilaya.users import preferences
 from nilaya.users.preferences import valid_zone

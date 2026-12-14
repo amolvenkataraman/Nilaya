@@ -8,7 +8,7 @@ Tick items off as they land. Phase letters follow the 3.0 plan.
 - [x] **Plain text is HTML-escaped.** bleach on plain-text fields stores `Tom & Jerry <3` as `Tom &amp; Jerry &lt;3`
   and the UI shows the entities: tasks/schemas.py, habits/api.py (strip all tags), calendar api_calendars.py,
   api_events.py, sync.py, photos/api_albums.py (bleach defaults). Keep contacts/records.text (control characters
-  out, line ends normalised) as `nilaya/text.py: plain(text, limit)`; no bleach on plain text. The copy unescapes
+  out, line ends normalised) as `nilaya/sdk/text.py: plain(text, limit)`; no bleach on plain text. The copy unescapes
   the affected v2 columns (tasks title/description, habit names/notes, calendar and event names/descriptions,
   album names/descriptions). sync.py's "the UI renders descriptions as HTML" is out of date: it doesn't.
 - [x] **The server's day where the user's is meant.** `timezone.localdate()` in contacts/api.py (overdue and

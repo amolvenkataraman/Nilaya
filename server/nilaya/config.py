@@ -40,6 +40,12 @@ class Config:
         value = self.get(section, key, default)
         return (self.base / Path(value).expanduser()).resolve() if value is not None else None
 
+    @property
+    def data_dir(self):
+        """[paths] data: what Nilaya keeps outside the checkout that isn't a file people uploaded, so far the apps
+        installed with `manage.py app install` (<data>/apps/<id>/, and their checksums, <data>/apps.lock)."""
+        return self.path_of("paths", "data", "data")
+
 
 def load():
     return Config(os.environ.get("NILAYA_CONFIG") or REPO_DIR / "nilaya.toml")

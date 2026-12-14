@@ -11,6 +11,7 @@ secure_cookies = false         # plain http
 
 [paths]
 secrets = "data/secrets"
+data = "data"                  # installed apps: data/apps/<id>/ and data/apps.lock (manage.py app install)
 photos = "data/photos"
 private = "data/private"
 static = "data/static"

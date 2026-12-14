@@ -6,7 +6,7 @@ from a v2 database. This page is the rule book and the field-by-field list; the 
 ## Rules
 
 1. **Ids.** UUID primary keys on every row that can be shared or later sent to another server; new rows get
-   time-ordered UUIDv7 (`nilaya.ids.uuid7`). bigint stays for local, high-volume rows (faces, habit entries, sent
+   time-ordered UUIDv7 (`nilaya.sdk.ids.uuid7`). bigint stays for local, high-volume rows (faces, habit entries, sent
    reminders, usage, member rows, reminders). Every UUID that exists in v2 is kept by the copy.
 2. **Who.** `owner` is the account that owns a row. `account` is a site account a row is linked to (a contact who
    has an account here). `user` appears only in member rows and per-user rows (settings, preferences).

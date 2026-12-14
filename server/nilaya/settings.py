@@ -73,6 +73,7 @@ THUMBNAIL_DIR = PRIVATE_ROOT + 'photo_cache/thumbnail/'
 STATIC_ROOT = str(CONFIG.path_of("paths", "static", "/www/static"))
 MEDIA_ROOT = str(CONFIG.path_of("paths", "media", "/www/media"))
 _MODELS = CONFIG.path_of("paths", "models", str(REPO_DIR / "models"))  # ONNX files, `manage.py fetch_object_model`
+DATA_DIR = CONFIG.data_dir  # installed apps, <data>/apps/<id>/, and their checksums, <data>/apps.lock (manage.py app)
 
 # ---- [database]
 _db = CONFIG.data.get("database", {})
@@ -160,8 +161,9 @@ INSTALLED_APPS = [
     'nilaya.feeds',
     'nilaya.maintenance',
 
-    # The apps whose manifests loaded (apps/<id>/app.toml, nilaya/loader.py), in load order. Every one is installed,
-    # switched off or not: switching off only unmounts it, so its tables and migrations stay.
+    # The apps whose manifests loaded (apps/<id>/app.toml, and the apps installed into [paths] data: nilaya/loader.py),
+    # in load order. Every one is installed, switched off or not: switching off only unmounts it, so its tables and
+    # migrations stay.
     *_registry.LOADED.packages,
 ]
 
@@ -219,9 +221,12 @@ USE_I18N = False
 USE_TZ = True
 
 STATIC_URL = '/static/'
-# The React app's build (frontend/, `npm run build`), served as /static/app/.
+# The React app's build (frontend/, `npm run build`), served as /static/app/, and the built web files of each installed
+# app with a [web] module (<data>/apps/<id>/web/), as /static/apps/<id>/: collectstatic copies them (nginx serves them
+# without caching: deploy/nginx.conf); the dev server serves them from there.
 _BUILD = REPO_DIR / 'frontend' / 'dist'
-STATICFILES_DIRS = [('app', _BUILD)] if _BUILD.is_dir() else []
+STATICFILES_DIRS = ([('app', _BUILD)] if _BUILD.is_dir() else []) + [
+    (f'apps/{app}', str(Path(spec['folder']) / 'web')) for app, spec in _registry.LOADED.apps.items() if 'module' in spec]
 # Hashed names (nilaya/storage.py): nginx serves /static/ with `expires max`. Plain names for a test instance
 # without collectstatic.
 STORAGES = {

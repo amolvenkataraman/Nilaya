@@ -7,7 +7,7 @@ from typing import Literal, Optional
 from ninja import Field, Schema
 
 from nilaya.colours import HexColourOrEmpty
-from nilaya.text import plain
+from nilaya.sdk.text import plain
 
 from . import service as svc
 

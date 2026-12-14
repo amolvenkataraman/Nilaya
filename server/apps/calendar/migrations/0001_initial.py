@@ -4,7 +4,7 @@ import datetime
 import django.core.validators
 import django.db.models.deletion
 import django.utils.timezone
-import nilaya.ids
+import nilaya.sdk.ids
 from django.conf import settings
 from django.db import migrations, models
 
@@ -21,7 +21,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='Calendar',
             fields=[
-                ('id', models.UUIDField(default=nilaya.ids.uuid7, editable=False, primary_key=True, serialize=False, verbose_name='ID')),
+                ('id', models.UUIDField(default=nilaya.sdk.ids.uuid7, editable=False, primary_key=True, serialize=False, verbose_name='ID')),
                 ('legacy_id', models.PositiveIntegerField(blank=True, null=True, unique=True)),
                 ('name', models.CharField(max_length=64)),
                 ('colour', models.CharField(blank=True, default='', max_length=7, validators=[django.core.validators.RegexValidator('^#[0-9a-f]{6}\\Z', 'Colours look like #rrggbb (lowercase).')])),
@@ -50,7 +50,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='Category',
             fields=[
-                ('id', models.UUIDField(default=nilaya.ids.uuid7, editable=False, primary_key=True, serialize=False, verbose_name='ID')),
+                ('id', models.UUIDField(default=nilaya.sdk.ids.uuid7, editable=False, primary_key=True, serialize=False, verbose_name='ID')),
                 ('name', models.CharField(max_length=64)),
                 ('colour', models.CharField(blank=True, default='', max_length=7, validators=[django.core.validators.RegexValidator('^#[0-9a-f]{6}\\Z', 'Colours look like #rrggbb (lowercase).')])),
                 ('icon', models.CharField(blank=True, default='', max_length=24)),
@@ -68,7 +68,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='Event',
             fields=[
-                ('id', models.UUIDField(default=nilaya.ids.uuid7, editable=False, primary_key=True, serialize=False, verbose_name='ID')),
+                ('id', models.UUIDField(default=nilaya.sdk.ids.uuid7, editable=False, primary_key=True, serialize=False, verbose_name='ID')),
                 ('name', models.CharField(max_length=256)),
                 ('kind', models.CharField(choices=[('event', 'Event'), ('all_day', 'All day'), ('deadline', 'Deadline')], default='event', max_length=8)),
                 ('start_at', models.DateTimeField()),

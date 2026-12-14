@@ -13,7 +13,7 @@ from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
 from nilaya.colours import HexColourOrEmpty
-from nilaya.text import plain
+from nilaya.sdk.text import plain
 from nilaya.notifications.service import notify
 from nilaya.users import preferences
 from nilaya.users.preferences import valid_zone, zone_named

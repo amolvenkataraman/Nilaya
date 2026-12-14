@@ -26,7 +26,7 @@ from urllib.parse import urlsplit
 
 from django.db import transaction
 from nilaya import netguard
-from nilaya.text import html_to_text, plain
+from nilaya.sdk.text import html_to_text, plain
 from nilaya.colours import to_hex
 from nilaya.utils import cache_lock as _cache_lock
 from nilaya.users.preferences import valid_zone, zone_named
@@ -127,7 +127,7 @@ def _google_events_url(calendar_id):
     from urllib.parse import quote
     return f"https://www.googleapis.com/calendar/v3/calendars/{quote(calendar_id.strip(), safe='@.')}/events"
 
-# Sources send plain text or HTML; both are stored as plain text (nilaya/text.py): the UI shows text, never HTML.
+# Sources send plain text or HTML; both are stored as plain text (nilaya/sdk/text.py): the UI shows text, never HTML.
 _clean = plain
 _clean_desc = html_to_text
 

@@ -2,7 +2,7 @@
 
 import django.core.validators
 import django.db.models.deletion
-import nilaya.ids
+import nilaya.sdk.ids
 from django.conf import settings
 from django.db import migrations, models
 
@@ -19,7 +19,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='Group',
             fields=[
-                ('id', models.UUIDField(default=nilaya.ids.uuid7, editable=False, primary_key=True, serialize=False, verbose_name='ID')),
+                ('id', models.UUIDField(default=nilaya.sdk.ids.uuid7, editable=False, primary_key=True, serialize=False, verbose_name='ID')),
                 ('name', models.CharField(max_length=200)),
                 ('description', models.TextField(blank=True)),
                 ('public', models.BooleanField(default=False)),
@@ -44,7 +44,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='Place',
             fields=[
-                ('id', models.UUIDField(default=nilaya.ids.uuid7, editable=False, primary_key=True, serialize=False, verbose_name='ID')),
+                ('id', models.UUIDField(default=nilaya.sdk.ids.uuid7, editable=False, primary_key=True, serialize=False, verbose_name='ID')),
                 ('name', models.CharField(max_length=200)),
                 ('description', models.TextField(blank=True)),
                 ('latitude', models.DecimalField(decimal_places=6, max_digits=9, validators=[django.core.validators.MinValueValidator(-90), django.core.validators.MaxValueValidator(90)])),

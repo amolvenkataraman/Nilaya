@@ -19,6 +19,7 @@ server/nilaya/apps.json
 # This server's configuration and secrets (deploy/nilaya.example.toml)
 /nilaya.toml
 /secrets/
+/data/
 nohup.out
 celerybeat-schedule.db
 data.json

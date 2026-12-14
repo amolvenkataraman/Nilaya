@@ -1,0 +1,22 @@
+# Bookmarks, the example app (MIT, LICENSE): its manifest, read by Nilaya's loader (docs/APPS.md).
+# Install it with `manage.py app install examples/bookmarks`; it then lives in <data>/apps/bookmarks/ and is
+# imported as nilaya_apps.bookmarks.
+
+id = "bookmarks"
+name = "Bookmarks"
+version = "1.0.0"
+nilaya = ">=3.0, <4"
+requires = []
+enhances = []
+federates = []
+
+[server]
+package = "nilaya_apps.bookmarks"
+register = "nilaya_apps.bookmarks.app:register"  # its API guide's intro (app.py)
+api = { "/bookmarks/" = "nilaya_apps.bookmarks.api.router" }
+scopes = { bookmarks = "Bookmarks" }             # API keys: bookmarks:read, bookmarks:write
+
+[web]
+routes = ["bookmarks"]
+nav = { label = "Bookmarks", icon = "bookmark", group = "Media", key = "k", hue = "#4f46e5", order = 75 }
+# module = "web/index.js"                        # its page, Home card and the rest: not built yet (web/README.md)

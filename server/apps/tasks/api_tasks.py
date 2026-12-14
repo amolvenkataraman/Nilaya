@@ -12,7 +12,7 @@ from ninja import Router
 from ninja.errors import HttpError
 
 from nilaya import registry
-from nilaya.ids import uuid7
+from nilaya.sdk.ids import uuid7
 from nilaya.sdk import services
 from nilaya.users.models import User
 from nilaya.users import preferences

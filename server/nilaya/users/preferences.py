@@ -6,7 +6,6 @@ reminders in each app's Settings, which the reminder workers query). Looks-only 
 one browser (theme, density, sidebar state) stay in that browser."""
 
 import datetime
-from functools import lru_cache
 from typing import Literal, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -111,9 +110,9 @@ def valid_zone(name) -> bool:
         return False
 
 
-@lru_cache(maxsize=256)
 def zone_named(name=None) -> ZoneInfo:
-    """The zone with this IANA name; the server's (settings.TIME_ZONE) when it's blank or unknown, else UTC."""
+    """The zone with this IANA name; the server's (settings.TIME_ZONE) when it's blank or unknown, else UTC.
+    Not cached here: ZoneInfo keeps its own instances, and the fallback follows settings."""
     from django.conf import settings
     for n in (name, settings.TIME_ZONE):
         if n and valid_zone(n):

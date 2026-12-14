@@ -10,7 +10,7 @@ from django.shortcuts import get_object_or_404
 from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 
-from nilaya.text import plain
+from nilaya.sdk.text import plain
 
 from . import hidden as hidden_mode
 from .api_common import AlbumOut, IdsIn, PageOut, _page, library

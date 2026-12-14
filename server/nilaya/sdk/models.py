@@ -3,12 +3,23 @@
 from django.conf import settings
 from django.db import models
 
-from nilaya.ids import uuid7
+from nilaya.sdk.ids import uuid7
 
 
 def uuid_pk():
-    """A UUID primary key, time-ordered for new rows (nilaya.ids)."""
+    """A UUID primary key, time-ordered for new rows (nilaya.sdk.ids)."""
     return models.UUIDField(primary_key=True, default=uuid7, editable=False, verbose_name="ID")
+
+
+class Owned(models.Model):
+    """A row that belongs to one person: a time-ordered UUID id and its owner (users.User; deleting the user deletes
+    it). An app's API shows and changes only the signed-in person's rows: Model.objects.filter(owner=request.user)."""
+    id = uuid_pk()
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE,
+                              related_name="%(app_label)s_%(class)s")
+
+    class Meta:
+        abstract = True
 
 
 class Member(models.Model):

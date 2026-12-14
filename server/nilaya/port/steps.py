@@ -20,7 +20,7 @@ from nilaya.apikeys.models import ApiKey, Device
 from nilaya.feeds.models import Feed
 from nilaya.maintenance.models import Run
 from nilaya.notifications.models import Notification, NotificationChannel, SentReminder
-from nilaya.text import html_to_text
+from nilaya.sdk.text import html_to_text
 from nilaya.users.models import TwoFactor, User, UserGroup
 
 from .source import colour, flag, js, text, uid, when

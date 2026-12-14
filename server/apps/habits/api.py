@@ -11,7 +11,7 @@ from ninja import Body, Field, Router, Schema
 from ninja.errors import HttpError
 
 from nilaya.colours import HexColourOrEmpty
-from nilaya.text import plain
+from nilaya.sdk.text import plain
 
 from . import service as svc
 from .models import Entry, Habit, HabitSettings

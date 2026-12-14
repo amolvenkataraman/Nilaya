@@ -8,7 +8,7 @@ that doesn't validate is dropped (or kept as a custom field) rather than failing
 import datetime
 import re
 
-from nilaya.text import plain
+from nilaya.sdk.text import plain
 
 from . import profiles
 
@@ -33,7 +33,7 @@ def new():
 
 
 def text(v, limit=TEXT_MAX):
-    """nilaya.text.plain with contacts' usual field length."""
+    """nilaya.sdk.text.plain with contacts' usual field length."""
     return plain(v, limit)
 
 

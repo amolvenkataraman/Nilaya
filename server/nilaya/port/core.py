@@ -10,7 +10,7 @@ from django.core.management.color import no_style
 from django.db import connection, models
 from django.utils import timezone
 
-from nilaya.ids import uuid7
+from nilaya.sdk.ids import uuid7
 
 from . import source as conv
 

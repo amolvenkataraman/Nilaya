@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from nilaya.text import html_to_text, plain
+from nilaya.sdk.text import html_to_text, plain
 
 
 class TextTests(SimpleTestCase):

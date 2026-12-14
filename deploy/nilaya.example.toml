@@ -21,6 +21,8 @@ online = true                            # false: no calendar sync or other outb
 
 [paths]
 secrets = "secrets"
+data = "data"                            # apps installed with `manage.py app install`: data/apps/<id>/, and the
+                                         # checksums of their files, data/apps.lock (docs/APPS.md)
 photos = "/mnt/data/Photos"              # nginx /photo_cdn/ aliases it
 private = "/www/private"                 # nginx /private/ aliases it (thumbnails)
 static = "/www/static"

@@ -1,7 +1,7 @@
 """App switches: which of Nilaya's apps run on this server, and which cross-app integrations are on.
 
-- The apps and the platform come from their manifests (nilaya/loader.py): apps/<id>/app.toml for each app,
-  nilaya/platform.toml for the core, the platform's parts (Home, Notifications: always on), the shared services
+- The apps and the platform come from their manifests (nilaya/loader.py): apps/<id>/app.toml for each built-in app,
+  <data>/apps/<id>/app.toml for each app installed with `manage.py app install` ([paths] data), nilaya/platform.toml for the core, the platform's parts (Home, Notifications: always on), the shared services
   (placewise) and Home's integrations. Each describes its API routers, other URLs, Celery task modules and beat
   entries, API-key scopes, feed kinds, page routes, admin models and the paths nginx serves for it without Django.
   Each cross-app integration lists the apps it `requires`; each shared service the apps it is `used_by`. An app
@@ -24,12 +24,22 @@ import re
 import sys
 from functools import cached_property
 
-from nilaya import loader
+from nilaya import config as _config, loader
 from nilaya.config import ConfigError
 
 log = logging.getLogger(__name__)
 
-LOADED = loader.load()
+
+def testing():
+    """Whether this is a test run (manage.py test)."""
+    return len(sys.argv) > 1 and sys.argv[1] == "test"
+
+
+# The installed apps ([paths] data): not in a test run, so `make test` is the same on every checkout, unless the run
+# names one (manage.py test nilaya_apps.bookmarks.tests).
+DATA_DIR = _config.load().data_dir
+INSTALLED_TOO = not testing() or any(a.startswith(loader.PACKAGE + ".") for a in sys.argv[2:])
+LOADED = loader.load(data=DATA_DIR if INSTALLED_TOO else None)
 CORE, APPS, INTEGRATIONS, SHARED = LOADED.core, LOADED.apps, LOADED.integrations, LOADED.shared
 SKIPPED = LOADED.skipped  # app id -> why it was skipped (its manifest, or its register: skip()): known, always off
 KNOWN = frozenset(APPS) | frozenset(INTEGRATIONS) | frozenset(SHARED) | frozenset(SKIPPED)  # what on() answers for
@@ -188,11 +198,10 @@ def load(config, secrets):
             f"{secrets / 'apps.json'} switched apps off, and Nilaya now reads that from {config.path}. Move its list "
             f'there, as [apps] off = ["photos", "calendar.photos"] (or an empty list), then delete apps.json.')
     off, ignored = read(config)
-    testing = len(sys.argv) > 1 and sys.argv[1] == "test"
-    if ignored and not testing:
+    if ignored and not testing():
         log.warning("[apps] off in %s: ignored %s (no app or integration has that name, or it can't be switched off)",
                     config.path, ", ".join(ignored))
-    active = Switches(() if testing else off)
+    active = Switches(() if testing() else off)
     return active
 
 

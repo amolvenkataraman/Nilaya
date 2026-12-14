@@ -52,7 +52,8 @@ class Api(NinjaAPI):
 
     def get_openapi_operation_id(self, operation):
         module = operation.view_func.__module__
-        module = self.SPLIT_FROM.get(module, module).removeprefix("apps.").removeprefix("nilaya.")
+        module = self.SPLIT_FROM.get(module, module)
+        module = module.removeprefix("apps.").removeprefix("nilaya_apps.").removeprefix("nilaya.")  # nilaya_apps: installed
         return (module + "_" + operation.view_func.__name__).replace(".", "_")
 
 

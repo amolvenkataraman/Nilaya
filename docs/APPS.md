@@ -9,6 +9,9 @@ to run. Its data stays in the database, untouched, so switching it back on bring
 Apps also work together: tasks on the calendar, photos near your places, birthdays from Contacts. Each of these
 **integrations** runs only while every app it needs is on, and each can be switched off by itself too.
 
+Other apps can be **installed** too (`manage.py app install`, below): they live in the server's data folder, outside
+the checkout, and are switched on and off like the built-in ones.
+
 ## The commands
 
 ```sh
@@ -17,7 +20,9 @@ manage.py app disable photos                   # switch an app off (not home or 
 manage.py app disable calendar.photos          # or one integration
 manage.py app enable photos calendar.photos    # back on
 manage.py app nginx                            # nginx rules for the apps that are off
-manage.py app check                            # check every app manifest; exits 1 on a problem
+manage.py app check                            # check every manifest and installed apps' files; exit 1 on a problem
+manage.py app install examples/bookmarks       # install an app: a folder, or a .zip of one (below)
+manage.py app remove bookmarks                 # remove an installed app, keeping its tables; --purge drops them
 ```
 
 The switches live in `nilaya.toml` (deploy/nilaya.example.toml), in its `[apps]` section. It lists only what's off:
@@ -100,8 +105,9 @@ doesn't exist while Places is off. Code asks `registry.on("placewise")` / `enabl
 
 ## App manifests
 
-Every app comes in through the same door: its manifest, `server/apps/<id>/app.toml`. `nilaya/loader.py` finds and
-checks them at start-up; nothing else lists the apps. Calendar's, shortened:
+Every app comes in through the same door: its manifest, `server/apps/<id>/app.toml` for a built-in app,
+`<data>/apps/<id>/app.toml` for an installed one. `nilaya/loader.py` finds and checks them at start-up; nothing else
+lists the apps. Calendar's, shortened:
 
 ```toml
 id = "calendar"                   # the same as its folder
@@ -228,5 +234,79 @@ too) and that each app, switched off, leaves the others to register and run.
    `ctx.when`), so the app alone never imports the other.
 4. `nilaya/tests/test_apps.py` then tests it like the others: off, alone, and its integrations off.
 
-Apps installed into a server's data folder (`<data>/apps/<id>/app.toml`) come in through the same loader later
-(phase D2: `loader.APP_DIRS`).
+## Installing an app
+
+Apps that aren't part of Nilaya are installed into the server's **data folder**, `[paths] data` in nilaya.toml
+(default: `data`, next to nilaya.toml; the local test instance's is `localdev/data/`). Nothing of them goes into the
+checkout, so updating Nilaya never touches them. **Examples/bookmarks** is one (MIT-licensed): a table of links with
+notes and tags, and its API, `/api/v3/bookmarks/`.
+
+```sh
+manage.py app install examples/bookmarks       # or bookmarks-1.0.zip: a zip of the app's one folder
+manage.py app                                  # bookmarks is listed as installed, with its folder
+manage.py app remove bookmarks                 # its folder goes; its tables (and data) stay
+manage.py app remove bookmarks --purge         # its tables go first (its migrations undone): its data is gone
+```
+
+Only an admin can do this: these are commands on the server, and nothing over the web installs anything in 3.0.
+**A change takes effect when Nilaya restarts** (Daphne, the Celery worker and beat), as with `enable` and `disable`.
+
+`install`:
+
+1. reads the app's `app.toml` and checks it as start-up will: the manifest itself, the platform's version in its
+   `nilaya` range, an id that isn't the platform's or a built-in app's and isn't installed already, nothing another
+   app already claims (API prefix, scope, page route), the apps it `requires` present. Anything wrong, and nothing
+   is installed;
+2. from a zip, first refuses anything unsafe: absolute paths, `..`, symbolic links, files outside the one top folder,
+   or more than 200 MiB unpacked. A folder may not contain links either. `__pycache__` folders aren't copied;
+3. copies it to `<data>/apps/<id>/` and records the sha256 of each of its files in `<data>/apps.lock` (JSON:
+   `{"bookmarks": {"version": "1.0.0", "files": {"api.py": "…", …}}}`);
+4. runs its migrations (`migrate <id>`), so its tables are there when Nilaya restarts with it.
+
+`remove` refuses a built-in app (switch it off instead). Without `--purge` it deletes the folder and the apps.lock
+entry and keeps the app's tables, so installing it again later brings its data back. With `--purge` it undoes the
+app's migrations first (its tables gone, with its content types and permissions), then deletes the rest. It also
+deletes the app's web files that collectstatic copied. A name in `[apps] off` for an app that's gone is ignored.
+
+### At start-up
+
+The loader reads `<data>/apps/*/app.toml` after the built-in manifests and treats each installed app like a built-in
+one: `INSTALLED_APPS`, routers, URLs, Celery task modules, scopes, menu entry, switches. Before reading its manifest,
+it compares the app's files with apps.lock: **an installed app whose files don't match is skipped**, with the reason
+(`manage.py app` and `app check` show it): a recorded file changed or missing, or a new `.py`, `.pyc`, `.so`, `.toml`
+or `.json` file that wasn't there when it was installed (what Python would import or the loader read). A folder that
+isn't in apps.lock at all (copied there by hand) is skipped too, and an installed app with the id of a built-in one is
+ignored. `app check` also lists apps.lock entries whose folder is gone.
+
+**That checksum check is the only safeguard in 3.0.** An installed app's code runs inside Nilaya with the server's
+rights, like the built-in apps: it isn't sandboxed, signed or reviewed. Install only apps you trust, and to update
+one, remove it and install the new version (its tables stay; its new migrations run).
+
+`make test` doesn't load installed apps (it's the same on every checkout). Run an installed app's own tests by naming
+them, which loads them: `manage.py test nilaya_apps.bookmarks.tests`.
+
+### What an installed app is
+
+The same as a built-in app (manifest, `register(ctx)`, Django app, migrations), with these differences:
+
+- Its package is `nilaya_apps.<id>` (the folder `<data>/apps/<id>/`, which Nilaya makes importable under that
+  name), and everything its manifest names (`register`, `api`, `urls`, `local_files`, `tasks`, its integrations')
+  is inside it. Its Django app label is its id; it can't list `django` labels of its own, nor `beat` entries (the
+  beat schedule is in settings.py in 3.0).
+- **It imports only `nilaya.sdk`** from Nilaya, besides Django, django-ninja and its own package: never `apps.*` (a
+  built-in app) or Nilaya's other modules, which may change. The SDK (`nilaya/sdk/__init__.py`) is the surface Nilaya
+  keeps stable for apps:
+  - `nilaya.sdk.models`: `uuid_pk()`, `Owned` (an abstract model with a time-ordered UUID `id` and an `owner`, the
+    user it belongs to), `Member`;
+  - `nilaya.sdk.ids`: `uuid7()`; `nilaya.sdk.text`: `plain()` (typed text as stored), `html_to_text()`;
+  - `nilaya.sdk.signals`, `nilaya.sdk.context` (register), `nilaya.sdk.services` (`services.get(...)`).
+
+  Its API needs nothing for sign-in: Nilaya's API checks the session or API key (with the app's scope, from its
+  manifest's `scopes`) before a view runs, and `request.user` is who's asking. Its migrations refer to
+  `nilaya.sdk.ids.uuid7` and `settings.AUTH_USER_MODEL`, as `makemigrations` writes them.
+- Its web half is a built ES module in its `web/` folder, named in the manifest (`[web] module = "web/index.js"`;
+  the loader checks the file is there). Nilaya serves the `web/` folder at `/static/apps/<id>/`: the dev server
+  from the app's folder, a production server after `manage.py collectstatic` (which copies it to
+  `<static>/apps/<id>/`; deploy/nginx.conf serves `/static/apps/` without long caching, since the names aren't
+  hashed). The React app doesn't load installed apps' modules yet (that's the web shell's next step), and
+  `frontend/src/lib/app-manifest.json` lists only the built-in apps: installed ones differ from server to server.
