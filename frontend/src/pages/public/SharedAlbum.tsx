@@ -14,6 +14,7 @@ import { buttonClass, ErrorBox, SkeletonRows, useMediaQuery } from '../../compon
 import { cn } from '../../lib/cn'
 import { JustifiedDays } from '../photos/JustifiedDays'
 import { fmtDuration } from '../../lib/format'
+import { useLoadMore } from '../../lib/scroll'
 import { fmtBytes, plural, placeText } from '../../lib/format'
 import { PublicFrame, PublicNotice, loginHere, usePublicTitle } from './PublicFrame'
 import { useLayer } from '../../components/layers'
@@ -212,13 +213,7 @@ function Grid({
     },
     [indexOf],
   )
-  useEffect(() => {
-    const el = sentinel.current
-    if (!el || !more) return
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && more(), { rootMargin: '800px 0px' })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [more])
+  useLoadMore(sentinel, !!more, () => more?.(), [sections])
   return (
     <div ref={box}>
       {width > 0 && <JustifiedDays sections={sections} width={width} target={phone ? 120 : 200} gap={GAP} renderTile={renderTile} />}

@@ -2,7 +2,7 @@
 // viewer. Pages of 120 load as the end comes within ~1.5 screens; JustifiedDays keeps only the rows near the
 // viewport in the DOM, so a long scroll through a big library stays light. Tiles are memoized and subscribe
 // to their own selected state, so selecting one photo or loading a page doesn't re-render every tile.
-import { type UseInfiniteQueryResult, useInfiniteQuery, useQueries } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueries } from '@tanstack/react-query'
 import { memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { Icon } from '../../components/Icon'
@@ -27,6 +27,7 @@ import { usePhotoParam } from './usePhotoParam'
 import { dayLabel } from '../../lib/dates'
 import { fmtDuration } from '../../lib/format'
 import { Viewer } from './Viewer'
+import { useNextPage } from '../../lib/scroll'
 import { pulse } from './skeleton'
 
 const PAGE = 120
@@ -349,24 +350,6 @@ export function useStreamLayout(rowRem: Record<Zoom, [number, number]>, zoom: Zo
 }
 
 const PATTERN = [1.5, 0.75, 1.33, 1, 1.5, 0.75, 1.33, 1.78, 1, 0.75, 1.5, 1.33]
-
-/** A sentinel ref for the end of an infinite list: the next page loads when it comes within ~1.5 screens.
- *  `count` (the items so far) re-arms the observer after each page, in case the sentinel is still in view. */
-export function useNextPage(q: Pick<UseInfiniteQueryResult, 'hasNextPage' | 'isFetchingNextPage' | 'fetchNextPage'>, count: number) {
-  const sentinel = useRef<HTMLDivElement>(null)
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = q
-  // biome-ignore lint/correctness/useExhaustiveDependencies: count re-arms the observer after each page
-  useEffect(() => {
-    const el = sentinel.current
-    if (!el) return
-    const io = new IntersectionObserver(([e]) => e.isIntersecting && hasNextPage && !isFetchingNextPage && fetchNextPage(), {
-      rootMargin: '150% 0px',
-    })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage, count])
-  return sentinel
-}
 
 export function StreamSkeleton({
   width,

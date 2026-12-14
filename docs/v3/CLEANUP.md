@@ -45,8 +45,9 @@ Tick items off as they land. Phase letters follow the 3.0 plan.
 - [ ] One upload-size answer (413), one site-URL helper (feeds ×2, notifications), ShotPageOut → PageOut.
 - [ ] "At HH:MM today, within a catch-up window" (habits 2 h, daily agenda 3 h): one helper.
 - Frontend:
-  - [ ] one infinite-scroll hook (PhotoStream, tasks/virtual, Inbox, SharedAlbum; observe the page scroller)
-    and one element-size hook (charts/Frame useSize); SharedAlbum reuses PhotoStream's tile.
+  - [x] one infinite-scroll hook (lib/scroll: useLoadMore, useNextPage, pageScroller; PhotoStream, tasks, Inbox,
+    SharedAlbum)
+  - [ ] one element-size hook (charts/Frame useSize); SharedAlbum reuses PhotoStream's tile.
   - [x] one colour palette in lib/colour.ts (calendar, tasks, habits) and ColourPicker everywhere.
   - [ ] calendar's contact search uses the contacts hook (one cache).
   - [x] lib/format.ts for durations (calendar Insights and dashboard WeekCard disagree: "45 min" vs "0.8 h"),

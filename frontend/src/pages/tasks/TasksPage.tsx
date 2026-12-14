@@ -36,7 +36,7 @@ import { useListDrop } from './useListDrop'
 import { useTaskCommands } from './useTaskCommands'
 import { useCollapsed } from './useCollapsed'
 import { useTasksUrl } from './useTasksUrl'
-import { useLoadMore } from './virtual'
+import { useLoadMore } from '../../lib/scroll'
 import { applyPatch, meAsUser } from '../../lib/taskPatch'
 
 /** Classes put on <body> while focus mode is on: the sidebar is AppShell's, outside this page's tree. */

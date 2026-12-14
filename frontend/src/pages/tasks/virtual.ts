@@ -3,6 +3,7 @@
 // lines and labels), unmeasured ones use an estimate, and spacers keep the scroll height right.
 // Several windows can share one scroller (one per list section); revealRow() scrolls any of them to a row.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, type RefObject } from 'react'
+import { pageScroller } from '../../lib/scroll'
 
 const OVERSCAN = 800 // px above and below the viewport
 const registry = new Set<(key: string) => boolean>()
@@ -16,8 +17,6 @@ export function revealRow(key: string): void {
   }
   for (const reveal of registry) if (reveal(key)) return
 }
-
-export const pageScroller = (): HTMLElement | null => document.getElementById('content')
 
 export interface Windowed {
   start: number
@@ -150,20 +149,4 @@ export function useWindowed(keys: string[], container: RefObject<HTMLElement | n
 
   const [start, end] = [Math.min(range[0], keys.length), Math.min(range[1], keys.length)]
   return { start, end, padTop: offsets[start], padBottom: offsets[keys.length] - offsets[end], measure }
-}
-
-/** Calls `load` when `ref` comes within ~1.5 screens of the scroller's viewport. */
-export function useLoadMore(ref: RefObject<HTMLElement | null>, active: boolean, load: () => void, deps: unknown[] = []) {
-  const fn = useRef(load)
-  fn.current = load
-  useEffect(() => {
-    const el = ref.current
-    if (!el || !active) return
-    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && fn.current(), {
-      root: pageScroller(),
-      rootMargin: '150% 0px',
-    })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [ref, active, ...deps]) // eslint-disable-line react-hooks/exhaustive-deps
 }

@@ -1,6 +1,6 @@
 // Notifications › Inbox: every notification, grouped by day, loaded 30 at a time as you scroll. Search, source
 // and the unread filter run on the server. Keyboard: J/K move, Enter opens, E toggles read, # deletes.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { Icon } from '../../components/Icon'
@@ -23,6 +23,7 @@ import {
 } from '../../components/ui'
 import { cn } from '../../lib/cn'
 import { dayLabel, groupByDay } from '../../lib/dates'
+import { useNextPage } from '../../lib/scroll'
 import { inboxPagesQuery, sourcesQuery, useClearRead, useDeleteNotification, useInboxReads } from './api'
 
 const noModifier = (e: KeyboardEvent) => !e.metaKey && !e.ctrlKey && !e.altKey && !layerOpen()
@@ -77,21 +78,7 @@ export function InboxTab({ unreadOnly }: { unreadOnly: boolean }) {
     },
   )
 
-  // Infinite scroll, with the button as a fallback.
-  const sentinel = useRef<HTMLDivElement>(null)
-  const { hasNextPage, isFetchingNextPage, fetchNextPage } = q
-  useEffect(() => {
-    const el = sentinel.current
-    if (!el || !hasNextPage) return
-    const io = new IntersectionObserver(
-      (es) => {
-        if (es.some((x) => x.isIntersecting) && !isFetchingNextPage) fetchNextPage()
-      },
-      { rootMargin: '600px 0px' },
-    )
-    io.observe(el)
-    return () => io.disconnect()
-  }, [hasNextPage, isFetchingNextPage, fetchNextPage])
+  const sentinel = useNextPage(q, q.data?.pages.length ?? 0) // infinite scroll, with the button as a fallback
 
   return (
     <SettingsSection
