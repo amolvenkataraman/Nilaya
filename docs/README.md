@@ -15,7 +15,8 @@ The project overview is in the [main README](../README.md).
 | [photos/ETL_PIPELINES.md](photos/ETL_PIPELINES.md) | The ingest pipeline, object detection and the ingest task |
 | [users/TWO_STEP_SIGN_IN.md](users/TWO_STEP_SIGN_IN.md) | Two-step sign-in (TOTP): how it works, security choices, the API phones use |
 | [SCREENSHOTS.md](SCREENSHOTS.md) | The current app |
-| [HISTORY.md](HISTORY.md) | Timeline from 2020, and every app through the years in pictures |
+| [HISTORY.md](HISTORY.md) | The history of the project, 2020 to 2026, with commit hashes |
+| [SCREENSHOTS-HISTORY.md](SCREENSHOTS-HISTORY.md) | Screenshots of every major version, 2020 to today |
 | [../localdev/README.md](../localdev/README.md) | Local setup and how it differs from the server |
 | [../frontend/README.md](../frontend/README.md) | The React app: layout, development, build and deploy |
 | [../frontend/AGENTS.md](../frontend/AGENTS.md) | Conventions for changing the React app |

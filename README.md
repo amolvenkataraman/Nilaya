@@ -27,6 +27,12 @@ It's built for **a family or a small group**, a few people to a few dozen, on ha
 
 Production holds about 80,000 to 100,000 photos. Photo search was also load-tested on 300,000 synthetic entries.
 
+### Provenance (or: this is not a weekend AI project)
+
+Parts of this code go back to 2020, written in high school, long before AI coding tools existed. The calendar's first JavaScript came byte for byte from [Docket](https://github.com/amolvenkataraman/Docket), the school scheduler I built during the COVID lockdowns, and Photos goes back to PikPic, my Hack the North 2021 project. Comptech's first commit landed in February 2021, and it has run in production ever since, through four calendar rewrites, an SSD failure and a backup restore. The code has the scars to prove it: names I picked as a teenager, years of migrations around real, messy data, and quirks that only exist because real people used it every day.
+
+That history is the point. Think of it as proof of age on an art piece: here's [the full story](docs/HISTORY.md), with commit hashes, and [every app through the years](docs/SCREENSHOTS-HISTORY.md) in screenshots.
+
 ## Apps
 
 | App | What it does |
@@ -36,7 +42,7 @@ Production holds about 80,000 to 100,000 photos. Photo search was also load-test
 | **Tasks** | Nested projects as list, board, table, calendar or Gantt; plain-language quick add (`Pay rent tomorrow 5pm *bills !3 every month`); repeats, reminders, sharing |
 | **Habits** | Yes/no or measurable habits, daily to monthly goals, streaks, a Loop-style score and a year heat map |
 | **Contacts** | A personal CRM: imports, duplicate merging, interactions, keep-in-touch and birthday reminders |
-| **Photos** | A timeline of photos and videos, RAW files and originals, camera libraries and shared albums, smart search (`dog toronto 2019`), map, stats, storage and hidden photos |
+| **Photos** | A timeline of photos and videos, RAW files and originals, camera libraries and shared albums, smart search (`dog toronto 2019`), faces, map, stats, storage and hidden photos |
 | **Places** | Saved places, the photos taken near each, places suggested from photo GPS, GeoJSON, Takeout and KML import and export |
 | **Notifications** | One inbox, delivered to ntfy, Gotify, email, Discord or any webhook |
 | **Settings** | Profile, preferences, per-app API keys, private ICS feeds |
@@ -47,7 +53,7 @@ Production holds about 80,000 to 100,000 photos. Photo search was also load-test
 | **Photos** | **Photos smart search** |
 | ![Photos timeline](docs/screenshots/photos-light-desktop.webp) | ![Photos smart search for "three rivers july 2026"](docs/screenshots/photos-search-light-desktop.webp) |
 
-<sub>Fictional data. [More screenshots](docs/SCREENSHOTS.md) · [every app through the years](docs/HISTORY.md#in-pictures).</sub>
+<sub>Fictional data. [More screenshots](docs/SCREENSHOTS.md) · [every app through the years](docs/SCREENSHOTS-HISTORY.md).</sub>
 
 Everything works on a phone too, and every app has a typed API (`/api/v2/`) with per-app keys and guides written for developers and AI agents.
 
@@ -63,12 +69,15 @@ Everything works on a phone too, and every app has a typed API (`/api/v2/`) with
 - **Phone apps outside the app stores.** The phone apps will be on F-Droid or sideloaded, never on Google Play or the App Store, so nobody else decides what runs on your phone. They work on a de-Googled phone (UnifiedPush, MapLibre). If you build them, please don't publish them, or a fork, on an official platform store. That's a request, not a licence condition.
 - **Built to fail gracefully.** Photos are plain files in folders on your disk. Caches, summary tables and Redis can vanish without losing anything. More in my [build philosophy](https://amolven.com/build-philosophy).
 
-## Is it for you?
+## Is it for you? Read this first
 
-- **Photos is for people who care about their files.** It keeps RAW files and originals, separates camera *libraries* from shared *albums*, and shows where your storage goes.
-- **Calendar sync keeps a record.** It imports ICS and Google calendars and keeps their history; it doesn't push changes back.
+This is an **opinionated** project. It was shaped around how one family actually lives, so some choices will feel odd if you expect something else.
+
+- **Photos is for people who care about their files.** It keeps RAW files and originals, separates camera *libraries* from shared *albums*, and shows where your storage goes. It never makes its own per-photo previews or edits: it was designed around a huge library on a small disk.
+- **Calendar sync keeps a record.** It imports ICS and Google calendars and keeps their history, like a personal archive; it doesn't push changes back the way groupware does.
 - **Photo ingest is folder-based**, for example phones syncing to an Ingest folder with Syncthing. There's no automatic phone backup yet.
 - **Not planned:** clustering or high availability, translations (English only), and end-to-end encryption. Whoever runs the server can read its data; that's the model.
+- **Other choices you inherit:** one React interface, self-hosted only, a lean trust model (all apps run in one trusted process), and API keys scoped per app.
 
 ## Hardware
 
@@ -96,16 +105,14 @@ Production runs on one Linux server: Postgres 14+, Redis, Django under Daphne, a
 
 Planned, not built:
 
-- **Faces:** grouped into people and linked to contacts, with each account keeping its own list of people.
 - **Structured photo search:** objects, places, people and dates together. No whole-photo embeddings; text in photos (OCR) may come later as an option, never a default.
 - **Extensions:** git-ignored folders for your own code (calendar sources, parsers), loaded at start-up and untouched by updates.
-- **Pick your apps:** switch off the apps you don't use, and they cost nothing.
 - **Phone apps**, location history (OwnTracks), a journal, finances and health, and a local copy of the map tiles.
 - **V2, "Memex":** a modular rewrite, planned separately.
 
 ## Documentation
 
-[docs/README.md](docs/README.md) is the index: architecture, data models, upgrading, screenshots and [history](docs/HISTORY.md). On a running server, the API reference is at `/api/v2/docs` and each app's guide at `/api/v2/<app>/guide.md`.
+[docs/README.md](docs/README.md) is the index: architecture, data models, upgrading, screenshots, [history](docs/HISTORY.md) and [screenshots through the years](docs/SCREENSHOTS-HISTORY.md). On a running server, the API reference is at `/api/v2/docs` and each app's guide at `/api/v2/<app>/guide.md`.
 
 ## How AI was (and wasn't) used
 
