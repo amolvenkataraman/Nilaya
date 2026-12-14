@@ -186,6 +186,8 @@ function PeekBody({
   const recurring = !!(e.recurring || e.series_id)
   const full = event.access === 'full'
   const generated = calendar?.kind === 'generated' // nothing stored: no tasks or countdowns from it
+  // A synced series' occurrence changes alone only where its source changed it.
+  const canMarkDone = e.kind === 'deadline' && canEdit && (full || !recurring || !!event.override_id)
   const note = accessNote(event, calendar)
   const meeting = safeHref(e.meeting_url || null) ?? (e.location?.match(MEETING_RE)?.[0] || e.description?.match(MEETING_RE)?.[0] || null)
   const place = e.place?.name ?? ''
@@ -389,10 +391,9 @@ function PeekBody({
             </>
           )}
         </div>
-        {/* A synced series' occurrence changes alone only where its source changed it. */}
-        {((e.kind === 'deadline' && canEdit && (full || !recurring || !!event.override_id)) || (WITH.tasks && !generated)) && (
+        {(canMarkDone || (WITH.tasks && !generated)) && (
           <div className="flex flex-wrap gap-1.5 pt-1">
-            {(e.kind === 'deadline' && canEdit && (full || !recurring || !!event.override_id)) && (
+            {canMarkDone && (
               <Button
                 size="sm"
                 onClick={() =>

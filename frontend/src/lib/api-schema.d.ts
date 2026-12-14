@@ -30,7 +30,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in with a username and password (browser session) */
+        /** Sign in with a username and password (browser session); with two-step sign-in on, also a code */
         post: operations["users_auth_api_sign_in"];
         delete?: never;
         options?: never;
@@ -973,7 +973,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Phone: sign in with a username and password; returns a device token and a key for one app */
+        /** Phone: sign in with a username and password; returns a device token and a key for one app. With two-step sign-in on, a right password gets 403 code_required: send it again with `code` */
         post: operations["apikeys_devices_sign_in"];
         delete?: never;
         options?: never;
@@ -1362,6 +1362,91 @@ export interface paths {
         head?: never;
         /** Update Me */
         patch: operations["users_api_v2_update_me"];
+        trace?: never;
+    };
+    "/api/v2/me/2fa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether two-step sign-in is on */
+        get: operations["users_api_v2_two_factor_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/me/2fa/disable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn two-step sign-in off */
+        post: operations["users_api_v2_two_factor_disable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/me/2fa/enable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Turn two-step sign-in on with a code from the new key; returns the recovery codes */
+        post: operations["users_api_v2_two_factor_enable"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/me/2fa/recovery-codes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** New recovery codes; the old ones stop working */
+        post: operations["users_api_v2_two_factor_recovery_codes"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/me/2fa/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start turning two-step sign-in on: a new key for the authenticator app (replaces one not yet confirmed) */
+        post: operations["users_api_v2_two_factor_setup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v2/me/guide.md": {
@@ -1900,6 +1985,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/photos/faces/{face_id}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A face as a person's cover: the square around it, cut from the photo itself or a video's frame (JPEG) */
+        get: operations["photos_api_people_face_cover"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/faces/{face_id}/picture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A video face's picture: the frame it was found in (JPEG) */
+        get: operations["photos_api_people_face_picture"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/photos/game/round": {
         parameters: {
             query?: never;
@@ -2000,7 +2119,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Import new files from your libraries' Ingest folders (owners/editors) */
+        /** Import new files from your libraries' Ingest folders, screenshot libraries included (owners/editors) */
         post: operations["photos_api_v2_ingest"];
         delete?: never;
         options?: never;
@@ -2018,7 +2137,8 @@ export interface paths {
         /** Library albums (camera folders) you can see */
         get: operations["photos_api_v2_libraries"];
         put?: never;
-        post?: never;
+        /** Add a library in a folder no other library uses; you own it (staff, browser only) */
+        post: operations["photos_api_v2_add_library"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2038,8 +2158,8 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Show or hide a library in the timeline and stats (Sources) */
-        patch: operations["photos_api_v2_set_library_visible"];
+        /** Show or hide a library in the timeline and stats (Sources); switch its face scanning (owners and editors) */
+        patch: operations["photos_api_v2_update_library"];
         trace?: never;
     };
     "/api/v2/photos/libraries/{album_id}/only": {
@@ -2053,6 +2173,57 @@ export interface paths {
         put?: never;
         /** Show only this library */
         post: operations["photos_api_v2_only_library"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/libraries/{album_id}/screenshots-to": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Where a photo library's screenshots go: one of your screenshot libraries, or nowhere (owner) */
+        put: operations["photos_api_v2_set_screenshots_to"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/libraries/folders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Folders a new library could use, under the libraries' folder (staff, browser only) */
+        get: operations["photos_api_v2_library_folders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/libraries/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your libraries of either kind, with their folders and where their screenshots go */
+        get: operations["photos_api_v2_manage_libraries"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2104,6 +2275,142 @@ export interface paths {
         get: operations["photos_api_v2_on_this_day"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your people (faces grouped in your photos), most photos first */
+        get: operations["photos_api_people_list_people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/{person_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Name, link to a contact, hide or pick the cover */
+        patch: operations["photos_api_people_update_person"];
+        trace?: never;
+    };
+    "/api/v2/photos/people/{person_id}/faces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One person's faces (to confirm or reject), newest photo first */
+        get: operations["photos_api_people_person_faces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/{person_id}/not-same": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Not the same person: never suggest merging these two of yours */
+        post: operations["photos_api_people_not_same"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/{person_id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photos of one of your people, newest first */
+        get: operations["photos_api_people_person_photos"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/faces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Confirm faces as a person (moving them there), reject them from one, hide them or show them again */
+        post: operations["photos_api_people_place_faces"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/hidden-faces": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Faces you hid (nobody: never grouped), newest photo first */
+        get: operations["photos_api_people_hidden_faces"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/people/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Merge some of your people into one of them */
+        post: operations["photos_api_people_merge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2165,6 +2472,198 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v2/photos/screenshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Screenshots, newest first (order=oldest: oldest first), keyset-paged like /photos/timeline
+         * @description library: a screenshot library's id; app: an app's exact name, no_app: those without one; device: whose screen
+         *     ("monitors": captures of several); resolution: "1080x2400" (all from /summary); start/end: the user's days;
+         *     q: in the file name or the app.
+         */
+        get: operations["photos_screenshots_api_list_screenshots"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/{shot_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One screenshot, with what's known about it */
+        get: operations["photos_screenshots_api_screenshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/{shot_id}/monitor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Which monitor of a capture of several its tile shows (owners/editors of the library) */
+        post: operations["photos_screenshots_api_set_monitor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/app": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Set the app these screenshots were taken in, or take it off (owners/editors of the library) */
+        post: operations["photos_screenshots_api_set_app"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete screenshots (their files too; owners/editors of the library) */
+        post: operations["photos_screenshots_api_delete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hide or unhide screenshots (shown only in show-hidden mode, like hidden photos) */
+        post: operations["photos_screenshots_api_hide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/move-to-photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move screenshots to a photo library (they become photos) */
+        post: operations["photos_screenshots_api_move_to_photos"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Photos that may be screenshots (medium signals), waiting for you to move them or keep them */
+        get: operations["photos_screenshots_api_review"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/review/keep": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Keep these as photos: they leave the review list for good */
+        post: operations["photos_screenshots_api_keep"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/review/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move photos (from the review list, or any in a library that sends its screenshots somewhere) to the screenshot library their library sends them to */
+        post: operations["photos_screenshots_api_move_to_screenshots"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v2/photos/screenshots/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Counts: in all, per library, per app and per month; the review list */
+        get: operations["photos_screenshots_api_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v2/photos/search": {
         parameters: {
             query?: never;
@@ -2172,7 +2671,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search photos by place, object, camera, date, type, album; newest first */
+        /** Search photos by person, place, object, camera, date, type, album; newest first */
         get: operations["photos_api_search_search_photos"];
         put?: never;
         post?: never;
@@ -3774,6 +4273,66 @@ export interface components {
             /** Visible */
             visible?: boolean | null;
         };
+        /** CandidateOut */
+        CandidateOut: {
+            /** Album Id */
+            album_id: number;
+            /** Aspect */
+            aspect: number;
+            /** Blur */
+            blur: number | null;
+            /** Camera */
+            camera: string | null;
+            /** City */
+            city: string | null;
+            /** Country */
+            country: string | null;
+            /** Date Taken */
+            date_taken: string | null;
+            /**
+             * Has Orig
+             * @default false
+             */
+            has_orig: boolean;
+            /**
+             * Has Raw
+             * @default false
+             */
+            has_raw: boolean;
+            /** Height */
+            height: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Lat */
+            lat: number | null;
+            /** Length */
+            length: number | null;
+            /** Lon */
+            lon: number | null;
+            /** Megapixels */
+            megapixels: number | null;
+            /** Reason */
+            reason: string;
+            /** Size Kb */
+            size_kb: number | null;
+            /** Size Total Kb */
+            size_total_kb: number | null;
+            /** State */
+            state: string | null;
+            /** Thumb Url */
+            thumb_url: string;
+            /** Url */
+            url: string;
+            /** Video */
+            video: boolean;
+            /** View Url */
+            view_url: string;
+            /** Width */
+            width: number | null;
+        };
         /** CategoryCount */
         CategoryCount: {
             /** Count */
@@ -3906,6 +4465,21 @@ export interface components {
              * @description Set instead of toggling
              */
             done?: boolean | null;
+        };
+        /**
+         * CodeRequired
+         * @description The password was right; send it again with a code (wrong or used codes get this answer too).
+         */
+        CodeRequired: {
+            /**
+             * Code Required
+             * @default true
+             */
+            code_required: boolean;
+            /** Detail */
+            detail: string;
+            /** Trust Days */
+            trust_days: number;
         };
         /** CommentIn */
         CommentIn: {
@@ -4598,6 +5172,39 @@ export interface components {
             /** Visibility */
             visibility?: ("default" | "public" | "private") | null;
         };
+        /** FaceOut */
+        FaceOut: {
+            /** Aspect */
+            aspect: number;
+            /** Box */
+            box: number[];
+            /** Id */
+            id: number;
+            /**
+             * Photo Id
+             * Format: uuid
+             */
+            photo_id: string;
+            /** Thumb Url */
+            thumb_url: string;
+        };
+        /** FacesIn */
+        FacesIn: {
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "confirm" | "reject" | "hide" | "show";
+            /** Ids */
+            ids: number[];
+            /**
+             * Name
+             * @default
+             */
+            name?: string;
+            /** Person */
+            person?: number | null;
+        };
         /** FeedIn */
         FeedIn: {
             /**
@@ -4631,6 +5238,32 @@ export interface components {
             last_fetched_on: string | null;
             /** Name */
             name: string;
+        };
+        /** FolderOut */
+        FolderOut: {
+            /** Library */
+            library: string | null;
+            /** Name */
+            name: string;
+            /** Why Not */
+            why_not: string | null;
+        };
+        /** FoldersOut */
+        FoldersOut: {
+            /** Base */
+            base: string;
+            /** Files */
+            files: number;
+            /** Files More */
+            files_more: boolean;
+            /** Folders */
+            folders: components["schemas"]["FolderOut"][];
+            /** More */
+            more: boolean;
+            /** Path */
+            path: string;
+            /** Why Not */
+            why_not: string | null;
         };
         /** GeneratorIn */
         GeneratorIn: {
@@ -5022,7 +5655,7 @@ export interface components {
             /** Period */
             period: string;
             /** Photos */
-            photos: number;
+            photos: number | null;
             /** Previous */
             previous: {
                 [key: string]: unknown;
@@ -5035,7 +5668,7 @@ export interface components {
             /** Todos */
             todos: {
                 [key: string]: unknown;
-            };
+            } | null;
             /** Top Locations */
             top_locations: {
                 [key: string]: unknown;
@@ -5272,10 +5905,34 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** LibrariesOut */
+        LibrariesOut: {
+            /** Base */
+            base: string | null;
+            /** Libraries */
+            libraries: components["schemas"]["ManagedLibraryOut"][];
+        };
+        /** LibraryIn */
+        LibraryIn: {
+            /**
+             * Kind
+             * @default photos
+             * @enum {string}
+             */
+            kind?: "photos" | "screenshots";
+            /** Name */
+            name: string;
+            /** Path */
+            path: string;
+            /** Screenshots To */
+            screenshots_to?: number | null;
+        };
         /** LibraryOut */
         LibraryOut: {
             /** Count */
             count: number;
+            /** Faces */
+            faces: boolean;
             /** Id */
             id: number;
             /** Name */
@@ -5287,8 +5944,10 @@ export interface components {
         };
         /** LibraryPatch */
         LibraryPatch: {
+            /** Faces */
+            faces?: boolean | null;
             /** Visible */
-            visible: boolean;
+            visible?: boolean | null;
         };
         /** Link */
         Link: {
@@ -5323,12 +5982,22 @@ export interface components {
         /** LoginIn */
         LoginIn: {
             /**
+             * Code
+             * @default
+             */
+            code?: string;
+            /**
              * Next
              * @default
              */
             next?: string;
             /** Password */
             password: string;
+            /**
+             * Remember
+             * @default false
+             */
+            remember?: boolean;
             /** Username */
             username: string;
         };
@@ -5336,6 +6005,29 @@ export interface components {
         LoginOut: {
             /** Next */
             next: string;
+        };
+        /** ManagedLibraryOut */
+        ManagedLibraryOut: {
+            /** Count */
+            count: number;
+            /** Folder */
+            folder: string;
+            /** Id */
+            id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "photos" | "screenshots";
+            /** Name */
+            name: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "editor" | "viewer";
+            /** Screenshots To */
+            screenshots_to: number | null;
         };
         /** GroupOut */
         MapGroupOut: {
@@ -5540,6 +6232,13 @@ export interface components {
              */
             other_id: string;
         };
+        /** MoveBackIn */
+        MoveBackIn: {
+            /** Ids */
+            ids: string[];
+            /** Library Id */
+            library_id?: number | null;
+        };
         /** MoveIn */
         MoveIn: {
             /** After */
@@ -5592,6 +6291,11 @@ export interface components {
             /** Url */
             url: string;
         };
+        /** NotSameIn */
+        NotSameIn: {
+            /** Other */
+            other: number;
+        };
         /** ObjectOut */
         ObjectOut: {
             /** Id */
@@ -5625,12 +6329,24 @@ export interface components {
             /** Next Before Id */
             next_before_id: string | null;
         };
+        /** PasswordCheck */
+        PasswordCheck: {
+            /** Password */
+            password: string;
+        };
         /** PasswordIn */
         PasswordIn: {
             /** New */
             new: string;
             /** Old */
             old: string;
+        };
+        /** PeopleMergeIn */
+        PeopleMergeIn: {
+            /** Into */
+            into: number;
+            /** People */
+            people: number[];
         };
         /** PersonBrief */
         PersonBrief: {
@@ -5769,6 +6485,29 @@ export interface components {
              * Format: date-time
              */
             updated_on: string;
+        };
+        /** PersonFaceOut */
+        PersonFaceOut: {
+            /** Aspect */
+            aspect: number;
+            /** Box */
+            box: number[];
+            /** Date Taken */
+            date_taken: string | null;
+            /** Id */
+            id: number;
+            /**
+             * Photo Id
+             * Format: uuid
+             */
+            photo_id: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "auto" | "confirmed" | "rejected";
+            /** Thumb Url */
+            thumb_url: string;
         };
         /** PersonIn */
         PersonIn: {
@@ -5931,6 +6670,8 @@ export interface components {
             date_taken: string | null;
             /** Exposure */
             exposure: string | null;
+            /** Faces */
+            faces: components["schemas"]["PhotoFaceOut"][];
             /** Filename */
             filename: string;
             /** Flash */
@@ -5993,6 +6734,21 @@ export interface components {
             /** Width */
             width: number | null;
         };
+        /** PhotoFaceOut */
+        PhotoFaceOut: {
+            /** Box */
+            box: number[];
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Person Id */
+            person_id: number | null;
+            /** Picture */
+            picture: string | null;
+            /** Source */
+            source: ("auto" | "confirmed") | null;
+        };
         /** PhotoOut */
         PhotoOut: {
             /** Album Id */
@@ -6051,6 +6807,44 @@ export interface components {
             /** Width */
             width: number | null;
         };
+        /** PhotoPeopleOut */
+        PhotoPeopleOut: {
+            /** Hidden Faces */
+            hidden_faces: number;
+            /** People */
+            people: components["schemas"]["PhotoPersonOut"][];
+            /** Same */
+            same: components["schemas"]["SamePersonOut"][];
+            /** Unavailable */
+            unavailable: string | null;
+        };
+        /** PhotoPersonOut */
+        PhotoPersonOut: {
+            /** Contact Id */
+            contact_id: string | null;
+            cover: components["schemas"]["FaceOut"] | null;
+            /** Faces */
+            faces: number;
+            /** Hidden */
+            hidden: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Photos */
+            photos: number;
+        };
+        /** PhotoPersonPatch */
+        PhotoPersonPatch: {
+            /** Contact Id */
+            contact_id?: string | null;
+            /** Cover Id */
+            cover_id?: number | null;
+            /** Hidden */
+            hidden?: boolean | null;
+            /** Name */
+            name?: string | null;
+        };
         /** IdsIn */
         PhotosIdsIn: {
             /** Ids */
@@ -6103,6 +6897,13 @@ export interface components {
             status: "saved" | "want_to_go" | "visited";
             /** Visited On */
             visited_on: string | null;
+        };
+        /** PlacedOut */
+        PlacedOut: {
+            /** Count */
+            count: number;
+            /** Person */
+            person: number | null;
         };
         /** PlacePatch */
         PlacePatch: {
@@ -6648,6 +7449,11 @@ export interface components {
             /** D90 */
             d90: number | null;
         };
+        /** RecoveryCodesOut */
+        RecoveryCodesOut: {
+            /** Codes */
+            codes: string[];
+        };
         /** RelationIn */
         RelationIn: {
             /**
@@ -6824,6 +7630,15 @@ export interface components {
             /** Total */
             total: number | null;
         };
+        /** SamePersonOut */
+        SamePersonOut: {
+            /** A */
+            a: number;
+            /** B */
+            b: number;
+            /** Similarity */
+            similarity: number;
+        };
         /** PlaceOut */
         SchedulerPlaceOut: {
             /** Id */
@@ -6848,6 +7663,105 @@ export interface components {
             date: string;
             /** Score */
             score: number;
+        };
+        /** ScreenshotDetailOut */
+        ScreenshotDetailOut: {
+            /** App */
+            app: string;
+            /** Aspect */
+            aspect: number;
+            /** Date Taken */
+            date_taken: string | null;
+            /**
+             * Device
+             * @enum {string}
+             */
+            device: "phone" | "tablet" | "computer" | "";
+            /** Filename */
+            filename: string;
+            /** Height */
+            height: number | null;
+            /** Hidden */
+            hidden: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Length */
+            length: number | null;
+            /** Library */
+            library: string;
+            /** Library Id */
+            library_id: number;
+            /** Mimetype */
+            mimetype: string | null;
+            /** Monitor */
+            monitor: number;
+            /** Monitors */
+            monitors: number[][];
+            /** Size Kb */
+            size_kb: number | null;
+            /** Thumb Url */
+            thumb_url: string;
+            /** Url */
+            url: string;
+            /** Video */
+            video: boolean;
+            /** View Url */
+            view_url: string;
+            /** Width */
+            width: number | null;
+        };
+        /** ScreenshotOut */
+        ScreenshotOut: {
+            /** App */
+            app: string;
+            /** Aspect */
+            aspect: number;
+            /** Date Taken */
+            date_taken: string | null;
+            /**
+             * Device
+             * @enum {string}
+             */
+            device: "phone" | "tablet" | "computer" | "";
+            /** Height */
+            height: number | null;
+            /** Hidden */
+            hidden: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Length */
+            length: number | null;
+            /** Library */
+            library: string;
+            /** Library Id */
+            library_id: number;
+            /** Monitor */
+            monitor: number;
+            /** Monitors */
+            monitors: number[][];
+            /** Size Kb */
+            size_kb: number | null;
+            /** Thumb Url */
+            thumb_url: string;
+            /** Url */
+            url: string;
+            /** Video */
+            video: boolean;
+            /** View Url */
+            view_url: string;
+            /** Width */
+            width: number | null;
+        };
+        /** ScreenshotsToIn */
+        ScreenshotsToIn: {
+            /** Library Id */
+            library_id?: number | null;
         };
         /** SearchOut */
         SearchOut: {
@@ -6941,6 +7855,89 @@ export interface components {
              */
             videos: number;
         };
+        /** ShotAppIn */
+        ShotAppIn: {
+            /**
+             * App
+             * @default
+             */
+            app?: string;
+            /** Ids */
+            ids: string[];
+        };
+        /** ShotCountOut */
+        ShotCountOut: {
+            /** Count */
+            count: number;
+            /** Last */
+            last: string | null;
+            /** Name */
+            name: string;
+        };
+        /** ShotHideIn */
+        ShotHideIn: {
+            /**
+             * Hidden
+             * @default true
+             */
+            hidden?: boolean;
+            /** Ids */
+            ids: string[];
+        };
+        /** ShotLibraryOut */
+        ShotLibraryOut: {
+            /** Count */
+            count: number;
+            /** Editable */
+            editable: boolean;
+            /** Id */
+            id: number;
+            /** Last */
+            last: string | null;
+            /** Name */
+            name: string;
+        };
+        /** ShotMonitorIn */
+        ShotMonitorIn: {
+            /** Monitor */
+            monitor: number;
+        };
+        /** ShotPageOut */
+        ShotPageOut: {
+            /** Items */
+            items: components["schemas"]["ScreenshotOut"][];
+            /** Next Before */
+            next_before: string | null;
+            /** Next Before Id */
+            next_before_id: string | null;
+        };
+        /** ShotSummaryOut */
+        ShotSummaryOut: {
+            /** Apps */
+            apps: components["schemas"]["ShotCountOut"][];
+            /** Count */
+            count: number;
+            /** Devices */
+            devices: components["schemas"]["ShotCountOut"][];
+            /** First */
+            first: string | null;
+            /** Last */
+            last: string | null;
+            /** Libraries */
+            libraries: components["schemas"]["ShotLibraryOut"][];
+            /** Months */
+            months: components["schemas"]["ShotCountOut"][];
+            /** No App */
+            no_app: number;
+            /** Resolutions */
+            resolutions: components["schemas"]["ShotCountOut"][];
+            /** Review */
+            review: number;
+            /** Size Kb */
+            size_kb: number;
+            /** Videos */
+            videos: number;
+        };
         /** SidebarOut */
         SidebarOut: {
             /** Albums */
@@ -6967,6 +7964,11 @@ export interface components {
         SignInIn: {
             /** App */
             app: string;
+            /**
+             * Code
+             * @default
+             */
+            code?: string;
             /** Device Name */
             device_name: string;
             /** Password */
@@ -7710,6 +8712,35 @@ export interface components {
             /** Week */
             week: number;
         };
+        /** TwoFactorConfirm */
+        TwoFactorConfirm: {
+            /** Code */
+            code: string;
+            /** Password */
+            password: string;
+        };
+        /** TwoFactorOut */
+        TwoFactorOut: {
+            /** Available */
+            available: boolean;
+            /** Enabled */
+            enabled: boolean;
+            /** Enabled On */
+            enabled_on: string | null;
+            /** Recovery Codes Left */
+            recovery_codes_left: number;
+            /** Trust Days */
+            trust_days: number;
+        };
+        /** TwoFactorSetup */
+        TwoFactorSetup: {
+            /** Key */
+            key: string;
+            /** Qr */
+            qr: string;
+            /** Uri */
+            uri: string;
+        };
         /** UpcomingBirthday */
         UpcomingBirthday: {
             /** Age */
@@ -7893,6 +8924,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LoginOut"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRequired"];
                 };
             };
         };
@@ -9675,6 +10715,15 @@ export interface operations {
                     "application/json": components["schemas"]["SignedIn"];
                 };
             };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CodeRequired"];
+                };
+            };
         };
     };
     apikeys_devices_sign_out: {
@@ -10363,6 +11412,116 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+        };
+    };
+    users_api_v2_two_factor_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoFactorOut"];
+                };
+            };
+        };
+    };
+    users_api_v2_two_factor_disable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordCheck"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    users_api_v2_two_factor_enable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwoFactorConfirm"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesOut"];
+                };
+            };
+        };
+    };
+    users_api_v2_two_factor_recovery_codes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordCheck"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecoveryCodesOut"];
+                };
+            };
+        };
+    };
+    users_api_v2_two_factor_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwoFactorSetup"];
                 };
             };
         };
@@ -11253,6 +12412,46 @@ export interface operations {
             };
         };
     };
+    photos_api_people_face_cover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                face_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_api_people_face_picture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                face_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     photos_api_v2_game_round: {
         parameters: {
             query?: never;
@@ -11421,7 +12620,31 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_set_library_visible: {
+    photos_api_v2_add_library: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LibraryIn"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLibraryOut"];
+                };
+            };
+        };
+    };
+    photos_api_v2_update_library: {
         parameters: {
             query?: never;
             header?: never;
@@ -11462,6 +12685,74 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    photos_api_v2_set_screenshots_to: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                album_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ScreenshotsToIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLibraryOut"];
+                };
+            };
+        };
+    };
+    photos_api_v2_library_folders: {
+        parameters: {
+            query?: {
+                path?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FoldersOut"];
+                };
+            };
+        };
+    };
+    photos_api_v2_manage_libraries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LibrariesOut"];
+                };
             };
         };
     };
@@ -11529,6 +12820,196 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["YearGroup"][];
+                };
+            };
+        };
+    };
+    photos_api_people_list_people: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPeopleOut"];
+                };
+            };
+        };
+    };
+    photos_api_people_update_person: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoPersonPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPersonOut"];
+                };
+            };
+        };
+    };
+    photos_api_people_person_faces: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonFaceOut"][];
+                };
+            };
+        };
+    };
+    photos_api_people_not_same: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotSameIn"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_api_people_person_photos: {
+        parameters: {
+            query?: {
+                before?: string | null;
+                before_id?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                person_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageOut"];
+                };
+            };
+        };
+    };
+    photos_api_people_place_faces: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FacesIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlacedOut"];
+                };
+            };
+        };
+    };
+    photos_api_people_hidden_faces: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FaceOut"][];
+                };
+            };
+        };
+    };
+    photos_api_people_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PeopleMergeIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoPersonOut"];
                 };
             };
         };
@@ -11605,6 +13086,260 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageOut"];
+                };
+            };
+        };
+    };
+    photos_screenshots_api_list_screenshots: {
+        parameters: {
+            query?: {
+                app?: string;
+                before?: string | null;
+                before_id?: string | null;
+                device?: "phone" | "tablet" | "computer" | "monitors" | "";
+                end?: string | null;
+                library?: number | null;
+                limit?: number;
+                no_app?: boolean;
+                order?: "newest" | "oldest";
+                q?: string;
+                resolution?: string;
+                start?: string | null;
+                video?: boolean | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotPageOut"];
+                };
+            };
+        };
+    };
+    photos_screenshots_api_screenshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScreenshotDetailOut"];
+                };
+            };
+        };
+    };
+    photos_screenshots_api_set_monitor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                shot_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotMonitorIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_screenshots_api_set_app: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotAppIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_screenshots_api_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotosIdsIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_screenshots_api_hide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ShotHideIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_screenshots_api_move_to_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoveBackIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_screenshots_api_review: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CandidateOut"][];
+                };
+            };
+        };
+    };
+    photos_screenshots_api_keep: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotosIdsIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_screenshots_api_move_to_screenshots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotosIdsIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_screenshots_api_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShotSummaryOut"];
                 };
             };
         };

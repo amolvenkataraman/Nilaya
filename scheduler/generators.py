@@ -25,8 +25,10 @@ from typing import Optional, Union
 
 from django.core.cache import cache
 
+from Comptech.colours import to_hex
+
 from . import recurrence as rec
-from .models import KINDS_CONFIG, Event, valid_colour
+from .models import KINDS_CONFIG, Event
 from .service import overlaps
 
 log = logging.getLogger(__name__)
@@ -120,7 +122,7 @@ def _made(cal, first, last):
 def as_event(cal, o):
     """An unsaved Event for one occurrence, so it's listed like any other (read-only)."""
     e = Event(calendar=cal, name=(o.name or "Untitled")[:256], description=o.description or None,
-              colour=o.colour.lower() if valid_colour(o.colour) else None, icon=o.icon or None, tags=list(o.tags),
+              colour=to_hex(o.colour), icon=o.icon or None, tags=list(o.tags),
               transparency="busy" if o.busy else "free")
     tz = cal.tz
     if isinstance(o.start, dt.datetime):
