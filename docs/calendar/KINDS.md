@@ -5,7 +5,7 @@ Every calendar has a `kind` (`Calendar.kind`, `CalendarOut.kind`). Constants liv
 | Kind | Events come from | Events can be | Listed in |
 |------|------------------|---------------|-----------|
 | `own` | you, and optionally a source (iCalendar link, public Google calendar, UWaterloo WCMS) synced over a window of months | yours: anything. Synced ones: only the fields a sync never writes | `GET /calendar/calendars` |
-| `subscribed` | one iCalendar link, all of it (no window); what leaves the feed is deleted | nothing: no adding, editing or deleting | `GET /calendar/calendars` |
+| `subscribed` | one source, all of it (no window): an iCalendar link, a public Google calendar or UWaterloo WCMS; what leaves the source is deleted | nothing: no adding, editing or deleting | `GET /calendar/calendars` |
 | `generated` | a provider, computed on request; nothing stored | nothing | `GET /calendar/calendars?generated=true` only |
 
 Calendar-level settings (name, colours, icon, time zone, auto-sync, sharing, …) stay editable for owners and admins
@@ -59,20 +59,20 @@ creation.
 `generated.cache_seconds`. Event ids are `gen:<calendar id>:<uid>`; `GET /calendar/events/gen:…` regenerates that day
 to find one.
 
-The built-in provider `rotation` labels school days in turn (`{"first", "last", "labels", "weekdays", "skip"}`; days
-in `skip`, single dates or `from/to` ranges, don't advance the cycle).
+No provider is built in yet, and the web app doesn't show generated calendars: they're for the API, and for the
+providers to come.
 
 ## Loading
 
 `GET /calendar/events` lists own and subscribed calendars. Generated calendars are listed only when asked for by id
 (`calendar=<id>&calendar=<id>`), so they never hold up the main request. Each uncached generation is timed per provider
-(a running average); above `generated.slow_ms` the provider is *slow* (`generator.slow` on the calendar). The web app
+(a running average); above `generated.slow_ms` the provider is *slow* (`generator.slow` on the calendar). A client
 asks for its fast generated calendars in one request and for each slow one separately, alongside the main events
-request; each arrives when ready.
+request, so each arrives when ready.
 
 ## Migration (0041)
 
-Existing calendars stay `own`, except clear mirrors of a link, which become `subscribed`: an iCalendar link that
-syncs automatically, where every event came from the link and none was changed in a field a sync doesn't write, is
-cancelled or has left the feed. Nothing is deleted by the migration; each synced calendar's outcome and reason is
+Existing calendars stay `own`, except clear mirrors of a source, which become `subscribed`: a source of any kind that
+syncs automatically, where every event came from it and none was changed in a field a sync doesn't write, is
+cancelled or has left the source. Nothing is deleted by the migration; each synced calendar's outcome and reason is
 recorded in `CalendarMigrationLog` (step `0041_calendar_kinds`, see `manage.py calendar_migration_report`).

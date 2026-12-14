@@ -1,12 +1,11 @@
 // Everything the visible range shows, loaded in parallel: events (plus disabled calendars someone asked to see),
-// generated calendars' events, photo counts, tasks and birthdays, grouped by day in the display zone. Generated
-// calendars never hold up the events: the fast ones come in one request of their own, each slow one in another.
+// photo counts, tasks and birthdays, grouped by day in the display zone.
 // When the browser is idle the next range's events are fetched too, so stepping forward is instant.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQueries, useQuery, useQueryClient, type UseQueryResult } from '@tanstack/react-query'
 import { dayKey, parseDayKey } from '../../lib/dates'
 import type { CalEvent, Task } from '../../lib/types'
-import { calendarEventsQuery, eventsQuery, generatedCalendarsQuery } from './api'
+import { calendarEventsQuery, eventsQuery } from './api'
 import { useBirthdays, usePhotoCounts, useRangeTasks, useShowBirthdays, useShowTasks, WITH } from './layers'
 import { eventsByDay, fetchRange, stepDate, viewRange, type CalState } from './range'
 import type { Layers } from './types'
@@ -16,10 +15,6 @@ import type { Zone } from '../../lib/zones'
 /** Events of disabled calendars, greyed (ghost) and read-only. */
 const ghosts = (results: UseQueryResult<CalEvent[]>[]) =>
   results.flatMap((r) => r.data ?? []).map((e) => ({ ...e, ghost: true, access: 'none' as const }))
-const loaded = (results: UseQueryResult<CalEvent[]>[]) => ({
-  events: results.flatMap((r) => r.data ?? []),
-  fetching: results.some((r) => r.isFetching),
-})
 
 export function useCalendarData({
   state,
@@ -46,17 +41,10 @@ export function useCalendarData({
   const togglePeek = useCallback((id: number) => setPeekCals((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])), [])
   const peeked = useQueries({ queries: peekCals.map((id) => calendarEventsQuery(span.start, span.end, [id])), combine: ghosts })
 
-  // Generated calendars I show: the fast ones together, each slow one on its own.
-  const generatedCals = useQuery(generatedCalendarsQuery).data
-  const shownGen = (generatedCals ?? []).filter((c) => c.visible && c.active)
-  const fastGen = shownGen.filter((c) => !c.generator?.slow).map((c) => c.id)
-  const genGroups = [...(fastGen.length ? [fastGen] : []), ...shownGen.filter((c) => c.generator?.slow).map((c) => [c.id])]
-  const generated = useQueries({ queries: genGroups.map((ids) => calendarEventsQuery(span.start, span.end, ids)), combine: loaded })
-
   const allEvents = useMemo(() => {
-    const extra = [...generated.events, ...peeked.filter((e) => peekCals.includes(e.calendar_id))]
+    const extra = peeked.filter((e) => peekCals.includes(e.calendar_id))
     return extra.length ? [...(events.data ?? []), ...extra] : (events.data ?? [])
-  }, [events.data, generated.events, peeked, peekCals])
+  }, [events.data, peeked, peekCals])
   const byDay = useMemo(() => eventsByDay(allEvents, tz), [allEvents, tz])
 
   const [showTasks, setShowTasks] = useShowTasks()
@@ -89,8 +77,7 @@ export function useCalendarData({
     allEvents,
     byDay,
     layers,
-    fetching: events.isFetching || tasks.isFetching || generated.fetching,
-    generatedCalendars: generatedCals,
+    fetching: events.isFetching || tasks.isFetching,
     peek: { ids: peekCals, toggle: togglePeek },
     toggles: { showTasks, setShowTasks, showBirthdays, setShowBirthdays },
   }

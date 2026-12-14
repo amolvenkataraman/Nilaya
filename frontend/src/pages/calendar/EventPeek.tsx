@@ -185,7 +185,6 @@ function PeekBody({
   const update = useUpdateEvent()
   const recurring = !!(e.recurring || e.series_id)
   const full = event.access === 'full'
-  const generated = calendar?.kind === 'generated' // nothing stored: no tasks or countdowns from it
   // A synced series' occurrence changes alone only where its source changed it.
   const canMarkDone = e.kind === 'deadline' && canEdit && (full || !recurring || !!event.override_id)
   const note = accessNote(event, calendar)
@@ -204,7 +203,7 @@ function PeekBody({
   const photosHref = `/photos?${new URLSearchParams({ after: new Date(e.start).toISOString(), before: new Date(e.end ? e.end : new Date(e.start).getTime() + 3600_000).toISOString(), title: e.name })}`
   const dayHref = `/photos?date=${eventDayKey(e)}`
   // The countdown page (/calendar/countdown/<id>/start|end, works signed out) opens for editors and public calendars.
-  const countdown = !generated && (canEdit || calendar?.public) ? `/calendar/countdown/${encodeURIComponent(event.id)}/` : null
+  const countdown = canEdit || calendar?.public ? `/calendar/countdown/${encodeURIComponent(event.id)}/` : null
   const icon = eventIcon(e)
   const link = buttonClass({ variant: 'ghost', size: 'sm' })
   const sub = 'mt-0.5 flex items-center gap-1 text-xs text-muted'
@@ -391,7 +390,7 @@ function PeekBody({
             </>
           )}
         </div>
-        {(canMarkDone || (WITH.tasks && !generated)) && (
+        {(canMarkDone || WITH.tasks) && (
           <div className="flex flex-wrap gap-1.5 pt-1">
             {canMarkDone && (
               <Button
@@ -409,7 +408,6 @@ function PeekBody({
               </Button>
             )}
             {WITH.tasks &&
-              !generated &&
               (e.task_id ? (
                 <Button size="sm" onClick={() => navigate(`/tasks?view=all&task=${e.task_id}`)}>
                   <Icon name="tasks" size={14} />

@@ -72,7 +72,7 @@ class CalendarOut(Schema):
     active: bool
     public: bool
     calendar_type: int
-    kind: Kind  # own (yours), subscribed (a read-only copy of an iCalendar link), generated (computed on request)
+    kind: Kind  # own (yours), subscribed (a read-only copy of an online source), generated (computed on request)
     generator: Optional[GeneratorOut]  # generated calendars
     synced: bool
     can_edit: bool
@@ -96,7 +96,7 @@ class CalendarIn(Schema):
     description: str = Field("", max_length=2000)
     time_zone: str = ""
     tags: list[str] = []
-    kind: Kind = "own"  # subscribed: calendar_type 1 and its link; generated: a generator
+    kind: Kind = "own"  # subscribed: a source (calendar_type, default 1) and its link; generated: a generator
     generator: Optional[GeneratorIn] = None
     # A synced calendar: 1 iCalendar link, 2 public Google calendar (its ID), 50 UWaterloo WCMS
     calendar_type: Literal[0, 1, 2, 50] = 0
@@ -108,10 +108,10 @@ class CalendarIn(Schema):
 
 def _check_source(calendar_type, url, kind="own"):
     """A synced calendar needs a source; links must be http(s) or webcal (Google takes a calendar ID). A subscribed
-    calendar follows an iCalendar link; a generated one has no source."""
+    calendar follows one source, whichever kind; a generated one has no source."""
     url = (url or "").strip()
-    if kind == "subscribed" and calendar_type != 1:
-        raise HttpError(400, "A subscribed calendar follows an iCalendar (.ics) link")
+    if kind == "subscribed" and calendar_type == 0:
+        raise HttpError(400, "A subscribed calendar follows a source: an iCalendar link, a Google calendar, …")
     if kind == "generated" and (calendar_type or url):
         raise HttpError(400, "A generated calendar has no source")
     if calendar_type == 0:

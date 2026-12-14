@@ -41,7 +41,6 @@ const AvailabilityPage = lazy(() => import('./Availability'))
 // Opened on demand: the settings drawer (with its time-zone list), New calendar, categories, Insights, zones.
 const CalendarSettings = lazy(() => import('./CalendarSettings').then((m) => ({ default: m.CalendarSettings })))
 const NewCalendarDialog = lazy(() => import('./NewCalendarDialog'))
-const NewGeneratedDialog = lazy(() => import('./GeneratedCalendars').then((m) => ({ default: m.NewGeneratedDialog })))
 const CategoriesDialog = lazy(() => import('./Categories').then((m) => ({ default: m.CategoriesDialog })))
 const InsightsPanel = lazy(() => import('./Insights').then((m) => ({ default: m.InsightsPanel })))
 const ZonePicker = lazy(() => import('./ZonePicker'))
@@ -101,7 +100,7 @@ function CalendarMain() {
   const [draft, setDraft] = useState<EventDraft | null>(null)
   const [zoneOpen, setZoneOpen] = useState(false)
   const [settingsFor, setSettingsFor] = useState<Calendar | null>(null)
-  const [newCal, setNewCal] = useState<'own' | 'generated' | null>(null)
+  const [newCal, setNewCal] = useState(false)
   const [dlg, setDlg] = useState<SidebarDialog | null>(null)
   const [showDisabled, setShowDisabled] = usePref<boolean>('app.calendar.showDisabled', false)
   const calendars = useCalendars()
@@ -112,7 +111,7 @@ function CalendarMain() {
   const onTask = useCallback((t: Task) => openTask(t), [openTask])
   const data = useCalendarData({ state, weekDays, weekStart, tz, onTask })
   const { range, events, byDay, layers } = data
-  const calendarOf = (id: number) => calendars.data?.find((c) => c.id === id) ?? data.generatedCalendars?.find((c) => c.id === id)
+  const calendarOf = (id: number) => calendars.data?.find((c) => c.id === id)
 
   // ?new=1 (from the app's "New event" menus) opens the create dialog once.
   useEffect(() => {
@@ -268,7 +267,6 @@ function CalendarMain() {
           <CalendarSidebar
             mini={{ date: state.date, today: todayZ, onDate: (d) => update({ date: d }) }}
             calendars={(showDisabled ? allCalendars.data : null) ?? calendars.data}
-            generated={data.generatedCalendars}
             peek={data.peek}
             show={{
               tasks: data.toggles.showTasks,
@@ -281,8 +279,7 @@ function CalendarMain() {
             view={{ weekStart, setWeekStart, tz, now, onZone: () => setZoneOpen(true) }}
             open={{
               settings: setSettingsFor,
-              newCalendar: () => setNewCal('own'),
-              newGenerated: () => setNewCal('generated'),
+              newCalendar: () => setNewCal(true),
               dialog: setDlg,
             }}
             refresh={{
@@ -404,11 +401,7 @@ function CalendarMain() {
         )}
         {newCal && (
           <Suspense fallback={null}>
-            {newCal === 'own' ? (
-              <NewCalendarDialog onClose={() => setNewCal(null)} onCreated={setSettingsFor} />
-            ) : (
-              <NewGeneratedDialog onClose={() => setNewCal(null)} onCreated={setSettingsFor} />
-            )}
+            <NewCalendarDialog onClose={() => setNewCal(false)} onCreated={setSettingsFor} />
           </Suspense>
         )}
         {dlg === 'categories' && (
@@ -422,7 +415,7 @@ function CalendarMain() {
           </Suspense>
         )}
         {dlg === 'subscribe' && (
-          <SubscribeDialog onClose={() => setDlg(null)} onSettings={setSettingsFor} onNewCalendar={() => setNewCal('own')} />
+          <SubscribeDialog onClose={() => setDlg(null)} onSettings={setSettingsFor} onNewCalendar={() => setNewCal(true)} />
         )}
         {dlg === 'person' && <PersonDialog onClose={() => setDlg(null)} />}
         {draft && (

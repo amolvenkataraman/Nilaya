@@ -85,7 +85,7 @@ class Calendar(models.Model):
     ), default=0)
     calendar_url = models.CharField(max_length=256, null=True, blank=True)
     # own: yours, and it may also import events from its source (those keep the source's times and text);
-    # subscribed: a read-only copy of one iCalendar link; generated: events a provider computes on request,
+    # subscribed: a read-only copy of one online source (any calendar_type); generated: events a provider computes on request,
     # none stored (generator = {"provider": key, "spec": {...}}).
     kind = models.CharField(max_length=10, choices=(('own', 'Own'), ('subscribed', 'Subscribed'),
                                                     ('generated', 'Generated')), default='own')

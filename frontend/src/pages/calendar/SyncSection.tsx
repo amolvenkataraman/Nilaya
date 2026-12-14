@@ -1,6 +1,6 @@
 // The settings drawer's Sync section: a synced calendar's source, status and options (owners and admins can
-// change them), or, for a local calendar, a way to connect it to a source. A subscription copies all of its link (no
-// window or range) and isn't disconnected, only made into your own calendar.
+// change them), or, for a local calendar, a way to connect it to a source. A subscription copies all of its source
+// (no window or range) and isn't disconnected, only made into your own calendar.
 import { useState } from 'react'
 import { Icon } from '../../components/Icon'
 import { Button, Confirm, Field, FieldRow, Input, PanelRow, PanelSection, Switch } from '../../components/ui'
@@ -47,11 +47,11 @@ export function SyncSection({ cal, canSync }: { cal: CalendarDetail; canSync: bo
     <PanelSection id="cs-sync" title={subscribed ? 'Subscription' : 'Sync'}>
       {subscribed && (
         <p className="text-xs text-muted">
-          A read-only copy of all of this link, kept in step with it: what the link drops goes here too. Its events can't be added, changed
-          or deleted here.
+          A read-only copy of all of its source, kept in step with it: what the source drops goes here too. Its events can't be added,
+          changed or deleted here.
         </p>
       )}
-      {canSync && !subscribed && (
+      {canSync && (
         <div className="grid gap-1.25">
           <span className="text-xs font-medium text-muted">Source</span>
           <SourceTypes

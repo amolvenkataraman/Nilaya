@@ -1,6 +1,5 @@
 // Calendar settings drawer (from a calendar's "…" menu), loaded on demand: general settings for owners and
-// admins, personal ones for everyone, then sharing (CalendarPeople.tsx), sync (SyncSection.tsx) or a generated
-// calendar's rules (GeneratedCalendars.tsx), and delete/leave.
+// admins, personal ones for everyone, then sharing (CalendarPeople.tsx), sync (SyncSection.tsx), and delete/leave.
 // Contract: GET/PATCH /calendar/calendars/{id}, DELETE /calendar/calendars/{id}?confirm=<name>, GET /calendar/icons.
 import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router'
@@ -32,7 +31,6 @@ import { codeClass, Invites, Subscribers } from './CalendarPeople'
 import { publicUrl } from './CalendarMenu'
 import { ColourChoice } from './ColourChoice'
 import { FALLBACK_COLOUR } from './colours'
-import { GeneratorSection } from './GeneratedCalendars'
 import { IconPicker } from './IconPicker'
 import { SyncSection } from './SyncSection'
 import { type CalendarDetail, type CalendarPatchBody, personName } from './types'
@@ -171,11 +169,7 @@ function SettingsSections({ d, cal, onClose }: { d: CalendarDetail; cal: Calenda
 
       {manage && <Subscribers cal={cal} />}
       {manage && <Invites cal={cal} />}
-      {d.kind === 'generated' ? (
-        <GeneratorSection key={JSON.stringify(d.generator?.spec)} cal={d} manage={manage} />
-      ) : (
-        (d.synced || d.sync?.url || manage) && <SyncSection cal={d} canSync={manage} />
-      )}
+      {(d.synced || d.sync?.url || manage) && <SyncSection cal={d} canSync={manage} />}
       <Danger cal={d} onDone={onClose} />
     </>
   )

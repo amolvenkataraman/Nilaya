@@ -1,5 +1,5 @@
-// New calendar: your own (blank, or also importing events from a link: iCalendar, public Google, UWaterloo WCMS), or
-// a subscription to an iCalendar link (a read-only copy of it), with a preview of the link first. Mounted only while
+// New calendar: your own (blank, or also importing events from a source: an iCalendar link, a public Google calendar,
+// UWaterloo WCMS), or a subscription to one of those (a read-only copy of it), with a preview of the source first. Mounted only while
 // open, so every opening starts from the defaults. Loaded on demand.
 import { useState } from 'react'
 import { Button, Dialog, Field, FieldRow, Input, PanelRow, Segmented, Switch } from '../../components/ui'
@@ -14,12 +14,12 @@ import { clampMonths, MAX_SYNC_MONTHS, SourceFields, sourceProblem, type SourceT
 type Kind = 'own' | 'subscribed'
 const KINDS = [
   { value: 'own', label: 'Own calendar', icon: 'calendar' },
-  { value: 'subscribed', label: 'Subscribe to a URL', icon: 'link' },
+  { value: 'subscribed', label: 'Subscribe', icon: 'link' },
 ] as const
 const ABOUT: Record<Kind, string> = {
   own: "Yours to fill. It can also import events from a link: those keep their source's times and text, and you choose their category, colour and reminders.",
   subscribed:
-    "A read-only copy of an iCalendar (.ics) link, kept in step with it: events can't be added, changed or deleted here. Its name, colour and icon are yours.",
+    "A read-only copy of an online calendar (an iCalendar link, a public Google calendar, …), kept in step with it: events can't be added, changed or deleted here. Its name, colour and icon are yours.",
 }
 
 export default function NewCalendarDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (c: Calendar) => void }) {
@@ -36,9 +36,8 @@ export default function NewCalendarDialog({ onClose, onCreated }: { onClose: () 
   const [ahead, setAhead] = useState(6)
   const subscribing = kind === 'subscribed'
   const linked = subscribing || importing
-  const source: SourceType = subscribing ? 1 : type
   const create = useCreateCalendar()
-  const ok = !!name.trim() && (!linked || !sourceProblem(source, url))
+  const ok = !!name.trim() && (!linked || !sourceProblem(type, url))
   const submit = () =>
     ok &&
     create.mutate(
@@ -49,7 +48,7 @@ export default function NewCalendarDialog({ onClose, onCreated }: { onClose: () 
         kind,
         sync: linked
           ? {
-              calendar_type: source,
+              calendar_type: type,
               calendar_url: url.trim(),
               auto_sync: auto,
               ...(subscribing ? {} : { sync_past_months: back, sync_future_months: ahead }),
@@ -70,9 +69,9 @@ export default function NewCalendarDialog({ onClose, onCreated }: { onClose: () 
   )
   const sourceFields = (
     <SourceFields
-      type={source}
+      type={type}
       url={url}
-      onType={subscribing ? undefined : setType}
+      onType={setType}
       onUrl={setUrl}
       onFound={({ name: n, colour: c }) => {
         if (n) setName((cur) => (cur.trim() ? cur : n.slice(0, 64)))

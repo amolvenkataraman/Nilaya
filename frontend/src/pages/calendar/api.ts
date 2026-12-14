@@ -7,18 +7,7 @@ import { toast } from '../../components/toast'
 import { ApiError, del, get, patch, post } from '../../lib/api'
 import { plural } from '../../lib/format'
 import { cancelRefetches, keys } from '../../lib/queries'
-import type {
-  Attendee,
-  CalEvent,
-  Calendar,
-  Category,
-  EventDetail,
-  EventIn,
-  EventOrDetail,
-  EventPatch,
-  Schemas,
-  Task,
-} from '../../lib/types'
+import type { Attendee, CalEvent, Category, EventDetail, EventIn, EventOrDetail, EventPatch, Schemas, Task } from '../../lib/types'
 import type { CalendarDetail, Invite, Subscriber } from './types'
 
 /** Query keys. Everything sits under ['calendar'] except what other apps own (contacts, places, users). */
@@ -26,15 +15,13 @@ export const ck = {
   all: ['calendar'] as const,
   calendars: keys.calendars,
   allCalendars: [...keys.calendars, 'all'] as const,
-  /** Generated calendars (not in the calendar list; under it, so its refreshes reach them). */
-  generated: [...keys.calendars, 'generated'] as const,
   kinds: ['calendar', 'kinds'] as const,
   categories: keys.categories,
   /** Another owner's categories (someone else's calendar uses theirs). */
   ownerCategories: (calendarId: number) => [...keys.categories, calendarId] as const,
   eventLists: ['calendar', 'events'] as const,
   events: keys.events,
-  /** Some calendars' events by id: a disabled one shown on request, or generated ones. */
+  /** Some calendars' events by id: a disabled one shown on request. */
   calendarEvents: (start: string, end: string, ids: number[]) => [...keys.events(start, end), { calendar: ids }] as const,
   event: (id: string) => ['calendar', 'event', id] as const,
   agenda: ['calendar', 'agenda'] as const,
@@ -65,8 +52,7 @@ export const eventsQuery = (start: string, end: string) =>
     staleTime: 2 * 60_000,
   })
 
-/** Events of the calendars `ids` for the range: a disabled calendar ("Show events"), or generated calendars, which
- *  the main list leaves out so a slow one never holds it up. */
+/** Events of the calendars `ids` for the range: a disabled calendar ("Show events"). */
 export const calendarEventsQuery = (start: string, end: string, ids: number[]) =>
   queryOptions({
     queryKey: ck.calendarEvents(start, end, ids),
@@ -74,16 +60,8 @@ export const calendarEventsQuery = (start: string, end: string, ids: number[]) =
     staleTime: 2 * 60_000,
   })
 
-/** My generated calendars (computed events: a school-day rotation, …), each saying whether it's slow to make. */
-export const generatedCalendarsQuery = queryOptions({
-  queryKey: ck.generated,
-  queryFn: ({ signal }) => get<Calendar[]>('calendar/calendars', { generated: true }, signal),
-  staleTime: 5 * 60_000,
-})
-
 export type Kinds = Schemas['KindsOut']
-export type Provider = Schemas['ProviderOut']
-/** What a synced event accepts, and the providers of generated calendars (fixed while the server runs). */
+/** What a synced event accepts (fixed while the server runs). */
 export const useKinds = (enabled = true) =>
   useQuery({
     queryKey: ck.kinds,

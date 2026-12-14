@@ -64,6 +64,5 @@ export function accessNote(e: Pick<CalEvent, 'access'>, cal?: Pick<Calendar, 'ki
       text: "Its title, times, repeat, location and notes come from the calendar's source. Category, colour, icon, tags, reminders and people are yours.",
     }
   if (cal?.kind === 'subscribed') return { label: 'Subscribed', text: 'A copy of the calendar it follows: view only.' }
-  if (cal?.kind === 'generated') return { label: 'Generated', text: 'Made by its calendar on request: view only.' }
   return { label: 'View only', text: 'This calendar is read-only for you.' }
 }

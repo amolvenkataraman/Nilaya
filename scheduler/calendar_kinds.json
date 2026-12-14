@@ -4,14 +4,6 @@
   "generated": {
     "slow_ms": 150,
     "cache_seconds": 86400,
-    "providers": {
-      "rotation": {
-        "path": "scheduler.generators.Rotation",
-        "label": "Day rotation",
-        "description": "Labels school days in turn (Day 1, Day 2, …) from the first day to the last. Days off don't advance the cycle.",
-        "example": {"first": "2026-09-08", "last": "2027-06-25", "labels": ["Day 1", "Day 2"], "weekdays": [1, 2, 3, 4, 5],
-                    "skip": ["2026-10-12", "2026-12-21/2027-01-01"]}
-      }
-    }
+    "providers": {}
   }
 }

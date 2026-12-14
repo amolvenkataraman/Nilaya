@@ -1,5 +1,4 @@
-// The calendar's sidebar: a mini month, my and other calendars (with their "…" menus), generated calendars apart
-// from them, shortcuts to the sharing dialogs, a quick task field, what to show, week start and display zone, and
+// The calendar's sidebar: a mini month, my and other calendars (with their "…" menus), shortcuts to the sharing dialogs, a quick task field, what to show, week start and display zone, and
 // the refresh line.
 import { useState, type CSSProperties } from 'react'
 import { SideSection, sideItemClass } from '../../components/AppShell'
@@ -24,8 +23,6 @@ export interface SidebarProps {
   /** The mini month: the selected day, today, and picking a day. */
   mini: { date: Date; today: Date; onDate: (d: Date) => void }
   calendars?: Calendar[]
-  /** Generated calendars (computed events), listed in a section of their own. */
-  generated?: Calendar[]
   /** Disabled calendars whose events are shown anyway. */
   peek: { ids: number[]; toggle: (id: number) => void }
   show: {
@@ -37,7 +34,7 @@ export interface SidebarProps {
     setDisabled: (v: boolean) => void
   }
   view: { weekStart: WeekStart; setWeekStart: (v: WeekStart) => void; tz: Zone; now: Date; onZone: () => void }
-  open: { settings: (c: Calendar) => void; newCalendar: () => void; newGenerated: () => void; dialog: (d: SidebarDialog) => void }
+  open: { settings: (c: Calendar) => void; newCalendar: () => void; dialog: (d: SidebarDialog) => void }
   refresh: { at: number; busy: boolean; run: () => void }
 }
 
@@ -48,7 +45,7 @@ const act = (close: () => void, fn: () => void) => () => {
   fn()
 }
 
-export function CalendarSidebar({ mini, calendars, generated, peek, show, view, open, refresh }: SidebarProps) {
+export function CalendarSidebar({ mini, calendars, peek, show, view, open, refresh }: SidebarProps) {
   const toggle = useSetVisible()
   const mark = useReadable()
   const mine = (calendars ?? []).filter((c) => c.role !== 'subscriber')
@@ -86,13 +83,9 @@ export function CalendarSidebar({ mini, calendars, generated, peek, show, view, 
           onSettings={() => open.settings(c)}
           onPeek={c.active ? undefined : () => peek.toggle(c.id)}
           peeking={peek.ids.includes(c.id)}
-          onOnly={
-            c.kind === 'generated'
-              ? undefined
-              : () => {
-                  for (const o of calendars ?? []) if (o.visible !== (o.id === c.id)) toggle.mutate({ id: o.id, visible: o.id === c.id })
-                }
-          }
+          onOnly={() => {
+            for (const o of calendars ?? []) if (o.visible !== (o.id === c.id)) toggle.mutate({ id: o.id, visible: o.id === c.id })
+          }}
         />
       </div>
     ))
@@ -121,9 +114,6 @@ export function CalendarSidebar({ mini, calendars, generated, peek, show, view, 
               <>
                 <MenuItem icon="plus" onClick={act(close, () => open.newCalendar())}>
                   New calendar
-                </MenuItem>
-                <MenuItem icon="sparkles" onClick={act(close, () => open.newGenerated())}>
-                  New generated calendar
                 </MenuItem>
                 <MenuItem icon="link" onClick={act(close, () => open.dialog('subscribe'))} end={<span className="kbd">S</span>}>
                   Subscribe with code
@@ -159,25 +149,6 @@ export function CalendarSidebar({ mini, calendars, generated, peek, show, view, 
       >
         {other.length ? list(other) : sideLink('link', 'Subscribe with a code', () => open.dialog('subscribe'), true)}
       </SideSection>
-      {!!generated?.length && (
-        <SideSection
-          title="Generated"
-          action={
-            <Button
-              variant="ghost"
-              size="sm"
-              icon
-              onClick={open.newGenerated}
-              aria-label="New generated calendar"
-              title="New generated calendar"
-            >
-              <Icon name="plus" size={14} />
-            </Button>
-          }
-        >
-          {list(generated)}
-        </SideSection>
-      )}
       <SideSection>
         {sideLink('users', "View someone's availability", () => open.dialog('person'))}
         {sideLink('tag', 'Event categories', () => open.dialog('categories'))}

@@ -8,7 +8,7 @@ ICS and Google share one ingest step (_ingest) that maps the source onto the eve
 - events that disappeared from the source are marked cancelled (custom_info
   "removed_from_source"), never deleted, and come back if the source lists them again;
   only overrides that disappeared are deleted (the occurrence goes back to the rule).
-  A subscribed calendar is an exact copy of its whole feed: no window, and what left the feed goes.
+  A subscribed calendar (any source) is an exact copy of all of it: no window, and what left the source goes.
 
 The fields a sync writes are the source's: people may change only the others (models.SYNCED_EDITABLE).
 """
@@ -618,8 +618,9 @@ def sync_google(calendar, start, end, token, url=None):
     try:
         while True:
             check_deadline(deadline)
-            params = {"key": GOOGLE_API_KEY, "timeMin": start, "timeMax": end, "singleEvents": "false",
-                      "showDeleted": "true", "maxResults": 2500}
+            params = {"key": GOOGLE_API_KEY, "singleEvents": "false", "showDeleted": "true", "maxResults": 2500}
+            if (start, end) != ALL_TIME:  # a subscription asks for everything
+                params |= {"timeMin": start, "timeMax": end}
             if page:
                 params["pageToken"] = page
             r = requests.get(_google_events_url(url), params=params,
@@ -646,7 +647,9 @@ def sync_uwaterloo(calendar, start, end):
     res = r.json()
 
     try:
+        keys = set()
         for i in res:
+            keys.add(i['uniqueKey'])
             toronto = pytz.timezone('America/Toronto')
             sd = toronto.localize(parser.parse(i['eventStartDate']))
             ed = toronto.localize(parser.parse(i['eventEndDate']))
@@ -664,6 +667,8 @@ def sync_uwaterloo(calendar, start, end):
                 e.startdate = str(i['eventStartDate'])
                 e.enddate = str(i['eventEndDate'])
                 e.save()
+        if calendar.kind == "subscribed":  # an exact copy: what left the source goes
+            Event.objects.filter(calendar=calendar).exclude(sync_id__in=keys).delete()
 
     except Exception as ex:
         print(f"A(n) {type(ex).__name__} occurred. {ex.args}")
