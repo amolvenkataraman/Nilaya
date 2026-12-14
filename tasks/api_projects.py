@@ -316,22 +316,27 @@ def list_labels(request):
     return list(Label.objects.filter(owner=request.user))
 
 
+def _label_name(user, name, label_id=None):
+    """`name` as saved (cleaned), refused when the user has another label by that name in any capitals."""
+    name = _clean(name)
+    if Label.objects.filter(owner=user, name__iexact=name).exclude(id=label_id).exists():
+        raise HttpError(400, "You already have a label with that name")
+    return name
+
+
 @router.post("/labels", response={201: LabelOut})
 def create_label(request, payload: LabelIn):
-    if Label.objects.filter(owner=request.user, name__iexact=payload.name).exists():
-        raise HttpError(400, "You already have a label with that name")
-    return 201, Label.objects.create(owner=request.user, name=_clean(payload.name), colour=payload.colour)
+    return 201, Label.objects.create(owner=request.user, name=_label_name(request.user, payload.name),
+                                     colour=payload.colour)
 
 
 @router.patch("/labels/{int:label_id}", response=LabelOut)
 def update_label(request, label_id: int, payload: LabelPatch):
     label = get_object_or_404(Label, id=label_id, owner=request.user)
-    if payload.name and Label.objects.filter(owner=request.user, name__iexact=payload.name).exclude(id=label.id).exists():
-        raise HttpError(400, "You already have a label with that name")
     for key, value in payload.dict(exclude_unset=True).items():
         if value is None:
             continue
-        setattr(label, key, _clean(value) if key == "name" else value)
+        setattr(label, key, _label_name(request.user, value, label.id) if key == "name" else value)
     label.save()
     return label
 

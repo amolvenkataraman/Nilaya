@@ -93,6 +93,13 @@ class TaskApiTests(TestCase):
         r = self.client.patch(f"/api/v2/tasks/labels/{work['id']}", {"name": "Work"}, content_type="application/json")
         self.assertEqual(r.json()["name"], "Work")  # its own name in other capitals is fine
 
+    def test_a_label_name_with_an_ampersand_is_checked_as_saved(self):
+        self.assertEqual(self.post("labels", {"name": "R&D"}).status_code, 201)
+        self.assertEqual(self.post("labels", {"name": "r&d"}).status_code, 400)
+        ops = self.post("labels", {"name": "ops"}).json()
+        r = self.client.patch(f"/api/v2/tasks/labels/{ops['id']}", {"name": "R&D"}, content_type="application/json")
+        self.assertEqual(r.status_code, 400)
+
     def test_overview_can_include_projects_labels_and_views(self):
         self.post("labels", {"name": "home"})
         r = self.client.get("/api/v2/tasks/overview?include=projects,labels,views").json()
