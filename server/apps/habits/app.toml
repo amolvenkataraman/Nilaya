@@ -1,0 +1,25 @@
+# The Habits app's manifest: everything the platform needs to load it (nilaya/loader.py, docs/APPS.md).
+
+id = "habits"
+name = "Habits"
+version = "3.0.0"
+nilaya = ">=3.0, <4"
+requires = []
+enhances = []
+federates = []
+
+[server]
+package = "apps.habits"
+register = "apps.habits.app:register"  # what it plugs in once Django is ready (app.py)
+api = { "/habits/" = "apps.habits.api.router" }
+scopes = { habits = "Habits" }
+
+[web]
+routes = ["habits"]
+nav = { label = "Habits", icon = "repeat", group = "Planning", key = "b", hue = "#ea580c", order = 40 }
+
+[integrations."habits.reminders"]
+name = "Habit reminders and the evening nudge"
+requires = ["habits"]  # and Notifications, part of the platform: always there
+tasks = ["apps.habits.tasks"]
+beat = ["habit-reminders"]

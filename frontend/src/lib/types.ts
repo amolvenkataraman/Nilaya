@@ -31,13 +31,12 @@ export interface ChannelType {
   label: string
   fields: ChannelField[]
 }
-export type ReminderSettings = S['ReminderSettingsOut']
 
 // ---------- calendar
 export type Calendar = S['CalendarOut']
 /** EventOut.category: the server types it as a plain dict. */
 export interface CategoryRef {
-  id: number
+  id: string
   name: string
   colour: string
   icon: string
@@ -57,6 +56,8 @@ export type EventIn = S['EventIn']
 export type EventPatch = S['EventPatch']
 export type Category = S['CategoryOut']
 export type AgendaItem = S['AgendaItem']
+/** Automatic calendar reminders (GET/PATCH /calendar/settings). */
+export type CalendarSettings = S['CalendarSettingsOut']
 // GET /calendar/insights: the server types its sections as plain dicts.
 export interface Insights {
   period: string
@@ -81,23 +82,27 @@ export interface Insights {
     focus_hours: number
   }
   previous: { events: number; hours: number; deadlines: number; meeting_hours: number; focus_hours: number }
-  by_category: { id: number; label: string; hours: number; events: number }[]
-  by_calendar: { id: number; name: string; colour: string; hours: number; events: number }[]
+  by_category: { id: string | null; label: string; hours: number; events: number }[]
+  by_calendar: { id: string; name: string; colour: string; hours: number; events: number }[]
   by_weekday: number[]
   by_hour: number[]
   heat: number[][]
   per_day: { date: ISODate; hours: number; events: number }[]
   /** null while Tasks is off (calendar.tasks), photos while Photos is (calendar.photos). */
-  todos: { completed: number; completed_previous: number; created: number; due: number; overdue_now: number } | null
+  tasks: { done: number; done_previous: number; created: number; due: number; overdue_now: number } | null
   top_locations: { name: string; count: number }[]
   photos: number | null
 }
+
+// ---------- contacts
+/** A contact in lists and name searches (Contacts, and other apps through its usePeopleSearch). */
+export type ContactBrief = S['ContactBrief']
 
 // ---------- tasks
 export type UserBrief = S['TasksUserBrief']
 export type Overview = S['TasksOverviewOut']
 export type Project = S['ProjectOut']
-export type Member = S['MemberOut']
+export type Member = S['TasksMemberOut']
 export type ProjectReminders = S['ProjectRemindersOut']
 export type Bucket = S['BucketOut']
 export type Label = S['LabelOut']
@@ -112,6 +117,8 @@ export type TaskIn = S['TaskIn']
 export type TaskPatch = S['TaskPatch']
 export type DoneOut = S['DoneOut']
 export type Comment = S['CommentOut']
+/** Automatic task reminders (GET/PATCH /tasks/settings). */
+export type TaskSettings = S['TasksSettingsOut']
 
 export const PRIORITIES = [
   { value: 5, label: 'Low' },
@@ -137,4 +144,4 @@ export interface PhotoSummary {
   per_year: { year: number; count: number }[]
 }
 export type Library = S['LibraryOut']
-export type Album = S['ShareAlbumOut']
+export type Album = S['AlbumOut']

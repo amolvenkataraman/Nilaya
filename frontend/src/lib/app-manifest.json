@@ -1,0 +1,230 @@
+{
+  "apps": {
+    "home": {
+      "name": "Home",
+      "core": true,
+      "routes": [],
+      "nav": {
+        "label": "Home",
+        "icon": "home",
+        "group": "",
+        "key": "h",
+        "hue": "#0f6d77",
+        "order": 10
+      }
+    },
+    "notifications": {
+      "name": "Notifications",
+      "core": true,
+      "routes": [
+        "notifications"
+      ],
+      "nav": {
+        "label": "Notifications",
+        "icon": "bell",
+        "group": "System",
+        "key": "n",
+        "hue": "#ca8a04",
+        "order": 80
+      }
+    },
+    "calendar": {
+      "name": "Calendar",
+      "routes": [
+        "calendar"
+      ],
+      "nav": {
+        "label": "Calendar",
+        "icon": "calendar",
+        "group": "Planning",
+        "key": "c",
+        "hue": "#0891b2",
+        "order": 20
+      }
+    },
+    "contacts": {
+      "name": "Contacts",
+      "routes": [
+        "contacts"
+      ],
+      "nav": {
+        "label": "Contacts",
+        "icon": "users",
+        "group": "People & places",
+        "key": "o",
+        "hue": "#7c3aed",
+        "order": 50
+      }
+    },
+    "habits": {
+      "name": "Habits",
+      "routes": [
+        "habits"
+      ],
+      "nav": {
+        "label": "Habits",
+        "icon": "repeat",
+        "group": "Planning",
+        "key": "b",
+        "hue": "#ea580c",
+        "order": 40
+      }
+    },
+    "photos": {
+      "name": "Photos",
+      "routes": [
+        "photos",
+        "shared"
+      ],
+      "nav": {
+        "label": "Photos",
+        "icon": "photo",
+        "group": "Media",
+        "key": "p",
+        "hue": "#db2777",
+        "order": 70
+      }
+    },
+    "places": {
+      "name": "Places",
+      "routes": [
+        "places"
+      ],
+      "nav": {
+        "label": "Places",
+        "icon": "map",
+        "group": "People & places",
+        "key": "m",
+        "hue": "#16a34a",
+        "order": 60
+      }
+    },
+    "tasks": {
+      "name": "Tasks",
+      "routes": [
+        "tasks"
+      ],
+      "nav": {
+        "label": "Tasks",
+        "icon": "tasks",
+        "group": "Planning",
+        "key": "t",
+        "hue": "#2563eb",
+        "order": 30
+      }
+    }
+  },
+  "integrations": {
+    "home.calendar": {
+      "name": "Today's agenda and This week on Home",
+      "app": "home",
+      "requires": [
+        "calendar"
+      ]
+    },
+    "home.tasks": {
+      "name": "Tasks due on Home",
+      "app": "home",
+      "requires": [
+        "tasks"
+      ]
+    },
+    "home.habits": {
+      "name": "Habits on Home",
+      "app": "home",
+      "requires": [
+        "habits"
+      ]
+    },
+    "home.notifications": {
+      "name": "Unread notifications on Home",
+      "app": "home",
+      "requires": []
+    },
+    "calendar.tasks": {
+      "name": "Tasks on the calendar and agenda, a task from an event, deadlines copied to Tasks",
+      "app": "calendar",
+      "requires": [
+        "calendar",
+        "tasks"
+      ]
+    },
+    "calendar.photos": {
+      "name": "Photo counts on calendar days, photos from an event, photos taken in Insights",
+      "app": "calendar",
+      "requires": [
+        "calendar",
+        "photos"
+      ]
+    },
+    "calendar.contacts": {
+      "name": "Birthdays on the calendar, contacts as event attendees",
+      "app": "calendar",
+      "requires": [
+        "calendar",
+        "contacts"
+      ]
+    },
+    "calendar.places": {
+      "name": "A saved place on an event",
+      "app": "calendar",
+      "requires": [
+        "calendar",
+        "places"
+      ]
+    },
+    "calendar.reminders": {
+      "name": "Event and deadline reminders and the morning agenda",
+      "app": "calendar",
+      "requires": [
+        "calendar"
+      ]
+    },
+    "contacts.reminders": {
+      "name": "Birthday and keep-in-touch reminders",
+      "app": "contacts",
+      "requires": [
+        "contacts"
+      ]
+    },
+    "habits.reminders": {
+      "name": "Habit reminders and the evening nudge",
+      "app": "habits",
+      "requires": [
+        "habits"
+      ]
+    },
+    "photos.contacts": {
+      "name": "People in Photos linked to your contacts, a contact's photos on their page",
+      "app": "photos",
+      "requires": [
+        "photos",
+        "contacts"
+      ]
+    },
+    "places.photos": {
+      "name": "Photos near places, visits, suggested places, photo heat map",
+      "app": "places",
+      "requires": [
+        "places",
+        "photos"
+      ]
+    },
+    "tasks.reminders": {
+      "name": "Task reminders",
+      "app": "tasks",
+      "requires": [
+        "tasks"
+      ]
+    }
+  },
+  "shared": {
+    "placewise": {
+      "name": "Place names and place search (the placewise service)",
+      "used_by": [
+        "places",
+        "photos"
+      ]
+    }
+  }
+}

@@ -1,5 +1,10 @@
 # Upgrade: object detection without ultralytics
 
+> **A v2 upgrade (9 December 2026), part of v2-final.** A 3.0 server already runs this model: there's nothing to
+> do. The steps below are for a v2 server older than that, on its way to v2-final before
+> [the move to 3.0](v3/CUTOVER.md); they run in v2's checkout, with its start script. How object detection works
+> and is installed today: [photos/ETL_PIPELINES.md](photos/ETL_PIPELINES.md#object-detection).
+
 Photos' object tags now come from **D-FINE-N trained on COCO** (Apache-2.0 weights, COCO annotations CC BY 4.0)
 run with **ONNX Runtime** (MIT) instead of ultralytics' YOLO11n trained on Objects365 (AGPL-3.0 code, academic-only
 training data). PyTorch goes too. Object detection becomes an optional install, the three AI indexing steps
@@ -21,13 +26,13 @@ meaning: the 80 classes are stored with the ids and names they had, so existing 
 | Python packages | `ultralytics` (and with it PyTorch) leaves `requirements.txt`. `requirements-ai.txt` (new) holds `onnxruntime`. `opencv-python` becomes `opencv-python-headless` (same `cv2`, without Qt/X11) |
 | Model file | `models/dfine_n_coco.onnx`, 15 MB, fetched once with `python manage.py fetch_object_model` (pinned URL and sha256 in `photos/AI/objects.json`; downloads only with `ONLINE_MODE` on). `models/yolo11n_object365.pt` is no longer used |
 | Settings | new `PHOTOS_OBJECTS_MODEL` (the file; `""` = object detection off) and `PHOTOS_AI_THREADS` (1); `PHOTOS_AI_INDEX_ON_INGEST` unchanged |
-| Celery | `Comptech.sh` starts the worker with `--concurrency` = cores − 1, between 1 and 4, unless `CELERY_CONCURRENCY` is set (was always 4) |
+| Celery | v2's start script starts the worker with `--concurrency` = cores − 1, between 1 and 4, unless `CELERY_CONCURRENCY` is set (was always 4) |
 | Cost | ~0.17 s of one core per new photo (YOLO11n: ~0.2 s); ~220 MB RAM per worker while it indexes (YOLO11n with PyTorch: ~600 MB) |
 | Database | nothing to migrate. New tags also record `ai_index_info["objects_model"]`. Old tags for the 285 classes the new model doesn't have stay stored but are no longer shown or searchable; re-tag (step 5) to replace them |
 
 ## Step by step
 
-In `/opt/Comptech`, venv active:
+In v2's checkout, venv active:
 
 1. **Code and packages.** Swap OpenCV first (both packages install the same `cv2` folder, so removing one after
    installing the other breaks it):
@@ -50,8 +55,8 @@ In `/opt/Comptech`, venv active:
    ```
    `pip check` may list other packages only ultralytics needed (matplotlib, polars, scipy, ...): uninstall those that
    nothing else needs, or leave them. `models/yolo11n_object365.pt` and `~/.config/Ultralytics/` can go.
-4. **Restart** Daphne and the Celery worker (windows 0 and 2), or run `/opt/Comptech/Comptech.sh` on a fresh start.
-   The worker's first line shows `concurrency: N (prefork)`. To choose: `CELERY_CONCURRENCY=2 /opt/Comptech/Comptech.sh`.
+4. **Restart** Daphne and the Celery worker (windows 0 and 2), or run v2's start script on a fresh start.
+   The worker's first line shows `concurrency: N (prefork)`. To choose, run the start script with `CELERY_CONCURRENCY=2`.
 5. **Re-tag the library** with the new model (recommended; until then old photos keep their old tags, of which only
    the 80 COCO classes are shown and searchable; new photos get the new model):
    `python manage.py index_photos --feature=objects --force` in a tmux window. About 0.17 s a photo per core:

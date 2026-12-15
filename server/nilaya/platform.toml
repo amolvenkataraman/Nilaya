@@ -1,0 +1,71 @@
+# Nilaya's platform: what is always there, whatever apps a server runs (nilaya/loader.py, docs/APPS.md).
+# The apps themselves each have a manifest, apps/<id>/app.toml, with the same [server] and [web] keys.
+# Unlike an app's, a broken platform.toml stops Nilaya from starting.
+
+version = "3.0.0"  # the platform's version: each app's `nilaya` range must include it
+
+# The core: users, sign-in, API keys and devices, usage, feeds, maintenance.
+[core]
+name = "Nilaya"
+
+[core.server]
+django = ["users", "nilaya", "apikeys", "analytics", "feeds", "maintenance"]
+tasks = ["nilaya.maintenance.tasks"]
+scopes = { me = "Profile" }
+
+[core.server.api]
+"/auth/" = "nilaya.users.auth_api.router"
+"/me" = "nilaya.users.api.router"
+"/users/" = "nilaya.users.api.people"
+"/keys/" = "nilaya.apikeys.api.router"
+"/devices/" = "nilaya.apikeys.devices.router"
+"/analytics/" = "nilaya.analytics.api.router"
+"/feeds/" = "nilaya.feeds.api.router"
+"/maintenance/" = "nilaya.maintenance.api.router"
+
+# Platform parts: shown like apps, but never switched off (no app may take their names).
+[parts.home]
+name = "Home"
+
+[parts.home.web]
+nav = { label = "Home", icon = "home", group = "", key = "h", hue = "#0f6d77", order = 10 }
+
+[parts.notifications]
+name = "Notifications"
+
+[parts.notifications.server]
+django = ["notifications"]
+api = { "/notifications/" = "nilaya.notifications.api.router" }
+tasks = ["nilaya.notifications.tasks"]
+beat = ["held-notifications", "cleanup-notifications"]
+scopes = { notifications = "Notifications" }
+
+[parts.notifications.web]
+routes = ["notifications"]
+nav = { label = "Notifications", icon = "bell", group = "System", key = "n", hue = "#ca8a04", order = 80 }
+
+# Shared services: on while any app that uses them is on; no switch of their own. A service may mount its router
+# under the API prefix of an app that uses it.
+[shared.placewise]
+name = "Place names and place search (the placewise service)"
+used_by = ["places", "photos"]
+
+[shared.placewise.server]
+api = { "/places/" = "nilaya.geo.api.router" }
+
+# Home's cards for the apps: each needs only its app (Home and Notifications are always there).
+[integrations."home.calendar"]
+name = "Today's agenda and This week on Home"
+requires = ["calendar"]
+
+[integrations."home.tasks"]
+name = "Tasks due on Home"
+requires = ["tasks"]
+
+[integrations."home.habits"]
+name = "Habits on Home"
+requires = ["habits"]
+
+[integrations."home.notifications"]
+name = "Unread notifications on Home"
+requires = []

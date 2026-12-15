@@ -1,0 +1,26 @@
+# The Tasks app's manifest: everything the platform needs to load it (nilaya/loader.py, docs/APPS.md).
+
+id = "tasks"
+name = "Tasks"
+version = "3.0.0"
+nilaya = ">=3.0, <4"
+requires = []
+enhances = []
+federates = ["task"]
+
+[server]
+package = "apps.tasks"
+register = "apps.tasks.app:register"  # what it plugs in once Django is ready (app.py)
+api = { "/tasks/" = "apps.tasks.api.router" }
+scopes = { tasks = "Tasks" }
+feeds = ["tasks"]
+
+[web]
+routes = ["tasks"]
+nav = { label = "Tasks", icon = "tasks", group = "Planning", key = "t", hue = "#2563eb", order = 30 }
+
+[integrations."tasks.reminders"]
+name = "Task reminders"
+requires = ["tasks"]  # and Notifications, part of the platform: always there
+tasks = ["apps.tasks.tasks"]
+beat = ["task-reminders", "auto-reminders"]
