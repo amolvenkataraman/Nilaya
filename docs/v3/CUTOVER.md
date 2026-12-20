@@ -55,7 +55,9 @@ Allow an hour. Tell people beforehand; uploads and edits made during it would be
 5. **nginx**: install `deploy/nginx.conf` (same `secure_link_secret` as v2's, from `salt.txt`; same photo,
    private, static and media paths), `nginx -t`, reload. `python manage.py app nginx` prints the rules for apps
    that are off.
-6. **Start 3.0**: `NILAYA_DIR=/opt/nilaya deploy/nilaya.sh`. Beat's schedule is written fresh from the settings at start (periodic tasks
+6. **Start 3.0**: first clear the jobs v2 left in the AI queue. Both versions use the same Redis database, and
+   3.0's AI worker would log each one as an unregistered task: `cd /opt/nilaya/server && ../.venv/bin/celery -A
+   nilaya purge -f -Q ai`. Then `NILAYA_DIR=/opt/nilaya deploy/nilaya.sh`. Beat's schedule is written fresh from the settings at start (periodic tasks
    made by hand in v2's admin aren't copied: their task names changed; recreate any you need); the worker
    listens on the `nilaya` queue, and the AI worker on `ai`.
 7. **Check**: sign in; open each app; open a photo and a video (signed links unchanged), a shared album link,

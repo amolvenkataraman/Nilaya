@@ -10,15 +10,13 @@ Nilaya is dual-licensed (AGPL-3.0 or a commercial licence, see [Licence](README.
 
 **Major contributors may get a share of commercial licence sales.** The CLA isn't a way to take your work for free. Details are agreed with each contributor individually, and other laws (employment contracts, tax and payment rules) may limit what's possible, so nothing here promises a specific amount, and the CLA itself gives no right to a share.
 
-To get the CLA, contact the owner: open an issue titled "Contributor agreement" in the [GitHub repository](https://github.com/amolvenkataraman/Nilaya/issues).
-
-<!-- TODO(owner): add a preferred contact method for getting and signing the CLA (GitHub Discussions is off for this repo). -->
+To get the CLA, email [nilaya@amolven.com](mailto:nilaya@amolven.com).
 
 ## Issues
 
 - **Bugs:** open an issue with what you did, what you expected and what happened instead. Include the app (Calendar, Photos, …), your browser or device, and any error from the browser console or the server log.
-- **Ideas and anything big:** open an issue first so we can agree on the approach before you write the code. Read [What it stands for](README.md#what-it-stands-for) and [Is it for you?](README.md#is-it-for-you) first; some things are left out on purpose.
-- **Security problems:** don't put the details in a public issue. Open an issue asking for a private way to report it, without the details.
+- **Ideas and anything big:** open an issue first so we can agree on the approach before you write the code. Read [What it stands for](README.md#what-it-stands-for) and [Is it for you?](README.md#is-it-for-you-read-this-first) first; some things are left out on purpose.
+- **Security problems:** don't open a public issue. Email [nilaya@amolven.com](mailto:nilaya@amolven.com) instead ([SECURITY.md](SECURITY.md)).
 
 ## Pull requests
 
