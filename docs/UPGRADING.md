@@ -160,36 +160,4 @@ Do the ones newer than the version you run, oldest first, as part of the routine
 ### 3.0.0: from v2
 
 Not an upgrade in place: 3.0 is a new checkout with a new database, and a copy script brings the data over. Follow
-[v3/CUTOVER.md](v3/CUTOVER.md). The steps below are for v2 servers before v2-final.
-
-### 2026-11-19: encoded photo URLs
-
-Signed photo URLs are percent-encoded (file names with spaces, `#`, `?`, `%` or accents now load) and thumbnails carry `?v=N`, so they're served `immutable`. Phone Photos keys become read-only (`apikeys.0003`).
-
-- **Update nginx before the new code goes live**: copy the `location /private/`, `/photo_cdn/`, `/secure_privmedia/` and `/secure_photocdn/` blocks from `nginx.conf`, keeping your `secure_link_secret` and `alias` paths. The new blocks also serve the old URLs.
-- Rollback: `python manage.py migrate apikeys 0002 && python manage.py migrate photos 0032`; the nginx blocks can stay.
-
-### 2026-11-20: placewise
-
-placewise replaces `reverse_geocode` and the Nominatim search, so the server no longer makes outbound place lookups.
-
-- Install the [data packs](#placewise-data-packs). `pip uninstall -y reverse_geocode` is optional.
-- The start script starts the service in window 4. The first lookups after a start take a few seconds while its indexes load.
-- After the restart, rename the library's places: Settings › Maintenance › Name photo places, with "Preview only" first. New photos are named on ingest.
-- Rollback: the previous commit and `pip install reverse_geocode`; `location_admin1` stays unused.
-
-### 2026-11-24: Django 5.2
-
-Needs Postgres 14 or newer. Check with `psql -h 127.0.0.1 -U postgres -c 'SHOW server_version;'`.
-
-### 2026-12-03: HTTPS-only cookies
-
-Session and CSRF cookies are HTTPS-only, and Django reads `X-Forwarded-Proto` from nginx. Make sure your live config has `proxy_set_header X-Forwarded-Proto $scheme;` in `location /` (as the template does). If people sign in over plain http, set `"secure_cookies": false` in `site.json` (3.0: `[site] secure_cookies = false`). If nginx runs on another machine or in Docker, set `trusted_proxies`.
-
-### 2026-12-09: object detection without ultralytics
-
-Object tags come from D-FINE-N on ONNX Runtime instead of YOLO11n: [UPGRADE-object-detection.md](UPGRADE-object-detection.md).
-
-### 2026-12-09: lowercase usernames
-
-`users.0007` lowercases usernames (a-z and 0-9 only) and prints any it couldn't fix. Rename those in the admin: a username whose lowercase belongs to someone else can't sign in until it's renamed.
+[v3/CUTOVER.md](v3/CUTOVER.md). The one-time steps for v2 servers are in the `v2-final` tag's copy of this page.

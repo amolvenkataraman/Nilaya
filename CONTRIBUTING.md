@@ -15,7 +15,7 @@ To get the CLA, email [nilaya@amolven.com](mailto:nilaya@amolven.com).
 ## Issues
 
 - **Bugs:** open an issue with what you did, what you expected and what happened instead. Include the app (Calendar, Photos, …), your browser or device, and any error from the browser console or the server log.
-- **Ideas and anything big:** open an issue first so we can agree on the approach before you write the code. Read [What it stands for](README.md#what-it-stands-for) and [Is it for you?](README.md#is-it-for-you-read-this-first) first; some things are left out on purpose.
+- **Ideas and anything big:** open an issue first so we can agree on the approach before you write the code. Read [Guiding principles](README.md#guiding-principles) and [Is it for you?](README.md#is-it-for-you-read-this-first) first; some things are left out on purpose.
 - **Security problems:** don't open a public issue. Email [nilaya@amolven.com](mailto:nilaya@amolven.com) instead ([SECURITY.md](SECURITY.md)).
 
 ## Pull requests
