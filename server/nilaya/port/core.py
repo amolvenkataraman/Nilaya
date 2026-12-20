@@ -15,6 +15,13 @@ from nilaya.sdk.ids import uuid7
 from . import source as conv
 
 
+def _batches(items, size):
+    """Lists of up to `size` items from any iterable (itertools.batched needs Python 3.12; servers run 3.11)."""
+    it = iter(items)
+    while chunk := list(itertools.islice(it, size)):
+        yield chunk
+
+
 @dataclass
 class Line:
     v2: str              # v2 table(s)
@@ -47,7 +54,7 @@ class Port:
         `v2` names the table(s) they came from; `expected` defaults to that table's row count."""
         tables = v2 if isinstance(v2, (list, tuple)) else [v2]
         before = model._base_manager.count()
-        for chunk in itertools.batched(objs, 1000):
+        for chunk in _batches(objs, 1000):
             model._base_manager.bulk_create(chunk)
         made = model._base_manager.count() - before
         v2_rows = sum(self.src.count(t) for t in tables)
