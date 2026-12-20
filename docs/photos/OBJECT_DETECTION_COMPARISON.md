@@ -3,7 +3,7 @@
 December 2026. Photos' object tags moved from ultralytics' YOLO11n trained on Objects365 (AGPL-3.0, PyTorch) to
 D-FINE-N trained on COCO (Apache-2.0) on ONNX Runtime (MIT). This is the check, on the owner's own photos, of what
 that changes: tags lost, tags gained, speed, memory, install size and licences. How it runs:
-[ETL_PIPELINES.md](ETL_PIPELINES.md#2-ai-indexing--photosai-and-ai_index_photos).
+[ETL_PIPELINES.md](ETL_PIPELINES.md#object-detection).
 
 ## Verdict
 
@@ -44,8 +44,8 @@ S disagree, N's tags scored 0.50-0.60 are already mostly wrong, and 0.4-0.5 adds
 
 ## What changes in the app
 
-- `photos/AI/objects.json` (new) holds the model (file, pinned URL, sha256), the threshold, the 80 labels and the
-  search words. Each COCO class is stored as the **Objects365 id** of the same thing, with the name those tags had
+- `server/apps/photos/AI/objects.json` (new) holds the model (file, pinned URL, sha256), the threshold, the 80
+  labels and the search words. Each COCO class is stored as the **Objects365 id** of the same thing, with the name those tags had
   ("tv" → 37 "Monitor / Tv", "bird" → 56 "Wild Bird", "suitcase" → 120 "Luggage", "teddy bear" → 70 "Stuffed
   Toy"), so existing tags for those classes and the searches for them keep working, and nothing needs migrating.
 - Ids from the old model that the 80 don't cover stay stored but are not shown (photo details, Browse) or
@@ -60,7 +60,7 @@ S disagree, N's tags scored 0.50-0.60 are already mostly wrong, and 0.4-0.5 adds
   small copies.
 - **Models:** YOLO11n Objects365 (`yolo11n_object365.pt`, the old production model, run as production ran it:
   ultralytics, tags ≥ 0.4); D-FINE-S Objects365 (the first replacement); D-FINE-N and D-FINE-S COCO. The D-FINE
-  files all run through `photos/AI/dfine.py` exactly as production does (JPEG decoded at reduced scale, 640×640,
+  files all run through `apps/photos/AI/dfine.py` exactly as production does (JPEG decoded at reduced scale, 640×640,
   ONNX Runtime 1.32, one thread).
 - **COCO → stored ids:** each run's COCO labels were mapped to the stored ids (`objects.json`) and compared as Photos
   stores tags: the set of ids per photo.
@@ -298,7 +298,7 @@ Install size (fresh venvs, Python 3.12, site-packages):
 
 | | Size | Packages |
 |---|---:|---:|
-| **onnxruntime + numpy + Pillow** (`requirements-ai.txt` and what it pulls) | **148 MB** (onnxruntime 73 MB) | 6 |
+| **onnxruntime + numpy + Pillow** (`server/requirements-ai.txt` and what it pulls) | **148 MB** (onnxruntime 73 MB) | 6 |
 | ultralytics + PyTorch CPU build | 1,413 MB (torch 747 MB) | 39 |
 | ultralytics as plain `pip install ultralytics` resolves on x86-64 Linux | several GB more: the CUDA build of torch plus 16 `nvidia-*` packages and triton | |
 | opencv-python → opencv-python-headless (base install, for video) | 288 MB → 172 MB | |

@@ -2,13 +2,15 @@
 
 *From a high-school homework planner to a family's self-hosted life management and logging platform, 2020 to 2026.*
 
+> **How this was written.** Everything here is real: it comes from this project's Git history, my journal entries and my own memories. AI put it together, because most of those notes existed only in point form or as voice dictation and weren't fit to publish as they were. I've read it end to end and can vouch that it's accurate. It will still read as AI-written, because in a lot of ways it is.
+
 Every big tech company has an origin story with a garage in it. Mine has a school timetable, a hackathon weekend, a dead SSD and a few hundred commits, many of them called "Did stuff". This is that story: what was built, when, what survived, what got rewritten three times, and what quietly died.
 
 **Reading notes**
 
-- **Dates** are git author dates. For the precursor projects without git history, I use file dates and mark them *inferred*.
+- **Dates** are git author dates. For the precursor projects without git history, I use file dates and mark them *inferred*. How photos got onto the server (scripts, rsync, Syncthing) never went through git: those dates are from memory and only as exact as a season.
 - **Hashes** are short hashes in this repository: `git show <hash>` takes you to the moment.
-- **Names.** The project was **Comptech** until November 2026, when the visible product became **Nilaya** (Sanskrit for "home, abode"). The code still says `Comptech` everywhere, and so does this history when it talks about the old days.
+- **Names.** The project was **Comptech** until November 2026, when the visible product became **Nilaya** (Sanskrit for "home, abode"). The code kept the old name until 3.0 renamed it, and this history uses it when it talks about the old days.
 - **Authorship.** Everything up to the 2025 backup restore I wrote by hand, starting in high school, with no AI tools. After the restore, AI editors helped (Cursor, Windsurf and Google Antigravity). From November 2026 the work was done with Claude Code, and I reviewed, tested and ran every change. Each chapter says which era it is.
 
 Every major version, rendered from its own commit: **[Screenshots through the years](SCREENSHOTS-HISTORY.md)**.
@@ -16,24 +18,27 @@ Every major version, rendered from its own commit: **[Screenshots through the ye
 ## Contents
 
 1. [Timeline](#timeline)
-2. [2020 to 2021: the precursors](#2020-to-2021-the-precursors)
-3. [2021: Comptech is born](#2021-comptech-is-born)
-4. [2021 to 2022: the great revamps](#2021-to-2022-the-great-revamps)
-5. [2023 to mid-2024: the quiet years](#2023-to-mid-2024-the-quiet-years)
-6. [Late 2024 to early 2025: lost and found](#late-2024-to-early-2025-lost-and-found)
-7. [2025: foreman for LLMs](#2025-foreman-for-llms)
-8. [2026: the renaissance](#2026-the-renaissance)
-9. [November 2026: the Claude Code overhaul](#november-2026-the-claude-code-overhaul)
-10. [After going public](#after-going-public-november-to-december-2026)
-11. [What's next](#whats-next)
-12. [The apps that didn't make it](#the-apps-that-didnt-make-it)
-13. [Numbers](#numbers)
-14. [Commit-message hall of fame](#commit-message-hall-of-fame)
+2. [Before 2020: the folder came first](#before-2020-the-folder-came-first)
+3. [2020 to 2021: the precursors](#2020-to-2021-the-precursors)
+4. [2021: Comptech is born](#2021-comptech-is-born)
+5. [2021 to 2022: the great revamps](#2021-to-2022-the-great-revamps)
+6. [2023 to mid-2024: the quiet years](#2023-to-mid-2024-the-quiet-years)
+7. [Late 2024 to early 2025: lost and found](#late-2024-to-early-2025-lost-and-found)
+8. [2025: foreman for LLMs](#2025-foreman-for-llms)
+9. [2026: the renaissance](#2026-the-renaissance)
+10. [November 2026: the Claude Code overhaul](#november-2026-the-claude-code-overhaul)
+11. [After going public](#after-going-public-november-to-december-2026)
+12. [What's next](#whats-next)
+13. [The apps that didn't make it](#the-apps-that-didnt-make-it)
+14. [Numbers](#numbers)
+15. [Commit-message hall of fame](#commit-message-hall-of-fame)
 
 ## Timeline
 
 | Date | Milestone |
 |---|---|
+| Early 2010s | My dad's Python 2 scripts copy photos off the family's devices: the real ancestor of Photos |
+| 2018 → 19 | The scripts move to Python 3 and get the `person/camera/year/month` folder layout every library still uses |
 | 2020-05-12 | **[Docket](https://github.com/amolvenkataraman/Docket)**, my school scheduler for the COVID lockdowns: one calendar for deadlines split across Google Classroom and Brightspace. Deployed a week later |
 | 2020-08 → 11 | Docket gains invites, school-wide events, timetables, an indoor school map, then chat, video calls and a home page (REV 1.1) |
 | 2021-02-19 | **Comptech's first commit** (`69a0018`): a login page with a background image |
@@ -43,8 +48,12 @@ Every major version, rendered from its own commit: **[Screenshots through the ye
 | 2021-07-30 | "Completely Revamp the entire codebase Part 1" (`8b709ef`). There is no Part 2 |
 | 2021-09-18 | **PikPic**, a Hack the North 2021 project and the original Photos: search a folder by objects (YOLOv3), text (OCR) and faces |
 | 2021-11-13 | Calendar revamp (`9ff9714`): subscriber roles, ICS calendars and the first `Todo`, the data model still in use |
+| Early 2022 | The server moves off my Windows desktop onto a headless Linux machine, where it has run ever since |
 | 2022-05-01 | "Making the Program of Theseus!" (`41e6f89`): the calendar's JSON API moves into `scheduler/api.py` |
+| 2022-06 | Prom photos with no GPS: a script places them inside the venue, the seed of the location tool |
+| Early 2023 | Photos start arriving by **rsync** |
 | 2023-02-28 | **Photos revamp** (`bdda2e0`): timeline, photo heat map, Celery, calendar auto-sync, availability and public calendars. Game Vault and the OIDC provider are removed |
+| Mid-2023 | Phones sync with **Syncthing**: an Ingest folder per library and 30 days of photos left on the phone |
 | 2023-07-21 | Photo GeoGuessr, a notifications app stub, `base_v2.html` (`acafe96`) |
 | 2024-03-28 | Todo statuses, a first `Habit` model, course-schedule import (`880d66f`) |
 | 2024-05-31 | Last commit before the gap (`84ce14a`). Work through late 2024, including a handwritten V2 API, stayed on the server |
@@ -65,7 +74,8 @@ Every major version, rendered from its own commit: **[Screenshots through the ye
 | 2026-12-03 | HEIF photos from iPhones and Sony and Canon cameras (`a8acd42`) |
 | 2026-12-09 | Object tags from D-FINE-N on ONNX Runtime replace ultralytics YOLO (`0210d53`); **pick your apps** (`6fc5a36`); usernames ready to be `username@domain` addresses (`4909657`) |
 | 2026-12-09 → 14 | **Faces** grouped into people and linked to contacts; **Screenshots** as their own part of Photos |
-| Next | **Nilaya 3**: this app upgraded into a complete platform for a family's own apps |
+| 2026-12 | **Nilaya 3.0**: the database schema rebuilt, apps as plug-ins, one config file and the `/api/v3/` API |
+| Next | Container images, before 2027; then two-way phone sync, federation and more ways to build on the platform |
 
 ```mermaid
 gantt
@@ -94,6 +104,16 @@ gantt
     Places (map)                   :2025-03-07, 2026-12-14
     Tasks Habits Contacts          :2026-11-04, 2026-12-14
 ```
+
+## Before 2020: the folder came first
+
+People who try Nilaya Photos ask where the upload button is. For most of its life there wasn't one, and the reason is older than any code in this repository.
+
+My dad is a command-line wizard: he grew up with computers long before phones, and does almost everything on one. In the **early 2010s** he had Python 2 scripts that copied photos off the family's devices onto a computer. Those scripts are the real ancestor of Nilaya Photos. I ported them to Python 3, and around **late 2018 or early 2019** gave them the folder layout they still use: `person/camera/year/month`. Every phone in the house was backed up that way: look for new photos, copy them over, file them by year and month.
+
+So the layout is older than the app, and the scripts are older than the layout. The app was never in charge of the folders. They were there first, and the app learned to read them. When Comptech's first server ran on my own Windows desktop, quietly in the background while I used it for everything else, adding photos meant dragging them into the right folder in File Explorer. That was the whole upload feature, and it worked.
+
+The same scripts grew, separately, into **[Gadgetry](https://github.com/amolvenkataraman/gadgetry)**: first a desktop app, and now a daemon that runs on a small board. Plug a phone in by USB-C, wait for the green light, unplug, and everything on it is backed up. That's how my parents' phones get done, and its folders are ingested like any other.
 
 ## 2020 to 2021: the precursors
 
@@ -168,8 +188,10 @@ Fewer commits, much bigger ones. This is where I learned that code you wrote six
 - **2021-11-13, `9ff9714`, "Complete Calendar Revamp, Other Updates."** The data model that still underlies Calendar: calendar types (local, ICS, Google), a `Subscriber` table with **roles** (Owner, Admin, Subscriber), and the first **`Todo`**.
 - **2021-12-28, `675c59d`**, the calendar's JavaScript moves out of the template into `script.js` (1,457 lines), with dark and light calendar styles and a dedicated `sync.py`.
 - **2022-02-06, `cc01ac7`, "Calendar V 5.0.2".** Yes, the calendar had version numbers. Photos got its first `Album`.
+- **Early 2022**, the server left my Windows desktop for a **headless Linux machine**, which has run it ever since. For about a year, photos took a clumsy route there: onto my computer first, then across with an SCP or FTP tool.
 - **2022-04-08**, chat commands, a bigger profile page and a social media data model.
 - **2022-05-01, `41e6f89`, "Making the Program of Theseus!"** My favourite commit title in the repository. The calendar's views lost about 450 lines and its JSON endpoints were rebuilt in a new `scheduler/api.py`. Replace every plank and ask whether it's the same ship: four years later the November 2026 overhaul did that to the whole platform.
+- **June 2022, prom night, with no GPS.** For a couple of days around it my phone had GPS off, and the photos friends shared came over Discord and WhatsApp, which strip the location, so a whole night was missing from the map. A script put them back, spread with a little noise inside the venue's bounding box, because a pile of photos on one point didn't display properly (and nobody needs to know which corner of the ballroom a photo was taken in). It's what started the first editing feature, a year later.
 
 ## 2023 to mid-2024: the quiet years
 
@@ -179,6 +201,7 @@ Busy years, judging by the gaps. Commits got rare, but each one carried a season
 
 ### 2023: Photos grows up
 
+- **Early 2023, rsync.** A professor mentioned it in class while covering something related; I started using it and never looked back. Cameras go in by SD card: plug it in, rsync it to the server. It skips what's already there and is idempotent, so running it twice does no harm, and as long as the arguments are in the right order it never breaks anything. Even photos friends share go this way: download them, keep the ones I want, rsync those into Ingest. A web upload would have been slower than that for the one person using it, so for years it didn't get built.
 - **2023-02-28, `4e9d6da`**, "Removed Unwanted Files": Game Vault and the OIDC provider go.
 - **2023-02-28, `bdda2e0`, "Complete revamp of Photos app, delete unused code."** The most important commit of the decade for Photos, and a big one for Calendar:
   - a photo timeline, day pages and a **photo map with a heat map**;
@@ -186,14 +209,27 @@ Busy years, judging by the gaps. Commits got rare, but each one carried a season
   - **Celery** for background work and calendar **auto-sync**;
   - an **availability** page and a **public** calendar page;
   - University of Waterloo event sync, as calendar type 50.
+
+  It reads the same folders my scripts had been filling for years, and like PikPic it only views.
 - **2023-04-09**, the login background app from the first commit retires after two years.
+- **Mid-2023, Syncthing.** A friend told me about it, and the phones moved over. Since then that's simply how phone photos reach the server, and the rest grew around it: an Ingest folder per library, deletes that flow back, and 30 days of photos left on the phone. Thirty days was all I needed: anything I wanted to send or post, I sent within a month, and anything older I looked at on a computer. One phone got water-damaged while Syncthing was uploading a photo taken minutes before; as far as the logs show, it finished the upload underwater.
 - **2023-07-21, `acafe96`, "Did stuff".** An understatement again: a **photo GeoGuessr** game (guess where your own photo was taken), a new calendar page, a new base template, a `Makefile`, and the first, empty, **notifications** app.
+
+  The game came out of my prom (June 2022, above): typing coordinates into a terminal is miserable when you could point at a map, so I wanted a proper tool. On the way there came this game, because I might as well, and then the location tool: the first thing in the web app that could *change* a photo.
 
 ### 2024: todos, habits and courses
 
 - **2024-03-28, `880d66f`, "Did some things".** Todos got statuses and completion tracking, a first **`Habit`** model appeared in the scheduler, course schedules could be imported, a notification model arrived, and Photos gained a viewer page and a second GeoGuessr mode.
 - **2024-04 to 05**, university course info, photo security improvements, and the indexer moved inside the app.
 - **2024-05-31, `84ce14a`**, "Update gitignore and readme". **The last commit before the gap.**
+
+### Why Photos stayed view-only for so long
+
+**The Django shell was the edit button.** If you wonder why something isn't in the web app, there's about an 80% chance it's because I did it in the Django shell, one of the reasons I picked Django in the first place. Deleting photos meant looking up their IDs and deleting them there; there was no delete button on the web until very recently. Wrong dates took a couple dozen shell scripts, some pulling times and places out of GPX tracks. The web app was for looking; the shell was for changing things.
+
+**An upload button would have let people in.** For years there was no role-based access: anyone with an account could open every app, and I'd made accounts for friends so they could share calendars with me. With Photos view-only, the worst a friend could do was look. An upload button would have quietly offered them free storage on my disks, and anyone handed that with no rules attached would probably use it. Uploads are also a way in for malicious files: my own scripts only took the right kinds of files, and a public upload would have needed all of that and more. For a while there was a special folder anyone could drop files into, which I then moved into Ingest by hand; it came out for security reasons.
+
+**Features followed the family.** After the location tool, features came one at a time, mostly when someone in the family needed one. My parents wanted to look at a trip as a whole and share it with relatives, which is where shared albums came from. They use the web version: like me, they're computer people first.
 
 ## Late 2024 to early 2025: lost and found
 
@@ -322,7 +358,7 @@ One idea was firmly rejected: generating smaller preview copies of photos. With 
 - **Smart search** (`9085a26`): free text such as `dog toronto 2019` is read into places, objects, cameras, dates, types, albums and libraries, with typo matching, shown as removable chips.
 - **Smaller files.** The biggest API modules (`scheduler/api_v2.py` at 1,420 lines, `tasks/api.py`, `photos/api_v2.py`) were split, each checked against an identical OpenAPI schema.
 - **Going public.** Site-specific values moved into an untracked `site.json`, personal details left seed data, scripts and docs, `nginx.conf` became a template, the history was cleaned of private details, and the [screenshots through the years](SCREENSHOTS-HISTORY.md) were rendered offline from each version's own code with fictional data. The project was licensed under the AGPL-3.0 (`875be96`).
-- **Nilaya.** Just before going public, the product got its final name: Sanskrit for "home, abode", with Indian roots, at home anywhere. Page titles, emails, notifications, feeds and the API key prefix (`nly_`) changed; the code name `Comptech` stays, because it runs through the Django project and the database schema.
+- **Nilaya.** Just before going public, the product got its final name: Sanskrit for "home, abode", with Indian roots, at home anywhere. Page titles, emails, notifications, feeds and the API key prefix (`nly_`) changed; the code name stayed, because it ran through the Django project and the database schema, until 3.0 renamed them too.
 
 ## After going public (November to December 2026)
 
@@ -338,20 +374,37 @@ Going public raised the bar: every dependency's licence checked, every outbound 
 - **Object tags from D-FINE-N** on ONNX Runtime (`0210d53`), trained on COCO, replacing ultralytics YOLO: no AGPL model code, no PyTorch, and an optional install.
 - **Usernames** became lowercase letters and digits (`4909657`), ready to be `username@domain` addresses.
 - **Pick your apps** (`6fc5a36`): every app and cross-app integration can be switched off, and an app that's off doesn't exist: no pages, API, feeds, reminders or background jobs, with its data kept for when it's back.
-- **Faces** (`bab7ef5` onwards): faces found locally with the AI install, grouped into people per account, linked to contacts, with "Same person?" merging, hidden faces and faces in videos.
+- **Faces** (`bab7ef5` onwards): faces found locally with the AI install, grouped into people per account, linked to contacts, with "Same person?" merging, hidden faces and faces in videos. I was very particular about it telling my brother and me apart, because most face models think we're the same person; someone who grew up an only child might never feel that need. The flip side: I've never had a pet, so I have no feel for what a pet feature needs, and pet recognition isn't coming any time soon. We build for what we've lived.
 - **Screenshots** (`c693bbd` onwards): found by headers and file names without storing anything but the path, routed per library, and laid out like the photo timeline; each knows its app and device.
 - **One chart kit** for the whole web app (`8c8dbc9`).
 - **Two-step sign-in** with an authenticator app, and **calendar kinds** (own, subscribed and generated calendars), at the end of the year.
 
+### Thirty days stopped being enough
+
+What changed is me. I make content now, with a much nicer phone that I use far more, and for the first time three things line up: lots of very large files (far more video), a phone with room to keep them, and a reason to keep them there. I was also tired of juggling a phone gallery that shows what's local and a web app that shows everything else, and wanted one timeline on the phone. That's why there's a Nilaya phone app at all. The old way has started to cost something too: saving a year of photos back to my phone sends them all to the server again as if they were new.
+
+So why can't the phone app free up space yet? Because I've seen the worst case second-hand. A friend built a backup tool; it broke, and deleted *both* copies, the original and the backup. People trust backup tools more than almost any other software, which is exactly what makes them dangerous: a tool that frees up space after uploading has the power to destroy the only copies of someone's photos. A tool I build for myself can have bugs, as long as I've found the ones that would hit me. A tool I publish is different: someone else will hit a bug I never would, and lose photos I'll never see.
+
+> I don't owe anyone the best product. But I do owe them this: never delete people's files because I got the code wrong. I'd rather ship nothing than ship something with any chance of that.
+
+That's why deleting a photo in Nilaya means typing *DELETE*, why a Trash folder that keeps deleted photos for 30 days is coming next to Ingest, and why the phone app gets ingest only once it's tested hard enough that it can never delete a photo on both sides.
+
 ## What's next
 
-There won't be a separate successor. For a while the plan was a from-scratch rewrite, called Memex; instead, this app is being upgraded into the complete platform. **Nilaya 3**, planned for 2027, keeps everything here and every family's data, and adds:
+There won't be a separate successor. For a while the plan was a from-scratch rewrite, called Memex; instead, this app is being upgraded into the complete platform. **Nilaya 3.0**, released in December 2026, keeps everything here and every family's data, and lays the foundation:
 
-- **A platform to build on.** Three kinds of add-on, by how much they own: *plugins* (logic only, using an app's own plugin SDK), *apps* (their own tables and pages, lightly sandboxed, and the bigger ones installable on their own too) and *integrations* (separate programs that sign in through Nilaya and exchange data with it). The SDK is MIT-licensed, so anyone can build on it under any licence, paid ones included.
+- **A rebuilt database schema**, stable for future changes: UUID ids, consistent names across apps, and dates in each person's own time zone.
+- **Apps as plug-ins**, each described by a manifest, loaded only when switched on, and talking to each other only through the SDK.
+- **Settings in one config file**, and real version numbers, with breaking changes only in major versions, each with an upgrade script.
+
+Next, in rough order:
+
+- **Container images** as the main way to install, coming soon and ready before 2027, with the raw code kept for developers.
+- **Two-way phone sync.** The phone sends its photos and videos; the server keeps a lossless original and sends back a smaller copy, so the phone holds years of footage instead of months. Folders stay: cameras and GoPros don't run apps, so copying into an Ingest folder remains a first-class way in.
+- **More to build on.** Three kinds of add-on, by how much they own: *plugins* (logic only, using an app's own plugin SDK), *apps* (their own tables and pages, lightly sandboxed, and the bigger ones installable on their own too) and *integrations* (separate programs that sign in through Nilaya and exchange data with it). The SDK is MIT-licensed, so anyone can build on it under any licence, paid ones included.
 - **Federation.** Paired Nilaya servers, paired only by their admins, share calendars, tasks and then photos between families and friends. It's off unless you switch it on.
-- **Easier to run.** Container images as the main way to install, settings in one config file, real version numbers with breaking changes only in major versions, each with an upgrade script.
 
-The hard parts, sign-in, sharing, a family's data and imports from everywhere, are already done; Nilaya 3 opens them up for others to build on.
+The hard parts, sign-in, sharing, a family's data and imports from everywhere, are already done; Nilaya 3 opens them up for others to build on. The folder still comes first; there are just more ways to fill it.
 
 If this story has a moral, it's that the ship of Theseus does sail. Docket's `calendar.js` became a calendar with shared roles, sync and insights, and the calendar's todos grew into a Tasks app. A hackathon photo indexer became a library you can search for "dog" across fifteen years of videos. Nilaya 3 will be the same ship again, plank by plank, and it will still have a little Docket in it.
 

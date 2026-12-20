@@ -1,57 +1,55 @@
 import { describe, expect, it } from 'vitest'
-import registry from '../../../Comptech/app_registry.json'
-import { ALL_APPS, visibleApps } from '../components/nav'
-import { APP_IDS, type AppId, enabled, INTEGRATION_IDS, readOff, SHARED_IDS, type Switch, whereOn } from './apps'
+import manifest from './app-manifest.json'
+import { APP_IDS, EVERYTHING, enabled, INTEGRATION_IDS, onIds, type PageApps, readApps, SHARED_IDS, type SwitchId, whereOn } from './apps'
 
-/** A document whose <meta name="nilaya-off"> says `content` (null: no tag). */
-const page = (content: string | null) =>
+/** A document whose JSON block says `apps` (null: no block). */
+const page = (apps: PageApps | string | null) =>
   ({
-    querySelector: (sel: string) => (content !== null && sel === 'meta[name="nilaya-off"]' ? { getAttribute: () => content } : null),
+    getElementById: (id: string) =>
+      apps !== null && id === 'nilaya-apps' ? { textContent: typeof apps === 'string' ? apps : JSON.stringify(apps) } : null,
   }) as unknown as Document
 
+const only = (apps: string[], integrations: string[] = [], shared: string[] = []): PageApps => ({
+  apps: EVERYTHING.apps.filter((a) => apps.includes(a.id)),
+  integrations,
+  shared,
+})
+
 describe('app switches', () => {
-  it('mirror the registry', () => {
-    expect([...APP_IDS]).toEqual(Object.keys(registry.apps))
-    expect([...INTEGRATION_IDS].sort()).toEqual(Object.keys(registry.integrations).sort())
-    expect([...SHARED_IDS]).toEqual(Object.keys(registry.shared))
+  it('mirror the manifests', () => {
+    expect([...APP_IDS].sort()).toEqual(Object.keys(manifest.apps).sort())
+    expect([...INTEGRATION_IDS].sort()).toEqual(Object.keys(manifest.integrations).sort())
+    expect([...SHARED_IDS]).toEqual(Object.keys(manifest.shared))
   })
 
-  it('read what is off from the page', () => {
-    expect(readOff(page(null)).size).toBe(0)
-    expect(readOff(page('')).size).toBe(0)
-    expect(readOff(undefined).size).toBe(0)
-    expect([...readOff(page(' photos  calendar.photos\n'))]).toEqual(['photos', 'calendar.photos'])
+  it('read what is on from the page', () => {
+    expect(readApps(page(null))).toBe(EVERYTHING)
+    expect(readApps(undefined)).toBe(EVERYTHING)
+    const some = only(['home', 'calendar'], ['home.calendar'])
+    expect(readApps(page(some))).toEqual(some)
   })
 
-  it('answer enabled() for apps and integrations', () => {
-    const off = readOff(page('photos calendar.photos'))
-    expect(enabled('photos', off)).toBe(false)
-    expect(enabled('calendar.photos', off)).toBe(false)
-    expect(enabled('calendar', off)).toBe(true)
-    expect(enabled('calendar.tasks', off)).toBe(true)
-    // In tests there is no tag: everything is on.
-    for (const id of [...APP_IDS, ...INTEGRATION_IDS]) expect(enabled(id)).toBe(true)
+  it('answer enabled() for apps, integrations and shared services', () => {
+    const on = onIds(only(['home', 'calendar', 'tasks'], ['calendar.tasks'], []))
+    expect(enabled('photos', on)).toBe(false)
+    expect(enabled('calendar.photos', on)).toBe(false)
+    expect(enabled('placewise', on)).toBe(false)
+    expect(enabled('calendar', on)).toBe(true)
+    expect(enabled('calendar.tasks', on)).toBe(true)
+    // In tests there is no block: everything is on.
+    for (const id of [...APP_IDS, ...INTEGRATION_IDS, ...SHARED_IDS]) expect(enabled(id)).toBe(true)
   })
 
   it('filter tagged items and keep untagged ones', () => {
-    const items: { id: string; app?: Switch }[] = [
+    const items: { id: string; app?: SwitchId }[] = [
       { id: 'a', app: 'calendar' },
       { id: 'b', app: 'photos' },
       { id: 'c' },
       { id: 'd', app: 'places.photos' },
     ]
-    const ids = (off: string) => whereOn(items, readOff(page(off))).map((i) => i.id)
-    expect(ids('')).toEqual(['a', 'b', 'c', 'd'])
-    expect(ids('photos places.photos')).toEqual(['a', 'c'])
-    expect(ids('calendar photos places.photos')).toEqual(['c'])
-  })
-
-  it('leave apps that are off out of the navigation, never Settings', () => {
-    const only = (app: AppId) => visibleApps(ALL_APPS, new Set(APP_IDS.filter((id) => id !== app))).map((a) => a.id)
-    expect(only('calendar')).toEqual(['calendar', 'settings'])
-    expect(only('photos')).toEqual(['photos', 'settings'])
-    expect(visibleApps(ALL_APPS).map((a) => a.id)).toEqual(ALL_APPS.map((a) => a.id))
-    // Every app has a launcher entry (and so a route to drop when it's off).
-    for (const id of APP_IDS) expect(ALL_APPS.some((a) => a.id === id)).toBe(true)
+    const ids = (p: PageApps) => whereOn(items, onIds(p)).map((i) => i.id)
+    expect(ids(EVERYTHING)).toEqual(['a', 'b', 'c', 'd'])
+    expect(ids(only(['calendar', 'places']))).toEqual(['a', 'c'])
+    expect(ids(only([]))).toEqual(['c'])
   })
 })

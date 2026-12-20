@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the React app into ../static_files/static/app/ (Django serves its index.html for every page URL).
+# Build the React app into dist/ (Django serves its index.html for every page URL).
 # Reproducible: installs exactly what package-lock.json pins (npm ci), then typechecks and builds.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -16,5 +16,5 @@ npm ci --no-audit --no-fund
 npm test --silent
 npm run build
 # Precompressed copies for nginx's gzip_static (served instead of compressing on every request).
-find ../static_files/static/app -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' -o -name '*.html' \) -exec gzip -9 -kf {} +
-echo "Built into $(cd ../static_files/static/app && pwd)"
+find dist -type f \( -name '*.js' -o -name '*.css' -o -name '*.svg' -o -name '*.html' \) -exec gzip -9 -kf {} +
+echo "Built into $(cd dist && pwd)"

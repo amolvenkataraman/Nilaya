@@ -1,0 +1,30 @@
+# The server's packages. Optional object tags in Photos: requirements-ai.txt.
+
+# Web and API
+Django>=5.2.19,<5.3     # 5.2 LTS (security fixes to April 2028); needs Postgres 14+
+django-ninja>=1.3,<2    # the API (/api/v3/)
+daphne                  # the ASGI server (make ct)
+psycopg[pool]           # Postgres, with a connection pool
+redis                   # the cache and Celery's broker
+tzdata                  # time zones, incl. aliases like Canada/Eastern, without the OS's tzdata-legacy
+
+# Background jobs
+celery
+django_celery_beat      # beat's schedule in the database
+
+# Accounts
+cryptography==50.0.2    # nilaya/users/two_factor.py: authenticator keys encrypted at rest (Fernet)
+segno==1.6.6            # nilaya/users/two_factor.py: the setup QR code, drawn here (no QR service sees the key)
+
+# Calendar
+icalendar               # ICS import and feeds: RRULE, EXDATE, RECURRENCE-ID
+python-dateutil         # RRULE expansion (apps/calendar/recurrence.py) and date parsing in sync
+requests                # calendar sync, notification channels (through nilaya/netguard.py)
+
+# Photos and Places
+Pillow
+pi-heif                 # HEIF (.heic, .hif): decode-only; not pillow-heif, whose wheels bundle the GPL x265 encoder
+PyExifTool              # video details and what Pillow can't read (apps/photos/photofile.py); needs exiftool installed
+opencv-python-headless  # video frames for thumbnails and object detection, the blur score; headless: no Qt/X11
+numpy                   # face clustering (apps/photos/people.py); OpenCV needs it too
+placewise==0.1.0a2      # nilaya/geo/: offline place names and search; runs as a service (deploy/nilaya.sh)

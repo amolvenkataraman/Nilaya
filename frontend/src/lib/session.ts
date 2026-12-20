@@ -1,4 +1,4 @@
-// Whether this page was served to a signed-in browser. The server (Comptech/spa.py) writes
+// Whether this page was served to a signed-in browser. The server (nilaya/spa.py) writes
 // <meta name="nilaya-session" content="1|0"> into index.html, so routes are chosen before any request.
 // Only a hint for the first render: the API still decides (a 401 sends the browser to /login).
 // Without the tag (the Vite dev server serves index.html itself) assume signed in.

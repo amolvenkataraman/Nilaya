@@ -1,0 +1,46 @@
+# The Calendar app's manifest: everything the platform needs to load it (nilaya/loader.py, docs/APPS.md).
+
+id = "calendar"
+name = "Calendar"
+version = "3.0.0"
+nilaya = ">=3.0, <4"
+requires = []
+enhances = ["tasks", "photos", "contacts", "places"]
+federates = ["calendar", "event"]
+
+[server]
+package = "apps.calendar"
+register = "apps.calendar.app:register"  # what it plugs in once Django is ready (app.py)
+api = { "/calendar/public/" = "apps.calendar.api_public.router", "/calendar/" = "apps.calendar.api.router" }
+tasks = ["apps.calendar.tasks"]
+beat = ["calendar-autosync"]
+scopes = { calendar = "Calendar" }
+feeds = ["calendar"]
+
+[web]
+routes = ["calendar"]
+nav = { label = "Calendar", icon = "calendar", group = "Planning", key = "c", hue = "#0891b2", order = 20 }
+
+[integrations."calendar.tasks"]
+name = "Tasks on the calendar and agenda, a task from an event, deadlines copied to Tasks"
+requires = ["calendar", "tasks"]
+tasks = ["apps.calendar.tasks"]
+beat = ["calendar-reminders"]
+
+[integrations."calendar.photos"]
+name = "Photo counts on calendar days, photos from an event, photos taken in Insights"
+requires = ["calendar", "photos"]
+
+[integrations."calendar.contacts"]
+name = "Birthdays on the calendar, contacts as event attendees"
+requires = ["calendar", "contacts"]
+
+[integrations."calendar.places"]
+name = "A saved place on an event"
+requires = ["calendar", "places"]
+
+[integrations."calendar.reminders"]
+name = "Event and deadline reminders and the morning agenda"
+requires = ["calendar"]  # and Notifications, part of the platform: always there
+tasks = ["apps.calendar.tasks"]
+beat = ["calendar-reminders"]

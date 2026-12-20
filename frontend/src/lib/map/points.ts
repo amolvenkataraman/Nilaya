@@ -1,7 +1,6 @@
-// Photo locations for heat maps (Photos › Map, Places, Geoguessr, location entry): one query shape, so the same
-// area and filters share one cached request across pages. No Leaflet here, so it costs nothing to import.
-import { keepPreviousData, queryOptions } from '@tanstack/react-query'
-import { get } from '../api'
+// Points for heat maps (the photo heat map in Photos and Places, Geoguessr, location entry): their shape, the broken-GPS
+// filter and the snapped viewport box, so the same area shares one cached request across pages. No Leaflet here, so it
+// costs nothing to import. Photos' query for them is apps/photos/photoPoints.ts.
 import { type Box, wrapLngs } from './geo'
 
 export type HeatPoint = { lat: number; lng: number; count: number }
@@ -20,13 +19,3 @@ export function snapBox(b: Box): Box {
 
 /** Filters as query params (unset ones are left out, so no filter at all is `{}`). */
 export type PointFilters = Record<string, string | number | boolean | undefined>
-
-export const photoPointsQuery = (box: Box | null, filters: PointFilters = {}) =>
-  queryOptions({
-    queryKey: ['photos', 'points', box, filters],
-    queryFn: ({ signal }) => get<HeatPoint[]>('photos/points', { ...box!, ...filters }, signal),
-    select: realPoints,
-    enabled: !!box,
-    staleTime: 30 * 60_000,
-    placeholderData: keepPreviousData,
-  })

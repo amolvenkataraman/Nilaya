@@ -1,19 +1,19 @@
-import { StrictMode, type ComponentType } from 'react'
+import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter, Navigate, RouterProvider, useLocation, type RouteObject } from 'react-router'
+import { createBrowserRouter, RouterProvider } from 'react-router'
 import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ApiError } from './lib/api'
 import { initTheme } from './lib/theme'
 import { reloadOnStaleChunks } from './lib/newBuild'
-import { prefetchCalendar, prefetchDashboard, prefetchPhotos, prefetchShell, prefetchTasks } from './lib/prefetch'
 import { Toaster, toast } from './components/toast'
 import { persistCache, restoreCache } from './components/resilience'
 import { checkOwnerAtBoot, claimOwner } from './lib/owner'
 import { signedIn } from './lib/session'
-import { type Switch, whereOn } from './lib/apps'
 import { followDisplayPrefs } from './lib/preferences'
 import type { Me } from './lib/types'
-import { RouteError } from './pages/RouteError'
+import { loadInstalled } from './shell/installed'
+import { RouteError } from './shell/RouteError'
+import { buildRoutes } from './shell/routes'
 import './styles/tailwind.css'
 import './styles/base.css'
 
@@ -62,91 +62,26 @@ queryClient.getQueryCache().subscribe((e) => {
   if (id && claimOwner(id)) queryClient.resetQueries({ predicate: (q) => q.queryKey[0] !== 'me' })
 })
 
-// Pages are route-level `lazy` (not React.lazy under Suspense): React 19 holds a Suspense fallback for
-// ~300 ms before revealing, while the router renders as soon as the chunk arrives.
-const page = (load: () => Promise<{ default: ComponentType }>) => async () => ({ Component: (await load()).default })
-const Dashboard = page(() => import('./pages/dashboard/Dashboard'))
-// Signed out, only the public pages exist (and nothing may call the signed-in API: a 401 means "go sign in").
+// The routes come from the apps that are on (shell/routes.tsx). Signed in, installed apps' modules load first
+// (shell/installed.ts; with none, nothing waits): their routes, menu entries and the rest are then the registry's like
+// a built-in app's. A promise, not a top-level await: their modules import this entry's chunks.
 const authed = signedIn()
-// The signed-in chrome (and with it the overlay library, vendor-ui) is its own chunk, so the public pages (sign-in,
-// shared album, public calendar) don't download it. Signed in, it starts loading here, before the router asks.
-const shell = authed ? import('./components/Shell') : null
-if (authed) {
-  // Landing on Home: fetch its data in parallel with its code.
-  if (window.location.pathname === '/') prefetchDashboard(queryClient)
-  prefetchShell(queryClient)
-}
-// A loader starts the page's main requests while its chunk downloads (it returns at once; hooks pick them up).
-const warm = (fn: (qc: QueryClient) => void) => () => {
-  fn(queryClient)
-  return null
-}
-const never = () => false // only on entering the page; the queries keep themselves fresh
-const Tasks = page(() => import('./pages/tasks/TasksPage'))
-const Calendar = page(() => import('./pages/calendar/CalendarPage'))
-const Photos = page(() => import('./pages/photos/PhotosPage'))
-const Places = page(() => import('./pages/places/PlacesPage'))
-const Notifications = page(() => import('./pages/notifications/NotificationsPage'))
-const Settings = page(() => import('./pages/settings/SettingsPage'))
-const UserProfile = page(() => import('./pages/users/UserPage'))
-const Habits = page(() => import('./pages/habits/HabitsPage'))
-const Contacts = page(() => import('./pages/contacts/ContactsPage'))
 
-// An app's routes exist only while it's on (lib/apps.ts): an app that's off is never downloaded, and its paths are
-// the not-found page (the server answers 404 for them too, Comptech/spa.py).
-const only = (routes: (RouteObject & { app?: Switch })[]): RouteObject[] => whereOn(routes)
+;(authed ? loadInstalled() : Promise.resolve()).then(() => {
+  const router = createBrowserRouter([
+    {
+      errorElement: <RouteError />,
+      hydrateFallbackElement: <div className="app-loading" aria-busy="true" />,
+      children: buildRoutes(queryClient, authed),
+    },
+  ])
 
-// Standalone pages anyone may open (Comptech/spa.py lets signed-out visitors load exactly these).
-const PUBLIC = only([
-  { path: 'login', lazy: page(() => import('./pages/public/Login')) },
-  { path: 'register', lazy: page(() => import('./pages/public/Register')) },
-  { app: 'calendar', path: 'calendar/public/:id', lazy: page(() => import('./pages/public/PublicCalendar')) },
-  { app: 'calendar', path: 'calendar/countdown/:id/:which?', lazy: page(() => import('./pages/public/Countdown')) },
-  { app: 'photos', path: 'shared/albums/:id', lazy: page(() => import('./pages/public/SharedAlbum')) },
-])
-
-function ToLogin() {
-  const loc = useLocation()
-  return <Navigate to={'/login?next=' + encodeURIComponent(loc.pathname + loc.search)} replace />
-}
-
-const app: RouteObject = {
-  lazy: async () => ({ Component: (await (shell ?? import('./components/Shell'))).Shell }),
-  errorElement: <RouteError />,
-  hydrateFallbackElement: <div className="app-loading" aria-busy="true" />,
-  children: only([
-    { index: true, lazy: Dashboard },
-    { app: 'tasks', path: 'tasks', lazy: Tasks, loader: warm(prefetchTasks), shouldRevalidate: never },
-    { app: 'calendar', path: 'calendar/*', lazy: Calendar, loader: warm(prefetchCalendar), shouldRevalidate: never },
-    { app: 'photos', path: 'photos/*', lazy: Photos, loader: warm(prefetchPhotos), shouldRevalidate: never },
-    { app: 'places', path: 'places', lazy: Places },
-    { path: 'notifications', lazy: Notifications },
-    { path: 'settings/*', lazy: Settings },
-    { path: 'users/:username', lazy: UserProfile },
-    { app: 'habits', path: 'habits/*', lazy: Habits },
-    { app: 'contacts', path: 'contacts', lazy: Contacts },
-    { path: '*', lazy: page(() => import('./pages/NotFound')) },
-  ]),
-}
-const signedOut = only([
-  // Someone's busy times: public, shown without the app's chrome when signed out.
-  { app: 'calendar', path: 'calendar/availability/:username', lazy: page(() => import('./pages/calendar/PublicAvailability')) },
-  { path: '*', element: <ToLogin /> },
-])
-
-const router = createBrowserRouter([
-  {
-    errorElement: <RouteError />,
-    hydrateFallbackElement: <div className="app-loading" aria-busy="true" />,
-    children: [...PUBLIC, ...(authed ? [app] : signedOut)],
-  },
-])
-
-createRoot(document.getElementById('root')!).render(
-  <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <RouterProvider router={router} />
-      <Toaster />
-    </QueryClientProvider>
-  </StrictMode>,
-)
+  createRoot(document.getElementById('root')!).render(
+    <StrictMode>
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+        <Toaster />
+      </QueryClientProvider>
+    </StrictMode>,
+  )
+})

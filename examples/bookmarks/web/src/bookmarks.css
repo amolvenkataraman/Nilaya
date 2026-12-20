@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: MIT */
+/* Bookmarks' own styles, for the little layout the SDK's components don't give. Only the theme's variables (--app-*),
+   so light and dark follow Nilaya's; every class starts with bookmarks-, and none styles the shell's own elements.
+   Built into ../index.css, which the shell loads with the app's module ([web] style in app.toml). */
+
+.bookmarks-grow {
+  flex: 1;
+}
+
+.bookmarks-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bookmarks-host {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--app-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bookmarks-note {
+  margin: 0;
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.bookmarks-form {
+  display: grid;
+  gap: 0.75rem;
+}
+
+/* Home's card: one line per bookmark. */
+.bookmarks-card {
+  display: grid;
+  gap: 1px;
+  padding: 0.25rem;
+}
+
+.bookmarks-card-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  border-radius: var(--app-radius-sm);
+  color: var(--app-fg);
+  font-size: 0.8125rem;
+}
+
+.bookmarks-card-row:hover {
+  background: var(--app-overlay);
+  text-decoration: none;
+}
+
+.bookmarks-card-row > svg {
+  flex: none;
+  color: var(--app-muted);
+}
+
+.bookmarks-card-title {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bookmarks-empty {
+  margin: 0;
+  padding: 1rem;
+  color: var(--app-muted);
+  font-size: 0.8125rem;
+  text-align: center;
+}

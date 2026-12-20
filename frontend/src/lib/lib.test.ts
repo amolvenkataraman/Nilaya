@@ -1,22 +1,19 @@
+import { dayHeading, dayLabel } from './dates'
+import { fmtFileSize, fmtHours } from './format'
 import { describe, expect, it, vi, afterEach } from 'vitest'
 import { api, apiUrl, ApiError, errorMessage, readCookie, safeHref, appRoute } from './api'
 import { groupByDue, groupByDay, monthGrid, dueLabel } from './dates'
 import { fmtDate, fmtHour, fmtLongDate, fmtNumericDay, fmtStamp, fmtTime } from './dates'
 import { DEFAULT_DISPLAY, type DisplayPrefs, setDisplayPrefs } from './display'
 import { fmtAltitude, fmtDistance } from './map/geo'
-import { parseTaskState, serializeTaskState, nextTaskState } from './qs'
-import { justify } from './justify'
-import { previewQuick } from './quick'
 import { contrast, readable, SURFACE } from './colour'
 import { readPref, writePref } from './storage'
-
-const U = '462e4def-457f-4e97-9482-7eeaa1fdfd71'
 
 describe('api client', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('builds URLs, skipping empty params, and refuses absolute URLs', () => {
-    expect(apiUrl('tasks/', { view: 'today', q: '', project: null, limit: 5 })).toBe('/api/v2/tasks/?view=today&limit=5')
+    expect(apiUrl('tasks/', { view: 'today', q: '', project: null, limit: 5 })).toBe('/api/v3/tasks/?view=today&limit=5')
     expect(() => apiUrl('https://evil.example/x')).toThrow()
     expect(() => apiUrl('//evil.example/x')).toThrow()
   })
@@ -73,7 +70,7 @@ describe('api client', () => {
       '/app/tasks',
       '/map/',
       '/photos/?album=x',
-      '/api/v2/me',
+      '/api/v3/me',
       '//evil.example',
       'https://example.com/',
     ])
@@ -180,49 +177,6 @@ describe('display preferences', () => {
   })
 })
 
-describe('task query-string state', () => {
-  it('parses with defaults and rejects junk', () => {
-    expect(parseTaskState('')).toMatchObject({ view: 'today', project: null, layout: 'list', sort: 'due', task: null })
-    expect(parseTaskState('?view=nope&task=../x&layout=board')).toMatchObject({ view: 'today', task: null, layout: 'list' })
-    expect(parseTaskState(`?project=${U}&layout=board`)).toMatchObject({ view: null, project: U, layout: 'board', sort: 'position' })
-  })
-
-  it('round-trips and switches lists cleanly', () => {
-    const s = parseTaskState(`?project=${U}&layout=board&q=rent&task=${U}`)
-    expect(parseTaskState(serializeTaskState(s))).toEqual(s)
-    const next = nextTaskState(s, { view: 'upcoming' })
-    expect(serializeTaskState(next)).toBe(`?view=upcoming&task=${U}`)
-    expect(serializeTaskState(nextTaskState(next, { view: 'today', task: null }))).toBe('')
-  })
-})
-
-describe('justified rows', () => {
-  it('fills full rows exactly and leaves the last row at target height', () => {
-    const rows = justify([1.5, 1, 0.75, 1.33, 1, 1, 2], 1000, 200, 4)
-    for (const row of rows.slice(0, -1)) {
-      const w = row.boxes.reduce((s, b) => s + b.width, 0) + 4 * (row.boxes.length - 1)
-      expect(w).toBe(1000)
-      expect(row.height).toBeLessThanOrEqual(200)
-    }
-    expect(rows.at(-1)!.height).toBeLessThanOrEqual(200)
-    expect(rows.flatMap((r) => r.boxes.map((b) => b.index))).toEqual([0, 1, 2, 3, 4, 5, 6])
-  })
-})
-
-describe('quick add preview', () => {
-  it('spots labels, project, priority, date and repeat', () => {
-    expect(previewQuick('Pay rent tomorrow 5pm *bills +Home !3 every month')).toEqual({
-      title: 'Pay rent',
-      labels: ['bills'],
-      project: 'Home',
-      priority: 3,
-      when: 'tomorrow 5pm',
-      repeat: 'every month',
-    })
-    expect(previewQuick('Call mom').title).toBe('Call mom')
-  })
-})
-
 describe('contrast-aware colours', () => {
   it('keeps colours that stand out and fixes ones that do not', () => {
     expect(readable('#3b82f6', SURFACE.light)).toBe('#3b82f6')
@@ -268,5 +222,19 @@ describe('device preferences', () => {
       },
     })
     expect(readPref('flag', true)).toBe(true)
+  })
+})
+
+describe('one format for durations, sizes and day headings', () => {
+  it('says hours the same way everywhere', () => {
+    expect([0, 0.75, 0.8, 9.84, 12.4].map(fmtHours)).toEqual(['0 h', '45 min', '48 min', '9.8 h', '12 h'])
+  })
+  it('sizes files from bytes', () => {
+    expect([512, 40 * 1024, 1.5 * 1024 * 1024].map(fmtFileSize)).toEqual(['512 bytes', '40 KB', '1.5 MB'])
+  })
+  it('heads upcoming and past days', () => {
+    const now = new Date(2026, 10, 3, 12)
+    expect(dayHeading(new Date(2026, 10, 4), now)).toMatch(/^Tomorrow · /)
+    expect(dayLabel(new Date(2026, 10, 2), now)).toBe('Yesterday')
   })
 })

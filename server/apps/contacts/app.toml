@@ -1,0 +1,25 @@
+# The Contacts app's manifest: everything the platform needs to load it (nilaya/loader.py, docs/APPS.md).
+
+id = "contacts"
+name = "Contacts"
+version = "3.0.0"
+nilaya = ">=3.0, <4"
+requires = []
+enhances = []
+federates = ["contact"]
+
+[server]
+package = "apps.contacts"
+register = "apps.contacts.app:register"  # what it plugs in once Django is ready (app.py)
+api = { "/contacts/" = "apps.contacts.api.router" }
+scopes = { contacts = "Contacts" }
+
+[web]
+routes = ["contacts"]
+nav = { label = "Contacts", icon = "users", group = "People & places", key = "o", hue = "#7c3aed", order = 50 }
+
+[integrations."contacts.reminders"]
+name = "Birthday and keep-in-touch reminders"
+requires = ["contacts"]  # and Notifications, part of the platform: always there
+tasks = ["apps.contacts.tasks"]
+beat = ["contact-reminders"]

@@ -4,7 +4,7 @@
  */
 
 export interface paths {
-    "/api/v2/analytics/summary": {
+    "/api/v3/analytics/summary": {
         parameters: {
             query?: never;
             header?: never;
@@ -21,7 +21,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/auth/login": {
+    "/api/v3/auth/login": {
         parameters: {
             query?: never;
             header?: never;
@@ -38,7 +38,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/auth/logout": {
+    "/api/v3/auth/logout": {
         parameters: {
             query?: never;
             header?: never;
@@ -55,15 +55,15 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/agenda": {
+    "/api/v3/calendar/agenda": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Upcoming events, deadlines and due todos, merged */
-        get: operations["scheduler_api_v2_agenda"];
+        /** Upcoming events, deadlines and due tasks, merged */
+        get: operations["calendar_api_agenda"];
         put?: never;
         post?: never;
         delete?: never;
@@ -72,7 +72,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/availability/{username}": {
+    "/api/v3/calendar/availability/{username}": {
         parameters: {
             query?: never;
             header?: never;
@@ -80,7 +80,7 @@ export interface paths {
             cookie?: never;
         };
         /** Someone's busy times and working hours on a day, only from calendars they share as busy (times only; no sign-in needed, but signed out, someone who shares no calendar as busy is a 404) */
-        get: operations["scheduler_api_v2_availability"];
+        get: operations["calendar_api_availability"];
         put?: never;
         post?: never;
         delete?: never;
@@ -89,7 +89,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/calendars": {
+    "/api/v3/calendar/calendars": {
         parameters: {
             query?: never;
             header?: never;
@@ -97,17 +97,17 @@ export interface paths {
             cookie?: never;
         };
         /** Your calendars (generated=true: your generated calendars instead, which aren't in the list) */
-        get: operations["scheduler_api_v2_list_calendars"];
+        get: operations["calendar_api_list_calendars"];
         put?: never;
         /** Create Calendar */
-        post: operations["scheduler_api_v2_create_calendar"];
+        post: operations["calendar_api_create_calendar"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/calendars/{calendar_id}": {
+    "/api/v3/calendar/calendars/{calendar_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -115,18 +115,18 @@ export interface paths {
             cookie?: never;
         };
         /** Get Calendar */
-        get: operations["scheduler_api_v2_get_calendar"];
+        get: operations["calendar_api_get_calendar"];
         put?: never;
         post?: never;
         /** Delete a calendar and all its events */
-        delete: operations["scheduler_api_v2_delete_calendar"];
+        delete: operations["calendar_api_delete_calendar"];
         options?: never;
         head?: never;
         /** Update Calendar */
-        patch: operations["scheduler_api_v2_update_calendar"];
+        patch: operations["calendar_api_update_calendar"];
         trace?: never;
     };
-    "/api/v2/calendar/calendars/{calendar_id}/invites": {
+    "/api/v3/calendar/calendars/{calendar_id}/invites": {
         parameters: {
             query?: never;
             header?: never;
@@ -134,17 +134,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Invites */
-        get: operations["scheduler_api_v2_list_invites"];
+        get: operations["calendar_api_list_invites"];
         put?: never;
         /** Create Invite */
-        post: operations["scheduler_api_v2_create_invite"];
+        post: operations["calendar_api_create_invite"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/calendars/{calendar_id}/invites/{invite_id}": {
+    "/api/v3/calendar/calendars/{calendar_id}/invites/{invite_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -155,22 +155,22 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete Invite */
-        delete: operations["scheduler_api_v2_delete_invite"];
+        delete: operations["calendar_api_delete_invite"];
         options?: never;
         head?: never;
         /** Update Invite */
-        patch: operations["scheduler_api_v2_update_invite"];
+        patch: operations["calendar_api_update_invite"];
         trace?: never;
     };
-    "/api/v2/calendar/calendars/{calendar_id}/subscribers": {
+    "/api/v3/calendar/calendars/{calendar_id}/members": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** List Subscribers */
-        get: operations["scheduler_api_v2_list_subscribers"];
+        /** List Members */
+        get: operations["calendar_api_list_members"];
         put?: never;
         post?: never;
         delete?: never;
@@ -179,7 +179,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/calendars/{calendar_id}/subscribers/{sub_id}": {
+    "/api/v3/calendar/calendars/{calendar_id}/members/{sub_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -189,15 +189,15 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove Subscriber */
-        delete: operations["scheduler_api_v2_remove_subscriber"];
+        /** Remove Member */
+        delete: operations["calendar_api_remove_member"];
         options?: never;
         head?: never;
-        /** Update Subscriber */
-        patch: operations["scheduler_api_v2_update_subscriber"];
+        /** Update Member */
+        patch: operations["calendar_api_update_member"];
         trace?: never;
     };
-    "/api/v2/calendar/calendars/{calendar_id}/subscription": {
+    "/api/v3/calendar/calendars/{calendar_id}/subscription": {
         parameters: {
             query?: never;
             header?: never;
@@ -208,13 +208,13 @@ export interface paths {
         put?: never;
         post?: never;
         /** Unsubscribe */
-        delete: operations["scheduler_api_v2_unsubscribe"];
+        delete: operations["calendar_api_unsubscribe"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/calendars/{calendar_id}/sync": {
+    "/api/v3/calendar/calendars/{calendar_id}/sync": {
         parameters: {
             query?: never;
             header?: never;
@@ -227,14 +227,14 @@ export interface paths {
          * Sync a calendar from its source now (its window, or a chosen range of months)
          * @description Body optional: {start, end, token} (SyncIn). Without one, the calendar's own window.
          */
-        post: operations["scheduler_api_v2_sync_now"];
+        post: operations["calendar_api_sync_now"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/categories": {
+    "/api/v3/calendar/categories": {
         parameters: {
             query?: never;
             header?: never;
@@ -242,17 +242,17 @@ export interface paths {
             cookie?: never;
         };
         /** Event categories (yours, or a calendar owner's) */
-        get: operations["scheduler_api_v2_categories"];
+        get: operations["calendar_api_categories"];
         put?: never;
         /** Create Category */
-        post: operations["scheduler_api_v2_create_category"];
+        post: operations["calendar_api_create_category"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/categories/{category_id}": {
+    "/api/v3/calendar/categories/{category_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -262,15 +262,15 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete; its events become Uncategorized */
-        delete: operations["scheduler_api_v2_delete_category"];
+        /** Delete; its events get your default category (which can't be deleted) */
+        delete: operations["calendar_api_delete_category"];
         options?: never;
         head?: never;
         /** Update Category */
-        patch: operations["scheduler_api_v2_update_category"];
+        patch: operations["calendar_api_update_category"];
         trace?: never;
     };
-    "/api/v2/calendar/events": {
+    "/api/v3/calendar/events": {
         parameters: {
             query?: never;
             header?: never;
@@ -278,17 +278,17 @@ export interface paths {
             cookie?: never;
         };
         /** Events overlapping [start, end), repeating events expanded. Generated calendars only when asked for */
-        get: operations["scheduler_api_v2_list_events"];
+        get: operations["calendar_api_list_events"];
         put?: never;
         /** Create Event */
-        post: operations["scheduler_api_v2_create_event"];
+        post: operations["calendar_api_create_event"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/events/{event_id}": {
+    "/api/v3/calendar/events/{event_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -296,18 +296,18 @@ export interface paths {
             cookie?: never;
         };
         /** One event or occurrence */
-        get: operations["scheduler_api_v2_get_event"];
+        get: operations["calendar_api_get_event"];
         put?: never;
         post?: never;
         /** Delete; for repeating events scope = this (one occurrence), following or all */
-        delete: operations["scheduler_api_v2_delete_event"];
+        delete: operations["calendar_api_delete_event"];
         options?: never;
         head?: never;
         /** Edit; for repeating events scope = this (one occurrence), following or all */
-        patch: operations["scheduler_api_v2_update_event"];
+        patch: operations["calendar_api_update_event"];
         trace?: never;
     };
-    "/api/v2/calendar/events/{event_id}/attendees": {
+    "/api/v3/calendar/events/{event_id}/attendees": {
         parameters: {
             query?: never;
             header?: never;
@@ -315,17 +315,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Attendees */
-        get: operations["scheduler_api_v2_list_attendees"];
+        get: operations["calendar_api_list_attendees"];
         put?: never;
         /** Add an attendee (a contact, a user, or a name/email) */
-        post: operations["scheduler_api_v2_add_attendee"];
+        post: operations["calendar_api_add_attendee"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/events/{event_id}/attendees/{attendee_id}": {
+    "/api/v3/calendar/events/{event_id}/attendees/{attendee_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -336,14 +336,14 @@ export interface paths {
         put?: never;
         post?: never;
         /** Remove Attendee */
-        delete: operations["scheduler_api_v2_remove_attendee"];
+        delete: operations["calendar_api_remove_attendee"];
         options?: never;
         head?: never;
         /** Update Attendee */
-        patch: operations["scheduler_api_v2_update_attendee"];
+        patch: operations["calendar_api_update_attendee"];
         trace?: never;
     };
-    "/api/v2/calendar/events/{event_id}/duplicate": {
+    "/api/v3/calendar/events/{event_id}/duplicate": {
         parameters: {
             query?: never;
             header?: never;
@@ -353,14 +353,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Duplicate Event */
-        post: operations["scheduler_api_v2_duplicate_event"];
+        post: operations["calendar_api_duplicate_event"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/guide.md": {
+    "/api/v3/calendar/guide.md": {
         parameters: {
             query?: never;
             header?: never;
@@ -377,7 +377,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/icons": {
+    "/api/v3/calendar/icons": {
         parameters: {
             query?: never;
             header?: never;
@@ -385,7 +385,7 @@ export interface paths {
             cookie?: never;
         };
         /** Icon keys for calendars, categories and events */
-        get: operations["scheduler_api_v2_icons"];
+        get: operations["calendar_api_icons"];
         put?: never;
         post?: never;
         delete?: never;
@@ -394,7 +394,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/insights": {
+    "/api/v3/calendar/insights": {
         parameters: {
             query?: never;
             header?: never;
@@ -402,7 +402,7 @@ export interface paths {
             cookie?: never;
         };
         /** Where your time went this week/month, compared with the previous one */
-        get: operations["scheduler_api_v2_insights"];
+        get: operations["calendar_api_insights"];
         put?: never;
         post?: never;
         delete?: never;
@@ -411,7 +411,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/kinds": {
+    "/api/v3/calendar/kinds": {
         parameters: {
             query?: never;
             header?: never;
@@ -419,7 +419,7 @@ export interface paths {
             cookie?: never;
         };
         /** The fields a synced event accepts, and the providers of generated calendars */
-        get: operations["scheduler_api_v2_kinds"];
+        get: operations["calendar_api_kinds"];
         put?: never;
         post?: never;
         delete?: never;
@@ -428,7 +428,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/preview-source": {
+    "/api/v3/calendar/preview-source": {
         parameters: {
             query?: never;
             header?: never;
@@ -438,14 +438,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Read a calendar link (or public Google calendar ID) without saving: name, counts, next events */
-        post: operations["scheduler_api_v2_preview_source"];
+        post: operations["calendar_api_preview_source"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/public/calendars/{calendar_id}": {
+    "/api/v3/calendar/public/calendars/{calendar_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -453,7 +453,7 @@ export interface paths {
             cookie?: never;
         };
         /** A public calendar's name, colour and owner (no sign-in needed) */
-        get: operations["scheduler_api_public_public_calendar"];
+        get: operations["calendar_api_public_public_calendar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -462,7 +462,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/public/calendars/{calendar_id}/events": {
+    "/api/v3/calendar/public/calendars/{calendar_id}/events": {
         parameters: {
             query?: never;
             header?: never;
@@ -470,7 +470,7 @@ export interface paths {
             cookie?: never;
         };
         /** A public calendar's events overlapping [start, end) (at most 100 days; private ones as Busy) */
-        get: operations["scheduler_api_public_public_events"];
+        get: operations["calendar_api_public_public_events"];
         put?: never;
         post?: never;
         delete?: never;
@@ -479,7 +479,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/public/calendars/{calendar_id}/subscribe": {
+    "/api/v3/calendar/public/calendars/{calendar_id}/subscribe": {
         parameters: {
             query?: never;
             header?: never;
@@ -489,14 +489,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Subscribe to a public calendar (no invite code needed) */
-        post: operations["scheduler_api_public_subscribe_public"];
+        post: operations["calendar_api_public_subscribe_public"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/public/countdown/{event_id}": {
+    "/api/v3/calendar/public/countdown/{event_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -504,7 +504,7 @@ export interface paths {
             cookie?: never;
         };
         /** Countdown to an event's start or end (public events and calendars, or their owner and admins) */
-        get: operations["scheduler_api_public_countdown"];
+        get: operations["calendar_api_public_countdown"];
         put?: never;
         post?: never;
         delete?: never;
@@ -513,7 +513,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/calendar/subscribe": {
+    "/api/v3/calendar/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your automatic calendar reminder settings (0 minutes = off) */
+        get: operations["calendar_api_get_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Settings */
+        patch: operations["calendar_api_update_settings"];
+        trace?: never;
+    };
+    "/api/v3/calendar/subscribe": {
         parameters: {
             query?: never;
             header?: never;
@@ -523,14 +541,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Subscribe with an invite code */
-        post: operations["scheduler_api_v2_subscribe"];
+        post: operations["calendar_api_subscribe"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/": {
+    "/api/v3/contacts/": {
         parameters: {
             query?: never;
             header?: never;
@@ -538,36 +556,36 @@ export interface paths {
             cookie?: never;
         };
         /** List and search contacts (filters combine) */
-        get: operations["contacts_api_list_people"];
+        get: operations["contacts_api_list_contacts"];
         put?: never;
-        /** Create Person */
-        post: operations["contacts_api_create_person"];
+        /** Create Contact */
+        post: operations["contacts_api_create_contact"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/{person_id}": {
+    "/api/v3/contacts/{contact_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Person */
-        get: operations["contacts_api_get_person"];
+        /** Get Contact */
+        get: operations["contacts_api_get_contact"];
         put?: never;
         post?: never;
-        /** Delete Person */
-        delete: operations["contacts_api_delete_person"];
+        /** Delete Contact */
+        delete: operations["contacts_api_delete_contact"];
         options?: never;
         head?: never;
-        /** Update Person */
-        patch: operations["contacts_api_update_person"];
+        /** Update Contact */
+        patch: operations["contacts_api_update_contact"];
         trace?: never;
     };
-    "/api/v2/contacts/{person_id}/avatar": {
+    "/api/v3/contacts/{contact_id}/avatar": {
         parameters: {
             query?: never;
             header?: never;
@@ -586,7 +604,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/{person_id}/interactions": {
+    "/api/v3/contacts/{contact_id}/interactions": {
         parameters: {
             query?: never;
             header?: never;
@@ -604,7 +622,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/{person_id}/relationships": {
+    "/api/v3/contacts/{contact_id}/relationships": {
         parameters: {
             query?: never;
             header?: never;
@@ -621,7 +639,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/birthdays": {
+    "/api/v3/contacts/birthdays": {
         parameters: {
             query?: never;
             header?: never;
@@ -638,7 +656,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/bulk-delete": {
+    "/api/v3/contacts/bulk-delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -655,7 +673,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/duplicates": {
+    "/api/v3/contacts/duplicates": {
         parameters: {
             query?: never;
             header?: never;
@@ -672,7 +690,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/duplicates/dismiss": {
+    "/api/v3/contacts/duplicates/dismiss": {
         parameters: {
             query?: never;
             header?: never;
@@ -689,7 +707,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/export": {
+    "/api/v3/contacts/export": {
         parameters: {
             query?: never;
             header?: never;
@@ -706,7 +724,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/guide.md": {
+    "/api/v3/contacts/guide.md": {
         parameters: {
             query?: never;
             header?: never;
@@ -723,7 +741,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/import/commit": {
+    "/api/v3/contacts/import/commit": {
         parameters: {
             query?: never;
             header?: never;
@@ -740,7 +758,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/import/preview": {
+    "/api/v3/contacts/import/preview": {
         parameters: {
             query?: never;
             header?: never;
@@ -757,7 +775,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/interactions/{interaction_id}": {
+    "/api/v3/contacts/interactions/{interaction_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -775,7 +793,7 @@ export interface paths {
         patch: operations["contacts_api_update_interaction"];
         trace?: never;
     };
-    "/api/v2/contacts/merge": {
+    "/api/v3/contacts/merge": {
         parameters: {
             query?: never;
             header?: never;
@@ -792,7 +810,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/meta": {
+    "/api/v3/contacts/meta": {
         parameters: {
             query?: never;
             header?: never;
@@ -809,7 +827,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/overview": {
+    "/api/v3/contacts/overview": {
         parameters: {
             query?: never;
             header?: never;
@@ -826,7 +844,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/relationships/{rel_id}": {
+    "/api/v3/contacts/relationships/{rel_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -843,7 +861,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/settings": {
+    "/api/v3/contacts/settings": {
         parameters: {
             query?: never;
             header?: never;
@@ -861,7 +879,7 @@ export interface paths {
         patch: operations["contacts_api_update_settings"];
         trace?: never;
     };
-    "/api/v2/contacts/stats": {
+    "/api/v3/contacts/stats": {
         parameters: {
             query?: never;
             header?: never;
@@ -878,7 +896,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/tags": {
+    "/api/v3/contacts/tags": {
         parameters: {
             query?: never;
             header?: never;
@@ -895,7 +913,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/contacts/tags/{tag_id}": {
+    "/api/v3/contacts/tags/{tag_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -913,7 +931,7 @@ export interface paths {
         patch: operations["contacts_api_rename_tag"];
         trace?: never;
     };
-    "/api/v2/devices/": {
+    "/api/v3/devices/": {
         parameters: {
             query?: never;
             header?: never;
@@ -930,7 +948,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/devices/{device_id}": {
+    "/api/v3/devices/{device_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -947,7 +965,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/devices/app-key": {
+    "/api/v3/devices/app-key": {
         parameters: {
             query?: never;
             header?: never;
@@ -964,7 +982,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/devices/sign-in": {
+    "/api/v3/devices/sign-in": {
         parameters: {
             query?: never;
             header?: never;
@@ -981,7 +999,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/devices/sign-out": {
+    "/api/v3/devices/sign-out": {
         parameters: {
             query?: never;
             header?: never;
@@ -998,7 +1016,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/feeds/": {
+    "/api/v3/feeds/": {
         parameters: {
             query?: never;
             header?: never;
@@ -1016,7 +1034,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/feeds/{feed_id}": {
+    "/api/v3/feeds/{feed_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1033,7 +1051,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/habits/": {
+    "/api/v3/habits/": {
         parameters: {
             query?: never;
             header?: never;
@@ -1051,7 +1069,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/habits/{habit_id}": {
+    "/api/v3/habits/{habit_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1070,7 +1088,7 @@ export interface paths {
         patch: operations["habits_api_update_habit"];
         trace?: never;
     };
-    "/api/v2/habits/{habit_id}/archive": {
+    "/api/v3/habits/{habit_id}/archive": {
         parameters: {
             query?: never;
             header?: never;
@@ -1087,7 +1105,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/habits/{habit_id}/check": {
+    "/api/v3/habits/{habit_id}/check": {
         parameters: {
             query?: never;
             header?: never;
@@ -1104,7 +1122,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/habits/{habit_id}/stats": {
+    "/api/v3/habits/{habit_id}/stats": {
         parameters: {
             query?: never;
             header?: never;
@@ -1121,7 +1139,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/habits/entries": {
+    "/api/v3/habits/entries": {
         parameters: {
             query?: never;
             header?: never;
@@ -1138,7 +1156,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/habits/entries/{habit_id}/{day}": {
+    "/api/v3/habits/entries/{habit_id}/{day}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1156,7 +1174,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/habits/guide.md": {
+    "/api/v3/habits/guide.md": {
         parameters: {
             query?: never;
             header?: never;
@@ -1173,7 +1191,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/habits/overview": {
+    "/api/v3/habits/overview": {
         parameters: {
             query?: never;
             header?: never;
@@ -1190,7 +1208,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/habits/reorder": {
+    "/api/v3/habits/reorder": {
         parameters: {
             query?: never;
             header?: never;
@@ -1207,7 +1225,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/habits/settings": {
+    "/api/v3/habits/settings": {
         parameters: {
             query?: never;
             header?: never;
@@ -1225,7 +1243,7 @@ export interface paths {
         patch: operations["habits_api_patch_settings"];
         trace?: never;
     };
-    "/api/v2/habits/today": {
+    "/api/v3/habits/today": {
         parameters: {
             query?: never;
             header?: never;
@@ -1242,7 +1260,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/keys/": {
+    "/api/v3/keys/": {
         parameters: {
             query?: never;
             header?: never;
@@ -1260,7 +1278,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/keys/{key_id}": {
+    "/api/v3/keys/{key_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1278,7 +1296,7 @@ export interface paths {
         patch: operations["apikeys_api_update_key"];
         trace?: never;
     };
-    "/api/v2/keys/apps": {
+    "/api/v3/keys/apps": {
         parameters: {
             query?: never;
             header?: never;
@@ -1295,7 +1313,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/maintenance/jobs": {
+    "/api/v3/maintenance/jobs": {
         parameters: {
             query?: never;
             header?: never;
@@ -1312,7 +1330,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/maintenance/jobs/{key}/run": {
+    "/api/v3/maintenance/jobs/{key}/run": {
         parameters: {
             query?: never;
             header?: never;
@@ -1329,7 +1347,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/maintenance/runs/{run_id}": {
+    "/api/v3/maintenance/runs/{run_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1346,7 +1364,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/me": {
+    "/api/v3/me": {
         parameters: {
             query?: never;
             header?: never;
@@ -1354,17 +1372,17 @@ export interface paths {
             cookie?: never;
         };
         /** The signed-in user */
-        get: operations["users_api_v2_me"];
+        get: operations["users_api_me"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
         /** Update Me */
-        patch: operations["users_api_v2_update_me"];
+        patch: operations["users_api_update_me"];
         trace?: never;
     };
-    "/api/v2/me/2fa": {
+    "/api/v3/me/2fa": {
         parameters: {
             query?: never;
             header?: never;
@@ -1372,7 +1390,7 @@ export interface paths {
             cookie?: never;
         };
         /** Whether two-step sign-in is on */
-        get: operations["users_api_v2_two_factor_status"];
+        get: operations["users_api_two_factor_status"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1381,7 +1399,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/me/2fa/disable": {
+    "/api/v3/me/2fa/disable": {
         parameters: {
             query?: never;
             header?: never;
@@ -1391,14 +1409,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Turn two-step sign-in off */
-        post: operations["users_api_v2_two_factor_disable"];
+        post: operations["users_api_two_factor_disable"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/me/2fa/enable": {
+    "/api/v3/me/2fa/enable": {
         parameters: {
             query?: never;
             header?: never;
@@ -1408,14 +1426,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Turn two-step sign-in on with a code from the new key; returns the recovery codes */
-        post: operations["users_api_v2_two_factor_enable"];
+        post: operations["users_api_two_factor_enable"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/me/2fa/recovery-codes": {
+    "/api/v3/me/2fa/recovery-codes": {
         parameters: {
             query?: never;
             header?: never;
@@ -1425,14 +1443,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** New recovery codes; the old ones stop working */
-        post: operations["users_api_v2_two_factor_recovery_codes"];
+        post: operations["users_api_two_factor_recovery_codes"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/me/2fa/setup": {
+    "/api/v3/me/2fa/setup": {
         parameters: {
             query?: never;
             header?: never;
@@ -1442,14 +1460,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Start turning two-step sign-in on: a new key for the authenticator app (replaces one not yet confirmed) */
-        post: operations["users_api_v2_two_factor_setup"];
+        post: operations["users_api_two_factor_setup"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/me/guide.md": {
+    "/api/v3/me/guide.md": {
         parameters: {
             query?: never;
             header?: never;
@@ -1466,7 +1484,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/me/password": {
+    "/api/v3/me/password": {
         parameters: {
             query?: never;
             header?: never;
@@ -1476,14 +1494,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Change your password (browser session only) */
-        post: operations["users_api_v2_change_password"];
+        post: operations["users_api_change_password"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/me/picture": {
+    "/api/v3/me/picture": {
         parameters: {
             query?: never;
             header?: never;
@@ -1493,14 +1511,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Set your profile picture from a data URL (re-encoded as JPEG) */
-        post: operations["users_api_v2_set_picture"];
+        post: operations["users_api_set_picture"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/me/preferences": {
+    "/api/v3/me/preferences": {
         parameters: {
             query?: never;
             header?: never;
@@ -1514,10 +1532,10 @@ export interface paths {
         options?: never;
         head?: never;
         /** Change some preferences (null resets one to its default) */
-        patch: operations["users_api_v2_update_preferences"];
+        patch: operations["users_api_update_preferences"];
         trace?: never;
     };
-    "/api/v2/notifications/": {
+    "/api/v3/notifications/": {
         parameters: {
             query?: never;
             header?: never;
@@ -1534,7 +1552,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/notifications/{notification_id}": {
+    "/api/v3/notifications/{notification_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1551,7 +1569,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/notifications/{notification_id}/read": {
+    "/api/v3/notifications/{notification_id}/read": {
         parameters: {
             query?: never;
             header?: never;
@@ -1568,7 +1586,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/notifications/channel-types": {
+    "/api/v3/notifications/channel-types": {
         parameters: {
             query?: never;
             header?: never;
@@ -1585,7 +1603,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/notifications/channels": {
+    "/api/v3/notifications/channels": {
         parameters: {
             query?: never;
             header?: never;
@@ -1603,7 +1621,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/notifications/channels/{channel_id}": {
+    "/api/v3/notifications/channels/{channel_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1621,7 +1639,7 @@ export interface paths {
         patch: operations["notifications_api_update_channel"];
         trace?: never;
     };
-    "/api/v2/notifications/channels/{channel_id}/test": {
+    "/api/v3/notifications/channels/{channel_id}/test": {
         parameters: {
             query?: never;
             header?: never;
@@ -1638,7 +1656,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/notifications/clear-read": {
+    "/api/v3/notifications/clear-read": {
         parameters: {
             query?: never;
             header?: never;
@@ -1655,7 +1673,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/notifications/guide.md": {
+    "/api/v3/notifications/guide.md": {
         parameters: {
             query?: never;
             header?: never;
@@ -1672,7 +1690,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/notifications/read-all": {
+    "/api/v3/notifications/read-all": {
         parameters: {
             query?: never;
             header?: never;
@@ -1689,25 +1707,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/notifications/reminders": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Automatic reminder settings (0 minutes = off) */
-        get: operations["notifications_api_get_reminder_settings"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Update Reminder Settings */
-        patch: operations["notifications_api_update_reminder_settings"];
-        trace?: never;
-    };
-    "/api/v2/notifications/send": {
+    "/api/v3/notifications/send": {
         parameters: {
             query?: never;
             header?: never;
@@ -1724,7 +1724,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/notifications/sources": {
+    "/api/v3/notifications/sources": {
         parameters: {
             query?: never;
             header?: never;
@@ -1741,7 +1741,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/notifications/unread-count": {
+    "/api/v3/notifications/unread-count": {
         parameters: {
             query?: never;
             header?: never;
@@ -1758,7 +1758,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/{photo_id}": {
+    "/api/v3/photos/{photo_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1766,7 +1766,7 @@ export interface paths {
             cookie?: never;
         };
         /** One photo (from your libraries or a shared album you're in) */
-        get: operations["photos_api_v2_photo"];
+        get: operations["photos_api_photo"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1775,7 +1775,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/{photo_id}/delete-original": {
+    "/api/v3/photos/{photo_id}/delete-original": {
         parameters: {
             query?: never;
             header?: never;
@@ -1785,14 +1785,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Delete the original/RAW kept next to a photo (owners/editors, browser only) */
-        post: operations["photos_api_v2_delete_original"];
+        post: operations["photos_api_delete_original"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/{photo_id}/details": {
+    "/api/v3/photos/{photo_id}/details": {
         parameters: {
             query?: never;
             header?: never;
@@ -1800,7 +1800,7 @@ export interface paths {
             cookie?: never;
         };
         /** Everything known about one photo (info panel) */
-        get: operations["photos_api_v2_photo_details"];
+        get: operations["photos_api_photo_details"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1809,7 +1809,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/{photo_id}/location": {
+    "/api/v3/photos/{photo_id}/location": {
         parameters: {
             query?: never;
             header?: never;
@@ -1819,14 +1819,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Set a photo's location (library owners/editors) */
-        post: operations["photos_api_v2_set_location"];
+        post: operations["photos_api_set_location"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/albums": {
+    "/api/v3/photos/albums": {
         parameters: {
             query?: never;
             header?: never;
@@ -1834,17 +1834,17 @@ export interface paths {
             cookie?: never;
         };
         /** Shared albums you own or were added to */
-        get: operations["photos_api_v2_albums"];
+        get: operations["photos_api_albums"];
         put?: never;
         /** Create a shared album */
-        post: operations["photos_api_v2_create_album"];
+        post: operations["photos_api_create_album"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/albums/{album_id}": {
+    "/api/v3/photos/albums/{album_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1855,14 +1855,14 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete a shared album (owner); the photos stay */
-        delete: operations["photos_api_v2_delete_album"];
+        delete: operations["photos_api_delete_album"];
         options?: never;
         head?: never;
         /** Rename, describe, make public, set the cover (owner) */
-        patch: operations["photos_api_v2_update_album"];
+        patch: operations["photos_api_update_album"];
         trace?: never;
     };
-    "/api/v2/photos/albums/{album_id}/members": {
+    "/api/v3/photos/albums/{album_id}/members": {
         parameters: {
             query?: never;
             header?: never;
@@ -1870,17 +1870,17 @@ export interface paths {
             cookie?: never;
         };
         /** People an album is shared with (owner) */
-        get: operations["photos_api_v2_album_members"];
+        get: operations["photos_api_album_members"];
         put?: never;
         /** Share an album with someone (owner) */
-        post: operations["photos_api_v2_add_album_member"];
+        post: operations["photos_api_add_album_member"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/albums/{album_id}/members/{member_id}": {
+    "/api/v3/photos/albums/{album_id}/members/{member_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1891,14 +1891,14 @@ export interface paths {
         put?: never;
         post?: never;
         /** Stop sharing with someone (owner) */
-        delete: operations["photos_api_v2_remove_album_member"];
+        delete: operations["photos_api_remove_album_member"];
         options?: never;
         head?: never;
         /** Change someone's role (owner) */
-        patch: operations["photos_api_v2_update_album_member"];
+        patch: operations["photos_api_update_album_member"];
         trace?: never;
     };
-    "/api/v2/photos/albums/{album_id}/photos": {
+    "/api/v3/photos/albums/{album_id}/photos": {
         parameters: {
             query?: never;
             header?: never;
@@ -1906,18 +1906,18 @@ export interface paths {
             cookie?: never;
         };
         /** Album Photos */
-        get: operations["photos_api_v2_album_photos"];
+        get: operations["photos_api_album_photos"];
         put?: never;
         /** Add photos you can see to a shared album you own or edit */
-        post: operations["photos_api_v2_add_to_album"];
+        post: operations["photos_api_add_to_album"];
         /** Remove photos from a shared album you own or edit */
-        delete: operations["photos_api_v2_remove_from_album"];
+        delete: operations["photos_api_remove_from_album"];
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/browse/{category}": {
+    "/api/v3/photos/browse/{category}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1925,7 +1925,7 @@ export interface paths {
             cookie?: never;
         };
         /** Cities, countries, cameras or objects with counts (for search pages) */
-        get: operations["photos_api_v2_browse_category"];
+        get: operations["photos_api_browse_category"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1934,7 +1934,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/counts": {
+    "/api/v3/photos/counts": {
         parameters: {
             query?: never;
             header?: never;
@@ -1942,7 +1942,7 @@ export interface paths {
             cookie?: never;
         };
         /** Photos per day in [start, end] (the user's days; max 400) */
-        get: operations["photos_api_v2_counts"];
+        get: operations["photos_api_counts"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1951,7 +1951,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/days": {
+    "/api/v3/photos/days": {
         parameters: {
             query?: never;
             header?: never;
@@ -1959,7 +1959,7 @@ export interface paths {
             cookie?: never;
         };
         /** Per day in [start, end] (the user's days): photos, videos, size_kb (day headers) */
-        get: operations["photos_api_v2_days"];
+        get: operations["photos_api_days"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1968,7 +1968,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/delete": {
+    "/api/v3/photos/delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -1978,14 +1978,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Delete photos (removes the files; library owners/editors only) */
-        post: operations["photos_api_v2_delete_photos"];
+        post: operations["photos_api_delete_photos"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/faces/{face_id}/cover": {
+    "/api/v3/photos/faces/{face_id}/cover": {
         parameters: {
             query?: never;
             header?: never;
@@ -2002,7 +2002,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/faces/{face_id}/picture": {
+    "/api/v3/photos/faces/{face_id}/picture": {
         parameters: {
             query?: never;
             header?: never;
@@ -2019,7 +2019,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/game/round": {
+    "/api/v3/photos/game/round": {
         parameters: {
             query?: never;
             header?: never;
@@ -2027,7 +2027,7 @@ export interface paths {
             cookie?: never;
         };
         /** Geoguessr: a random geotagged photo from your libraries */
-        get: operations["photos_api_v2_game_round"];
+        get: operations["photos_api_game_round"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2036,7 +2036,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/guide.md": {
+    "/api/v3/photos/guide.md": {
         parameters: {
             query?: never;
             header?: never;
@@ -2053,7 +2053,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/have": {
+    "/api/v3/photos/have": {
         parameters: {
             query?: never;
             header?: never;
@@ -2068,14 +2068,14 @@ export interface paths {
          *     show as one. Hidden photos and libraries switched off in Sources count too: the question is whether the
          *     bytes are on the server, not whether they're showing.
          */
-        post: operations["photos_api_v2_have"];
+        post: operations["photos_api_have"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/hidden-mode": {
+    "/api/v3/photos/hidden-mode": {
         parameters: {
             query?: never;
             header?: never;
@@ -2083,17 +2083,17 @@ export interface paths {
             cookie?: never;
         };
         /** Whether show-hidden mode is on for this browser session */
-        get: operations["photos_api_v2_get_hidden_mode"];
+        get: operations["photos_api_get_hidden_mode"];
         put?: never;
         /** Turn show-hidden mode on or off (browser session only; off after 30 minutes) */
-        post: operations["photos_api_v2_set_hidden_mode"];
+        post: operations["photos_api_set_hidden_mode"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/hide": {
+    "/api/v3/photos/hide": {
         parameters: {
             query?: never;
             header?: never;
@@ -2103,14 +2103,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Hide or unhide photos in a library you own, or that you imported to one you still own or edit */
-        post: operations["photos_api_v2_hide"];
+        post: operations["photos_api_hide"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/ingest": {
+    "/api/v3/photos/ingest": {
         parameters: {
             query?: never;
             header?: never;
@@ -2120,32 +2120,32 @@ export interface paths {
         get?: never;
         put?: never;
         /** Import new files from your libraries' Ingest folders, screenshot libraries included (owners/editors) */
-        post: operations["photos_api_v2_ingest"];
+        post: operations["photos_api_ingest"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/libraries": {
+    "/api/v3/photos/libraries": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Library albums (camera folders) you can see */
-        get: operations["photos_api_v2_libraries"];
+        /** Libraries (camera folders) you can see */
+        get: operations["photos_api_libraries"];
         put?: never;
         /** Add a library in a folder no other library uses; you own it (staff, browser only) */
-        post: operations["photos_api_v2_add_library"];
+        post: operations["photos_api_add_library"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/libraries/{album_id}": {
+    "/api/v3/photos/libraries/{library_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2159,10 +2159,10 @@ export interface paths {
         options?: never;
         head?: never;
         /** Show or hide a library in the timeline and stats (Sources); switch its face scanning (owners and editors) */
-        patch: operations["photos_api_v2_update_library"];
+        patch: operations["photos_api_update_library"];
         trace?: never;
     };
-    "/api/v2/photos/libraries/{album_id}/only": {
+    "/api/v3/photos/libraries/{library_id}/only": {
         parameters: {
             query?: never;
             header?: never;
@@ -2172,14 +2172,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Show only this library */
-        post: operations["photos_api_v2_only_library"];
+        post: operations["photos_api_only_library"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/libraries/{album_id}/screenshots-to": {
+    "/api/v3/photos/libraries/{library_id}/screenshots-to": {
         parameters: {
             query?: never;
             header?: never;
@@ -2188,7 +2188,7 @@ export interface paths {
         };
         get?: never;
         /** Where a photo library's screenshots go: one of your screenshot libraries, or nowhere (owner) */
-        put: operations["photos_api_v2_set_screenshots_to"];
+        put: operations["photos_api_set_screenshots_to"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2196,7 +2196,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/libraries/folders": {
+    "/api/v3/photos/libraries/folders": {
         parameters: {
             query?: never;
             header?: never;
@@ -2204,7 +2204,7 @@ export interface paths {
             cookie?: never;
         };
         /** Folders a new library could use, under the libraries' folder (staff, browser only) */
-        get: operations["photos_api_v2_library_folders"];
+        get: operations["photos_api_library_folders"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2213,7 +2213,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/libraries/manage": {
+    "/api/v3/photos/libraries/manage": {
         parameters: {
             query?: never;
             header?: never;
@@ -2221,7 +2221,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your libraries of either kind, with their folders and where their screenshots go */
-        get: operations["photos_api_v2_manage_libraries"];
+        get: operations["photos_api_manage_libraries"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2230,7 +2230,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/locate/next": {
+    "/api/v3/photos/locate/next": {
         parameters: {
             query?: never;
             header?: never;
@@ -2238,7 +2238,7 @@ export interface paths {
             cookie?: never;
         };
         /** Location entry: the next photo without a location (optionally a year/month) */
-        get: operations["photos_api_v2_locate_next"];
+        get: operations["photos_api_locate_next"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2247,7 +2247,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/locate/presets": {
+    "/api/v3/photos/locate/presets": {
         parameters: {
             query?: never;
             header?: never;
@@ -2264,7 +2264,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/on-this-day": {
+    "/api/v3/photos/on-this-day": {
         parameters: {
             query?: never;
             header?: never;
@@ -2272,7 +2272,7 @@ export interface paths {
             cookie?: never;
         };
         /** Photos from today's date in earlier years */
-        get: operations["photos_api_v2_on_this_day"];
+        get: operations["photos_api_on_this_day"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2281,7 +2281,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/people": {
+    "/api/v3/photos/people": {
         parameters: {
             query?: never;
             header?: never;
@@ -2298,7 +2298,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/people/{person_id}": {
+    "/api/v3/photos/people/{person_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2315,7 +2315,7 @@ export interface paths {
         patch: operations["photos_api_people_update_person"];
         trace?: never;
     };
-    "/api/v2/photos/people/{person_id}/faces": {
+    "/api/v3/photos/people/{person_id}/faces": {
         parameters: {
             query?: never;
             header?: never;
@@ -2332,7 +2332,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/people/{person_id}/not-same": {
+    "/api/v3/photos/people/{person_id}/not-same": {
         parameters: {
             query?: never;
             header?: never;
@@ -2349,7 +2349,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/people/{person_id}/photos": {
+    "/api/v3/photos/people/{person_id}/photos": {
         parameters: {
             query?: never;
             header?: never;
@@ -2366,7 +2366,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/people/faces": {
+    "/api/v3/photos/people/faces": {
         parameters: {
             query?: never;
             header?: never;
@@ -2383,7 +2383,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/people/hidden-faces": {
+    "/api/v3/photos/people/hidden-faces": {
         parameters: {
             query?: never;
             header?: never;
@@ -2400,7 +2400,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/people/merge": {
+    "/api/v3/photos/people/merge": {
         parameters: {
             query?: never;
             header?: never;
@@ -2417,7 +2417,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/points": {
+    "/api/v3/photos/points": {
         parameters: {
             query?: never;
             header?: never;
@@ -2429,7 +2429,7 @@ export interface paths {
          * @description year with until_year: every year up to and including it. max_alt: only photos taken at or below
          *     that altitude (metres; unknown altitude counts). library_id: one library only.
          */
-        get: operations["photos_api_v2_points"];
+        get: operations["photos_api_points"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2438,7 +2438,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/public/albums/{album_id}": {
+    "/api/v3/photos/public/albums/{album_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2455,7 +2455,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/public/albums/{album_id}/photos": {
+    "/api/v3/photos/public/albums/{album_id}/photos": {
         parameters: {
             query?: never;
             header?: never;
@@ -2472,7 +2472,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/screenshots": {
+    "/api/v3/photos/screenshots": {
         parameters: {
             query?: never;
             header?: never;
@@ -2494,7 +2494,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/screenshots/{shot_id}": {
+    "/api/v3/photos/screenshots/{shot_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2511,7 +2511,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/screenshots/{shot_id}/monitor": {
+    "/api/v3/photos/screenshots/{shot_id}/monitor": {
         parameters: {
             query?: never;
             header?: never;
@@ -2528,7 +2528,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/screenshots/app": {
+    "/api/v3/photos/screenshots/app": {
         parameters: {
             query?: never;
             header?: never;
@@ -2545,7 +2545,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/screenshots/delete": {
+    "/api/v3/photos/screenshots/delete": {
         parameters: {
             query?: never;
             header?: never;
@@ -2562,7 +2562,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/screenshots/hide": {
+    "/api/v3/photos/screenshots/hide": {
         parameters: {
             query?: never;
             header?: never;
@@ -2579,7 +2579,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/screenshots/move-to-photos": {
+    "/api/v3/photos/screenshots/move-to-photos": {
         parameters: {
             query?: never;
             header?: never;
@@ -2596,7 +2596,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/screenshots/review": {
+    "/api/v3/photos/screenshots/review": {
         parameters: {
             query?: never;
             header?: never;
@@ -2613,7 +2613,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/screenshots/review/keep": {
+    "/api/v3/photos/screenshots/review/keep": {
         parameters: {
             query?: never;
             header?: never;
@@ -2630,7 +2630,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/screenshots/review/move": {
+    "/api/v3/photos/screenshots/review/move": {
         parameters: {
             query?: never;
             header?: never;
@@ -2647,7 +2647,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/screenshots/summary": {
+    "/api/v3/photos/screenshots/summary": {
         parameters: {
             query?: never;
             header?: never;
@@ -2664,7 +2664,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/search": {
+    "/api/v3/photos/search": {
         parameters: {
             query?: never;
             header?: never;
@@ -2681,7 +2681,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/sidebar": {
+    "/api/v3/photos/sidebar": {
         parameters: {
             query?: never;
             header?: never;
@@ -2689,7 +2689,7 @@ export interface paths {
             cookie?: never;
         };
         /** Summary, shared albums, libraries and show-hidden mode in one request */
-        get: operations["photos_api_v2_sidebar"];
+        get: operations["photos_api_sidebar"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2698,7 +2698,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/stats": {
+    "/api/v3/photos/stats": {
         parameters: {
             query?: never;
             header?: never;
@@ -2706,7 +2706,7 @@ export interface paths {
             cookie?: never;
         };
         /** Library statistics (counts, activity, when you take photos, equipment, places) */
-        get: operations["photos_api_v2_stats"];
+        get: operations["photos_api_stats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2715,7 +2715,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/storage": {
+    "/api/v3/photos/storage": {
         parameters: {
             query?: never;
             header?: never;
@@ -2723,7 +2723,7 @@ export interface paths {
             cookie?: never;
         };
         /** Storage used: optimized vs total (originals/RAW) by library, year and month, camera and type */
-        get: operations["photos_api_v2_storage"];
+        get: operations["photos_api_storage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2732,7 +2732,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/summary": {
+    "/api/v3/photos/summary": {
         parameters: {
             query?: never;
             header?: never;
@@ -2740,7 +2740,7 @@ export interface paths {
             cookie?: never;
         };
         /** Summary */
-        get: operations["photos_api_v2_summary"];
+        get: operations["photos_api_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2749,7 +2749,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/superlatives/{category}": {
+    "/api/v3/photos/superlatives/{category}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2757,7 +2757,7 @@ export interface paths {
             cookie?: never;
         };
         /** Rankings: largest, longest, highest resolution, biggest originals/RAW, busiest days (top 20-200) */
-        get: operations["photos_api_v2_superlatives"];
+        get: operations["photos_api_superlatives"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2766,7 +2766,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/photos/timeline": {
+    "/api/v3/photos/timeline": {
         parameters: {
             query?: never;
             header?: never;
@@ -2774,7 +2774,7 @@ export interface paths {
             cookie?: never;
         };
         /** Newest first (order=oldest: oldest first); pass next_before and next_before_id back to get the next page */
-        get: operations["photos_api_v2_timeline"];
+        get: operations["photos_api_timeline"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2783,7 +2783,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/": {
+    "/api/v3/places/": {
         parameters: {
             query?: never;
             header?: never;
@@ -2791,17 +2791,17 @@ export interface paths {
             cookie?: never;
         };
         /** Places (optionally one group, a category, a search or a map box) */
-        get: operations["map_api_v2_list_places"];
+        get: operations["places_api_list_places"];
         put?: never;
         /** Create Place */
-        post: operations["map_api_v2_create_place"];
+        post: operations["places_api_create_place"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/{place_id}": {
+    "/api/v3/places/{place_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2809,18 +2809,18 @@ export interface paths {
             cookie?: never;
         };
         /** Get Place */
-        get: operations["map_api_v2_get_place"];
+        get: operations["places_api_get_place"];
         put?: never;
         post?: never;
         /** Delete Place */
-        delete: operations["map_api_v2_delete_place"];
+        delete: operations["places_api_delete_place"];
         options?: never;
         head?: never;
         /** Update Place */
-        patch: operations["map_api_v2_update_place"];
+        patch: operations["places_api_update_place"];
         trace?: never;
     };
-    "/api/v2/places/{place_id}/photos": {
+    "/api/v3/places/{place_id}/photos": {
         parameters: {
             query?: never;
             header?: never;
@@ -2828,7 +2828,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your photos within 150 m of a place, newest first, and visits (distinct days) */
-        get: operations["map_api_v2_place_photos"];
+        get: operations["places_api_place_photos"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2837,7 +2837,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/categories": {
+    "/api/v3/places/categories": {
         parameters: {
             query?: never;
             header?: never;
@@ -2845,7 +2845,7 @@ export interface paths {
             cookie?: never;
         };
         /** Place categories */
-        get: operations["map_api_v2_categories"];
+        get: operations["places_api_categories"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2854,7 +2854,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/geocode": {
+    "/api/v3/places/geocode": {
         parameters: {
             query?: never;
             header?: never;
@@ -2866,7 +2866,7 @@ export interface paths {
          * @description Up to 6 places: towns, states, parks, lakes, airports (IATA codes), landmarks, postcodes; typos and
          *     old names work. near_lat/near_lon (the map's centre) rank nearby places first.
          */
-        get: operations["map_api_v2_geocode"];
+        get: operations["places_api_geocode"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2875,7 +2875,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/groups": {
+    "/api/v3/places/groups": {
         parameters: {
             query?: never;
             header?: never;
@@ -2883,17 +2883,17 @@ export interface paths {
             cookie?: never;
         };
         /** List Groups */
-        get: operations["map_api_v2_list_groups"];
+        get: operations["places_api_list_groups"];
         put?: never;
         /** Create Group */
-        post: operations["map_api_v2_create_group"];
+        post: operations["places_api_create_group"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/groups/{group_id}": {
+    "/api/v3/places/groups/{group_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -2904,14 +2904,14 @@ export interface paths {
         put?: never;
         post?: never;
         /** Delete Group */
-        delete: operations["map_api_v2_delete_group"];
+        delete: operations["places_api_delete_group"];
         options?: never;
         head?: never;
         /** Update Group */
-        patch: operations["map_api_v2_update_group"];
+        patch: operations["places_api_update_group"];
         trace?: never;
     };
-    "/api/v2/places/groups/{group_id}/export": {
+    "/api/v3/places/groups/{group_id}/export": {
         parameters: {
             query?: never;
             header?: never;
@@ -2919,7 +2919,7 @@ export interface paths {
             cookie?: never;
         };
         /** Download a group as GeoJSON */
-        get: operations["map_api_v2_export_group"];
+        get: operations["places_api_export_group"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2928,7 +2928,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/groups/{group_id}/only": {
+    "/api/v3/places/groups/{group_id}/only": {
         parameters: {
             query?: never;
             header?: never;
@@ -2938,14 +2938,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Show only this group on your map */
-        post: operations["map_api_v2_only_group"];
+        post: operations["places_api_only_group"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/groups/{group_id}/visibility": {
+    "/api/v3/places/groups/{group_id}/visibility": {
         parameters: {
             query?: never;
             header?: never;
@@ -2954,7 +2954,7 @@ export interface paths {
         };
         get?: never;
         /** Show or hide a group's places on your map */
-        put: operations["map_api_v2_set_group_visibility"];
+        put: operations["places_api_set_group_visibility"];
         post?: never;
         delete?: never;
         options?: never;
@@ -2962,7 +2962,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/guide.md": {
+    "/api/v3/places/guide.md": {
         parameters: {
             query?: never;
             header?: never;
@@ -2979,7 +2979,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/here": {
+    "/api/v3/places/here": {
         parameters: {
             query?: never;
             header?: never;
@@ -2987,7 +2987,7 @@ export interface paths {
             cookie?: never;
         };
         /** Everything placewise knows about a point: its names, areas, parks, water, airport, nearby */
-        get: operations["map_api_v2_here"];
+        get: operations["places_api_here"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2996,7 +2996,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/import": {
+    "/api/v3/places/import": {
         parameters: {
             query?: never;
             header?: never;
@@ -3006,14 +3006,14 @@ export interface paths {
         get?: never;
         put?: never;
         /** Import GeoJSON, Google Takeout 'Saved Places.json' or KML into one of your groups */
-        post: operations["map_api_v2_import_places"];
+        post: operations["places_api_import_places"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/outline": {
+    "/api/v3/places/outline": {
         parameters: {
             query?: never;
             header?: never;
@@ -3021,7 +3021,7 @@ export interface paths {
             cookie?: never;
         };
         /** A place's outline as GeoJSON (placewise), for drawing it on the map */
-        get: operations["map_api_v2_outline"];
+        get: operations["places_api_outline"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3030,7 +3030,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/photos-near": {
+    "/api/v3/places/photos-near": {
         parameters: {
             query?: never;
             header?: never;
@@ -3038,7 +3038,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your photos within 150 m of a point */
-        get: operations["map_api_v2_photos_near"];
+        get: operations["places_api_photos_near"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3047,7 +3047,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/pins": {
+    "/api/v3/places/pins": {
         parameters: {
             query?: never;
             header?: never;
@@ -3055,7 +3055,7 @@ export interface paths {
             cookie?: never;
         };
         /** Map pins: like the list (same filters) with only the fields a map needs */
-        get: operations["map_api_v2_list_pins"];
+        get: operations["places_api_list_pins"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3064,7 +3064,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/sources": {
+    "/api/v3/places/sources": {
         parameters: {
             query?: never;
             header?: never;
@@ -3072,7 +3072,7 @@ export interface paths {
             cookie?: never;
         };
         /** Where place names, outlines and search data come from, with their licences */
-        get: operations["map_api_v2_sources"];
+        get: operations["places_api_sources"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3081,7 +3081,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/stats": {
+    "/api/v3/places/stats": {
         parameters: {
             query?: never;
             header?: never;
@@ -3089,7 +3089,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your places by category and status, and the most visited (an API key needs photos access too for most visited, else it's empty) */
-        get: operations["map_api_v2_stats"];
+        get: operations["places_api_stats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3098,7 +3098,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/places/suggestions": {
+    "/api/v3/places/suggestions": {
         parameters: {
             query?: never;
             header?: never;
@@ -3106,7 +3106,7 @@ export interface paths {
             cookie?: never;
         };
         /** Frequent photo spots (on 2+ days) that aren't near any place you can see */
-        get: operations["map_api_v2_suggestions"];
+        get: operations["places_api_suggestions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3115,7 +3115,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/": {
+    "/api/v3/tasks/": {
         parameters: {
             query?: never;
             header?: never;
@@ -3133,7 +3133,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/{task_id}": {
+    "/api/v3/tasks/{task_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3152,7 +3152,7 @@ export interface paths {
         patch: operations["tasks_api_update_task"];
         trace?: never;
     };
-    "/api/v2/tasks/{task_id}/comments": {
+    "/api/v3/tasks/{task_id}/comments": {
         parameters: {
             query?: never;
             header?: never;
@@ -3170,7 +3170,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/{task_id}/done": {
+    "/api/v3/tasks/{task_id}/done": {
         parameters: {
             query?: never;
             header?: never;
@@ -3187,7 +3187,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/{task_id}/duplicate": {
+    "/api/v3/tasks/{task_id}/duplicate": {
         parameters: {
             query?: never;
             header?: never;
@@ -3204,7 +3204,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/{task_id}/move": {
+    "/api/v3/tasks/{task_id}/move": {
         parameters: {
             query?: never;
             header?: never;
@@ -3221,7 +3221,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/{task_id}/relations": {
+    "/api/v3/tasks/{task_id}/relations": {
         parameters: {
             query?: never;
             header?: never;
@@ -3238,7 +3238,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/{task_id}/relations/{relation_id}": {
+    "/api/v3/tasks/{task_id}/relations/{relation_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3255,7 +3255,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/{task_id}/unassign": {
+    "/api/v3/tasks/{task_id}/unassign": {
         parameters: {
             query?: never;
             header?: never;
@@ -3272,7 +3272,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/buckets/{bucket_id}": {
+    "/api/v3/tasks/buckets/{bucket_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3290,7 +3290,7 @@ export interface paths {
         patch: operations["tasks_api_update_bucket"];
         trace?: never;
     };
-    "/api/v2/tasks/bulk": {
+    "/api/v3/tasks/bulk": {
         parameters: {
             query?: never;
             header?: never;
@@ -3307,7 +3307,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/comments/{comment_id}": {
+    "/api/v3/tasks/comments/{comment_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3325,7 +3325,7 @@ export interface paths {
         patch: operations["tasks_api_edit_comment"];
         trace?: never;
     };
-    "/api/v2/tasks/from-event/{event_id}": {
+    "/api/v3/tasks/from-event/{event_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3334,7 +3334,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Make a todo from a calendar event/deadline (or one occurrence: <series id>:<start>) */
+        /** Make a task from a calendar event/deadline (or one occurrence: <series id>:<start>) */
         post: operations["tasks_api_from_event"];
         delete?: never;
         options?: never;
@@ -3342,7 +3342,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/guide.md": {
+    "/api/v3/tasks/guide.md": {
         parameters: {
             query?: never;
             header?: never;
@@ -3359,7 +3359,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/labels": {
+    "/api/v3/tasks/labels": {
         parameters: {
             query?: never;
             header?: never;
@@ -3377,7 +3377,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/labels/{label_id}": {
+    "/api/v3/tasks/labels/{label_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3395,7 +3395,7 @@ export interface paths {
         patch: operations["tasks_api_update_label"];
         trace?: never;
     };
-    "/api/v2/tasks/overview": {
+    "/api/v3/tasks/overview": {
         parameters: {
             query?: never;
             header?: never;
@@ -3412,7 +3412,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/projects": {
+    "/api/v3/tasks/projects": {
         parameters: {
             query?: never;
             header?: never;
@@ -3430,7 +3430,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/projects/{project_id}": {
+    "/api/v3/tasks/projects/{project_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3448,7 +3448,7 @@ export interface paths {
         patch: operations["tasks_api_update_project"];
         trace?: never;
     };
-    "/api/v2/tasks/projects/{project_id}/board": {
+    "/api/v3/tasks/projects/{project_id}/board": {
         parameters: {
             query?: never;
             header?: never;
@@ -3465,7 +3465,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/projects/{project_id}/buckets": {
+    "/api/v3/tasks/projects/{project_id}/buckets": {
         parameters: {
             query?: never;
             header?: never;
@@ -3483,7 +3483,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/projects/{project_id}/members": {
+    "/api/v3/tasks/projects/{project_id}/members": {
         parameters: {
             query?: never;
             header?: never;
@@ -3501,7 +3501,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/projects/{project_id}/members/{member_id}": {
+    "/api/v3/tasks/projects/{project_id}/members/{member_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3518,7 +3518,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/projects/{project_id}/place": {
+    "/api/v3/tasks/projects/{project_id}/place": {
         parameters: {
             query?: never;
             header?: never;
@@ -3535,7 +3535,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/projects/{project_id}/reminders": {
+    "/api/v3/tasks/projects/{project_id}/reminders": {
         parameters: {
             query?: never;
             header?: never;
@@ -3553,7 +3553,7 @@ export interface paths {
         patch: operations["tasks_api_update_project_reminders"];
         trace?: never;
     };
-    "/api/v2/tasks/projects/{project_id}/reorder": {
+    "/api/v3/tasks/projects/{project_id}/reorder": {
         parameters: {
             query?: never;
             header?: never;
@@ -3570,7 +3570,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/quick": {
+    "/api/v3/tasks/quick": {
         parameters: {
             query?: never;
             header?: never;
@@ -3587,7 +3587,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/views": {
+    "/api/v3/tasks/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your automatic task reminder setting */
+        get: operations["tasks_api_get_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Settings */
+        patch: operations["tasks_api_update_settings"];
+        trace?: never;
+    };
+    "/api/v3/tasks/views": {
         parameters: {
             query?: never;
             header?: never;
@@ -3605,7 +3623,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v2/tasks/views/{view_id}": {
+    "/api/v3/tasks/views/{view_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3623,7 +3641,7 @@ export interface paths {
         patch: operations["tasks_api_update_view"];
         trace?: never;
     };
-    "/api/v2/users/{username}": {
+    "/api/v3/users/{username}": {
         parameters: {
             query?: never;
             header?: never;
@@ -3631,7 +3649,7 @@ export interface paths {
             cookie?: never;
         };
         /** Someone's profile (name, picture, description, public groups); username or id */
-        get: operations["users_api_v2_person"];
+        get: operations["users_api_person"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3716,20 +3734,15 @@ export interface components {
             calendar: string;
             /** Colour */
             colour: string;
+            /** End At */
+            end_at: string | null;
+            /** End On */
+            end_on: string | null;
             /**
-             * Done
+             * Has Task
              * @default false
              */
-            done: boolean;
-            /** End */
-            end: string | null;
-            /** End Date */
-            end_date: string | null;
-            /**
-             * Has Todo
-             * @default false
-             */
-            has_todo: boolean;
+            has_task: boolean;
             /** Icon */
             icon: string | null;
             /** Id */
@@ -3738,7 +3751,7 @@ export interface components {
              * Kind
              * @enum {string}
              */
-            kind: "event" | "all_day" | "deadline" | "todo";
+            kind: "event" | "all_day" | "deadline" | "task";
             /** Location */
             location: string | null;
             /**
@@ -3748,10 +3761,10 @@ export interface components {
             priority: number;
             /** Series Id */
             series_id: string | null;
-            /** Start */
-            start: string | null;
-            /** Start Date */
-            start_date: string | null;
+            /** Start At */
+            start_at: string | null;
+            /** Start On */
+            start_on: string | null;
             /** Status */
             status: string | null;
             /** Title */
@@ -3771,6 +3784,44 @@ export interface components {
              * @default false
              */
             public?: boolean;
+        };
+        /** AlbumOut */
+        AlbumOut: {
+            /** Count */
+            count: number;
+            cover: components["schemas"]["PhotoOut"] | null;
+            /** Description */
+            description: string | null;
+            /** First */
+            first: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Last */
+            last: string | null;
+            /** Mine */
+            mine: boolean;
+            /** Name */
+            name: string;
+            /**
+             * Owner
+             * @default
+             */
+            owner: string;
+            /** Public */
+            public: boolean;
+            /**
+             * Size Kb
+             * @default 0
+             */
+            size_kb: number;
+            /**
+             * Videos
+             * @default 0
+             */
+            videos: number;
         };
         /** AlbumPatch */
         AlbumPatch: {
@@ -3807,8 +3858,8 @@ export interface components {
         };
         /** AttendeeIn */
         AttendeeIn: {
-            /** Contact Id */
-            contact_id?: string | null;
+            /** Contact Ref */
+            contact_ref?: string | null;
             /**
              * Email
              * @default
@@ -3835,8 +3886,8 @@ export interface components {
         };
         /** AttendeeOut */
         AttendeeOut: {
-            /** Contact Id */
-            contact_id: string | null;
+            /** Contact Ref */
+            contact_ref: string | null;
             /** Email */
             email: string;
             /** Id */
@@ -3899,8 +3950,11 @@ export interface components {
         };
         /** BoardColumn */
         BoardColumn: {
-            /** Id */
-            id: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Is Done */
             is_done: boolean;
             /** Items */
@@ -3947,8 +4001,11 @@ export interface components {
         };
         /** BucketOut */
         BucketOut: {
-            /** Id */
-            id: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Is Done */
             is_done: boolean;
             /** Limit */
@@ -3985,7 +4042,7 @@ export interface components {
              */
             assignee?: string;
             /** Bucket */
-            bucket?: number | null;
+            bucket?: string | null;
             /** Done */
             done?: boolean | null;
             /** Done After */
@@ -4030,7 +4087,7 @@ export interface components {
              */
             action: "done" | "reopen" | "update" | "move" | "delete";
             /** Add Label */
-            add_label?: number | null;
+            add_label?: string | null;
             /**
              * Clear Due
              * @default false
@@ -4050,7 +4107,7 @@ export interface components {
             /** Project Id */
             project_id?: string | null;
             /** Remove Label */
-            remove_label?: number | null;
+            remove_label?: string | null;
         };
         /** BulkOut */
         BulkOut: {
@@ -4074,8 +4131,6 @@ export interface components {
             active: boolean;
             /** Calendar Colour */
             calendar_colour: string;
-            /** Calendar Type */
-            calendar_type: number;
             /** Can Edit */
             can_edit: boolean;
             /** Colour */
@@ -4085,15 +4140,20 @@ export interface components {
             generator: components["schemas"]["GeneratorOut"] | null;
             /** Icon */
             icon: string;
-            /** Id */
-            id: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /**
              * Kind
              * @enum {string}
              */
             kind: "own" | "subscribed" | "generated";
+            /** Member Count */
+            member_count: number;
             /** My Colour */
-            my_colour: string | null;
+            my_colour: string;
             /** Name */
             name: string;
             /** Notify */
@@ -4110,9 +4170,12 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "owner" | "admin" | "subscriber";
-            /** Subscriber Count */
-            subscriber_count: number;
+            role: "owner" | "admin" | "viewer";
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "" | "ics" | "google" | "wcms";
             subscription: components["schemas"]["SubscriptionOut"];
             sync: components["schemas"]["SyncOut"];
             /** Synced */
@@ -4132,13 +4195,10 @@ export interface components {
              */
             auto_sync?: boolean;
             /**
-             * Calendar Type
-             * @default 0
-             * @enum {integer}
+             * Calendar Url
+             * @default
              */
-            calendar_type?: 0 | 1 | 2 | 50;
-            /** Calendar Url */
-            calendar_url?: string | null;
+            calendar_url?: string;
             /**
              * Colour
              * @default #1a73e8
@@ -4164,6 +4224,12 @@ export interface components {
             /** Name */
             name: string;
             /**
+             * Source
+             * @default
+             * @enum {string}
+             */
+            source?: "" | "ics" | "google" | "wcms";
+            /**
              * Sync Future Months
              * @default 6
              */
@@ -4184,14 +4250,38 @@ export interface components {
              */
             time_zone?: string;
         };
+        /** MemberOut */
+        CalendarMemberOut: {
+            /**
+             * Busy Detail
+             * @enum {string}
+             */
+            busy_detail: "none" | "type" | "all";
+            /** Id */
+            id: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "owner" | "admin" | "viewer";
+            /** User */
+            user: {
+                [key: string]: unknown;
+            };
+        };
+        /** MemberPatch */
+        CalendarMemberPatch: {
+            /** Busy Detail */
+            busy_detail?: ("none" | "type" | "all") | null;
+            /** Role */
+            role?: ("admin" | "viewer") | null;
+        };
         /** CalendarOut */
         CalendarOut: {
             /** Active */
             active: boolean;
             /** Calendar Colour */
             calendar_colour: string;
-            /** Calendar Type */
-            calendar_type: number;
             /** Can Edit */
             can_edit: boolean;
             /** Colour */
@@ -4201,8 +4291,11 @@ export interface components {
             generator: components["schemas"]["GeneratorOut"] | null;
             /** Icon */
             icon: string;
-            /** Id */
-            id: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /**
              * Kind
              * @enum {string}
@@ -4220,7 +4313,12 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "owner" | "admin" | "subscriber";
+            role: "owner" | "admin" | "viewer";
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "" | "ics" | "google" | "wcms";
             /** Synced */
             synced: boolean;
             /** Tags */
@@ -4236,18 +4334,14 @@ export interface components {
             active?: boolean | null;
             /** Auto Sync */
             auto_sync?: boolean | null;
+            /** Busy Detail */
+            busy_detail?: ("none" | "type" | "all") | null;
             /** Calendar Colour */
             calendar_colour?: string | null;
-            /** Calendar Type */
-            calendar_type?: (0 | 1 | 2 | 50) | null;
             /** Calendar Url */
             calendar_url?: string | null;
-            /** Colour */
-            colour?: string | null;
             /** Description */
             description?: string | null;
-            /** Display Busy */
-            display_busy?: number | null;
             generator?: components["schemas"]["GeneratorIn"] | null;
             /** Icon */
             icon?: string | null;
@@ -4261,6 +4355,8 @@ export interface components {
             notify?: boolean | null;
             /** Public */
             public?: boolean | null;
+            /** Source */
+            source?: ("" | "ics" | "google" | "wcms") | null;
             sync?: components["schemas"]["SyncPatch"] | null;
             /** Sync Future Months */
             sync_future_months?: number | null;
@@ -4273,10 +4369,52 @@ export interface components {
             /** Visible */
             visible?: boolean | null;
         };
+        /** PlaceOut */
+        CalendarPlaceOut: {
+            /** Id */
+            id: string;
+            /** Lat */
+            lat: number;
+            /** Latitude */
+            latitude: number;
+            /** Lon */
+            lon: number;
+            /** Longitude */
+            longitude: number;
+            /** Name */
+            name: string;
+        };
+        /** SettingsOut */
+        CalendarSettingsOut: {
+            /**
+             * Agenda Time
+             * Format: time
+             */
+            agenda_time: string;
+            /** Daily Agenda */
+            daily_agenda: boolean;
+            /** Deadline Minutes */
+            deadline_minutes: number;
+            /** Deadlines To Tasks */
+            deadlines_to_tasks: boolean;
+            /** Event Minutes */
+            event_minutes: number;
+        };
+        /** SettingsPatch */
+        CalendarSettingsPatch: {
+            /** Agenda Time */
+            agenda_time?: string | null;
+            /** Daily Agenda */
+            daily_agenda?: boolean | null;
+            /** Deadline Minutes */
+            deadline_minutes?: number | null;
+            /** Deadlines To Tasks */
+            deadlines_to_tasks?: boolean | null;
+            /** Event Minutes */
+            event_minutes?: number | null;
+        };
         /** CandidateOut */
         CandidateOut: {
-            /** Album Id */
-            album_id: number;
             /** Aspect */
             aspect: number;
             /** Blur */
@@ -4289,6 +4427,8 @@ export interface components {
             country: string | null;
             /** Date Taken */
             date_taken: string | null;
+            /** Duration S */
+            duration_s: number | null;
             /**
              * Has Orig
              * @default false
@@ -4308,8 +4448,8 @@ export interface components {
             id: string;
             /** Lat */
             lat: number | null;
-            /** Length */
-            length: number | null;
+            /** Library Id */
+            library_id: number;
             /** Lon */
             lon: number | null;
             /** Megapixels */
@@ -4363,14 +4503,15 @@ export interface components {
         CategoryOut: {
             /** Colour */
             colour: string;
+            /** Default */
+            default: boolean;
             /** Icon */
             icon: string;
-            /** Id */
-            id: number;
-            /** Label */
-            label: string;
-            /** Legacy Id */
-            legacy_id: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Name */
             name: string;
             /** Position */
@@ -4492,12 +4633,12 @@ export interface components {
             /** Body */
             body: string;
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
-            /** Edited On */
-            edited_on: string | null;
+            created_at: string;
+            /** Edited At */
+            edited_at: string | null;
             /**
              * Id
              * Format: uuid
@@ -4517,36 +4658,286 @@ export interface components {
             /** Updated */
             updated: number;
         };
-        /** IdsIn */
-        ContactsIdsIn: {
-            /** Ids */
-            ids: string[];
-        };
-        /** OverviewOut */
-        ContactsOverviewOut: {
-            /** Meta */
-            meta: {
-                [key: string]: unknown;
-            };
-            stats: components["schemas"]["ContactsStatsOut"];
-            /** Tags */
-            tags: components["schemas"]["TagOut"][];
-        };
-        /** PersonOut */
-        ContactsPersonOut: {
-            /** Addresses */
-            addresses: components["schemas"]["Address-Output"][];
-            /** Anniversary */
-            anniversary: string | null;
+        /** ContactBrief */
+        ContactBrief: {
             /** Birthday */
             birthday: string;
             /** Company */
             company: string;
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
+            created_at: string;
+            /** Email */
+            email: string;
+            /** Favorite */
+            favorite: boolean;
+            /** First Name */
+            first_name: string;
+            /** Groups */
+            groups: string[];
+            /** Has Avatar */
+            has_avatar: boolean;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Keep In Touch Days */
+            keep_in_touch_days: number | null;
+            /** Last Contacted */
+            last_contacted: string | null;
+            /** Last Name */
+            last_name: string;
+            /** Name */
+            name: string;
+            /** Next Due */
+            next_due: string | null;
+            /** Overdue */
+            overdue: boolean;
+            /** Phone */
+            phone: string;
+            /** Profile Links */
+            profile_links: components["schemas"]["ProfileLink"][];
+            /** Tags */
+            tags: string[];
+            /** Title */
+            title: string;
+        };
+        /** ContactDetail */
+        ContactDetail: {
+            account: components["schemas"]["ContactsUserBrief"] | null;
+            /** Addresses */
+            addresses: components["schemas"]["Address-Output"][];
+            /** Anniversary On */
+            anniversary_on: string | null;
+            /** Birthday */
+            birthday: string;
+            /** Company */
+            company: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Custom Fields */
+            custom_fields: components["schemas"]["CustomField-Output"][];
+            /** Department */
+            department: string;
+            /** Display Name */
+            display_name: string;
+            /** Email */
+            email: string;
+            /** Emails */
+            emails: components["schemas"]["LabeledValue-Output"][];
+            /** Favorite */
+            favorite: boolean;
+            /** First Name */
+            first_name: string;
+            /** Groups */
+            groups: string[];
+            /** Has Avatar */
+            has_avatar: boolean;
+            /** How Met */
+            how_met: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Interactions */
+            interactions: components["schemas"]["InteractionOut"][];
+            /** Keep In Touch Days */
+            keep_in_touch_days: number | null;
+            /** Last Contacted */
+            last_contacted: string | null;
+            /** Last Name */
+            last_name: string;
+            /** Links */
+            links: components["schemas"]["Link-Output"][];
+            /** Middle Name */
+            middle_name: string;
+            /** Name */
+            name: string;
+            /** Next Due */
+            next_due: string | null;
+            /** Nickname */
+            nickname: string;
+            /** Notes */
+            notes: string;
+            /** Overdue */
+            overdue: boolean;
+            /** Phone */
+            phone: string;
+            /** Phones */
+            phones: components["schemas"]["LabeledValue-Output"][];
+            /** Prefix */
+            prefix: string;
+            /** Profile Links */
+            profile_links: components["schemas"]["ProfileLink"][];
+            /** Profiles */
+            profiles: {
+                [key: string]: string;
+            };
+            /** Relationships */
+            relationships: components["schemas"]["RelationshipOut"][];
+            /** Sources */
+            sources: string[];
+            /** Suffix */
+            suffix: string;
+            /** Tags */
+            tags: string[];
+            /** Title */
+            title: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** ContactIn */
+        ContactIn: {
+            /**
+             * Addresses
+             * @default []
+             */
+            addresses?: components["schemas"]["Address"][];
+            /** Anniversary On */
+            anniversary_on?: string | null;
+            /**
+             * Birthday
+             * @description YYYY-MM-DD, or --MM-DD without a year
+             * @default
+             */
+            birthday?: string;
+            /**
+             * Company
+             * @default
+             */
+            company?: string;
+            /**
+             * Custom Fields
+             * @default []
+             */
+            custom_fields?: components["schemas"]["CustomField"][];
+            /**
+             * Department
+             * @default
+             */
+            department?: string;
+            /**
+             * Display Name
+             * @default
+             */
+            display_name?: string;
+            /**
+             * Emails
+             * @default []
+             */
+            emails?: components["schemas"]["LabeledValue"][];
+            /**
+             * Favorite
+             * @default false
+             */
+            favorite?: boolean;
+            /**
+             * First Name
+             * @default
+             */
+            first_name?: string;
+            /**
+             * Groups
+             * @default []
+             */
+            groups?: string[];
+            /**
+             * How Met
+             * @default
+             */
+            how_met?: string;
+            /** Keep In Touch Days */
+            keep_in_touch_days?: number | null;
+            /**
+             * Last Name
+             * @default
+             */
+            last_name?: string;
+            /**
+             * Links
+             * @default []
+             */
+            links?: components["schemas"]["Link"][];
+            /**
+             * Middle Name
+             * @default
+             */
+            middle_name?: string;
+            /**
+             * Nickname
+             * @default
+             */
+            nickname?: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes?: string;
+            /**
+             * Phones
+             * @default []
+             */
+            phones?: components["schemas"]["LabeledValue"][];
+            /**
+             * Prefix
+             * @default
+             */
+            prefix?: string;
+            /**
+             * Profiles
+             * @default {}
+             */
+            profiles?: {
+                [key: string]: string;
+            };
+            /**
+             * Suffix
+             * @default
+             */
+            suffix?: string;
+            /**
+             * Tags
+             * @default []
+             */
+            tags?: string[];
+            /**
+             * Title
+             * @default
+             */
+            title?: string;
+            /**
+             * Username
+             * @description Link to this site account (blank to unlink)
+             * @default
+             */
+            username?: string;
+        };
+        /** ContactOut */
+        ContactOut: {
+            account: components["schemas"]["ContactsUserBrief"] | null;
+            /** Addresses */
+            addresses: components["schemas"]["Address-Output"][];
+            /** Anniversary On */
+            anniversary_on: string | null;
+            /** Birthday */
+            birthday: string;
+            /** Company */
+            company: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
             /** Custom Fields */
             custom_fields: components["schemas"]["CustomField-Output"][];
             /** Department */
@@ -4578,7 +4969,6 @@ export interface components {
             last_contacted: string | null;
             /** Last Name */
             last_name: string;
-            linked_user: components["schemas"]["ContactsUserBrief"] | null;
             /** Links */
             links: components["schemas"]["Link-Output"][];
             /** Middle Name */
@@ -4614,10 +5004,32 @@ export interface components {
             /** Title */
             title: string;
             /**
-             * Updated On
+             * Updated At
              * Format: date-time
              */
-            updated_on: string;
+            updated_at: string;
+        };
+        /** ContactPage */
+        ContactPage: {
+            /** Items */
+            items: components["schemas"]["ContactBrief"][];
+            /** Total */
+            total: number;
+        };
+        /** IdsIn */
+        ContactsIdsIn: {
+            /** Ids */
+            ids: string[];
+        };
+        /** OverviewOut */
+        ContactsOverviewOut: {
+            /** Meta */
+            meta: {
+                [key: string]: unknown;
+            };
+            stats: components["schemas"]["ContactsStatsOut"];
+            /** Tags */
+            tags: components["schemas"]["TagOut"][];
         };
         /** SettingsOut */
         ContactsSettingsOut: {
@@ -4628,6 +5040,13 @@ export interface components {
             birthday_reminders: "off" | "day_before" | "on_day";
             /** Keep In Touch Reminders */
             keep_in_touch_reminders: boolean;
+        };
+        /** SettingsPatch */
+        ContactsSettingsPatch: {
+            /** Birthday Reminders */
+            birthday_reminders?: ("off" | "day_before" | "on_day") | null;
+            /** Keep In Touch Reminders */
+            keep_in_touch_reminders?: boolean | null;
         };
         /** StatsOut */
         ContactsStatsOut: {
@@ -4712,17 +5131,17 @@ export interface components {
             /** Apps */
             apps: string[];
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
+            created_at: string;
             /**
              * Id
              * Format: uuid
              */
             id: string;
-            /** Last Used On */
-            last_used_on: string | null;
+            /** Last Used At */
+            last_used_at: string | null;
             /** Name */
             name: string;
         };
@@ -4747,8 +5166,8 @@ export interface components {
         };
         /** DuplicateOut */
         DuplicateOut: {
-            a: components["schemas"]["ContactsPersonOut"];
-            b: components["schemas"]["ContactsPersonOut"];
+            a: components["schemas"]["ContactOut"];
+            b: components["schemas"]["ContactOut"];
             /** Reasons */
             reasons: string[];
         };
@@ -4808,41 +5227,40 @@ export interface components {
              * @enum {string}
              */
             access: "full" | "limited" | "none";
-            /** All Day */
-            all_day: boolean;
             /** Attendees */
             attendees: components["schemas"]["AttendeeOut"][];
-            /** Calendar Id */
-            calendar_id: number;
+            /**
+             * Calendar Id
+             * Format: uuid
+             */
+            calendar_id: string;
             /** Category */
             category: {
                 [key: string]: unknown;
             } | null;
             /** Category Id */
-            category_id: number | null;
+            category_id: string | null;
             /** Colour */
-            colour: string | null;
-            /** Completed */
-            completed: boolean;
-            /** Created By */
-            created_by: string | null;
+            colour: string;
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
             /** Description */
-            description: string | null;
+            description: string;
             /** Display Colour */
             display_colour: string;
-            /** End */
-            end: string | null;
-            /** End Date */
-            end_date: string | null;
+            /** End At */
+            end_at: string | null;
+            /** End On */
+            end_on: string | null;
             /** Exdates */
             exdates: string[];
             /** Icon */
-            icon: string | null;
+            icon: string;
             /** Id */
             id: string;
             /**
@@ -4850,8 +5268,6 @@ export interface components {
              * @enum {string}
              */
             kind: "event" | "all_day" | "deadline";
-            /** Legacy Category */
-            legacy_category: number;
             /** Location */
             location: string | null;
             /**
@@ -4867,7 +5283,7 @@ export interface components {
             original_start: string | null;
             /** Override Id */
             override_id: string | null;
-            place: components["schemas"]["SchedulerPlaceOut"] | null;
+            place: components["schemas"]["CalendarPlaceOut"] | null;
             /** Priority */
             priority: number;
             /** Rdates */
@@ -4885,12 +5301,12 @@ export interface components {
             /** Series Id */
             series_id: string | null;
             /**
-             * Start
+             * Start At
              * Format: date-time
              */
-            start: string;
-            /** Start Date */
-            start_date: string | null;
+            start_at: string;
+            /** Start On */
+            start_on: string | null;
             /**
              * Status
              * @enum {string}
@@ -4908,10 +5324,10 @@ export interface components {
              */
             transparency: "busy" | "free";
             /**
-             * Updated On
+             * Updated At
              * Format: date-time
              */
-            updated_on: string;
+            updated_at: string;
             /**
              * Visibility
              * @enum {string}
@@ -4921,33 +5337,36 @@ export interface components {
         /** EventIn */
         EventIn: {
             /**
-             * All Day
-             * @default false
+             * Calendar Id
+             * Format: uuid
              */
-            all_day?: boolean;
-            /** Calendar Id */
-            calendar_id: number;
-            /** Category */
-            category?: number | null;
+            calendar_id: string;
             /** Category Id */
-            category_id?: number | null;
-            /** Colour */
-            colour?: string | null;
-            /** Completed */
-            completed?: boolean | null;
-            /** Description */
-            description?: string | null;
-            /** End */
-            end?: string | null;
-            /** End Date */
-            end_date?: string | null;
+            category_id?: string | null;
+            /**
+             * Colour
+             * @default
+             */
+            colour?: string;
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            /** End At */
+            end_at?: string | null;
+            /** End On */
+            end_on?: string | null;
             /**
              * Exdates
              * @default []
              */
             exdates?: string[];
-            /** Icon */
-            icon?: string | null;
+            /**
+             * Icon
+             * @default
+             */
+            icon?: string;
             /** Kind */
             kind?: ("event" | "all_day" | "deadline") | null;
             /** Location */
@@ -4959,10 +5378,13 @@ export interface components {
             meeting_url?: string;
             /** Name */
             name: string;
-            /** Place Id */
-            place_id?: string | null;
-            /** Priority */
-            priority?: number | null;
+            /** Place Ref */
+            place_ref?: string | null;
+            /**
+             * Priority
+             * @default 10
+             */
+            priority?: number;
             /**
              * Rdates
              * @default []
@@ -4975,10 +5397,10 @@ export interface components {
              * @default
              */
             rrule?: string;
-            /** Start */
-            start?: string | null;
-            /** Start Date */
-            start_date?: string | null;
+            /** Start At */
+            start_at?: string | null;
+            /** Start On */
+            start_on?: string | null;
             /**
              * Status
              * @default confirmed
@@ -5011,39 +5433,38 @@ export interface components {
              * @enum {string}
              */
             access: "full" | "limited" | "none";
-            /** All Day */
-            all_day: boolean;
-            /** Calendar Id */
-            calendar_id: number;
+            /**
+             * Calendar Id
+             * Format: uuid
+             */
+            calendar_id: string;
             /** Category */
             category: {
                 [key: string]: unknown;
             } | null;
             /** Category Id */
-            category_id: number | null;
+            category_id: string | null;
             /** Colour */
-            colour: string | null;
-            /** Completed */
-            completed: boolean;
-            /** Created By */
-            created_by: string | null;
+            colour: string;
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
+            created_at: string;
+            /** Created By */
+            created_by: string | null;
             /** Description */
-            description: string | null;
+            description: string;
             /** Display Colour */
             display_colour: string;
-            /** End */
-            end: string | null;
-            /** End Date */
-            end_date: string | null;
+            /** End At */
+            end_at: string | null;
+            /** End On */
+            end_on: string | null;
             /** Exdates */
             exdates: string[];
             /** Icon */
-            icon: string | null;
+            icon: string;
             /** Id */
             id: string;
             /**
@@ -5051,8 +5472,6 @@ export interface components {
              * @enum {string}
              */
             kind: "event" | "all_day" | "deadline";
-            /** Legacy Category */
-            legacy_category: number;
             /** Location */
             location: string | null;
             /**
@@ -5068,7 +5487,7 @@ export interface components {
             original_start: string | null;
             /** Override Id */
             override_id: string | null;
-            place: components["schemas"]["SchedulerPlaceOut"] | null;
+            place: components["schemas"]["CalendarPlaceOut"] | null;
             /** Priority */
             priority: number;
             /** Rdates */
@@ -5084,12 +5503,12 @@ export interface components {
             /** Series Id */
             series_id: string | null;
             /**
-             * Start
+             * Start At
              * Format: date-time
              */
-            start: string;
-            /** Start Date */
-            start_date: string | null;
+            start_at: string;
+            /** Start On */
+            start_on: string | null;
             /**
              * Status
              * @enum {string}
@@ -5105,10 +5524,10 @@ export interface components {
              */
             transparency: "busy" | "free";
             /**
-             * Updated On
+             * Updated At
              * Format: date-time
              */
-            updated_on: string;
+            updated_at: string;
             /**
              * Visibility
              * @enum {string}
@@ -5117,24 +5536,18 @@ export interface components {
         };
         /** EventPatch */
         EventPatch: {
-            /** All Day */
-            all_day?: boolean | null;
             /** Calendar Id */
-            calendar_id?: number | null;
-            /** Category */
-            category?: number | null;
+            calendar_id?: string | null;
             /** Category Id */
-            category_id?: number | null;
+            category_id?: string | null;
             /** Colour */
             colour?: string | null;
-            /** Completed */
-            completed?: boolean | null;
             /** Description */
             description?: string | null;
-            /** End */
-            end?: string | null;
-            /** End Date */
-            end_date?: string | null;
+            /** End At */
+            end_at?: string | null;
+            /** End On */
+            end_on?: string | null;
             /** Exdates */
             exdates?: string[] | null;
             /** Icon */
@@ -5147,8 +5560,8 @@ export interface components {
             meeting_url?: string | null;
             /** Name */
             name?: string | null;
-            /** Place Id */
-            place_id?: string | null;
+            /** Place Ref */
+            place_ref?: string | null;
             /** Priority */
             priority?: number | null;
             /** Rdates */
@@ -5157,10 +5570,10 @@ export interface components {
             reminders?: number[] | null;
             /** Rrule */
             rrule?: string | null;
-            /** Start */
-            start?: string | null;
-            /** Start Date */
-            start_date?: string | null;
+            /** Start At */
+            start_at?: string | null;
+            /** Start On */
+            start_on?: string | null;
             /** Status */
             status?: ("confirmed" | "tentative" | "cancelled") | null;
             /** Tags */
@@ -5187,6 +5600,33 @@ export interface components {
             photo_id: string;
             /** Thumb Url */
             thumb_url: string;
+        };
+        /** FacePersonOut */
+        FacePersonOut: {
+            /** Contact Ref */
+            contact_ref: string | null;
+            cover: components["schemas"]["FaceOut"] | null;
+            /** Faces */
+            faces: number;
+            /** Hidden */
+            hidden: boolean;
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Photos */
+            photos: number;
+        };
+        /** FacePersonPatch */
+        FacePersonPatch: {
+            /** Contact Ref */
+            contact_ref?: string | null;
+            /** Cover Id */
+            cover_id?: number | null;
+            /** Hidden */
+            hidden?: boolean | null;
+            /** Name */
+            name?: string | null;
         };
         /** FacesIn */
         FacesIn: {
@@ -5218,10 +5658,10 @@ export interface components {
         /** FeedOut */
         FeedOut: {
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
+            created_at: string;
             /** Fetches */
             fetches: number;
             /**
@@ -5234,8 +5674,8 @@ export interface components {
              * @enum {string}
              */
             kind: "calendar" | "tasks";
-            /** Last Fetched On */
-            last_fetched_on: string | null;
+            /** Last Fetched At */
+            last_fetched_at: string | null;
             /** Name */
             name: string;
         };
@@ -5300,13 +5740,13 @@ export interface components {
              * @default
              */
             description?: string;
-            /**
-             * Is Public
-             * @default false
-             */
-            is_public?: boolean;
             /** Name */
             name: string;
+            /**
+             * Public
+             * @default false
+             */
+            public?: boolean;
         };
         /** GroupPatch */
         GroupPatch: {
@@ -5314,10 +5754,10 @@ export interface components {
             archived?: boolean | null;
             /** Description */
             description?: string | null;
-            /** Is Public */
-            is_public?: boolean | null;
             /** Name */
             name?: string | null;
+            /** Public */
+            public?: boolean | null;
         };
         /** HabitIn */
         HabitIn: {
@@ -5331,8 +5771,8 @@ export interface components {
              * @default
              */
             description?: string;
-            /** End Date */
-            end_date?: string | null;
+            /** End On */
+            end_on?: string | null;
             /**
              * Goal
              * @default at_least
@@ -5376,8 +5816,8 @@ export interface components {
              * @enum {string}
              */
             schedule?: "daily" | "weekdays" | "interval";
-            /** Start Date */
-            start_date?: string | null;
+            /** Start On */
+            start_on?: string | null;
             /**
              * Target
              * @default 1
@@ -5401,14 +5841,14 @@ export interface components {
             /** Colour */
             colour: string;
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
+            created_at: string;
             /** Description */
             description: string;
-            /** End Date */
-            end_date: string | null;
+            /** End On */
+            end_on: string | null;
             /**
              * Goal
              * @enum {string}
@@ -5449,10 +5889,10 @@ export interface components {
              */
             schedule: "daily" | "weekdays" | "interval";
             /**
-             * Start Date
+             * Start On
              * Format: date
              */
-            start_date: string;
+            start_on: string;
             /** Target */
             target: number;
             /** Unit */
@@ -5468,8 +5908,8 @@ export interface components {
             colour?: string | null;
             /** Description */
             description?: string | null;
-            /** End Date */
-            end_date?: string | null;
+            /** End On */
+            end_on?: string | null;
             /** Goal */
             goal?: ("at_least" | "at_most") | null;
             /** Icon */
@@ -5490,8 +5930,8 @@ export interface components {
             reminder_time?: string | null;
             /** Schedule */
             schedule?: ("daily" | "weekdays" | "interval") | null;
-            /** Start Date */
-            start_date?: string | null;
+            /** Start On */
+            start_on?: string | null;
             /** Target */
             target?: number | null;
             /** Unit */
@@ -5665,8 +6105,8 @@ export interface components {
              * Format: date
              */
             start: string;
-            /** Todos */
-            todos: {
+            /** Tasks */
+            tasks: {
                 [key: string]: unknown;
             } | null;
             /** Top Locations */
@@ -5699,10 +6139,15 @@ export interface components {
         /** InteractionOut */
         InteractionOut: {
             /**
-             * Created On
+             * Contact Id
+             * Format: uuid
+             */
+            contact_id: string;
+            /**
+             * Created At
              * Format: date-time
              */
-            created_on: string;
+            created_at: string;
             /**
              * Date
              * Format: date
@@ -5717,11 +6162,6 @@ export interface components {
             kind: string;
             /** Notes */
             notes: string;
-            /**
-             * Person Id
-             * Format: uuid
-             */
-            person_id: string;
             /** Summary */
             summary: string;
         };
@@ -5740,18 +6180,18 @@ export interface components {
         InviteIn: {
             /** Code */
             code?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
             /** Expires In Days */
             expires_in_days?: number | null;
-            /** Expires On */
-            expires_on?: string | null;
             /** Max Uses */
             max_uses?: number | null;
             /**
              * Role
-             * @default subscriber
+             * @default viewer
              * @enum {string}
              */
-            role?: "admin" | "subscriber";
+            role?: "admin" | "viewer";
         };
         /** InviteOut */
         InviteOut: {
@@ -5759,8 +6199,8 @@ export interface components {
             active: boolean;
             /** Code */
             code: string;
-            /** Expires On */
-            expires_on: string | null;
+            /** Expires At */
+            expires_at: string | null;
             /** Id */
             id: number;
             /** Max Uses */
@@ -5769,7 +6209,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "admin" | "subscriber";
+            role: "admin" | "viewer";
             /** Usable */
             usable: boolean;
             /** Uses */
@@ -5779,14 +6219,14 @@ export interface components {
         InvitePatch: {
             /** Active */
             active?: boolean | null;
+            /** Expires At */
+            expires_at?: string | null;
             /** Expires In Days */
             expires_in_days?: number | null;
-            /** Expires On */
-            expires_on?: string | null;
             /** Max Uses */
             max_uses?: number | null;
             /** Role */
-            role?: ("admin" | "subscriber") | null;
+            role?: ("admin" | "viewer") | null;
         };
         /** ItemSummary */
         ItemSummary: {
@@ -5813,8 +6253,8 @@ export interface components {
         };
         /** KeyIn */
         KeyIn: {
-            /** Expires On */
-            expires_on?: string | null;
+            /** Expires At */
+            expires_at?: string | null;
             /** Name */
             name: string;
             /** Scopes */
@@ -5823,21 +6263,21 @@ export interface components {
         /** KeyOut */
         KeyOut: {
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
-            /** Expires On */
-            expires_on: string | null;
+            created_at: string;
+            /** Expires At */
+            expires_at: string | null;
             /**
              * Id
              * Format: uuid
              */
             id: string;
+            /** Last Used At */
+            last_used_at: string | null;
             /** Last Used Ip */
             last_used_ip: string | null;
-            /** Last Used On */
-            last_used_on: string | null;
             /** Name */
             name: string;
             /** Prefix */
@@ -5893,8 +6333,11 @@ export interface components {
         LabelOut: {
             /** Colour */
             colour: string;
-            /** Id */
-            id: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Name */
             name: string;
         };
@@ -6029,144 +6472,10 @@ export interface components {
             /** Screenshots To */
             screenshots_to: number | null;
         };
-        /** GroupOut */
-        MapGroupOut: {
-            /**
-             * Archived
-             * @default false
-             */
-            archived: boolean;
-            /** Count */
-            count: number;
-            /** Description */
-            description: string;
-            /** Id */
-            id: number;
-            /** Is Public */
-            is_public: boolean;
-            /** Mine */
-            mine: boolean;
-            /** Name */
-            name: string;
-            /**
-             * Visible
-             * @default false
-             */
-            visible: boolean;
-        };
-        /** PlaceIn */
-        MapPlaceIn: {
-            /** Address */
-            address?: string | null;
-            /** Altitude */
-            altitude?: number | null;
-            /**
-             * Category
-             * @default other
-             */
-            category?: string;
-            /**
-             * Description
-             * @default
-             */
-            description?: string;
-            /** Group Id */
-            group_id: number;
-            /** Latitude */
-            latitude: number;
-            /** Longitude */
-            longitude: number;
-            /** Name */
-            name: string;
-            /**
-             * Notes
-             * @default
-             */
-            notes?: string;
-            /** Rating */
-            rating?: number | null;
-            /**
-             * Status
-             * @default saved
-             * @enum {string}
-             */
-            status?: "saved" | "want_to_go" | "visited";
-            /** Visited On */
-            visited_on?: string | null;
-        };
-        /** PlaceOut */
-        MapPlaceOut: {
-            /** Address */
-            address: string | null;
-            /** Altitude */
-            altitude: number | null;
-            /** Category */
-            category: string;
-            /** Description */
-            description: string;
-            /** Group Id */
-            group_id: number;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Latitude */
-            latitude: number;
-            /** Longitude */
-            longitude: number;
-            /** Name */
-            name: string;
-            /** Notes */
-            notes: string;
-            /** Rating */
-            rating: number | null;
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "saved" | "want_to_go" | "visited";
-            /**
-             * Updated On
-             * Format: date-time
-             */
-            updated_on: string;
-            /** Visited On */
-            visited_on: string | null;
-        };
-        /** StatsOut */
-        MapStatsOut: {
-            /** By Category */
-            by_category: components["schemas"]["CategoryCount"][];
-            /** By Status */
-            by_status: {
-                [key: string]: number;
-            };
-            /** Most Visited */
-            most_visited: components["schemas"]["VisitedPlace"][];
-            /** Total */
-            total: number;
-        };
         /** Md5In */
         Md5In: {
             /** Md5 */
             md5: string[];
-        };
-        /** MemberOut */
-        MemberOut: {
-            /** Id */
-            id: number;
-            /** Role */
-            role: number;
-            user: components["schemas"]["TasksUserBrief"];
-        };
-        /** MemberPatch */
-        MemberPatch: {
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "editor" | "viewer";
         };
         /** MeOut */
         MeOut: {
@@ -6192,8 +6501,8 @@ export interface components {
             preferences: components["schemas"]["Preferences"];
             /** Profile Picture */
             profile_picture: string;
-            /** Timezone */
-            timezone: string;
+            /** Time Zone */
+            time_zone: string;
             /** Username */
             username: string;
         };
@@ -6207,8 +6516,8 @@ export interface components {
             first_name?: string | null;
             /** Last Name */
             last_name?: string | null;
-            /** Timezone */
-            timezone?: string | null;
+            /** Time Zone */
+            time_zone?: string | null;
             /** Username */
             username?: string | null;
         };
@@ -6246,7 +6555,7 @@ export interface components {
             /** Before */
             before?: string | null;
             /** Bucket Id */
-            bucket_id?: number | null;
+            bucket_id?: string | null;
             /** Position */
             position?: number | null;
             /** Project Id */
@@ -6271,10 +6580,10 @@ export interface components {
             /** Body */
             body: string;
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
+            created_at: string;
             /**
              * Id
              * Format: uuid
@@ -6348,144 +6657,6 @@ export interface components {
             /** People */
             people: number[];
         };
-        /** PersonBrief */
-        PersonBrief: {
-            /** Birthday */
-            birthday: string;
-            /** Company */
-            company: string;
-            /**
-             * Created On
-             * Format: date-time
-             */
-            created_on: string;
-            /** Email */
-            email: string;
-            /** Favorite */
-            favorite: boolean;
-            /** First Name */
-            first_name: string;
-            /** Groups */
-            groups: string[];
-            /** Has Avatar */
-            has_avatar: boolean;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Keep In Touch Days */
-            keep_in_touch_days: number | null;
-            /** Last Contacted */
-            last_contacted: string | null;
-            /** Last Name */
-            last_name: string;
-            /** Name */
-            name: string;
-            /** Next Due */
-            next_due: string | null;
-            /** Overdue */
-            overdue: boolean;
-            /** Phone */
-            phone: string;
-            /** Profile Links */
-            profile_links: components["schemas"]["ProfileLink"][];
-            /** Tags */
-            tags: string[];
-            /** Title */
-            title: string;
-        };
-        /** PersonDetail */
-        PersonDetail: {
-            /** Addresses */
-            addresses: components["schemas"]["Address-Output"][];
-            /** Anniversary */
-            anniversary: string | null;
-            /** Birthday */
-            birthday: string;
-            /** Company */
-            company: string;
-            /**
-             * Created On
-             * Format: date-time
-             */
-            created_on: string;
-            /** Custom Fields */
-            custom_fields: components["schemas"]["CustomField-Output"][];
-            /** Department */
-            department: string;
-            /** Display Name */
-            display_name: string;
-            /** Email */
-            email: string;
-            /** Emails */
-            emails: components["schemas"]["LabeledValue-Output"][];
-            /** Favorite */
-            favorite: boolean;
-            /** First Name */
-            first_name: string;
-            /** Groups */
-            groups: string[];
-            /** Has Avatar */
-            has_avatar: boolean;
-            /** How Met */
-            how_met: string;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Interactions */
-            interactions: components["schemas"]["InteractionOut"][];
-            /** Keep In Touch Days */
-            keep_in_touch_days: number | null;
-            /** Last Contacted */
-            last_contacted: string | null;
-            /** Last Name */
-            last_name: string;
-            linked_user: components["schemas"]["ContactsUserBrief"] | null;
-            /** Links */
-            links: components["schemas"]["Link-Output"][];
-            /** Middle Name */
-            middle_name: string;
-            /** Name */
-            name: string;
-            /** Next Due */
-            next_due: string | null;
-            /** Nickname */
-            nickname: string;
-            /** Notes */
-            notes: string;
-            /** Overdue */
-            overdue: boolean;
-            /** Phone */
-            phone: string;
-            /** Phones */
-            phones: components["schemas"]["LabeledValue-Output"][];
-            /** Prefix */
-            prefix: string;
-            /** Profile Links */
-            profile_links: components["schemas"]["ProfileLink"][];
-            /** Profiles */
-            profiles: {
-                [key: string]: string;
-            };
-            /** Relationships */
-            relationships: components["schemas"]["RelationshipOut"][];
-            /** Sources */
-            sources: string[];
-            /** Suffix */
-            suffix: string;
-            /** Tags */
-            tags: string[];
-            /** Title */
-            title: string;
-            /**
-             * Updated On
-             * Format: date-time
-             */
-            updated_on: string;
-        };
         /** PersonFaceOut */
         PersonFaceOut: {
             /** Aspect */
@@ -6509,143 +6680,28 @@ export interface components {
             /** Thumb Url */
             thumb_url: string;
         };
-        /** PersonIn */
-        PersonIn: {
+        /** PersonOut */
+        PersonOut: {
+            /** Description */
+            description: string;
+            /** Groups */
+            groups: components["schemas"]["UsersGroupOut"][];
             /**
-             * Addresses
-             * @default []
+             * Id
+             * Format: uuid
              */
-            addresses?: components["schemas"]["Address"][];
-            /** Anniversary */
-            anniversary?: string | null;
-            /**
-             * Birthday
-             * @description YYYY-MM-DD, or --MM-DD without a year
-             * @default
-             */
-            birthday?: string;
-            /**
-             * Company
-             * @default
-             */
-            company?: string;
-            /**
-             * Custom Fields
-             * @default []
-             */
-            custom_fields?: components["schemas"]["CustomField"][];
-            /**
-             * Department
-             * @default
-             */
-            department?: string;
-            /**
-             * Display Name
-             * @default
-             */
-            display_name?: string;
-            /**
-             * Emails
-             * @default []
-             */
-            emails?: components["schemas"]["LabeledValue"][];
-            /**
-             * Favorite
-             * @default false
-             */
-            favorite?: boolean;
-            /**
-             * First Name
-             * @default
-             */
-            first_name?: string;
-            /**
-             * Groups
-             * @default []
-             */
-            groups?: string[];
-            /**
-             * How Met
-             * @default
-             */
-            how_met?: string;
-            /** Keep In Touch Days */
-            keep_in_touch_days?: number | null;
-            /**
-             * Last Name
-             * @default
-             */
-            last_name?: string;
-            /**
-             * Links
-             * @default []
-             */
-            links?: components["schemas"]["Link"][];
-            /**
-             * Middle Name
-             * @default
-             */
-            middle_name?: string;
-            /**
-             * Nickname
-             * @default
-             */
-            nickname?: string;
-            /**
-             * Notes
-             * @default
-             */
-            notes?: string;
-            /**
-             * Phones
-             * @default []
-             */
-            phones?: components["schemas"]["LabeledValue"][];
-            /**
-             * Prefix
-             * @default
-             */
-            prefix?: string;
-            /**
-             * Profiles
-             * @default {}
-             */
-            profiles?: {
-                [key: string]: string;
-            };
-            /**
-             * Suffix
-             * @default
-             */
-            suffix?: string;
-            /**
-             * Tags
-             * @default []
-             */
-            tags?: string[];
-            /**
-             * Title
-             * @default
-             */
-            title?: string;
-            /**
-             * Username
-             * @description Link to this site account (blank to unlink)
-             * @default
-             */
-            username?: string;
-        };
-        /** PersonPage */
-        PersonPage: {
-            /** Items */
-            items: components["schemas"]["PersonBrief"][];
-            /** Total */
-            total: number;
+            id: string;
+            /** Is Staff */
+            is_staff: boolean;
+            /** Name */
+            name: string;
+            /** Profile Picture */
+            profile_picture: string;
+            /** Username */
+            username: string;
         };
         /** PhotoDetailOut */
         PhotoDetailOut: {
-            /** Album Id */
-            album_id: number;
             /** Altitude */
             altitude: number | null;
             /** Aperture */
@@ -6664,10 +6720,14 @@ export interface components {
             camera_model: string | null;
             /** City */
             city: string | null;
+            /** Colour */
+            colour: string;
             /** Country */
             country: string | null;
             /** Date Taken */
             date_taken: string | null;
+            /** Duration S */
+            duration_s: number | null;
             /** Exposure */
             exposure: string | null;
             /** Faces */
@@ -6699,14 +6759,12 @@ export interface components {
             isospeed: string | null;
             /** Lat */
             lat: number | null;
-            /** Length */
-            length: number | null;
             /** Library */
             library: string;
+            /** Library Id */
+            library_id: number;
             /** Lon */
             lon: number | null;
-            /** Main Color */
-            main_color: string | null;
             /** Megapixels */
             megapixels: number | null;
             /** Mimetype */
@@ -6751,8 +6809,6 @@ export interface components {
         };
         /** PhotoOut */
         PhotoOut: {
-            /** Album Id */
-            album_id: number;
             /** Aspect */
             aspect: number;
             /** Blur */
@@ -6765,6 +6821,8 @@ export interface components {
             country: string | null;
             /** Date Taken */
             date_taken: string | null;
+            /** Duration S */
+            duration_s: number | null;
             /**
              * Has Orig
              * @default false
@@ -6784,8 +6842,8 @@ export interface components {
             id: string;
             /** Lat */
             lat: number | null;
-            /** Length */
-            length: number | null;
+            /** Library Id */
+            library_id: number;
             /** Lon */
             lon: number | null;
             /** Megapixels */
@@ -6812,38 +6870,11 @@ export interface components {
             /** Hidden Faces */
             hidden_faces: number;
             /** People */
-            people: components["schemas"]["PhotoPersonOut"][];
+            people: components["schemas"]["FacePersonOut"][];
             /** Same */
             same: components["schemas"]["SamePersonOut"][];
             /** Unavailable */
             unavailable: string | null;
-        };
-        /** PhotoPersonOut */
-        PhotoPersonOut: {
-            /** Contact Id */
-            contact_id: string | null;
-            cover: components["schemas"]["FaceOut"] | null;
-            /** Faces */
-            faces: number;
-            /** Hidden */
-            hidden: boolean;
-            /** Id */
-            id: number;
-            /** Name */
-            name: string;
-            /** Photos */
-            photos: number;
-        };
-        /** PhotoPersonPatch */
-        PhotoPersonPatch: {
-            /** Contact Id */
-            contact_id?: string | null;
-            /** Cover Id */
-            cover_id?: number | null;
-            /** Hidden */
-            hidden?: boolean | null;
-            /** Name */
-            name?: string | null;
         };
         /** IdsIn */
         PhotosIdsIn: {
@@ -6861,6 +6892,14 @@ export interface components {
             /** Username */
             username: string;
         };
+        /** MemberPatch */
+        PhotosMemberPatch: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "editor" | "viewer";
+        };
         /** PictureIn */
         PictureIn: {
             /** Data Url */
@@ -6872,11 +6911,14 @@ export interface components {
          */
         PinOut: {
             /** Address */
-            address: string | null;
+            address: string;
             /** Category */
             category: string;
-            /** Group Id */
-            group_id: number;
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
             /**
              * Id
              * Format: uuid
@@ -6916,7 +6958,7 @@ export interface components {
             /** Description */
             description?: string | null;
             /** Group Id */
-            group_id?: number | null;
+            group_id?: string | null;
             /** Latitude */
             latitude?: number | null;
             /** Longitude */
@@ -6944,6 +6986,136 @@ export interface components {
             photos: components["schemas"]["PhotoOut"][];
             /** Visits */
             visits: number;
+        };
+        /** GroupOut */
+        PlacesGroupOut: {
+            /**
+             * Archived
+             * @default false
+             */
+            archived: boolean;
+            /** Count */
+            count: number;
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Mine */
+            mine: boolean;
+            /** Name */
+            name: string;
+            /** Public */
+            public: boolean;
+            /**
+             * Visible
+             * @default false
+             */
+            visible: boolean;
+        };
+        /** PlaceIn */
+        PlacesPlaceIn: {
+            /**
+             * Address
+             * @default
+             */
+            address?: string;
+            /** Altitude */
+            altitude?: number | null;
+            /**
+             * Category
+             * @default other
+             */
+            category?: string;
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Name */
+            name: string;
+            /**
+             * Notes
+             * @default
+             */
+            notes?: string;
+            /** Rating */
+            rating?: number | null;
+            /**
+             * Status
+             * @default saved
+             * @enum {string}
+             */
+            status?: "saved" | "want_to_go" | "visited";
+            /** Visited On */
+            visited_on?: string | null;
+        };
+        /** PlaceOut */
+        PlacesPlaceOut: {
+            /** Address */
+            address: string;
+            /** Altitude */
+            altitude: number | null;
+            /** Category */
+            category: string;
+            /** Description */
+            description: string;
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Name */
+            name: string;
+            /** Notes */
+            notes: string;
+            /** Rating */
+            rating: number | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "saved" | "want_to_go" | "visited";
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Visited On */
+            visited_on: string | null;
+        };
+        /** StatsOut */
+        PlacesStatsOut: {
+            /** By Category */
+            by_category: components["schemas"]["CategoryCount"][];
+            /** By Status */
+            by_status: {
+                [key: string]: number;
+            };
+            /** Most Visited */
+            most_visited: components["schemas"]["VisitedPlace"][];
+            /** Total */
+            total: number;
         };
         /** Preferences */
         Preferences: {
@@ -7026,11 +7198,11 @@ export interface components {
         /** PreviewIn */
         PreviewIn: {
             /**
-             * Calendar Type
-             * @default 1
-             * @enum {integer}
+             * Source
+             * @default ics
+             * @enum {string}
              */
-            calendar_type?: 1 | 2;
+            source?: "ics" | "google";
             /** Url */
             url: string;
         };
@@ -7163,8 +7335,11 @@ export interface components {
             parent_id: string | null;
             /** Position */
             position: number;
-            /** Role */
-            role: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "read" | "write" | "admin";
             /** Shared */
             shared: boolean;
         };
@@ -7204,8 +7379,11 @@ export interface components {
             parent_id: string | null;
             /** Position */
             position: number;
-            /** Role */
-            role: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "read" | "write" | "admin";
             /** Shared */
             shared: boolean;
         };
@@ -7232,7 +7410,7 @@ export interface components {
          * ProjectRemindersOut
          * @description Reminders for a list's tasks. remind: who gets them (only people who can still open the task; "assignees" on
          *     a task nobody is assigned reminds its creator). reminder_minutes: lead times before the due date for tasks
-         *     without reminders of their own; [] = each person's own setting (/notifications/reminders todo_minutes).
+         *     without reminders of their own; [] = each person's own setting (/tasks/settings reminder_minutes).
          */
         ProjectRemindersOut: {
             /**
@@ -7301,8 +7479,11 @@ export interface components {
             colour: string;
             /** Description */
             description: string;
-            /** Id */
-            id: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Name */
             name: string;
             /** Owner */
@@ -7314,28 +7495,31 @@ export interface components {
         };
         /** PublicEventOut */
         PublicEventOut: {
-            /** All Day */
-            all_day: boolean;
             /** Busy */
             busy: boolean;
-            /** End */
-            end: string | null;
+            /** End At */
+            end_at: string | null;
             /** Id */
             id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "event" | "all_day" | "deadline";
             /** Location */
             location: string | null;
             /** Name */
             name: string;
             /**
-             * Start
+             * Start At
              * Format: date-time
              */
-            start: string;
+            start_at: string;
         };
         /** QuickIn */
         QuickIn: {
             /** Bucket Id */
-            bucket_id?: number | null;
+            bucket_id?: string | null;
             /** Parent Id */
             parent_id?: string | null;
             /** Project Id */
@@ -7409,6 +7593,8 @@ export interface components {
         RankedItem: {
             /** Date Taken */
             date_taken: string | null;
+            /** Duration S */
+            duration_s: number | null;
             /** Filename */
             filename: string;
             /** Has Orig */
@@ -7419,8 +7605,6 @@ export interface components {
             height: number | null;
             /** Id */
             id: string;
-            /** Length S */
-            length_s: number | null;
             /** Library */
             library: string;
             /** Megapixels */
@@ -7480,8 +7664,8 @@ export interface components {
              * Format: uuid
              */
             other_id: string;
-            /** Other Name */
-            other_name: string;
+            /** Other Title */
+            other_title: string;
             /**
              * Other Visible
              * @default true
@@ -7517,10 +7701,10 @@ export interface components {
             /** At */
             at?: string | null;
             /**
-             * Offset
+             * Offset S
              * @default 0
              */
-            offset?: number;
+            offset_s?: number;
             /**
              * Relative To
              * @default
@@ -7536,45 +7720,12 @@ export interface components {
             fire_at: string | null;
             /** Id */
             id: number;
-            /** Offset */
-            offset: number;
+            /** Offset S */
+            offset_s: number;
             /** Relative To */
             relative_to: string;
             /** Sent */
             sent: boolean;
-        };
-        /** ReminderSettingsOut */
-        ReminderSettingsOut: {
-            /**
-             * Agenda Time
-             * Format: time
-             */
-            agenda_time: string;
-            /** Daily Agenda */
-            daily_agenda: boolean;
-            /** Deadline Minutes */
-            deadline_minutes: number;
-            /** Deadlines To Todos */
-            deadlines_to_todos: boolean;
-            /** Event Minutes */
-            event_minutes: number;
-            /** Todo Minutes */
-            todo_minutes: number;
-        };
-        /** ReminderSettingsPatch */
-        ReminderSettingsPatch: {
-            /** Agenda Time */
-            agenda_time?: string | null;
-            /** Daily Agenda */
-            daily_agenda?: boolean | null;
-            /** Deadline Minutes */
-            deadline_minutes?: number | null;
-            /** Deadlines To Todos */
-            deadlines_to_todos?: boolean | null;
-            /** Event Minutes */
-            event_minutes?: number | null;
-            /** Todo Minutes */
-            todo_minutes?: number | null;
         };
         /** RunIn */
         RunIn: {
@@ -7589,14 +7740,14 @@ export interface components {
         /** RunOut */
         RunOut: {
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
+            created_at: string;
             /** Done */
             done: number;
-            /** Finished On */
-            finished_on: string | null;
+            /** Finished At */
+            finished_at: string | null;
             /** Has Log */
             has_log: boolean;
             /**
@@ -7616,10 +7767,10 @@ export interface components {
             result: {
                 [key: string]: unknown;
             };
+            /** Started At */
+            started_at: string | null;
             /** Started By */
             started_by: string | null;
-            /** Started On */
-            started_on: string | null;
             /**
              * Status
              * @enum {string}
@@ -7638,21 +7789,6 @@ export interface components {
             b: number;
             /** Similarity */
             similarity: number;
-        };
-        /** PlaceOut */
-        SchedulerPlaceOut: {
-            /** Id */
-            id: string;
-            /** Lat */
-            lat: number;
-            /** Latitude */
-            latitude: number;
-            /** Lon */
-            lon: number;
-            /** Longitude */
-            longitude: number;
-            /** Name */
-            name: string;
         };
         /** ScorePoint */
         ScorePoint: {
@@ -7677,6 +7813,8 @@ export interface components {
              * @enum {string}
              */
             device: "phone" | "tablet" | "computer" | "";
+            /** Duration S */
+            duration_s: number | null;
             /** Filename */
             filename: string;
             /** Height */
@@ -7688,8 +7826,6 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Length */
-            length: number | null;
             /** Library */
             library: string;
             /** Library Id */
@@ -7726,6 +7862,8 @@ export interface components {
              * @enum {string}
              */
             device: "phone" | "tablet" | "computer" | "";
+            /** Duration S */
+            duration_s: number | null;
             /** Height */
             height: number | null;
             /** Hidden */
@@ -7735,8 +7873,6 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            /** Length */
-            length: number | null;
             /** Library */
             library: string;
             /** Library Id */
@@ -7809,51 +7945,6 @@ export interface components {
             evening_nudge?: boolean | null;
             /** Nudge Time */
             nudge_time?: string | null;
-        };
-        /** SettingsPatch */
-        SettingsPatch: {
-            /** Birthday Reminders */
-            birthday_reminders?: ("off" | "day_before" | "on_day") | null;
-            /** Keep In Touch Reminders */
-            keep_in_touch_reminders?: boolean | null;
-        };
-        /** ShareAlbumOut */
-        ShareAlbumOut: {
-            /** Count */
-            count: number;
-            cover: components["schemas"]["PhotoOut"] | null;
-            /** Description */
-            description: string | null;
-            /** First */
-            first: string | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Last */
-            last: string | null;
-            /** Mine */
-            mine: boolean;
-            /** Name */
-            name: string;
-            /**
-             * Owner
-             * @default
-             */
-            owner: string;
-            /** Public */
-            public: boolean;
-            /**
-             * Size Kb
-             * @default 0
-             */
-            size_kb: number;
-            /**
-             * Videos
-             * @default 0
-             */
-            videos: number;
         };
         /** ShotAppIn */
         ShotAppIn: {
@@ -7941,7 +8032,7 @@ export interface components {
         /** SidebarOut */
         SidebarOut: {
             /** Albums */
-            albums: components["schemas"]["ShareAlbumOut"][];
+            albums: components["schemas"]["AlbumOut"][];
             /** Hidden Mode */
             hidden_mode: {
                 [key: string]: unknown;
@@ -8026,35 +8117,15 @@ export interface components {
              */
             unit: "day" | "week" | "month";
         };
-        /** SubscriberOut */
-        SubscriberOut: {
-            /** Display Busy */
-            display_busy: number;
-            /** Id */
-            id: number;
-            /**
-             * Role
-             * @enum {string}
-             */
-            role: "owner" | "admin" | "subscriber";
-            /** User */
-            user: {
-                [key: string]: unknown;
-            };
-        };
-        /** SubscriberPatch */
-        SubscriberPatch: {
-            /** Display Busy */
-            display_busy?: number | null;
-            /** Role */
-            role?: ("admin" | "subscriber") | null;
-        };
         /** SubscriptionOut */
         SubscriptionOut: {
+            /**
+             * Busy Detail
+             * @enum {string}
+             */
+            busy_detail: "none" | "type" | "all";
             /** Colour */
-            colour: string | null;
-            /** Display Busy */
-            display_busy: number;
+            colour: string;
             /** Notify */
             notify: boolean;
             /** Visible */
@@ -8164,8 +8235,11 @@ export interface components {
              * @default 0
              */
             count: number;
-            /** Id */
-            id: number;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
             /** Kind */
             kind: string;
             /** Name */
@@ -8181,7 +8255,7 @@ export interface components {
             /** Assignees */
             assignees: components["schemas"]["TasksUserBrief"][];
             /** Bucket Id */
-            bucket_id: number | null;
+            bucket_id: string | null;
             /** Colour */
             colour: string;
             /**
@@ -8190,10 +8264,10 @@ export interface components {
              */
             comments: number;
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
+            created_at: string;
             /** Description */
             description: string;
             /** Done */
@@ -8204,8 +8278,8 @@ export interface components {
             due: string | null;
             /** End */
             end: string | null;
-            /** Event Id */
-            event_id: string | null;
+            /** Event Ref */
+            event_ref: string;
             /** Favorite */
             favorite: boolean;
             /**
@@ -8213,8 +8287,13 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Import Ref
+             * @default
+             */
+            import_ref: string;
             /** Labels */
-            labels: number[];
+            labels: string[];
             owner: components["schemas"]["TasksUserBrief"];
             /** Parent Id */
             parent_id: string | null;
@@ -8229,11 +8308,6 @@ export interface components {
             /** Project Id */
             project_id: string | null;
             /**
-             * Ref
-             * @default
-             */
-            ref: string;
-            /**
              * Relation Count
              * @default 0
              */
@@ -8242,10 +8316,13 @@ export interface components {
             relations: components["schemas"]["RelationOut"][];
             /** Reminders */
             reminders: components["schemas"]["ReminderOut"][];
-            /** Repeat Every */
-            repeat_every: number | null;
-            /** Repeat Mode */
-            repeat_mode: number;
+            /**
+             * Repeat
+             * @enum {string}
+             */
+            repeat: "" | "after_due" | "monthly" | "after_done";
+            /** Repeat Every S */
+            repeat_every_s: number | null;
             /** Start */
             start: string | null;
             /**
@@ -8258,15 +8335,15 @@ export interface components {
              * @default 0
              */
             subtasks_done: number;
-            /** Time Spent */
-            time_spent: number;
+            /** Time Spent Min */
+            time_spent_min: number;
             /** Title */
             title: string;
             /**
-             * Updated On
+             * Updated At
              * Format: date-time
              */
-            updated_on: string;
+            updated_at: string;
         };
         /** TaskIn */
         TaskIn: {
@@ -8276,7 +8353,7 @@ export interface components {
              */
             assignees?: string[];
             /** Bucket Id */
-            bucket_id?: number | null;
+            bucket_id?: string | null;
             /**
              * Colour
              * @default
@@ -8306,10 +8383,15 @@ export interface components {
              */
             favorite?: boolean;
             /**
+             * Import Ref
+             * @default
+             */
+            import_ref?: string;
+            /**
              * Labels
              * @default []
              */
-            labels?: number[];
+            labels?: string[];
             /** Parent Id */
             parent_id?: string | null;
             /**
@@ -8327,29 +8409,25 @@ export interface components {
             /** Project Id */
             project_id?: string | null;
             /**
-             * Ref
-             * @default
-             */
-            ref?: string;
-            /**
              * Reminders
              * @default []
              */
             reminders?: components["schemas"]["ReminderIn"][];
-            /** Repeat Every */
-            repeat_every?: number | null;
             /**
-             * Repeat Mode
-             * @default 0
+             * Repeat
+             * @default
+             * @enum {string}
              */
-            repeat_mode?: number;
+            repeat?: "" | "after_due" | "monthly" | "after_done";
+            /** Repeat Every S */
+            repeat_every_s?: number | null;
             /** Start */
             start?: string | null;
             /**
-             * Time Spent
+             * Time Spent Min
              * @default 0
              */
-            time_spent?: number;
+            time_spent_min?: number;
             /** Title */
             title: string;
         };
@@ -8358,7 +8436,7 @@ export interface components {
             /** Assignees */
             assignees: components["schemas"]["TasksUserBrief"][];
             /** Bucket Id */
-            bucket_id: number | null;
+            bucket_id: string | null;
             /** Colour */
             colour: string;
             /**
@@ -8367,10 +8445,10 @@ export interface components {
              */
             comments: number;
             /**
-             * Created On
+             * Created At
              * Format: date-time
              */
-            created_on: string;
+            created_at: string;
             /** Description */
             description: string;
             /** Done */
@@ -8381,8 +8459,8 @@ export interface components {
             due: string | null;
             /** End */
             end: string | null;
-            /** Event Id */
-            event_id: string | null;
+            /** Event Ref */
+            event_ref: string;
             /** Favorite */
             favorite: boolean;
             /**
@@ -8390,8 +8468,13 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Import Ref
+             * @default
+             */
+            import_ref: string;
             /** Labels */
-            labels: number[];
+            labels: string[];
             owner: components["schemas"]["TasksUserBrief"];
             /** Parent Id */
             parent_id: string | null;
@@ -8406,21 +8489,19 @@ export interface components {
             /** Project Id */
             project_id: string | null;
             /**
-             * Ref
-             * @default
-             */
-            ref: string;
-            /**
              * Relation Count
              * @default 0
              */
             relation_count: number;
             /** Reminders */
             reminders: components["schemas"]["ReminderOut"][];
-            /** Repeat Every */
-            repeat_every: number | null;
-            /** Repeat Mode */
-            repeat_mode: number;
+            /**
+             * Repeat
+             * @enum {string}
+             */
+            repeat: "" | "after_due" | "monthly" | "after_done";
+            /** Repeat Every S */
+            repeat_every_s: number | null;
             /** Start */
             start: string | null;
             /**
@@ -8433,15 +8514,15 @@ export interface components {
              * @default 0
              */
             subtasks_done: number;
-            /** Time Spent */
-            time_spent: number;
+            /** Time Spent Min */
+            time_spent_min: number;
             /** Title */
             title: string;
             /**
-             * Updated On
+             * Updated At
              * Format: date-time
              */
-            updated_on: string;
+            updated_at: string;
         };
         /** TaskPage */
         TaskPage: {
@@ -8470,26 +8551,26 @@ export interface components {
             end?: string | null;
             /** Favorite */
             favorite?: boolean | null;
+            /** Import Ref */
+            import_ref?: string | null;
             /** Labels */
-            labels?: number[] | null;
+            labels?: string[] | null;
             /** Parent Id */
             parent_id?: string | null;
             /** Percent */
             percent?: number | null;
             /** Priority */
             priority?: number | null;
-            /** Ref */
-            ref?: string | null;
             /** Reminders */
             reminders?: components["schemas"]["ReminderIn"][] | null;
-            /** Repeat Every */
-            repeat_every?: number | null;
-            /** Repeat Mode */
-            repeat_mode?: number | null;
+            /** Repeat */
+            repeat?: ("" | "after_due" | "monthly" | "after_done") | null;
+            /** Repeat Every S */
+            repeat_every_s?: number | null;
             /** Start */
             start?: string | null;
-            /** Time Spent */
-            time_spent?: number | null;
+            /** Time Spent Min */
+            time_spent_min?: number | null;
             /** Title */
             title?: string | null;
         };
@@ -8497,11 +8578,23 @@ export interface components {
         TasksMemberIn: {
             /**
              * Role
-             * @default 1
+             * @default write
+             * @enum {string}
              */
-            role?: number;
+            role?: "read" | "write" | "admin";
             /** Username */
             username: string;
+        };
+        /** MemberOut */
+        TasksMemberOut: {
+            /** Id */
+            id: number;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "read" | "write" | "admin";
+            user: components["schemas"]["TasksUserBrief"];
         };
         /** OverviewOut */
         TasksOverviewOut: {
@@ -8560,6 +8653,16 @@ export interface components {
         TasksReorderIn: {
             /** Ids */
             ids: string[];
+        };
+        /** SettingsOut */
+        TasksSettingsOut: {
+            /** Reminder Minutes */
+            reminder_minutes: number;
+        };
+        /** SettingsPatch */
+        TasksSettingsPatch: {
+            /** Reminder Minutes */
+            reminder_minutes?: number | null;
         };
         /** UserBrief */
         TasksUserBrief: {
@@ -8725,8 +8828,8 @@ export interface components {
             available: boolean;
             /** Enabled */
             enabled: boolean;
-            /** Enabled On */
-            enabled_on: string | null;
+            /** Enabled At */
+            enabled_at: string | null;
             /** Recovery Codes Left */
             recovery_codes_left: number;
             /** Trust Days */
@@ -8766,26 +8869,6 @@ export interface components {
             id: number;
             /** Name */
             name: string;
-        };
-        /** PersonOut */
-        UsersPersonOut: {
-            /** Description */
-            description: string;
-            /** Groups */
-            groups: components["schemas"]["UsersGroupOut"][];
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Is Staff */
-            is_staff: boolean;
-            /** Name */
-            name: string;
-            /** Profile Picture */
-            profile_picture: string;
-            /** Username */
-            username: string;
         };
         /** ViewIn */
         ViewIn: {
@@ -8955,7 +9038,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_agenda: {
+    calendar_api_agenda: {
         parameters: {
             query?: {
                 days?: number;
@@ -8978,7 +9061,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_availability: {
+    calendar_api_availability: {
         parameters: {
             query: {
                 date: string;
@@ -9002,7 +9085,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_list_calendars: {
+    calendar_api_list_calendars: {
         parameters: {
             query?: {
                 generated?: boolean;
@@ -9025,7 +9108,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_create_calendar: {
+    calendar_api_create_calendar: {
         parameters: {
             query?: never;
             header?: never;
@@ -9049,12 +9132,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_get_calendar: {
+    calendar_api_get_calendar: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
             };
             cookie?: never;
         };
@@ -9071,14 +9154,14 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_delete_calendar: {
+    calendar_api_delete_calendar: {
         parameters: {
             query: {
                 confirm: string;
             };
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
             };
             cookie?: never;
         };
@@ -9093,12 +9176,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_calendar: {
+    calendar_api_update_calendar: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
             };
             cookie?: never;
         };
@@ -9119,12 +9202,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_list_invites: {
+    calendar_api_list_invites: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
             };
             cookie?: never;
         };
@@ -9141,12 +9224,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_create_invite: {
+    calendar_api_create_invite: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
             };
             cookie?: never;
         };
@@ -9167,12 +9250,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_delete_invite: {
+    calendar_api_delete_invite: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
                 invite_id: number;
             };
             cookie?: never;
@@ -9188,12 +9271,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_invite: {
+    calendar_api_update_invite: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
                 invite_id: number;
             };
             cookie?: never;
@@ -9215,12 +9298,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_list_subscribers: {
+    calendar_api_list_members: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
             };
             cookie?: never;
         };
@@ -9232,17 +9315,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SubscriberOut"][];
+                    "application/json": components["schemas"]["CalendarMemberOut"][];
                 };
             };
         };
     };
-    scheduler_api_v2_remove_subscriber: {
+    calendar_api_remove_member: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
                 sub_id: number;
             };
             cookie?: never;
@@ -9258,19 +9341,19 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_subscriber: {
+    calendar_api_update_member: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
                 sub_id: number;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SubscriberPatch"];
+                "application/json": components["schemas"]["CalendarMemberPatch"];
             };
         };
         responses: {
@@ -9280,17 +9363,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SubscriberOut"];
+                    "application/json": components["schemas"]["CalendarMemberOut"];
                 };
             };
         };
     };
-    scheduler_api_v2_unsubscribe: {
+    calendar_api_unsubscribe: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
             };
             cookie?: never;
         };
@@ -9305,12 +9388,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_sync_now: {
+    calendar_api_sync_now: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
             };
             cookie?: never;
         };
@@ -9325,10 +9408,10 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_categories: {
+    calendar_api_categories: {
         parameters: {
             query?: {
-                calendar?: number | null;
+                calendar?: string | null;
             };
             header?: never;
             path?: never;
@@ -9347,7 +9430,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_create_category: {
+    calendar_api_create_category: {
         parameters: {
             query?: never;
             header?: never;
@@ -9371,12 +9454,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_delete_category: {
+    calendar_api_delete_category: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                category_id: number;
+                category_id: string;
             };
             cookie?: never;
         };
@@ -9391,12 +9474,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_category: {
+    calendar_api_update_category: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                category_id: number;
+                category_id: string;
             };
             cookie?: never;
         };
@@ -9417,10 +9500,10 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_list_events: {
+    calendar_api_list_events: {
         parameters: {
             query: {
-                calendar?: number[];
+                calendar?: string[];
                 end: string;
                 include_cancelled?: boolean;
                 include_hidden?: boolean;
@@ -9446,7 +9529,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_create_event: {
+    calendar_api_create_event: {
         parameters: {
             query?: never;
             header?: never;
@@ -9470,7 +9553,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_get_event: {
+    calendar_api_get_event: {
         parameters: {
             query?: never;
             header?: never;
@@ -9492,7 +9575,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_delete_event: {
+    calendar_api_delete_event: {
         parameters: {
             query?: {
                 scope?: ("this" | "following" | "all") | null;
@@ -9514,7 +9597,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_event: {
+    calendar_api_update_event: {
         parameters: {
             query?: {
                 scope?: ("this" | "following" | "all") | null;
@@ -9542,7 +9625,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_list_attendees: {
+    calendar_api_list_attendees: {
         parameters: {
             query?: never;
             header?: never;
@@ -9564,7 +9647,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_add_attendee: {
+    calendar_api_add_attendee: {
         parameters: {
             query?: never;
             header?: never;
@@ -9590,7 +9673,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_remove_attendee: {
+    calendar_api_remove_attendee: {
         parameters: {
             query?: never;
             header?: never;
@@ -9611,7 +9694,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_update_attendee: {
+    calendar_api_update_attendee: {
         parameters: {
             query?: never;
             header?: never;
@@ -9638,7 +9721,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_duplicate_event: {
+    calendar_api_duplicate_event: {
         parameters: {
             query?: {
                 days?: number;
@@ -9680,7 +9763,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_icons: {
+    calendar_api_icons: {
         parameters: {
             query?: never;
             header?: never;
@@ -9698,7 +9781,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_insights: {
+    calendar_api_insights: {
         parameters: {
             query?: {
                 date?: string | null;
@@ -9721,7 +9804,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_kinds: {
+    calendar_api_kinds: {
         parameters: {
             query?: never;
             header?: never;
@@ -9741,7 +9824,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_preview_source: {
+    calendar_api_preview_source: {
         parameters: {
             query?: never;
             header?: never;
@@ -9763,12 +9846,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_public_public_calendar: {
+    calendar_api_public_public_calendar: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
             };
             cookie?: never;
         };
@@ -9785,7 +9868,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_public_public_events: {
+    calendar_api_public_public_events: {
         parameters: {
             query: {
                 end: string;
@@ -9793,7 +9876,7 @@ export interface operations {
             };
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
             };
             cookie?: never;
         };
@@ -9810,12 +9893,12 @@ export interface operations {
             };
         };
     };
-    scheduler_api_public_subscribe_public: {
+    calendar_api_public_subscribe_public: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                calendar_id: number;
+                calendar_id: string;
             };
             cookie?: never;
         };
@@ -9834,7 +9917,7 @@ export interface operations {
             };
         };
     };
-    scheduler_api_public_countdown: {
+    calendar_api_public_countdown: {
         parameters: {
             query?: {
                 which?: "start" | "end";
@@ -9858,7 +9941,51 @@ export interface operations {
             };
         };
     };
-    scheduler_api_v2_subscribe: {
+    calendar_api_get_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSettingsOut"];
+                };
+            };
+        };
+    };
+    calendar_api_update_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalendarSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalendarSettingsOut"];
+                };
+            };
+        };
+    };
+    calendar_api_subscribe: {
         parameters: {
             query: {
                 code: string;
@@ -9880,7 +10007,7 @@ export interface operations {
             };
         };
     };
-    contacts_api_list_people: {
+    contacts_api_list_contacts: {
         parameters: {
             query?: {
                 filter?: "" | "all" | "favorites" | "overdue" | "kit" | "recent" | "birthdays";
@@ -9903,12 +10030,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonPage"];
+                    "application/json": components["schemas"]["ContactPage"];
                 };
             };
         };
     };
-    contacts_api_create_person: {
+    contacts_api_create_contact: {
         parameters: {
             query?: never;
             header?: never;
@@ -9917,7 +10044,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PersonIn"];
+                "application/json": components["schemas"]["ContactIn"];
             };
         };
         responses: {
@@ -9927,17 +10054,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonDetail"];
+                    "application/json": components["schemas"]["ContactDetail"];
                 };
             };
         };
     };
-    contacts_api_get_person: {
+    contacts_api_get_contact: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                person_id: string;
+                contact_id: string;
             };
             cookie?: never;
         };
@@ -9949,17 +10076,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonDetail"];
+                    "application/json": components["schemas"]["ContactDetail"];
                 };
             };
         };
     };
-    contacts_api_delete_person: {
+    contacts_api_delete_contact: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                person_id: string;
+                contact_id: string;
             };
             cookie?: never;
         };
@@ -9974,18 +10101,18 @@ export interface operations {
             };
         };
     };
-    contacts_api_update_person: {
+    contacts_api_update_contact: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                person_id: string;
+                contact_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PersonIn"];
+                "application/json": components["schemas"]["ContactIn"];
             };
         };
         responses: {
@@ -9995,7 +10122,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonDetail"];
+                    "application/json": components["schemas"]["ContactDetail"];
                 };
             };
         };
@@ -10005,7 +10132,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                person_id: string;
+                contact_id: string;
             };
             cookie?: never;
         };
@@ -10025,7 +10152,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                person_id: string;
+                contact_id: string;
             };
             cookie?: never;
         };
@@ -10047,7 +10174,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonDetail"];
+                    "application/json": components["schemas"]["ContactDetail"];
                 };
             };
         };
@@ -10057,7 +10184,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                person_id: string;
+                contact_id: string;
             };
             cookie?: never;
         };
@@ -10069,7 +10196,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonDetail"];
+                    "application/json": components["schemas"]["ContactDetail"];
                 };
             };
         };
@@ -10079,7 +10206,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                person_id: string;
+                contact_id: string;
             };
             cookie?: never;
         };
@@ -10101,7 +10228,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                person_id: string;
+                contact_id: string;
             };
             cookie?: never;
         };
@@ -10127,7 +10254,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                person_id: string;
+                contact_id: string;
             };
             cookie?: never;
         };
@@ -10436,7 +10563,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PersonDetail"];
+                    "application/json": components["schemas"]["ContactDetail"];
                 };
             };
         };
@@ -10528,7 +10655,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SettingsPatch"];
+                "application/json": components["schemas"]["ContactsSettingsPatch"];
             };
         };
         responses: {
@@ -10588,7 +10715,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                tag_id: number;
+                tag_id: string;
             };
             cookie?: never;
         };
@@ -10608,7 +10735,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                tag_id: number;
+                tag_id: string;
             };
             cookie?: never;
         };
@@ -11372,7 +11499,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_me: {
+    users_api_me: {
         parameters: {
             query?: never;
             header?: never;
@@ -11392,7 +11519,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_update_me: {
+    users_api_update_me: {
         parameters: {
             query?: never;
             header?: never;
@@ -11416,7 +11543,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_two_factor_status: {
+    users_api_two_factor_status: {
         parameters: {
             query?: never;
             header?: never;
@@ -11436,7 +11563,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_two_factor_disable: {
+    users_api_two_factor_disable: {
         parameters: {
             query?: never;
             header?: never;
@@ -11458,7 +11585,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_two_factor_enable: {
+    users_api_two_factor_enable: {
         parameters: {
             query?: never;
             header?: never;
@@ -11482,7 +11609,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_two_factor_recovery_codes: {
+    users_api_two_factor_recovery_codes: {
         parameters: {
             query?: never;
             header?: never;
@@ -11506,7 +11633,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_two_factor_setup: {
+    users_api_two_factor_setup: {
         parameters: {
             query?: never;
             header?: never;
@@ -11544,7 +11671,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_change_password: {
+    users_api_change_password: {
         parameters: {
             query?: never;
             header?: never;
@@ -11566,7 +11693,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_set_picture: {
+    users_api_set_picture: {
         parameters: {
             query?: never;
             header?: never;
@@ -11590,7 +11717,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_update_preferences: {
+    users_api_update_preferences: {
         parameters: {
             query?: never;
             header?: never;
@@ -11870,50 +11997,6 @@ export interface operations {
             };
         };
     };
-    notifications_api_get_reminder_settings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReminderSettingsOut"];
-                };
-            };
-        };
-    };
-    notifications_api_update_reminder_settings: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ReminderSettingsPatch"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ReminderSettingsOut"];
-                };
-            };
-        };
-    };
     notifications_api_send_to_self: {
         parameters: {
             query?: never;
@@ -11976,7 +12059,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_photo: {
+    photos_api_photo: {
         parameters: {
             query?: never;
             header?: never;
@@ -11998,7 +12081,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_delete_original: {
+    photos_api_delete_original: {
         parameters: {
             query?: never;
             header?: never;
@@ -12018,7 +12101,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_photo_details: {
+    photos_api_photo_details: {
         parameters: {
             query?: never;
             header?: never;
@@ -12040,7 +12123,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_set_location: {
+    photos_api_set_location: {
         parameters: {
             query?: never;
             header?: never;
@@ -12066,7 +12149,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_albums: {
+    photos_api_albums: {
         parameters: {
             query?: never;
             header?: never;
@@ -12081,12 +12164,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShareAlbumOut"][];
+                    "application/json": components["schemas"]["AlbumOut"][];
                 };
             };
         };
     };
-    photos_api_v2_create_album: {
+    photos_api_create_album: {
         parameters: {
             query?: never;
             header?: never;
@@ -12105,12 +12188,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShareAlbumOut"];
+                    "application/json": components["schemas"]["AlbumOut"];
                 };
             };
         };
     };
-    photos_api_v2_delete_album: {
+    photos_api_delete_album: {
         parameters: {
             query?: never;
             header?: never;
@@ -12130,7 +12213,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_update_album: {
+    photos_api_update_album: {
         parameters: {
             query?: never;
             header?: never;
@@ -12151,12 +12234,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ShareAlbumOut"];
+                    "application/json": components["schemas"]["AlbumOut"];
                 };
             };
         };
     };
-    photos_api_v2_album_members: {
+    photos_api_album_members: {
         parameters: {
             query?: never;
             header?: never;
@@ -12176,7 +12259,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_add_album_member: {
+    photos_api_add_album_member: {
         parameters: {
             query?: never;
             header?: never;
@@ -12204,7 +12287,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_remove_album_member: {
+    photos_api_remove_album_member: {
         parameters: {
             query?: never;
             header?: never;
@@ -12225,7 +12308,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_update_album_member: {
+    photos_api_update_album_member: {
         parameters: {
             query?: never;
             header?: never;
@@ -12237,7 +12320,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MemberPatch"];
+                "application/json": components["schemas"]["PhotosMemberPatch"];
             };
         };
         responses: {
@@ -12250,7 +12333,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_album_photos: {
+    photos_api_album_photos: {
         parameters: {
             query?: {
                 before?: string | null;
@@ -12276,7 +12359,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_add_to_album: {
+    photos_api_add_to_album: {
         parameters: {
             query?: never;
             header?: never;
@@ -12300,7 +12383,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_remove_from_album: {
+    photos_api_remove_from_album: {
         parameters: {
             query?: never;
             header?: never;
@@ -12324,7 +12407,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_browse_category: {
+    photos_api_browse_category: {
         parameters: {
             query?: never;
             header?: never;
@@ -12344,7 +12427,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_counts: {
+    photos_api_counts: {
         parameters: {
             query: {
                 end: string;
@@ -12369,7 +12452,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_days: {
+    photos_api_days: {
         parameters: {
             query: {
                 end: string;
@@ -12390,7 +12473,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_delete_photos: {
+    photos_api_delete_photos: {
         parameters: {
             query?: never;
             header?: never;
@@ -12452,7 +12535,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_game_round: {
+    photos_api_game_round: {
         parameters: {
             query?: never;
             header?: never;
@@ -12490,7 +12573,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_have: {
+    photos_api_have: {
         parameters: {
             query?: never;
             header?: never;
@@ -12516,7 +12599,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_get_hidden_mode: {
+    photos_api_get_hidden_mode: {
         parameters: {
             query?: never;
             header?: never;
@@ -12534,7 +12617,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_set_hidden_mode: {
+    photos_api_set_hidden_mode: {
         parameters: {
             query?: never;
             header?: never;
@@ -12556,7 +12639,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_hide: {
+    photos_api_hide: {
         parameters: {
             query?: never;
             header?: never;
@@ -12578,7 +12661,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_ingest: {
+    photos_api_ingest: {
         parameters: {
             query?: never;
             header?: never;
@@ -12600,7 +12683,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_libraries: {
+    photos_api_libraries: {
         parameters: {
             query?: never;
             header?: never;
@@ -12620,7 +12703,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_add_library: {
+    photos_api_add_library: {
         parameters: {
             query?: never;
             header?: never;
@@ -12644,12 +12727,12 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_update_library: {
+    photos_api_update_library: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                album_id: number;
+                library_id: number;
             };
             cookie?: never;
         };
@@ -12668,12 +12751,12 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_only_library: {
+    photos_api_only_library: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                album_id: number;
+                library_id: number;
             };
             cookie?: never;
         };
@@ -12688,12 +12771,12 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_set_screenshots_to: {
+    photos_api_set_screenshots_to: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                album_id: number;
+                library_id: number;
             };
             cookie?: never;
         };
@@ -12714,7 +12797,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_library_folders: {
+    photos_api_library_folders: {
         parameters: {
             query?: {
                 path?: string;
@@ -12736,7 +12819,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_manage_libraries: {
+    photos_api_manage_libraries: {
         parameters: {
             query?: never;
             header?: never;
@@ -12756,7 +12839,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_locate_next: {
+    photos_api_locate_next: {
         parameters: {
             query?: {
                 /** @description Photos skipped this session */
@@ -12802,7 +12885,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_on_this_day: {
+    photos_api_on_this_day: {
         parameters: {
             query?: {
                 per_year?: number;
@@ -12855,7 +12938,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PhotoPersonPatch"];
+                "application/json": components["schemas"]["FacePersonPatch"];
             };
         };
         responses: {
@@ -12865,7 +12948,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PhotoPersonOut"];
+                    "application/json": components["schemas"]["FacePersonOut"];
                 };
             };
         };
@@ -13009,12 +13092,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PhotoPersonOut"];
+                    "application/json": components["schemas"]["FacePersonOut"];
                 };
             };
         };
     };
-    photos_api_v2_points: {
+    photos_api_points: {
         parameters: {
             query: {
                 east: number;
@@ -13369,7 +13452,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_sidebar: {
+    photos_api_sidebar: {
         parameters: {
             query?: never;
             header?: never;
@@ -13389,7 +13472,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_stats: {
+    photos_api_stats: {
         parameters: {
             query?: never;
             header?: never;
@@ -13407,7 +13490,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_storage: {
+    photos_api_storage: {
         parameters: {
             query?: never;
             header?: never;
@@ -13425,7 +13508,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_summary: {
+    photos_api_summary: {
         parameters: {
             query?: never;
             header?: never;
@@ -13445,7 +13528,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_superlatives: {
+    photos_api_superlatives: {
         parameters: {
             query?: {
                 limit?: number;
@@ -13469,7 +13552,7 @@ export interface operations {
             };
         };
     };
-    photos_api_v2_timeline: {
+    photos_api_timeline: {
         parameters: {
             query?: {
                 after?: string | null;
@@ -13508,12 +13591,12 @@ export interface operations {
             };
         };
     };
-    map_api_v2_list_places: {
+    places_api_list_places: {
         parameters: {
             query?: {
                 category?: string | null;
                 east?: number | null;
-                group?: number | null;
+                group?: string | null;
                 min_rating?: number | null;
                 north?: number | null;
                 q?: string;
@@ -13534,12 +13617,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapPlaceOut"][];
+                    "application/json": components["schemas"]["PlacesPlaceOut"][];
                 };
             };
         };
     };
-    map_api_v2_create_place: {
+    places_api_create_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13548,7 +13631,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MapPlaceIn"];
+                "application/json": components["schemas"]["PlacesPlaceIn"];
             };
         };
         responses: {
@@ -13558,12 +13641,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapPlaceOut"];
+                    "application/json": components["schemas"]["PlacesPlaceOut"];
                 };
             };
         };
     };
-    map_api_v2_get_place: {
+    places_api_get_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13580,12 +13663,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapPlaceOut"];
+                    "application/json": components["schemas"]["PlacesPlaceOut"];
                 };
             };
         };
     };
-    map_api_v2_delete_place: {
+    places_api_delete_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13605,7 +13688,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_update_place: {
+    places_api_update_place: {
         parameters: {
             query?: never;
             header?: never;
@@ -13626,12 +13709,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapPlaceOut"];
+                    "application/json": components["schemas"]["PlacesPlaceOut"];
                 };
             };
         };
     };
-    map_api_v2_place_photos: {
+    places_api_place_photos: {
         parameters: {
             query?: {
                 limit?: number;
@@ -13655,7 +13738,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_categories: {
+    places_api_categories: {
         parameters: {
             query?: never;
             header?: never;
@@ -13673,7 +13756,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_geocode: {
+    places_api_geocode: {
         parameters: {
             query: {
                 near_lat?: number | null;
@@ -13695,7 +13778,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_list_groups: {
+    places_api_list_groups: {
         parameters: {
             query?: {
                 include_archived?: boolean;
@@ -13712,12 +13795,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapGroupOut"][];
+                    "application/json": components["schemas"]["PlacesGroupOut"][];
                 };
             };
         };
     };
-    map_api_v2_create_group: {
+    places_api_create_group: {
         parameters: {
             query?: never;
             header?: never;
@@ -13736,17 +13819,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapGroupOut"];
+                    "application/json": components["schemas"]["PlacesGroupOut"];
                 };
             };
         };
     };
-    map_api_v2_delete_group: {
+    places_api_delete_group: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                group_id: number;
+                group_id: string;
             };
             cookie?: never;
         };
@@ -13761,12 +13844,12 @@ export interface operations {
             };
         };
     };
-    map_api_v2_update_group: {
+    places_api_update_group: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                group_id: number;
+                group_id: string;
             };
             cookie?: never;
         };
@@ -13782,17 +13865,17 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapGroupOut"];
+                    "application/json": components["schemas"]["PlacesGroupOut"];
                 };
             };
         };
     };
-    map_api_v2_export_group: {
+    places_api_export_group: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                group_id: number;
+                group_id: string;
             };
             cookie?: never;
         };
@@ -13807,12 +13890,12 @@ export interface operations {
             };
         };
     };
-    map_api_v2_only_group: {
+    places_api_only_group: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                group_id: number;
+                group_id: string;
             };
             cookie?: never;
         };
@@ -13827,12 +13910,12 @@ export interface operations {
             };
         };
     };
-    map_api_v2_set_group_visibility: {
+    places_api_set_group_visibility: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                group_id: number;
+                group_id: string;
             };
             cookie?: never;
         };
@@ -13869,7 +13952,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_here: {
+    places_api_here: {
         parameters: {
             query: {
                 latitude: number;
@@ -13890,7 +13973,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_import_places: {
+    places_api_import_places: {
         parameters: {
             query?: never;
             header?: never;
@@ -13910,8 +13993,11 @@ export interface operations {
                      * Format: binary
                      */
                     file: string;
-                    /** Group Id */
-                    group_id: number;
+                    /**
+                     * Group Id
+                     * Format: uuid
+                     */
+                    group_id: string;
                 };
             };
         };
@@ -13927,7 +14013,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_outline: {
+    places_api_outline: {
         parameters: {
             query: {
                 id: string;
@@ -13947,7 +14033,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_photos_near: {
+    places_api_photos_near: {
         parameters: {
             query: {
                 latitude: number;
@@ -13971,12 +14057,12 @@ export interface operations {
             };
         };
     };
-    map_api_v2_list_pins: {
+    places_api_list_pins: {
         parameters: {
             query?: {
                 category?: string | null;
                 east?: number | null;
-                group?: number | null;
+                group?: string | null;
                 min_rating?: number | null;
                 north?: number | null;
                 q?: string;
@@ -14002,7 +14088,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_sources: {
+    places_api_sources: {
         parameters: {
             query?: never;
             header?: never;
@@ -14020,7 +14106,7 @@ export interface operations {
             };
         };
     };
-    map_api_v2_stats: {
+    places_api_stats: {
         parameters: {
             query?: never;
             header?: never;
@@ -14035,12 +14121,12 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MapStatsOut"];
+                    "application/json": components["schemas"]["PlacesStatsOut"];
                 };
             };
         };
     };
-    map_api_v2_suggestions: {
+    places_api_suggestions: {
         parameters: {
             query?: {
                 limit?: number;
@@ -14067,7 +14153,7 @@ export interface operations {
         parameters: {
             query?: {
                 assignee?: string;
-                bucket?: number | null;
+                bucket?: string | null;
                 count?: boolean;
                 cursor?: string;
                 done?: boolean | null;
@@ -14386,7 +14472,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                bucket_id: number;
+                bucket_id: string;
             };
             cookie?: never;
         };
@@ -14406,7 +14492,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                bucket_id: number;
+                bucket_id: string;
             };
             cookie?: never;
         };
@@ -14588,7 +14674,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                label_id: number;
+                label_id: string;
             };
             cookie?: never;
         };
@@ -14608,7 +14694,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                label_id: number;
+                label_id: string;
             };
             cookie?: never;
         };
@@ -14834,7 +14920,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MemberOut"][];
+                    "application/json": components["schemas"]["TasksMemberOut"][];
                 };
             };
         };
@@ -14860,7 +14946,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MemberOut"];
+                    "application/json": components["schemas"]["TasksMemberOut"];
                 };
             };
         };
@@ -15008,6 +15094,50 @@ export interface operations {
             };
         };
     };
+    tasks_api_get_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasksSettingsOut"];
+                };
+            };
+        };
+    };
+    tasks_api_update_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TasksSettingsPatch"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TasksSettingsOut"];
+                };
+            };
+        };
+    };
     tasks_api_list_views: {
         parameters: {
             query?: never;
@@ -15098,7 +15228,7 @@ export interface operations {
             };
         };
     };
-    users_api_v2_person: {
+    users_api_person: {
         parameters: {
             query?: never;
             header?: never;
@@ -15115,7 +15245,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["UsersPersonOut"];
+                    "application/json": components["schemas"]["PersonOut"];
                 };
             };
         };

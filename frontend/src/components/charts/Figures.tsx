@@ -4,7 +4,8 @@
 // biome-ignore-all lint/a11y/noStaticElementInteractions: the per-part readout is a mouse extra; the bar's name lists every part
 import { type ReactNode, useState } from 'react'
 import { cn } from '../../lib/cn'
-import { useSize, Tooltip } from './Frame'
+import { useSize } from '../../lib/useSize'
+import { Tooltip } from './Frame'
 import { clamp } from './scale'
 import { ACCENT, track } from './tokens'
 

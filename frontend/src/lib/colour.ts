@@ -1,5 +1,21 @@
 // Contrast-aware colours for user-chosen #rrggbb values (calendar colours can be anything).
 
+/** The colours every app's pickers offer, in this order (any #rrggbb is still allowed and kept). */
+export const PALETTE: readonly { hex: string; name: string }[] = [
+  { hex: '#2563eb', name: 'Blue' },
+  { hex: '#0891b2', name: 'Cyan' },
+  { hex: '#0f766e', name: 'Teal' },
+  { hex: '#16a34a', name: 'Green' },
+  { hex: '#ca8a04', name: 'Yellow' },
+  { hex: '#ea580c', name: 'Orange' },
+  { hex: '#dc2626', name: 'Red' },
+  { hex: '#db2777', name: 'Pink' },
+  { hex: '#7c3aed', name: 'Violet' },
+  { hex: '#64748b', name: 'Slate' },
+]
+export const PALETTE_HEX = PALETTE.map((c) => c.hex)
+export const PALETTE_NAMES: Record<string, string> = Object.fromEntries(PALETTE.map((c) => [c.hex, c.name]))
+
 export function parseHex(hex: string): [number, number, number] | null {
   const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(hex.trim())
   if (!m) return null

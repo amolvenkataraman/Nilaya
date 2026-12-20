@@ -1,7 +1,8 @@
 # Charts
 
 Every chart in the web app comes from one kit, `frontend/src/components/charts/`: plain SVG and HTML, no chart
-library. Import from `components/charts`.
+library. Apps import it from `@nilaya/sdk/charts`, which re-exports the kit; the shell imports
+`components/charts` directly.
 
 ## Pick the form by the data's job
 
@@ -35,7 +36,7 @@ Put charts in a `ChartCard` (title, controls, legend, note) or, where the layout
 
 ## What every chart does for you
 
-- Measures its real width (ResizeObserver) and draws in pixels, so marks stay crisp from 390px phones to 4K.
+- Measures its real width (`lib/useSize`, a ResizeObserver) and draws in pixels, so marks stay crisp from 390px phones to 4K.
 - Loading (`loading`) and empty states (`empty`, shown when there is nothing to draw) at the chart's own height.
 - Hover, touch and keyboard read the same values: the chart is focusable, arrow keys step (and announce) the readout,
   Escape clears it. Hit targets are the whole column slot, row or cell, not just the painted mark.

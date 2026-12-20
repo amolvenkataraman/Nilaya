@@ -2,8 +2,9 @@
 
 Each person can turn it on in **Settings › Two-step sign-in**. After that, signing in on a new browser or phone asks
 for a 6-digit code from an authenticator app (any TOTP app: Aegis, 2FAS, Google or Microsoft Authenticator, password
-managers) after the password. Code: `users/two_factor.py`, the sign-in step in `users/auth_api.py` (`check_code`), the
-endpoints in `users/api_v2.py` (`/api/v2/me/2fa/...`).
+managers) after the password. Code, under `server/nilaya/users/`: `two_factor.py`, the sign-in step in `auth_api.py`
+(`check_code`), the endpoints in `api.py` (`/api/v3/me/2fa/...`); phones sign in through
+`server/nilaya/apikeys/devices.py`.
 
 ## For people
 
@@ -25,12 +26,11 @@ The code guards the password. Credentials that are already separate keep working
 |---|---|
 | API keys (Settings › API keys) | Made from a signed-in browser, scoped, revocable; never accepted by `/me/2fa` |
 | Phone app keys and device tokens (`/devices/app-key`) | The device token is what the code was asked for at the phone's sign-in |
-| Calendar and contacts sync passwords (DAV) | API keys with the `dav` scope; no account password involved |
 
 ## Security choices
 
-- **The key is encrypted at rest** with Fernet (AES-128-CBC + HMAC), under `totp_key.txt` next to `secret.txt`.
-  A database dump or backup alone can't make codes. It isn't derived from `SECRET_KEY`, so rotating that keeps
+- **The key is encrypted at rest** with Fernet (AES-128-CBC + HMAC), under `totp_key.txt` next to `secret.txt` in
+  the `[paths] secrets` folder. A database dump or backup alone can't make codes. It isn't derived from `SECRET_KEY`, so rotating that keeps
   everyone's two-step sign-in. Without the file it can't be turned on (Settings says so); a wrong file stops the code
   step with a 503 and a log line. Back it up with the other secrets: losing it means resetting everyone's.
 - The key is shown only while turning it on, and lives in the session (encrypted) until a code confirms it.
@@ -42,17 +42,17 @@ The code guards the password. Credentials that are already separate keep working
   passwords): from the 5th, each makes that side wait 1, 2, 4 ... 60 minutes; forgotten an hour after the last one or
   on a right code. The first wrong code each hour notifies the person: someone has their password.
 - **Remembered browsers:** a signed cookie per person (`nilaya_trust_…`, HttpOnly, SameSite=Lax, Secure like the
-  session cookie, path `/api/v2/auth/`) holding an HMAC of the person, when two-step sign-in was turned on and their
+  session cookie, path `/api/v3/auth/`) holding an HMAC of the person, when two-step sign-in was turned on and their
   password hash. Nothing is stored on the server.
 - Notifications (Security, high priority): turned on, off, reset by an admin, new recovery codes, a recovery code used,
   a wrong code.
 
-The numbers are `settings.TWO_FACTOR` (`Comptech/settings.py`).
+The numbers are `settings.TWO_FACTOR` (`server/nilaya/settings.py`).
 
 ## API
 
-Browser: `POST /api/v2/auth/login` takes `code` and `remember` besides `username` and `password`. Phones:
-`POST /api/v2/devices/sign-in` takes `code`. With two-step sign-in on, a right password without a (right) code gets:
+Browser: `POST /api/v3/auth/login` takes `code` and `remember` besides `username` and `password`. Phones:
+`POST /api/v3/devices/sign-in` takes `code`. With two-step sign-in on, a right password without a (right) code gets:
 
 ```
 403 {"detail": "Enter the code from your authenticator app.", "code_required": true, "trust_days": 30}
@@ -71,11 +71,15 @@ Settings: `GET /me/2fa` (status), `POST /me/2fa/setup` (a new key: QR as a `data
 
 ## Setting up a server
 
+`cryptography` and `segno` are in `server/requirements.txt`, and the `TwoFactor` table is in the users app's first
+migration. What a server needs is the key file, in its `[paths] secrets` folder
+([UPGRADING.md](../UPGRADING.md#server-files-and-settings)). From the checkout, with the default `secrets`:
+
 ```bash
-uv pip install --python .venv -r requirements.txt   # cryptography, segno
-.venv/bin/python manage.py migrate                    # users 0008: the TwoFactor table
-.venv/bin/python -c "import secrets; print(secrets.token_urlsafe(48))" > Comptech/totp_key.txt
-chmod 600 Comptech/totp_key.txt                      # owned by the user Daphne runs as; back it up with secret.txt
+.venv/bin/python -c "import secrets; print(secrets.token_urlsafe(48))" > secrets/totp_key.txt
+chmod 600 secrets/totp_key.txt   # owned by the user Daphne runs as; back it up with secret.txt
 ```
 
-Then restart Daphne. `localdev/setup.sh` makes the file for a local copy.
+Then restart Daphne. A server moved from v2 copies its v2 `totp_key.txt` into the secrets folder
+([v3/CUTOVER.md](../v3/CUTOVER.md)), so everyone's two-step sign-in keeps working. `localdev/setup.sh` makes the
+file for a local copy.

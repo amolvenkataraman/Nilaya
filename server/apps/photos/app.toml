@@ -1,0 +1,42 @@
+# The Photos app's manifest: everything the platform needs to load it (nilaya/loader.py, docs/APPS.md).
+# It uses the platform's place search (placewise, nilaya/platform.toml [shared.placewise]).
+
+id = "photos"
+name = "Photos"
+version = "3.0.0"
+nilaya = ">=3.0, <4"
+requires = []
+enhances = ["contacts"]
+federates = ["album", "photo"]
+
+[server]
+package = "apps.photos"
+register = "apps.photos.app:register"  # what it plugs in once Django is ready (app.py)
+tasks = ["apps.photos.tasks"]
+beat = ["photos-faces"]
+scopes = { photos = "Photos" }
+# Regexes of the paths nginx serves for Photos without Django (`manage.py app nginx` refuses them while it's off).
+nginx = ["^/photo_cdn/", "^/private/[0-9a-f]{32}/photo_cache/", "^/media/photos/"]
+
+[server.api]
+"/photos/" = "apps.photos.api.router"
+"/photos/locate/" = "apps.photos.api_presets.router"
+"/photos/search" = "apps.photos.api_search.router"
+"/photos/public/" = "apps.photos.api_public.router"
+"/photos/screenshots" = "apps.photos.screenshots.api.router"
+
+[server.urls]
+"photo_view/<str:signature>/<path:path>" = "apps.photos.imaging.heif_as_jpeg"
+
+# Files nginx serves in production; Django serves them only with [photos] serve_files (the local test instance).
+[server.local_files]
+"private/<str:signature>/<path:path>" = "apps.photos.localfiles.private"
+"photo_cdn/<str:signature>/<path:path>" = "apps.photos.localfiles.photo_cdn"
+
+[web]
+routes = ["photos", "shared"]
+nav = { label = "Photos", icon = "photo", group = "Media", key = "p", hue = "#db2777", order = 70 }
+
+[integrations."photos.contacts"]
+name = "People in Photos linked to your contacts, a contact's photos on their page"
+requires = ["photos", "contacts"]
