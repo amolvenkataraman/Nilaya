@@ -103,10 +103,9 @@ def run(p):
             v2[k] = v2.get(k, 0) + 1
     v3 = dict(Task.objects.filter(done=False).values_list("project_id").annotate(n=Count("id")))
     checks.append(_compare("Open tasks per project", v2, v3))
-    per_user = User.objects.annotate(
-        n_tasks=Count("tasks", distinct=True), n_contacts=Count("contacts", distinct=True),
-        n_photos=Count("photos", distinct=True))
-    v3 = {u.id: (u.n_tasks, u.n_contacts, u.n_photos) for u in per_user}
+    # One count per kind: three counts in one query join tasks x contacts x photos per person (billions of rows).
+    per_kind = [dict(User.objects.annotate(n=Count(rel)).values_list("id", "n")) for rel in ("tasks", "contacts", "photos")]
+    v3 = {u: tuple(kind.get(u, 0) for kind in per_kind) for u in per_kind[0]}
     counts = {}
     for table, col, i in (("scheduler_todo", "user_id", 0), ("contacts_person", "owner_id", 1),
                           ("photos_photo", "owner_id", 2)):
