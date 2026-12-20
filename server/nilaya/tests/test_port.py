@@ -116,6 +116,30 @@ class RefusalTests(TestCase):
                 call_command("port_from_v2", str(path), stdout=io.StringIO())
 
 
+class FailedCheckTests(TestCase):
+    """A value check that differs rolls the copy back, unless --keep-despite-checks; then every difference is listed."""
+
+    def failing(self, port):
+        from nilaya.port.checks import Check
+        return [Check("Photo files, hashes and times", 9, [f"p{i}: v2 'a', 3.0 'b'" for i in range(7)])]
+
+    def test_rolled_back_unless_kept_on_purpose(self):
+        from unittest import mock
+
+        from django.contrib.auth import get_user_model
+        with tempfile.TemporaryDirectory() as d, mock.patch("nilaya.port.checks.run", self.failing):
+            path = v2_database(d)
+            with self.assertRaisesMessage(CommandError, "nothing was kept"):
+                call_command("port_from_v2", str(path), stdout=io.StringIO())
+            self.assertFalse(get_user_model().objects.exists())
+            out = io.StringIO()
+            call_command("port_from_v2", str(path), "--keep-despite-checks", stdout=out)
+        self.assertTrue(get_user_model().objects.exists())
+        self.assertIn("all differences", out.getvalue())
+        self.assertIn("p6: v2", out.getvalue())  # past the usual five
+        self.assertIn("--keep-despite-checks", out.getvalue())
+
+
 class EscapedTextTests(TestCase):
     """v2 stored typed text HTML-escaped (bleach); the copy gives back what was typed."""
 

@@ -117,11 +117,13 @@ def run(p):
     return checks
 
 
-def table(checks):
+def table(checks, every=False):
+    """The checks as a Markdown table, then the first few differences of each that failed (all of them: `every`)."""
     out = ["| check | compared | differ |", "|---|---:|---:|"]
     for c in checks:
         out.append(f"| {c.name} | {c.compared} | {len(c.differ) or ''}{'' if c.ok else ' **failed**'} |")
     for c in checks:
         if not c.ok:
-            out += ["", f"{c.name}, first differences:", ""] + [f"- {d}" for d in c.differ[:5]]
+            shown = c.differ if every else c.differ[:5]
+            out += ["", f"{c.name}, {'all' if every else 'first'} differences:", ""] + [f"- {d}" for d in shown]
     return "\n".join(out)
