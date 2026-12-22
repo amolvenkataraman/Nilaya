@@ -23,6 +23,11 @@ addresses, paths, the database, Redis, email, placewise, photos and which apps a
   them ([APPS.md](APPS.md)).
 - `[paths] data`: installed apps and `apps.lock`.
 
+A new server: `manage.py init` copies the example to `nilaya.toml` (or `NILAYA_CONFIG`) when there's none, and makes
+the secrets folder with `secret.txt`, `salt.txt` and `totp_key.txt` (`--db-password`: `db_password.txt` too). It
+never replaces a file that's there, and nothing runs it on start, so a server moved from another install keeps its
+own. Then edit the config, `manage.py migrate` and `manage.py createsuperuser`.
+
 **Secrets** are files in `[paths] secrets`, never in the TOML. Keep them `chmod 600`:
 
 | File | What |
