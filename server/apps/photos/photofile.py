@@ -1,6 +1,6 @@
 """What a photo's file holds, and the one thumbnail made from it: the kinds of file ingest takes, when a photo or
 video was taken, where (GPS), the camera details (EXIF), sizes. Photo gets the methods from PhotoFile; ingest
-(photos/indeximg.py) reads dates with `_extract_date_taken`."""
+(photos/ingest.py) reads dates with `_extract_date_taken`."""
 
 import datetime
 import logging

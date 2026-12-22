@@ -1,19 +1,22 @@
 # Photos ingest and AI indexing
 
-How files dropped in a library's Ingest folder become photos, and how photos then get object tags, blur scores,
+How files dropped in a library's Ingest folder, named by path or uploaded from the web app become photos, and how photos then get object tags, blur scores,
 file hashes and faces. Paths are under `server/apps/photos/`. The models and views are in
 [DATA_MODEL.md](DATA_MODEL.md).
 
 ```mermaid
 flowchart TD
     I["Ingest folder<br/>(Syncthing, cards, other phones)"] --> T["ingest_all_photos<br/>(tasks.py)"]
-    T -->|each library, under its lock| L["photo_ingest_for_library<br/>(indeximg.py)"]
-    L --> F["import_file: date, folder, name,<br/>copy, Photo row, details, thumbnail"]
-    L --> R["RAW files: next to their photo"]
-    L --> S["screenshots: to the screenshot library<br/>(screenshots/ingest.py)"]
+    T -->|each library| L["photo_ingest_for_library<br/>(indeximg.py: walks Ingest)"]
+    U["web upload<br/>(webupload.py)"] -->|"into Ingest/Uploads, then a move"| B
+    C["manage.py ingest_file"] --> B
+    L --> B["ingest_batch, under the library's lock<br/>(ingest.py)"]
+    B --> F["import_file: date, folder, name,<br/>copy or link, Photo row, details, thumbnail"]
+    B --> R["import_raw: next to their photo"]
+    B --> S["screenshots: to the screenshot library<br/>(screenshots/ingest.py)"]
     T --> V["refresh both views"]
+    T -->|new photos| D["index_files (main queue):<br/>duplicates, quality"]
     T -->|new photos, index_on_ingest| A["ai_index_photos<br/>(the ai queue)"]
-    A --> D["duplicates, quality"]
     A --> P["AI/pipeline.py: objects, faces"]
 ```
 
@@ -26,11 +29,29 @@ There's no schedule: files arrive whenever, and an ingest runs when someone asks
 - **Photos › Ingest**: `POST /api/v3/photos/ingest` (owners and editors) queues `ingest_all_photos(user_id)` for
   every library, of either kind, the person owns or edits.
 - **Settings › Maintenance › Ingest new files**: every library, as each owner.
+- **`manage.py ingest`**, from the shell: every library, or `--library ID` (repeatable), each as its owner.
+  `--move` is for bringing in photos you already have, once: put the folder in a library's Ingest folder and run
+  `manage.py ingest --library ID --move`. Each file imported then leaves Ingest instead of staying as a second copy
+  (on the same disk the library file is a hard link to it, so no extra space and nothing rewritten; across disks a
+  copy, compared byte for byte before the Ingest file goes). Only a file whose library copy is proven identical
+  leaves; one already in the library, unreadable, a RAW with no photo, or one whose import failed stays.
+- **`manage.py ingest_file --library ID <files>`**: particular files anywhere on the server, without an Ingest
+  folder. They're only read (copied in, never moved or deleted, even one the library holds already) unless `--move`
+  is given; then each leaves once the library holds the same bytes. The files become the library's owner's
+  (`--user` for one of its editors). A photo and its RAW given together pair up.
+- **Uploads from the web app** (drag files onto Photos): `POST /api/v3/photos/libraries/{id}/upload?name=…&modified=…`
+  with the file as the raw body, one file per request, into a library the person owns or edits. See "Uploads" below.
 - **`manage.py seed_local --photos`**, on the local test instance.
 
+Every way in goes through `ingest.py` (`ingest_batch`, `ingest_paths`): `indeximg.py` only walks Ingest folders
+and deletes photos with their files. How the source file is treated is the run's (`ingest.Run`): copied or moved
+(`move`), and when the library holds it already, kept for the keep-days (an Ingest folder), deleted at once (an
+upload) or left alone (a file named by path).
+
 `ingest_all_photos` ingests each library (`photo_ingest_for_library`), refreshes both materialized views once at the
-end, queues `ai_index_photos` for the new photos (not screenshots) when `[photos] index_on_ingest` is on, and tells
-each person what arrived ("Ingest finished: 12 new photos", or "nothing new").
+end, then for the new photos (not screenshots) queues `index_files` (md5 and blur score: cheap, on the main queue,
+always) and `ai_index_photos` (object tags and faces, on the `ai` queue) when `[photos] index_on_ingest` is on, and
+tells each person what arrived ("Ingest finished: 12 new photos", or "nothing new").
 
 ### Which files
 
@@ -59,9 +80,11 @@ Photos and videos go first, then RAW files, so a RAW finds the photo it belongs 
 2. **Folder:** `<year>/<month>/` when the library is `split`, else the top.
 3. **Name** (`library_slot`): the first free name in that folder: `IMG_1234.JPG`, then `IMG_1234_2.JPG` and so on.
    When a file of that name holds the same bytes (compared byte for byte, never by hash), the file is already in the
-   library: nothing is imported, and the Ingest copy is deleted once it has been in Ingest for 365 days
-   (`PHOTOS_INGEST_RETENTION_DAYS`; 180 for RAW files). When the file of that name can't be read (disk offline), the
-   Ingest file is left alone.
+   library: nothing is imported, and the Ingest copy is deleted once it has been in Ingest for the library's days
+   for its kind (`keep_days`): the library's own (Photos › Libraries, the clock button; owners), else the server's,
+   `[photos] keep_photos_days` (90), `keep_videos_days` (30) and `keep_raw_days` (30). Counted from when the file
+   arrived, not when it was taken. When the file of that name can't be read (disk offline), the Ingest file is left
+   alone.
 4. **Copy** (`place`): from a descriptor opened without following links, keeping the file's times and mode. The
    local test instance hardlinks instead (`[photos] ingest_hardlink`).
 5. **Row:** a `Photo` with its owner (who ran the ingest), library, `filepath`, `video` and `date_taken`. If the row
@@ -225,7 +248,7 @@ duplicates, blur scores and everything else work.
 
 | `nilaya.toml` | Setting | Default | |
 |---|---|---|---|
-| `[photos] index_on_ingest` | `PHOTOS_AI_INDEX_ON_INGEST` | `true` (`false` on the local test instance) | run the AI steps after each ingest |
+| `[photos] index_on_ingest` | `PHOTOS_AI_INDEX_ON_INGEST` | `true` (`false` on the local test instance) | queue object tags and faces after each ingest (duplicates and blur scores always run, on the main worker) |
 | `[photos] objects_model` | `PHOTOS_OBJECTS_MODEL` | `<[paths] models>/dfine_n_coco.onnx` | the model file; `""` switches object detection off. Another D-FINE COCO export (e.g. `dfine_s_coco`) works too: same 80 labels |
 | `[photos] face_models` | `PHOTOS_FACE_MODELS` | `[paths] models` | the folder with the two face model files; `""` switches faces off for everyone |
 | `[photos] ai_threads` | `PHOTOS_AI_THREADS` | `1` | ONNX Runtime threads per model |
@@ -263,3 +286,26 @@ libraries, score blur. The management commands, from `server/`:
 | Another ingest of the same library | Skipped: the running one picks up what's new (a person who found nothing else new is told) |
 | AI steps | Each on its own: a failure is logged with its traceback and the next step runs; inside a step, a photo that fails is logged and skipped |
 | No onnxruntime, no model file, or the setting `""` | One log line; the step returns and writes nothing |
+
+## Uploads (`webupload.py`)
+
+Photos takes files dragged onto it from a computer. Each device chooses which library it uploads into (Photos ›
+Libraries, the upload button on a library you own or edit; kept only on that device). Until it has one, a drop says
+where to choose it: the library is never guessed.
+
+- **One file per request, at most 1 GB** (`MAX_BYTES`), sent as the raw body (`?name=` its file name, `?modified=` its
+  last-modified time, so a photo with no date inside is dated as on the device). Bigger files belong on the server's
+  disk and its Ingest folder (rsync, Syncthing). nginx refuses a bigger body before Daphne sees it
+  (`deploy/nginx.conf`, the `/upload` location).
+- **Only photos, videos and RAW files**, by extension (`GET /api/v3/photos/upload-rules` lists them with the size
+  limit), and never a file whose first bytes are an archive's or a program's, whatever it's called: nothing is ever
+  unpacked. Pillow's pixel limit stops images that decode to too much.
+- **Into Ingest, then a move.** The bytes go straight into `<library>/Ingest/Uploads/` under a hidden name (no ingest
+  reads hidden files), on the library's own disk, and keep at least 1 GB of the disk free. Renamed (numbered if the
+  name is waiting there already), the file is ingested as a move, waiting up to 20 seconds for a running ingest of
+  the library: imported, the library file is the same file (a hard link) and the Ingest copy goes; one the library
+  holds already goes at once. One that can't be imported yet (a RAW whose photo hasn't arrived, a library still being
+  ingested) stays in `Ingest/Uploads/`, and the next ingest picks it up.
+- The answer is `new` (with the photo's id), `in` (held already, or routed to the screenshot library) or `waiting`
+  (202). New photos get `index_files` (and AI indexing when it's on) and a view refresh, as after any ingest.
+

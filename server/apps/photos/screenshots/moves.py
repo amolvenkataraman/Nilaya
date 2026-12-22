@@ -18,7 +18,8 @@ from django.db import transaction
 
 from apps.photos import cache as photo_cache
 from apps.photos import people
-from apps.photos.indeximg import copies_in, date_folder, ingest_by_size, ingest_lock, library_slot, place, same_content
+from apps.photos.indeximg import copies_in, ingest_by_size
+from apps.photos.ingest import date_folder, ingest_lock, library_slot, place, same_content
 from apps.photos.models import PHOTO, SCREENSHOTS, Album, AlbumPhoto, Photo
 from apps.photos.photofile import make_naive
 

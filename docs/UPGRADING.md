@@ -22,6 +22,9 @@ addresses, paths, the database, Redis, email, placewise, photos and which apps a
 - `[apps] off`: apps and integrations switched off; `manage.py app` lists, enables, disables, installs and removes
   them ([APPS.md](APPS.md)).
 - `[paths] data`: installed apps and `apps.lock`.
+- `[photos] keep_photos_days`, `keep_videos_days`, `keep_raw_days` (90, 30, 30): how long a file stays in a
+  library's Ingest folder once the library holds the same bytes. Each library's owner can set its own
+  (Photos › Libraries).
 
 A new server: `manage.py init` copies the example to `nilaya.toml` (or `NILAYA_CONFIG`) when there's none, and makes
 the secrets folder with `secret.txt`, `salt.txt` and `totp_key.txt` (`--db-password`: `db_password.txt` too). It
@@ -63,6 +66,10 @@ curl -s http://127.0.0.1:8770/v1/health    # once the service runs
 [`deploy/nginx.conf`](../deploy/nginx.conf) is a template; its header lists what to replace (host name, certificate
 paths, the salt, and the folders from `[paths]`). `manage.py app nginx` prints the rules for apps that are off. Once
 HTTPS works everywhere, you can add HSTS; browsers remember it.
+
+Uploads from the web app (files dragged onto Photos) need the template's `/api/v3/photos/libraries/<id>/upload`
+location: it allows 1 GB per file and streams it to Daphne. Without it, the server's general `client_max_body_size`
+applies.
 
 ### Daphne on the LAN
 

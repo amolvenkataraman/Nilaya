@@ -1,10 +1,13 @@
 // Photos › Libraries (/photos/libraries): every library you have, photo and screenshot ones apart, with its folder
 // on the server and how many items it holds. A photo library's owner chooses where the screenshots that arrive in it
 // go (one of their screenshot libraries, or nowhere: then nothing is checked and they stay photos). The server's
-// admins add libraries here (NewLibraryDialog); the one just added is marked New and scrolled to.
+// admins add libraries here (NewLibraryDialog); the one just added is marked New and scrolled to. Each owner also sets
+// how long files stay in the library's Ingest once it holds them (KeepInIngestDialog; the server's default otherwise).
+// Anyone who owns or edits a library can make it this device's upload library: files dragged onto Photos go there
+// (upload.ts; the choice is kept only on this device).
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
-import { cn, plural } from '@nilaya/sdk'
+import { cn, plural, usePref } from '@nilaya/sdk'
 import {
   Button,
   cardClass,
@@ -22,8 +25,10 @@ import {
   SkeletonRows,
 } from '@nilaya/sdk/ui'
 import { startIngest } from './actions'
-import { type ManagedLibrary, librariesQuery, setScreenshotsTo } from './libraryApi'
+import { KeepInIngestDialog } from './KeepInIngestDialog'
+import { type KeepDays, type ManagedLibrary, librariesQuery, setScreenshotsTo } from './libraryApi'
 import { NewLibraryDialog } from './NewLibraryDialog'
+import { UPLOAD_LIBRARY } from './upload'
 
 /** "Family/Phone/ · 2,345 items · you're an editor". */
 const line = (l: ManagedLibrary) =>
@@ -34,6 +39,48 @@ const line = (l: ManagedLibrary) =>
   ]
     .filter(Boolean)
     .join(' · ')
+
+/** "Ingest keeps imported files 90 days (photos), 30 (videos), 30 (RAW)": the library's own days, else the server's. */
+const keepLine = (l: ManagedLibrary, d: KeepDays) => {
+  const days = (k: keyof KeepDays) => l.keep_in_ingest[k] ?? d[k]
+  return l.kind === 'screenshots'
+    ? `Ingest keeps imported files ${days('photos')} days`
+    : `Ingest keeps imported files ${days('photos')} days (photos), ${days('videos')} (videos), ${days('raw')} (RAW)`
+}
+
+/** An owner's button for KeepInIngestDialog. */
+const KeepButton = ({ lib, onKeep }: { lib: ManagedLibrary; onKeep: (lib: ManagedLibrary) => void }) =>
+  lib.role === 'owner' ? (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon
+      aria-label={`How long ${lib.name}'s Ingest keeps files`}
+      title="Keep in Ingest"
+      onClick={() => onKeep(lib)}
+    >
+      <Icon name="clock" size={14} />
+    </Button>
+  ) : null
+
+/** Owners' and editors' button making this library the one this device's uploads go to (or saying it is). */
+const UploadHere = ({ lib, upload, onUpload }: { lib: ManagedLibrary; upload: number; onUpload: (id: number) => void }) =>
+  lib.role === 'viewer' ? null : lib.id === upload ? (
+    <Chip tone="success" size="xs" title="Files dragged onto Photos on this device go here">
+      Uploads here
+    </Chip>
+  ) : (
+    <Button
+      variant="ghost"
+      size="sm"
+      icon
+      aria-label={`Upload into ${lib.name} from this device`}
+      title="Upload here from this device"
+      onClick={() => onUpload(lib.id)}
+    >
+      <Icon name="upload" size={14} />
+    </Button>
+  )
 
 /** A row's label: the library's name, marked when it was just added (and scrolled to: LibrariesPage). */
 const label = (lib: ManagedLibrary, added: boolean): ReactNode => (
@@ -53,11 +100,19 @@ function PhotoLibraryRow({
   shots,
   all,
   added,
+  defaults,
+  onKeep,
+  upload,
+  onUpload,
 }: {
   lib: ManagedLibrary
   shots: ManagedLibrary[]
   all: ManagedLibrary[]
   added: boolean
+  defaults: KeepDays
+  onKeep: (lib: ManagedLibrary) => void
+  upload: number
+  onUpload: (id: number) => void
 }) {
   const qc = useQueryClient()
   const [busy, setBusy] = useState(false)
@@ -66,45 +121,88 @@ function PhotoLibraryRow({
   const targets = shots.filter((s) => s.role !== 'viewer' || s.id === lib.screenshots_to)
   const current = all.find((s) => s.id === lib.screenshots_to)
   return (
-    <SettingRow label={label(lib, added)} hint={line(lib)} htmlFor={lib.role === 'owner' ? id : undefined}>
-      {lib.role === 'owner' && targets.length > 0 ? (
-        <Select
-          id={id}
-          {...settingControl}
-          value={lib.screenshots_to ?? ''}
-          disabled={busy}
-          aria-label={`Where screenshots in ${lib.name} go`}
-          onChange={(e) => {
-            const target = targets.find((s) => s.id === Number(e.target.value)) ?? null
-            setBusy(true)
-            setScreenshotsTo(qc, lib, target).finally(() => setBusy(false))
-          }}
-        >
-          <option value="">Screenshots stay photos</option>
-          {targets.map((s) => (
-            <option key={s.id} value={s.id}>
-              Screenshots go to {s.name}
-            </option>
-          ))}
-        </Select>
-      ) : (
-        <SettingValue>
-          {current
-            ? `Screenshots go to ${current.name}`
-            : lib.screenshots_to
-              ? "Screenshots go to the owner's screenshot library"
-              : 'Screenshots stay photos'}
-        </SettingValue>
-      )}
+    <SettingRow
+      label={label(lib, added)}
+      hint={
+        <>
+          {line(lib)}
+          <br />
+          {keepLine(lib, defaults)}
+        </>
+      }
+      htmlFor={lib.role === 'owner' && targets.length > 0 ? id : undefined}
+    >
+      <span className="flex items-center gap-1.5">
+        {lib.role === 'owner' && targets.length > 0 ? (
+          <Select
+            id={id}
+            {...settingControl}
+            value={lib.screenshots_to ?? ''}
+            disabled={busy}
+            aria-label={`Where screenshots in ${lib.name} go`}
+            onChange={(e) => {
+              const target = targets.find((s) => s.id === Number(e.target.value)) ?? null
+              setBusy(true)
+              setScreenshotsTo(qc, lib, target).finally(() => setBusy(false))
+            }}
+          >
+            <option value="">Screenshots stay photos</option>
+            {targets.map((s) => (
+              <option key={s.id} value={s.id}>
+                Screenshots go to {s.name}
+              </option>
+            ))}
+          </Select>
+        ) : (
+          <SettingValue>
+            {current
+              ? `Screenshots go to ${current.name}`
+              : lib.screenshots_to
+                ? "Screenshots go to the owner's screenshot library"
+                : 'Screenshots stay photos'}
+          </SettingValue>
+        )}
+        <UploadHere lib={lib} upload={upload} onUpload={onUpload} />
+        <KeepButton lib={lib} onKeep={onKeep} />
+      </span>
     </SettingRow>
   )
 }
 
-function ScreenshotLibraryRow({ lib, photos, added }: { lib: ManagedLibrary; photos: ManagedLibrary[]; added: boolean }) {
+function ScreenshotLibraryRow({
+  lib,
+  photos,
+  added,
+  defaults,
+  onKeep,
+  upload,
+  onUpload,
+}: {
+  lib: ManagedLibrary
+  photos: ManagedLibrary[]
+  added: boolean
+  defaults: KeepDays
+  onKeep: (lib: ManagedLibrary) => void
+  upload: number
+  onUpload: (id: number) => void
+}) {
   const from = photos.filter((p) => p.screenshots_to === lib.id).map((p) => p.name)
   return (
-    <SettingRow label={label(lib, added)} hint={line(lib)}>
-      <SettingValue>{from.length ? `Screenshots from ${from.join(', ')}` : 'Only from its own Ingest folder'}</SettingValue>
+    <SettingRow
+      label={label(lib, added)}
+      hint={
+        <>
+          {line(lib)}
+          <br />
+          {keepLine(lib, defaults)}
+        </>
+      }
+    >
+      <span className="flex items-center gap-1.5">
+        <SettingValue>{from.length ? `Screenshots from ${from.join(', ')}` : 'Only from its own Ingest folder'}</SettingValue>
+        <UploadHere lib={lib} upload={upload} onUpload={onUpload} />
+        <KeepButton lib={lib} onKeep={onKeep} />
+      </span>
     </SettingRow>
   )
 }
@@ -116,6 +214,8 @@ export function LibrariesPage() {
   const q = useQuery(librariesQuery)
   const [adding, setAdding] = useState(false)
   const [added, setAdded] = useState<number | null>(null) // the library just added
+  const [keeping, setKeeping] = useState<ManagedLibrary | null>(null) // KeepInIngestDialog's library
+  const [upload, setUpload] = usePref(UPLOAD_LIBRARY, 0) // this device's upload library
   const base = q.data?.base
   const all = q.data?.libraries ?? []
   const canIngest = all.some((l) => l.role !== 'viewer')
@@ -189,7 +289,19 @@ export function LibrariesPage() {
               >
                 <div className={cardClass}>
                   {photos.length
-                    ? photos.map((l) => <PhotoLibraryRow key={l.id} lib={l} shots={shots} all={d.libraries} added={l.id === added} />)
+                    ? photos.map((l) => (
+                        <PhotoLibraryRow
+                          key={l.id}
+                          lib={l}
+                          shots={shots}
+                          all={d.libraries}
+                          added={l.id === added}
+                          defaults={d.keep_defaults}
+                          onKeep={setKeeping}
+                          upload={upload}
+                          onUpload={setUpload}
+                        />
+                      ))
                     : empty('No photo libraries yet.')}
                 </div>
               </SettingsSection>
@@ -200,7 +312,18 @@ export function LibrariesPage() {
               >
                 <div className={cardClass}>
                   {shots.length
-                    ? shots.map((l) => <ScreenshotLibraryRow key={l.id} lib={l} photos={photos} added={l.id === added} />)
+                    ? shots.map((l) => (
+                        <ScreenshotLibraryRow
+                          key={l.id}
+                          lib={l}
+                          photos={photos}
+                          added={l.id === added}
+                          defaults={d.keep_defaults}
+                          onKeep={setKeeping}
+                          upload={upload}
+                          onUpload={setUpload}
+                        />
+                      ))
                     : empty(
                         base
                           ? 'No screenshot libraries yet. Add one with New library.'
@@ -212,6 +335,7 @@ export function LibrariesPage() {
           )
         }}
       </QueryView>
+      {keeping && q.data && <KeepInIngestDialog lib={keeping} defaults={q.data.keep_defaults} onClose={() => setKeeping(null)} />}
       {adding && base && (
         <NewLibraryDialog
           base={base}

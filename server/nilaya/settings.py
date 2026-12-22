@@ -134,8 +134,10 @@ SERVE_FILES_WITH_DJANGO = _c("photos", "serve_files", False)
 PHOTOS_OBJECTS_MODEL = _c("photos", "objects_model", str(_MODELS / "dfine_n_coco.onnx"))
 PHOTOS_FACE_MODELS = _c("photos", "face_models", str(_MODELS))
 PHOTOS_AI_THREADS = _c("photos", "ai_threads", 1)  # CPU threads per model; one AI worker process runs them
-PHOTOS_INGEST_RETENTION_DAYS = 365
-PHOTOS_INGEST_RAW_RETENTION_DAYS = 180
+# How long a file stays in a library's Ingest folder once the library holds the same bytes (photofile kinds: photo,
+# video, raw). Each library may set its own (Photos › Libraries); these are the defaults for those that don't.
+PHOTOS_INGEST_KEEP_DAYS = {"photo": _c("photos", "keep_photos_days", 90), "video": _c("photos", "keep_videos_days", 30),
+                           "raw": _c("photos", "keep_raw_days", 30)}
 
 
 # ---- Django and libraries (the same everywhere)

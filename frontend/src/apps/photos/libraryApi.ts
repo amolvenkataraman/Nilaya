@@ -1,6 +1,7 @@
 // Photos › Libraries: the types, queries and actions behind managing libraries (/api/v3/photos/libraries/...):
 // every library of either kind with its folder, the folder picker for a new one (staff), making one, and where a
-// photo library's screenshots go. Changes refresh all of Photos: libraries, counts and the review list follow them.
+// photo library's screenshots go, and how long each library's Ingest keeps files it holds. Changes refresh all of
+// Photos: libraries, counts and the review list follow them.
 import { keepPreviousData, type QueryClient, queryOptions } from '@tanstack/react-query'
 import { api, get, post, type Schemas, toast } from '@nilaya/sdk'
 import { startIngest } from './actions'
@@ -30,6 +31,15 @@ export async function addLibrary(qc: QueryClient, body: Schemas['LibraryIn']) {
   })
   await qc.invalidateQueries({ queryKey: ['photos'] })
   return made
+}
+
+export type KeepDays = Schemas['KeepDays']
+
+/** A library's own days in Ingest per kind (null: the server's default). Throws, for the dialog to show. */
+export async function setKeepInIngest(qc: QueryClient, lib: ManagedLibrary, days: KeepDays) {
+  await api<ManagedLibrary>(`photos/libraries/${lib.id}/keep-in-ingest`, { method: 'PUT', body: days })
+  toast.show(`Saved how long ${lib.name}'s Ingest keeps files`)
+  await qc.invalidateQueries({ queryKey: ['photos', 'library-admin'] })
 }
 
 export async function setScreenshotsTo(qc: QueryClient, lib: ManagedLibrary, target: ManagedLibrary | null) {

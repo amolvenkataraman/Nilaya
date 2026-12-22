@@ -1610,7 +1610,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Channels */
+        /** Your channels (browser session only) */
         get: operations["notifications_api_list_channels"];
         put?: never;
         /** Add a channel (browser session only) */
@@ -1631,7 +1631,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete Channel */
+        /** Delete a channel (browser session only) */
         delete: operations["notifications_api_delete_channel"];
         options?: never;
         head?: never;
@@ -2162,6 +2162,23 @@ export interface paths {
         patch: operations["photos_api_update_library"];
         trace?: never;
     };
+    "/api/v3/photos/libraries/{library_id}/keep-in-ingest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** How long files stay in a library's Ingest once it holds them, per kind; null: the server's default (owner) */
+        put: operations["photos_api_set_keep_in_ingest"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v3/photos/libraries/{library_id}/only": {
         parameters: {
             query?: never;
@@ -2190,6 +2207,23 @@ export interface paths {
         /** Where a photo library's screenshots go: one of your screenshot libraries, or nowhere (owner) */
         put: operations["photos_api_set_screenshots_to"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/photos/libraries/{library_id}/upload": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upload one photo, video or RAW file (the raw body, at most 1 GB; ?name= its file name, ?modified= its lastModified in ms) into a library you own or edit */
+        post: operations["photos_api_upload_file"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2775,6 +2809,23 @@ export interface paths {
         };
         /** Newest first (order=oldest: oldest first); pass next_before and next_before_id back to get the next page */
         get: operations["photos_api_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/photos/upload-rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What an upload may be: its largest size and the file types Photos takes */
+        get: operations["photos_api_upload_rules"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6245,6 +6296,30 @@ export interface components {
             /** Videos */
             videos: number;
         };
+        /**
+         * KeepDays
+         * @description Days a file stays in a library's Ingest once the library holds the same bytes, per kind.
+         */
+        KeepDays: {
+            /** Photos */
+            photos?: number | null;
+            /** Raw */
+            raw?: number | null;
+            /** Videos */
+            videos?: number | null;
+        };
+        /**
+         * KeepDays
+         * @description Days a file stays in a library's Ingest once the library holds the same bytes, per kind.
+         */
+        "KeepDays-Output": {
+            /** Photos */
+            photos: number | null;
+            /** Raw */
+            raw: number | null;
+            /** Videos */
+            videos: number | null;
+        };
         /** KeyCreated */
         KeyCreated: {
             key: components["schemas"]["KeyOut"];
@@ -6352,6 +6427,7 @@ export interface components {
         LibrariesOut: {
             /** Base */
             base: string | null;
+            keep_defaults: components["schemas"]["KeepDays-Output"];
             /** Libraries */
             libraries: components["schemas"]["ManagedLibraryOut"][];
         };
@@ -6457,6 +6533,7 @@ export interface components {
             folder: string;
             /** Id */
             id: number;
+            keep_in_ingest: components["schemas"]["KeepDays-Output"];
             /**
              * Kind
              * @enum {string}
@@ -8862,6 +8939,25 @@ export interface components {
             id: string;
             /** Name */
             name: string;
+        };
+        /** UploadOut */
+        UploadOut: {
+            /** Message */
+            message: string;
+            /** Photo Id */
+            photo_id: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "new" | "in" | "waiting";
+        };
+        /** UploadRulesOut */
+        UploadRulesOut: {
+            /** Extensions */
+            extensions: string[];
+            /** Max Bytes */
+            max_bytes: number;
         };
         /** GroupOut */
         UsersGroupOut: {
@@ -12751,6 +12847,32 @@ export interface operations {
             };
         };
     };
+    photos_api_set_keep_in_ingest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                library_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KeepDays"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ManagedLibraryOut"];
+                };
+            };
+        };
+    };
     photos_api_only_library: {
         parameters: {
             query?: never;
@@ -12793,6 +12915,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ManagedLibraryOut"];
+                };
+            };
+        };
+    };
+    photos_api_upload_file: {
+        parameters: {
+            query: {
+                modified?: number | null;
+                name: string;
+            };
+            header?: never;
+            path: {
+                library_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
+                };
+            };
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadOut"];
                 };
             };
         };
@@ -13587,6 +13743,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageOut"];
+                };
+            };
+        };
+    };
+    photos_api_upload_rules: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UploadRulesOut"];
                 };
             };
         };

@@ -64,6 +64,11 @@ class Library(models.Model):
                                        related_name='screenshots_from', limit_choices_to={"kind": SCREENSHOTS})
     # Faces are looked for in its photos and videos (Photos › People). Off: none are, and its faces are deleted.
     faces = models.BooleanField(default=True)
+    # Days a file stays in Ingest once the library holds the same bytes, per kind; None: the server's default
+    # ([photos] keep_*_days in nilaya.toml). ingest.keep_days reads them.
+    keep_photos_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    keep_videos_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    keep_raw_days = models.PositiveSmallIntegerField(null=True, blank=True)
 
     class Meta:
         verbose_name_plural = "libraries"

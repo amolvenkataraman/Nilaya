@@ -12,7 +12,7 @@ from PIL import Image
 
 from nilaya.users.models import User
 
-from apps.photos import imaging, indeximg, photofile
+from apps.photos import imaging, indeximg, ingest, photofile
 from apps.photos.indeximg import delete_photos
 from apps.photos.models import Library, Photo
 from apps.photos.photofile import read_exiftool
@@ -31,6 +31,9 @@ def jpeg(path, colour=(200, 40, 40), taken="2024:05:06 07:08:09", make=None, mod
     return path
 
 
+KEEP = {"photo": 365, "video": 365, "raw": 365}
+
+
 class IngestCase(TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -38,7 +41,7 @@ class IngestCase(TestCase):
         thumbs = os.path.join(self.dir, "thumbs") + "/"
         os.makedirs(thumbs)
         settings = override_settings(PHOTOS_ROOT=self.dir + "/", THUMBNAIL_DIR=thumbs, PHOTOS_INGEST_HARDLINK=False,
-                                     PHOTOS_INGEST_RETENTION_DAYS=365, PHOTOS_INGEST_RAW_RETENTION_DAYS=365)
+                                     PHOTOS_INGEST_KEEP_DAYS=KEEP)
         settings.enable()
         self.addCleanup(settings.disable)
         self.user = User.objects.create_user("ivy", password="pw")
@@ -78,7 +81,7 @@ class DedupeByContentTests(IngestCase):
         os.makedirs(os.path.dirname(other))
         with open(other, "wb") as f:
             f.write(data)
-        self.assertEqual(len(self.run_ingest(PHOTOS_INGEST_RETENTION_DAYS=0)), 1)
+        self.assertEqual(len(self.run_ingest(PHOTOS_INGEST_KEEP_DAYS=dict(KEEP, photo=0))), 1)
         self.assertTrue(os.path.isfile(other))  # imported as IMG_1_2.JPG, kept
         self.assertFalse(os.path.exists(self.ingest + "IMG_1.JPG"))  # proven copy, past retention: gone
         self.assertEqual(self.paths(), ["2024/5/IMG_1.JPG", "2024/5/IMG_1_2.JPG"])
@@ -92,7 +95,7 @@ class DedupeByContentTests(IngestCase):
     def test_a_library_file_that_cant_be_read_is_not_taken_for_a_copy_or_replaced(self):
         jpeg(self.ingest + "IMG_9.JPG")
         Photo.objects.create(owner=self.user, library=self.library, filepath="2024/5/IMG_9.JPG")
-        self.assertEqual(self.run_ingest(PHOTOS_INGEST_RETENTION_DAYS=0), [])
+        self.assertEqual(self.run_ingest(PHOTOS_INGEST_KEEP_DAYS=dict(KEEP, photo=0)), [])
         self.assertTrue(os.path.isfile(self.ingest + "IMG_9.JPG"))
         self.assertEqual(Photo.objects.count(), 1)
 
@@ -106,9 +109,9 @@ class DedupeByContentTests(IngestCase):
         with open(self.ingest + "LONELY.CR2", "wb") as f:
             f.write(b"no jpeg")
         when = {"a": datetime.datetime(2024, 5, 6, 7), "b": datetime.datetime(2024, 5, 20, 7)}
-        with mock.patch.object(indeximg, "_extract_date_taken",
+        with mock.patch.object(ingest, "_extract_date_taken",
                                side_effect=lambda p: when.get(os.path.basename(os.path.dirname(p)), when["a"])):
-            self.run_ingest(PHOTOS_INGEST_RAW_RETENTION_DAYS=0)
+            self.run_ingest(PHOTOS_INGEST_KEEP_DAYS=dict(KEEP, raw=0))
         raws = dict(Photo.objects.values_list("filepath", "raw_filepath"))
         self.assertEqual(raws, {"2024/5/IMG_7777.JPG": "2024/5/IMG_7777.CR2", "2024/5/IMG_7777_2.JPG": "2024/5/IMG_7777_2.CR2"})
         with open(self.lib + "2024/5/IMG_7777_2.CR2", "rb") as f:
@@ -162,7 +165,7 @@ class HostileFileTests(IngestCase):
         os.symlink(outside + "/secret.jpg", self.ingest + "link.jpg")
         os.symlink(outside + "/folder", self.ingest + "linked_folder")
         jpeg(self.ingest + "real.jpg")
-        self.run_ingest(PHOTOS_INGEST_RETENTION_DAYS=0)
+        self.run_ingest(PHOTOS_INGEST_KEEP_DAYS=dict(KEEP, photo=0))
         self.assertEqual(self.paths(), ["2024/5/real.jpg"])
         self.assertTrue(os.path.isfile(outside + "/secret.jpg") and os.path.isfile(outside + "/folder/inner.jpg"))
 
@@ -173,7 +176,7 @@ class HostileFileTests(IngestCase):
         os.symlink(outside + "/secret.jpg", self.ingest + "late.jpg")
         for hardlink in (False, True):
             with override_settings(PHOTOS_INGEST_HARDLINK=hardlink), self.assertRaises(OSError):
-                indeximg.place(self.ingest + "late.jpg", self.lib + "copy.jpg")
+                ingest.place(self.ingest + "late.jpg", self.lib + "copy.jpg")
             self.assertFalse(os.path.lexists(self.lib + "copy.jpg"))
 
     def test_postscript_named_jpg_never_reaches_ghostscript(self):
@@ -317,3 +320,99 @@ class BackgroundSaveTests(IngestCase):
         info = Photo.objects.get(id=photo.id).ai_index_info
         self.assertEqual(info["objects"], [5])
         self.assertIn("blur_score", info)
+
+
+class KeepDaysTests(IngestCase):
+    """How long a proven copy stays in Ingest: the server's default per kind, or the library's own."""
+
+    def test_kinds(self):
+        self.assertEqual([ingest.kind_of(n) for n in ("a.JPG", "b.mp4", "c.CR2", "d.heic")],
+                         ["photo", "video", "raw", "photo"])
+
+    def test_a_library_without_its_own_uses_the_servers_and_one_with_its_own_wins(self):
+        with override_settings(PHOTOS_INGEST_KEEP_DAYS={"photo": 90, "video": 30, "raw": 30}):
+            self.assertEqual([ingest.keep_days(self.library, k) for k in ingest.KEEP_KINDS], [90, 30, 30])
+            self.library.keep_photos_days, self.library.keep_raw_days = 0, 400
+            self.assertEqual([ingest.keep_days(self.library, k) for k in ingest.KEEP_KINDS], [0, 30, 400])
+
+    def test_a_librarys_zero_deletes_a_proven_copy_at_the_next_ingest(self):
+        jpeg(self.ingest + "IMG_1.JPG")
+        self.run_ingest()
+        self.run_ingest()
+        self.assertTrue(os.path.isfile(self.ingest + "IMG_1.JPG"))  # the server's 365 days
+        Library.objects.filter(pk=self.library.pk).update(keep_photos_days=0)
+        self.library.refresh_from_db()
+        self.run_ingest()
+        self.assertFalse(os.path.exists(self.ingest + "IMG_1.JPG"))
+        self.assertEqual(self.paths(), ["2024/5/IMG_1.JPG"])
+
+
+class MoveIngestTests(IngestCase):
+    """`manage.py ingest --move`: each file imported leaves Ingest; anything not proven in the library stays."""
+
+    def move(self):
+        return indeximg.photo_ingest_for_library(self.library, self.user, refresh_matviews=False, move=True)
+
+    def test_imported_files_leave_ingest_as_the_same_file(self):
+        jpeg(self.ingest + "trip/IMG_1.JPG")
+        before = os.stat(self.ingest + "trip/IMG_1.JPG")
+        self.assertEqual(len(self.move()), 1)
+        self.assertFalse(os.path.exists(self.ingest + "trip/IMG_1.JPG"))
+        after = os.stat(self.lib + "2024/5/IMG_1.JPG")
+        self.assertEqual((after.st_ino, after.st_mtime_ns, after.st_nlink), (before.st_ino, before.st_mtime_ns, 1))
+
+    def test_a_file_already_in_the_library_stays_in_ingest(self):
+        jpeg(self.ingest + "IMG_1.JPG")
+        self.run_ingest()  # an ordinary ingest copies
+        self.assertEqual(self.move(), [])
+        self.assertTrue(os.path.isfile(self.ingest + "IMG_1.JPG"))  # retention decides, not the move
+
+    def test_a_raw_moves_with_its_photo_and_a_lonely_one_stays(self):
+        jpeg(self.ingest + "IMG_7.JPG")
+        for name in ("IMG_7.CR2", "LONELY.CR2"):
+            with open(self.ingest + name, "wb") as f:
+                f.write(name.encode())
+        with mock.patch.object(ingest, "_extract_date_taken", return_value=datetime.datetime(2024, 5, 6, 7)):
+            self.move()
+        self.assertEqual(sorted(os.listdir(self.ingest)), ["LONELY.CR2"])
+        self.assertTrue(os.path.isfile(self.lib + "2024/5/IMG_7.CR2"))
+
+    def test_a_failed_import_keeps_the_file_in_ingest(self):
+        jpeg(self.ingest + "IMG_2.JPG")
+        with mock.patch.object(Photo, "save", side_effect=RuntimeError("db down")):
+            self.assertEqual(self.move(), [])
+        self.assertTrue(os.path.isfile(self.ingest + "IMG_2.JPG"))
+        self.assertFalse(os.path.exists(self.lib + "2024/5/IMG_2.JPG"))
+
+    def test_across_disks_the_copy_is_checked_before_the_ingest_file_goes(self):
+        jpeg(self.ingest + "IMG_3.JPG")
+        with mock.patch("os.link", side_effect=OSError(18, "Invalid cross-device link")), \
+                mock.patch.object(ingest, "same_content", return_value=False):
+            self.move()
+        self.assertTrue(os.path.isfile(self.ingest + "IMG_3.JPG"))  # not proven: kept
+        with mock.patch("os.link", side_effect=OSError(18, "Invalid cross-device link")):
+            jpeg(self.ingest + "IMG_4.JPG", (1, 2, 3))
+            self.move()
+        self.assertFalse(os.path.exists(self.ingest + "IMG_4.JPG"))
+        self.assertTrue(os.path.isfile(self.lib + "2024/5/IMG_4.JPG"))
+
+    def test_an_ordinary_ingest_still_copies(self):
+        jpeg(self.ingest + "IMG_5.JPG")
+        self.run_ingest()
+        self.assertTrue(os.path.isfile(self.ingest + "IMG_5.JPG"))
+        self.assertEqual(os.stat(self.ingest + "IMG_5.JPG").st_nlink, 1)  # a copy, not a link
+
+    def test_the_command(self):
+        from io import StringIO
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        jpeg(self.ingest + "IMG_6.JPG")
+        out = StringIO()
+        with mock.patch("apps.photos.management.commands.ingest.index_new") as index, \
+                mock.patch("apps.photos.management.commands.ingest.refresh_photo_matviews"):
+            call_command("ingest", "--library", str(self.library.id), "--move", stdout=out)
+        self.assertIn("Phone (id", out.getvalue())
+        self.assertEqual(len(index.call_args[0][0]), 1)
+        self.assertFalse(os.path.exists(self.ingest + "IMG_6.JPG"))
+        with self.assertRaisesMessage(CommandError, "No library with id 999"):
+            call_command("ingest", "--library", "999")

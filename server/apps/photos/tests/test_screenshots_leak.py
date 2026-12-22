@@ -183,15 +183,19 @@ ALLOWED = {
     "apps/photos/browse.py": 2,          # json_each over qs's own (photos-only) rows
     "apps/photos/search.py": 2,          # RawSQL import + one Q(id__in=RawSQL) that only narrows Photo.objects
     "apps/photos/models.py": 7,          # the managers themselves; merging ai_index_info; matview refresh
-    "apps/photos/indeximg.py": 3,        # ingest's name check, RAW pairing, deleting an item's orig/RAW rows: every kind
+    "apps/photos/indeximg.py": 1,        # deleting an item's orig/RAW rows: every kind
+    "apps/photos/ingest.py": 2,          # ingest's name check and RAW pairing: every kind
+    "apps/photos/webupload.py": 1,       # uploading into a library you own or edit, either kind
+    "apps/photos/management/commands/ingest_file.py": 1,  # --user must own or edit the library, either kind
     "apps/photos/tasks.py": 1,           # Ingest runs over every library the user owns or edits, screenshot ones too
     "apps/photos/api.py": 1,          # ...and so may start for a user whose only library holds screenshots
     "apps/photos/screenshots/moves.py": 2,
     "apps/photos/screenshots/ingest.py": 1,  # held_in: an Ingest file already a photo or a screenshot isn't routed again
     "apps/photos/screenshots/api.py": 2,  # the user's libraries of one kind (memberships filtered by library kind)
     "apps/photos/people.py": 2,          # writes only: a library's or a moved screenshot's faces markers dropped
-    "apps/photos/api_libraries.py": 4,   # Photos › Libraries: either kind's libraries, their counts; a new one's owner;
-                                         # the screenshot libraries a photo library may send its screenshots to
+    "apps/photos/api_libraries.py": 5,   # Photos › Libraries: either kind's libraries, their counts; a new one's owner;
+                                         # the screenshot libraries a photo library may send its screenshots to;
+                                         # either kind's owner setting how long its Ingest keeps files
     "nilaya/analytics/middleware.py": 1,   # its own table
     "nilaya/port/core.py": 4,              # the v2 copy: bulk saves of every kind, sequence resets
     "nilaya/port/checks.py": 2,            # the copy's checks: every photo and library, hidden or not

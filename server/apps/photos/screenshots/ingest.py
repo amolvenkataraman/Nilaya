@@ -1,6 +1,6 @@
 """Screenshots arriving: a screenshot library's Ingest, and screenshots that turn up in a photo library's Ingest.
 
-A screenshot is ingested like any photo (photos.indeximg import_file: same dedupe by bytes, same details and one
+A screenshot is ingested like any photo (photos.ingest import_file: same dedupe by bytes, same details and one
 thumbnail) and filed the same way, in `<year>/<month>/` (or the top when the library isn't split by date), only
 dated by its name first: desktop screenshots carry no EXIF and a plain copy loses the mtime.
 
@@ -14,7 +14,8 @@ import os
 from django.db.models import Q
 
 from apps.photos.AI.duplicates import md5_hash
-from apps.photos.indeximg import drop_if_old, import_file, ingest_folder, ingest_lock, same_content
+from apps.photos.indeximg import ingest_folder
+from apps.photos.ingest import drop_if_old, import_file, ingest_lock, keep_days, kind_of, same_content
 from apps.photos.models import Photo
 
 from . import detect
@@ -61,7 +62,8 @@ class Router:
             held = held_in(path, family + [self.target])
             # A photo imported before its library sent screenshots anywhere stays one (the Find job lists it).
             if held is not None:
-                drop_if_old(path, st, f"File {rel} is already in the library (as {held.filepath})")
+                drop_if_old(path, st, f"File {rel} is already in the library (as {held.filepath})",
+                            keep_days(library, kind_of(path)))
             else:
                 self._route(path, st, rel, signal)
             return None

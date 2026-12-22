@@ -7317,6 +7317,103 @@
         "title": "ItemSummary",
         "type": "object"
       },
+      "KeepDays": {
+        "description": "Days a file stays in a library's Ingest once the library holds the same bytes, per kind.",
+        "properties": {
+          "photos": {
+            "anyOf": [
+              {
+                "maximum": 3650,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photos"
+          },
+          "raw": {
+            "anyOf": [
+              {
+                "maximum": 3650,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw"
+          },
+          "videos": {
+            "anyOf": [
+              {
+                "maximum": 3650,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Videos"
+          }
+        },
+        "title": "KeepDays",
+        "type": "object"
+      },
+      "KeepDays-Output": {
+        "description": "Days a file stays in a library's Ingest once the library holds the same bytes, per kind.",
+        "properties": {
+          "photos": {
+            "anyOf": [
+              {
+                "maximum": 3650,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photos"
+          },
+          "raw": {
+            "anyOf": [
+              {
+                "maximum": 3650,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Raw"
+          },
+          "videos": {
+            "anyOf": [
+              {
+                "maximum": 3650,
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Videos"
+          }
+        },
+        "required": [
+          "photos",
+          "videos",
+          "raw"
+        ],
+        "title": "KeepDays",
+        "type": "object"
+      },
       "KeyCreated": {
         "properties": {
           "key": {
@@ -7634,6 +7731,9 @@
             ],
             "title": "Base"
           },
+          "keep_defaults": {
+            "$ref": "#/components/schemas/KeepDays-Output"
+          },
           "libraries": {
             "items": {
               "$ref": "#/components/schemas/ManagedLibraryOut"
@@ -7644,6 +7744,7 @@
         },
         "required": [
           "base",
+          "keep_defaults",
           "libraries"
         ],
         "title": "LibrariesOut",
@@ -7898,6 +7999,9 @@
             "title": "Id",
             "type": "integer"
           },
+          "keep_in_ingest": {
+            "$ref": "#/components/schemas/KeepDays-Output"
+          },
           "kind": {
             "enum": [
               "photos",
@@ -7938,7 +8042,8 @@
           "role",
           "folder",
           "count",
-          "screenshots_to"
+          "screenshots_to",
+          "keep_in_ingest"
         ],
         "title": "ManagedLibraryOut",
         "type": "object"
@@ -14934,6 +15039,62 @@
         "title": "UpcomingBirthday",
         "type": "object"
       },
+      "UploadOut": {
+        "properties": {
+          "message": {
+            "title": "Message",
+            "type": "string"
+          },
+          "photo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Id"
+          },
+          "status": {
+            "enum": [
+              "new",
+              "in",
+              "waiting"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "photo_id",
+          "message"
+        ],
+        "title": "UploadOut",
+        "type": "object"
+      },
+      "UploadRulesOut": {
+        "properties": {
+          "extensions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Extensions",
+            "type": "array"
+          },
+          "max_bytes": {
+            "title": "Max Bytes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_bytes",
+          "extensions"
+        ],
+        "title": "UploadRulesOut",
+        "type": "object"
+      },
       "UsersGroupOut": {
         "properties": {
           "id": {
@@ -20578,7 +20739,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "List Channels",
+        "summary": "Your channels (browser session only)",
         "tags": [
           "notifications"
         ]
@@ -20656,7 +20817,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Delete Channel",
+        "summary": "Delete a channel (browser session only)",
         "tags": [
           "notifications"
         ]
@@ -22254,6 +22415,60 @@
         ]
       }
     },
+    "/api/v3/photos/libraries/{library_id}/keep-in-ingest": {
+      "put": {
+        "operationId": "photos_api_set_keep_in_ingest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "title": "Library Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KeepDays"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ManagedLibraryOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "How long files stay in a library's Ingest once it holds them, per kind; null: the server's default (owner)",
+        "tags": [
+          "photos",
+          "photos"
+        ]
+      }
+    },
     "/api/v3/photos/libraries/{library_id}/only": {
       "post": {
         "operationId": "photos_api_only_library",
@@ -22339,6 +22554,85 @@
           }
         ],
         "summary": "Where a photo library's screenshots go: one of your screenshot libraries, or nowhere (owner)",
+        "tags": [
+          "photos",
+          "photos"
+        ]
+      }
+    },
+    "/api/v3/photos/libraries/{library_id}/upload": {
+      "post": {
+        "operationId": "photos_api_upload_file",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "library_id",
+            "required": true,
+            "schema": {
+              "title": "Library Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "modified",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Modified"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOut"
+                }
+              }
+            },
+            "description": "Accepted"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Upload one photo, video or RAW file (the raw body, at most 1 GB; ?name= its file name, ?modified= its lastModified in ms) into a library you own or edit",
         "tags": [
           "photos",
           "photos"
@@ -24324,6 +24618,40 @@
         ],
         "summary": "Newest first (order=oldest: oldest first); pass next_before and next_before_id back to get the next page",
         "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v3/photos/upload-rules": {
+      "get": {
+        "operationId": "photos_api_upload_rules",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadRulesOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "What an upload may be: its largest size and the file types Photos takes",
+        "tags": [
+          "photos",
           "photos"
         ]
       }
