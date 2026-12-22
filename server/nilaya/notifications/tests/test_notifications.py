@@ -72,6 +72,15 @@ class DeliveryTests(TestCase):
         r = self.client.post("/api/v3/notifications/channels", {"kind": "webhook", "name": "Out",
                              "config": {"url": "https://attacker.example/x"}}, content_type="application/json", **auth)
         self.assertEqual(r.status_code, 403)
+        channel = NotificationChannel.objects.create(user=self.user, kind="webhook", name="Mine",
+                                                     config={"url": "https://example.com/hook"})
+        self.assertEqual(self.client.get("/api/v3/notifications/channels", **auth).status_code, 403)
+        self.assertEqual(self.client.delete(f"/api/v3/notifications/channels/{channel.id}", **auth).status_code, 403)
+        self.assertTrue(NotificationChannel.objects.filter(id=channel.id).exists())
+        self.client.force_login(self.user)
+        self.assertEqual(len(self.client.get("/api/v3/notifications/channels").json()), 1)
+        self.assertEqual(self.client.delete(f"/api/v3/notifications/channels/{channel.id}").status_code, 204)
+        self.client.logout()
         send = lambda url: self.client.post("/api/v3/notifications/send", {"title": "Hi", "url": url},
                                             content_type="application/json", **auth)
         self.assertEqual(send("javascript:alert(1)").status_code, 400)
