@@ -51,7 +51,7 @@ Before 3.0 the switches were `apps.json` in the secrets folder. While that file 
 | API keys | Its scopes can't be given to a key, aren't listed, and an existing key's scope grants nothing (the API isn't there). Editing a key keeps its scope for when the app is back |
 | ICS feeds (`/feeds/…`) | Feeds of an off app 404 and aren't listed; with neither Calendar nor Tasks on, `/feeds/` isn't mounted |
 | Django admin | The app's models are left out of the admin (404) |
-| Other server URLs (`/photo_view/…`) and local file serving (`/private/…`, `/photo_cdn/…` with `[photos] serve_files`) | Not mounted: 404 |
+| Other server URLs (`/photo_view/…`, `/photo_clip/…`) and local file serving (`/private/…`, `/photo_cdn/…` with `[photos] serve_files`) | Not mounted: 404 |
 | Uploads the dev server serves (`/media/…` with `[site] debug`) | The app's (`/media/photos/`) 404: the same paths as the nginx rules below |
 | Files nginx serves directly (`/photo_cdn/`, `/private/…/photo_cache/`, `/media/photos/`) | Add the rules `manage.py app nginx` prints to the `server` block, then `sudo nginx -t && sudo systemctl reload nginx` |
 | Celery beat | The app's entries aren't scheduled; their rows in the beat database are removed at beat start (and written again when the app is back) |

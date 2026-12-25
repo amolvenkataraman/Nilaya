@@ -25,7 +25,7 @@ from django.core.exceptions import SuspiciousFileOperation
 from django.http import Http404, HttpResponse
 from django.utils._os import safe_join
 from django.views.decorators.http import require_safe
-from PIL import ExifTags, Image, ImageOps, UnidentifiedImageError
+from PIL import ExifTags, Image, ImageFile, ImageOps, UnidentifiedImageError
 
 HEIF_EXTENSIONS = (".heic", ".heif", ".hif")
 TIFF_EXTENSIONS = (".tif", ".tiff")
@@ -59,6 +59,23 @@ def open_image(path) -> Image.Image:
         return _open_raw(path)
     Image.init()  # loads Pillow's plugins once: `formats` may only name loaded ones (HEIF is missing without pi-heif)
     return Image.open(path, formats=[f for f in FORMATS if f in Image.OPEN])
+
+
+def load(img: Image.Image) -> bool:
+    """Decode a photo, or as much as there is of a cut-off one (the rest is grey or black). Whether all of it was
+    there."""
+    try:
+        img.load()
+        return True
+    except OSError as exc:
+        if exc.errno:  # the disk's error, not the photo's
+            raise
+    ImageFile.LOAD_TRUNCATED_IMAGES = True
+    try:
+        img.load()
+    finally:
+        ImageFile.LOAD_TRUNCATED_IMAGES = False
+    return False
 
 
 def _ext(path: str) -> str:
@@ -186,6 +203,7 @@ def display_jpeg(path: str, quality: int = 90) -> bytes:
     with (_open_raw(path) if is_raw(path) else
           Image.open(path, formats=["TIFF"] if _ext(path) in TIFF_EXTENSIONS else ["HEIF"])) as im:
         icc = im.info.get("icc_profile") if im.mode in ("RGB", "RGBA") else None  # a CMYK profile doesn't fit RGB
+        load(im)  # what there is of a cut-off photo
         im = flat(ImageOps.exif_transpose(im))
         out = io.BytesIO()
         im.save(out, "JPEG", quality=quality, optimize=True, progressive=True, icc_profile=icc)

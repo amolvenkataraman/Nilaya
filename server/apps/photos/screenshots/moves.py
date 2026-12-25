@@ -1,7 +1,7 @@
 """Moving an item between a photo library and a screenshot library (the review list's "Move to screenshots" and
 the Screenshots page's "Move to photos"), and finding screenshots among photos.
 
-The file moves with it, to where ingest would have put it (`<year>/<month>/`), with a rename on the same disk,
+The file moves with it (and a Live Photo's clip), to where ingest would have put it (`<year>/<month>/`), with a rename on the same disk,
 else a copy that is compared byte for byte before the source goes. The row keeps its id, so its thumbnail and
 everything pointing at it stay; its kind, library and path change, its signed URLs follow (regen_hashes) and its
 thumbnail is made again for the other kind's box. A screenshot leaves every shared album first, stops being any
@@ -53,21 +53,32 @@ def move(photo, target, ingest_copies=ingest_by_size):
         raise CantMove("It's in a library of that kind already")
     if photo.raw_filepath or photo.orig_filepath:
         raise CantMove("It has a RAW or original file next to it")  # RAW/original pairs stay photos
-    src = photo.get_filepath()
-    if not os.path.isfile(src):
-        raise CantMove("Its file is missing")
-    name = os.path.basename(photo.filepath)
     dt = make_naive(photo.date_taken) or datetime.datetime.now()
-    state, where = library_slot(src, target, [target], date_folder(target, dt), name)
-    if state != "new":
-        raise CantMove(f"The other library already has {where}")
-    copies = copies_in(src, ingest_copies(photo.library.path))
-    _move_file(src, target.path + where)
+    went, moves = {}, []
+    for field in ("live_filepath", "filepath"):
+        if not getattr(photo, field):
+            continue
+        src = photo.library.path + getattr(photo, field)
+        if not os.path.isfile(src):
+            raise CantMove("Its file is missing")
+        state, where = library_slot(src, target, [target], date_folder(target, dt), os.path.basename(src))
+        if state != "new":
+            raise CantMove(f"The other library already has {where}")
+        went[field] = where
+        moves.append((src, target.path + where))
+    copies = [c for src, _ in moves for c in copies_in(src, ingest_copies(photo.library.path))]
+    for n, (src, dest) in enumerate(moves):
+        try:
+            _move_file(src, dest)
+        except (CantMove, OSError):
+            for back, there in moves[:n]:  # both files go, or neither
+                _move_file(there, back)
+            raise
     for copy in copies:
         with contextlib.suppress(OSError):
             os.remove(copy)
     with transaction.atomic():
-        Photo.all_kinds.filter(pk=photo.pk).update(library=target, kind=target.photo_kind, filepath=where)
+        Photo.all_kinds.filter(pk=photo.pk).update(library=target, kind=target.photo_kind, **went)
         if target.kind == SCREENSHOTS:
             AlbumPhoto.objects.filter(photo_id=photo.pk).delete()
             Album.objects.filter(cover_photo_id=photo.pk).update(cover_photo=None)

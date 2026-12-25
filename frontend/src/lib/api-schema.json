@@ -2252,6 +2252,17 @@
             "title": "Library Id",
             "type": "integer"
           },
+          "live_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Url"
+          },
           "lon": {
             "anyOf": [
               {
@@ -2344,6 +2355,7 @@
           "thumb_url",
           "url",
           "view_url",
+          "live_url",
           "width",
           "height",
           "aspect",
@@ -8066,6 +8078,13 @@
             "title": "Name",
             "type": "string"
           },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/RefusedOut"
+            },
+            "title": "Refused",
+            "type": "array"
+          },
           "role": {
             "enum": [
               "owner",
@@ -8095,6 +8114,7 @@
           "folder",
           "count",
           "screenshots_to",
+          "refused",
           "keep_in_ingest"
         ],
         "title": "ManagedLibraryOut",
@@ -9020,6 +9040,17 @@
             "title": "Library Id",
             "type": "integer"
           },
+          "live_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Url"
+          },
           "lon": {
             "anyOf": [
               {
@@ -9141,6 +9172,7 @@
           "thumb_url",
           "url",
           "view_url",
+          "live_url",
           "width",
           "height",
           "aspect",
@@ -9376,6 +9408,17 @@
             "title": "Library Id",
             "type": "integer"
           },
+          "live_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Url"
+          },
           "lon": {
             "anyOf": [
               {
@@ -9464,6 +9507,7 @@
           "thumb_url",
           "url",
           "view_url",
+          "live_url",
           "width",
           "height",
           "aspect",
@@ -11660,6 +11704,25 @@
           "codes"
         ],
         "title": "RecoveryCodesOut",
+        "type": "object"
+      },
+      "RefusedOut": {
+        "description": "A file in a library's Ingest that can't be opened (photos/broken.py).",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "why"
+        ],
+        "title": "RefusedOut",
         "type": "object"
       },
       "RelationIn": {
@@ -15142,7 +15205,8 @@
             "enum": [
               "new",
               "in",
-              "waiting"
+              "waiting",
+              "broken"
             ],
             "title": "Status",
             "type": "string"

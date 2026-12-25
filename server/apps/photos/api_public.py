@@ -72,4 +72,7 @@ def public_album(request, album_id: uuid.UUID):
 def public_album_photos(request, album_id: uuid.UUID, before: Optional[datetime.datetime] = None, limit: int = 120,
                         before_id: Optional[uuid.UUID] = None):
     album, _ = _album(request, album_id)
-    return _page(_photos(request, album), before, limit, before_id)
+    page = _page(_photos(request, album), before, limit, before_id)
+    for p in page["items"]:
+        p.live_filepath = p.motion_size = None  # the link shows the photo; its clip, with sound, is for the album's people
+    return page

@@ -21,6 +21,7 @@ class PhotoOut(Schema):
     thumb_url: str
     url: str       # the library file (downloads, "open original")
     view_url: str  # what to show: the same file, or a JPEG of a HEIF photo (photos/imaging.py)
+    live_url: Optional[str] = None  # the clip of a Live Photo or motion photo (photos/live.py)
     width: Optional[int]
     height: Optional[int]
     aspect: float
@@ -54,6 +55,10 @@ class PhotoOut(Schema):
     @staticmethod
     def resolve_view_url(obj):
         return signed.view_url(obj)
+
+    @staticmethod
+    def resolve_live_url(obj):
+        return signed.live_url(obj)
 
     @staticmethod
     def resolve_aspect(obj):

@@ -35,14 +35,19 @@ def ingest_all_photos(user_id=None):
 
     all_new_photos = []
     per_user = {}  # who to tell: the user who started it, else each library's owner -> [(library, count)]
+    refused = {}  # who to tell -> how many files can't be opened: new ones, and all of them when someone asked
     busy = []  # libraries another ingest is working on: left to it
     for library in libraries:
         logger.info(f"Ingesting photos for library {library.name} (ID: {library.id})")
         task_user = user if user_id else library.owner
+        known = {f["name"] for f in library.refused}
         new_photos = photo_ingest_for_library(library, task_user, False)
         if new_photos is None:
             busy.append(library.name)
             continue
+        cant = sum(bool(user_id) or f["name"] not in known for f in library.refused)
+        if cant:
+            refused[task_user] = refused.get(task_user, 0) + cant
         if library.kind != SCREENSHOTS:  # screenshots get no AI indexing
             all_new_photos.extend(new_photos)
         if new_photos:
@@ -57,15 +62,27 @@ def ingest_all_photos(user_id=None):
         photos = sum(n for library, n in parts if library.kind != SCREENSHOTS)
         shots = sum(n for library, n in parts if library.kind == SCREENSHOTS)
         counts = [f"{n} new {what}{'s' if n != 1 else ''}" for n, what in ((photos, "photo"), (shots, "screenshot")) if n]
-        notify(who, f"Ingest finished: {' and '.join(counts)}", ", ".join(f"{n} in {library.name}" for library, n in parts),
+        notify(who, f"Ingest finished: {' and '.join(counts)}",
+               ", ".join(f"{n} in {library.name}" for library, n in parts) + _cant_open(refused.pop(who, 0), ". "),
                source="Photos", url="/photos" if photos else "/photos/screenshots")
     if user_id and not per_user:
-        notify(user, "Ingest finished: nothing new", "No new files were found in your Ingest folders."
+        cant = refused.pop(user, 0)
+        nothing = "No photos came in." if cant else "No new files were found in your Ingest folders."
+        notify(user, "Ingest finished: nothing new", nothing
                + (f" {', '.join(busy)} {'was' if len(busy) == 1 else 'were'} already being ingested; that run adds"
-                  " what's new there." if busy else ""),
-               source="Photos", url="/photos", priority=0)
+                  " what's new there." if busy else "") + _cant_open(cant, " "),
+               source="Photos", url="/photos/libraries" if cant else "/photos", priority=0)
+    for who, n in refused.items():
+        notify(who, "Some files can't be opened", _cant_open(n), source="Photos", url="/photos/libraries")
 
     logger.info("Photo ingestion and location cache refresh complete.")
+
+
+def _cant_open(n, before=""):
+    """What an ingest's notification says about files that stayed in Ingest (photos/broken.py); "" for none."""
+    if not n:
+        return ""
+    return f"{before}{n} file{'s' if n != 1 else ''} can't be opened and stayed in Ingest: Photos › Libraries says why."
 
 
 def index_new(photos):

@@ -59,6 +59,16 @@ def file_url(photo):
     return signed_url("photo_cdn", photo.get_path())
 
 
+def live_url(photo):
+    """The clip of a Live Photo (a file next to it), or of a motion photo (cut out of its file as it is sent:
+    photos/live.py clip), or None."""
+    if photo.live_filepath:
+        return signed_url("photo_cdn", photo.get_path(photo.live_filepath))
+    if photo.motion_size:
+        return signed_url("photo_clip", photo.get_path(), f"start={photo.motion_start}&size={photo.motion_size}")
+    return None
+
+
 def view_url(photo):
     """What a browser shows: the library file, or for HEIF (which only Safari decodes), TIFF and RAW a JPEG of it made
     when asked for (photos/imaging.py as_jpeg)."""

@@ -66,6 +66,11 @@ JOBS = (
     Job("photo-ingest", "Ingest new files",
         "Look for new files in every library's folders and add them, as each owner's Ingest button does.",
         "Photos", ingest),
+    Job("photo-live", "Join Live Photos with their clips",
+        "Find iPhones' Live Photos that are in a library as a photo and a separate short video, and make each pair one "
+        "photo that plays; motion photos (Google, Samsung) are marked too. Reads every photo, so it takes a while on a "
+        "big library. Files are never changed or deleted.",
+        "Photos", command("join_live_photos", dry_run=True), (Option("dry_run", "Report only (change nothing)", True),)),
     Job("photo-orientation", "Fix photo orientation",
         "Correct the stored size of rotated photos and remake video thumbnails. Files are never changed.",
         "Photos", command("fix_orientation", dry_run=True), (Option("dry_run", "Report only (change nothing)", True),)),

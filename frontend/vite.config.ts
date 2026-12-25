@@ -187,6 +187,7 @@ export default defineConfig({
       '/private': toDjango,
       '/photo_cdn': toDjango,
       '/photo_view': toDjango, // HEIF as JPEG
+      '/photo_clip': toDjango, // a motion photo's clip
     },
   },
   test: {

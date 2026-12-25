@@ -4545,6 +4545,8 @@ export interface components {
             lat: number | null;
             /** Library Id */
             library_id: number;
+            /** Live Url */
+            live_url: string | null;
             /** Lon */
             lon: number | null;
             /** Megapixels */
@@ -6604,6 +6606,8 @@ export interface components {
             kind: "photos" | "screenshots";
             /** Name */
             name: string;
+            /** Refused */
+            refused: components["schemas"]["RefusedOut"][];
             /**
              * Role
              * @enum {string}
@@ -6919,6 +6923,8 @@ export interface components {
             library: string;
             /** Library Id */
             library_id: number;
+            /** Live Url */
+            live_url: string | null;
             /** Lon */
             lon: number | null;
             /** Megapixels */
@@ -7010,6 +7016,8 @@ export interface components {
             lat: number | null;
             /** Library Id */
             library_id: number;
+            /** Live Url */
+            live_url: string | null;
             /** Lon */
             lon: number | null;
             /** Megapixels */
@@ -7803,6 +7811,16 @@ export interface components {
         RecoveryCodesOut: {
             /** Codes */
             codes: string[];
+        };
+        /**
+         * RefusedOut
+         * @description A file in a library's Ingest that can't be opened (photos/broken.py).
+         */
+        RefusedOut: {
+            /** Name */
+            name: string;
+            /** Why */
+            why: string;
         };
         /** RelationIn */
         RelationIn: {
@@ -9039,7 +9057,7 @@ export interface components {
              * Status
              * @enum {string}
              */
-            status: "new" | "in" | "waiting";
+            status: "new" | "in" | "waiting" | "broken";
         };
         /** UploadRulesOut */
         UploadRulesOut: {

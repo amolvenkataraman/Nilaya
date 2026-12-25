@@ -36,6 +36,7 @@ export function ViewerActions({ photo, onLeave }: { photo: Photo; onLeave: () =>
   const [del, setDel] = useState(false)
   const [delOrig, setDelOrig] = useState(false)
   const href = safeHref(photo.url)
+  const live = safeHref(photo.live_url)
   const freed = photo.size_total_kb && photo.size_kb && photo.size_total_kb > photo.size_kb ? photo.size_total_kb - photo.size_kb : 0
   const refresh = () => qc.invalidateQueries({ queryKey: ['photos'] })
 
@@ -124,6 +125,17 @@ export function ViewerActions({ photo, onLeave }: { photo: Photo; onLeave: () =>
                 }}
               >
                 Download
+              </MenuItem>
+            )}
+            {live && (
+              <MenuItem
+                icon="live"
+                onClick={() => {
+                  close()
+                  downloadFiles([live])
+                }}
+              >
+                Download Live clip
               </MenuItem>
             )}
             <MenuItem

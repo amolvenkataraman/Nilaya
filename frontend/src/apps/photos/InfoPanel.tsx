@@ -10,6 +10,7 @@ import { useCanEdit } from './actions'
 import { Caption } from './Caption'
 import { FaceList } from './FaceList'
 import { type PhotoDetails, photoDetailsQuery } from './queries'
+import { keptWith } from './tileLabel'
 
 const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? null : Number(v))
 function shutter(v: string | null): string | null {
@@ -130,11 +131,14 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
               .join(' · ')}
           </div>
           {d.size_total_kb && d.size_kb && d.size_total_kb > d.size_kb && (
-            <div className="text-xs text-muted">{fmtBytes(d.size_total_kb)} with originals</div>
+            <div className="text-xs text-muted">
+              {fmtBytes(d.size_total_kb)} with {keptWith(d)}
+            </div>
           )}
           <div className={badges}>
             {d.library && <span className={chipClass()}>{d.library}</span>}
             {d.mimetype && <span className={chipClass()}>{d.mimetype.replace(/^\w+\/(x-(\w+-)?)?/, '').toUpperCase()}</span>}
+            {d.live_url && <span className={chipClass({ tone: 'accent' })}>Live</span>}
             {d.has_raw && <span className={chipClass({ tone: 'accent' })}>RAW</span>}
             {d.has_orig && <span className={chipClass({ tone: 'accent' })}>Original</span>}
           </div>

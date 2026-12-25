@@ -24,7 +24,7 @@ import {
   userDayKey,
   useSize,
 } from '@nilaya/sdk'
-import { ErrorBox, useIsPhone } from '@nilaya/sdk/ui'
+import { ErrorBox, Icon, useIsPhone } from '@nilaya/sdk/ui'
 import { setFavourite } from './favourites'
 import { type Box, justify } from './justify'
 import { JustifiedDays, useStableSections } from './JustifiedDays'
@@ -68,7 +68,7 @@ export const Thumb = memo(function Thumb({
   const qc = useQueryClient()
   const press = useLongPress(() => selection.toggle(photo, order()))
   const when = photo.date_taken ? new Date(photo.date_taken) : null
-  const aria = `${photo.video ? 'Video' : 'Photo'}${when ? ` from ${fmtDate(when, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}${photo.city ? `, ${placeText(photo.city)}` : ''}${photo.caption ? `: ${photo.caption}` : ''}${photo.favourite ? ' (favourite)' : ''}`
+  const aria = `${photo.video ? 'Video' : photo.live_url ? 'Live Photo' : 'Photo'}${when ? ` from ${fmtDate(when, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}${photo.city ? `, ${placeText(photo.city)}` : ''}${photo.caption ? `: ${photo.caption}` : ''}${photo.favourite ? ' (favourite)' : ''}`
   const text = labelText(photo, label)
   return (
     <PhotoTile
@@ -92,10 +92,15 @@ export const Thumb = memo(function Thumb({
     >
       <TileCheck picked={picked} mode={mode} onPick={(e) => selection.toggle(photo, order(), e.shiftKey)} />
       <TileHeart on={photo.favourite} mode={mode} onToggle={() => setFavourite(qc, [photo], !photo.favourite)} />
-      {(photo.has_raw || photo.has_orig) && (
+      {(photo.has_raw || photo.has_orig || photo.live_url) && (
         <span className="absolute top-1.5 right-1.5 z-1 flex gap-0.5 [&>span]:rounded-[3px] [&>span]:bg-[rgba(0,0,0,0.6)] [&>span]:px-1 [&>span]:text-white [&>span]:[font:700_0.5625rem/1.5_var(--app-font)] [&>span]:tracking-[0.04em]">
           {photo.has_raw && <span>RAW</span>}
           {photo.has_orig && <span>ORIG</span>}
+          {photo.live_url && (
+            <span className="grid place-items-center">
+              <Icon name="live" size={12} />
+            </span>
+          )}
         </span>
       )}
       {text && width > 88 && <span className={cn(tileText, 'max-w-[calc(100%-4.5rem)]')}>{text}</span>}

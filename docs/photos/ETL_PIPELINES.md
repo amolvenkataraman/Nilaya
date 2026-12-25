@@ -119,6 +119,34 @@ turns up later (same name, taken within two seconds), the same row takes that fi
 next to it, so albums, place and everything else stay. A RAW with no preview of at least 600 px stays in Ingest: it may
 be the only copy of that picture.
 
+### Files that can't be opened (`broken.py`)
+
+Each new file is looked at before it is placed. One that is empty, isn't a photo or video whatever its name says, or is
+cut off with less than a quarter of the picture there stays in Ingest, and is never deleted. Its reason, in plain
+words, goes in `Library.refused`, which every ingest of the folder writes anew (so a file whose copy finishes comes in
+next time): Photos › Libraries lists them for the library's owners and editors, the ingest notification counts the new
+ones, and an upload answers with it at once. A cut-off photo that shows more than that comes in, with a thumbnail of
+what is there. An error of the disk isn't the file's fault and isn't listed.
+
+### Live Photos and motion photos (`live.py`)
+
+An iPhone's Live Photo is a still and a clip of about three seconds, with the same identifier in both (Apple's
+MakerNotes in the still, the QuickTime key `com.apple.quicktime.content.identifier` in the `.MOV`). They are one
+photo: the clip is its `live_filepath`, counted in `size_total_kb`, and never an item of its own.
+
+- **The photo first**: the clip goes next to it when it arrives, however much later. **The clip first**: it comes in as
+  a video, and becomes the photo's clip when the photo arrives (its file stays where it is; its places in albums go to
+  the photo, which is hidden if the clip was).
+- An edited photo and its clip (`IMG_E7001`) can carry the original's identifier, so edited files only pair with edited
+  ones. A clip whose photo has another clip already is an ordinary video.
+- A **motion photo** (Google, Samsung) is one file with an MP4 at its end. Its place comes from the XMP
+  (`MotionPhoto`'s directory, or the older `MicroVideoOffset`), Samsung's trailer, or HEIF's `mpvd` box, and counts
+  only if an MP4 really starts there. Nothing is cut out to disk: `/photo_clip/` sends those bytes of the photo.
+- Deleting, hiding and moving a photo between libraries take its clip along. Albums shared by a link show the photo
+  without its clip.
+
+`manage.py join_live_photos` (Settings › Maintenance) joins the pairs of libraries from before this.
+
 ### Screenshots (`screenshots/`)
 
 - A **screenshot library**'s Ingest is ingested the same way, but each file is dated by its name first: desktop
@@ -136,7 +164,7 @@ second ingest of a busy library skips it, leaving its new files to the one runni
 
 ### Deleting photos
 
-`delete_photos` (`indeximg.py`) removes the thumbnail, the library file, its original and RAW (and their rows, if
+`delete_photos` (`indeximg.py`) removes the thumbnail, the library file, its original, RAW and Live Photo clip (and their rows, if
 they have their own), and copies with the same bytes still in the library's Ingest folder, or the next ingest would
 bring them back; then the row.
 
@@ -270,14 +298,16 @@ models take ~200 MB for objects and ~1 GB for faces.
 
 ## 4. Maintenance
 
-Settings › Maintenance runs Photos' jobs (`maintenance.py`): name photo places, read captions from
-files (each photo once, so it can be stopped and run again), refresh photo caches, ingest new files, fix photo orientation, find duplicate files (MD5 for photos without one), find screenshots in photo
+Settings › Maintenance runs Photos' jobs (`maintenance.py`): name photo places, read captions from files (each photo
+once, so it can be stopped and run again), refresh photo caches, ingest new files, join Live Photos with their clips,
+fix photo orientation, find duplicate files (MD5 for photos without one), find screenshots in photo
 libraries, score blur. The management commands, from `server/`:
 
 | Command | What |
 |---|---|
 | `index_photos` | the AI steps over the whole library |
 | `fetch_object_model [--faces] [--check]` | the model files |
+| `join_live_photos [--dry-run]` | iPhones' photos and clips listed apart become one photo, and motion photos are marked; files never change |
 | `fix_orientation [--dry-run]` | the stored size of rotated photos, and video thumbnails made again; files never change |
 | `screenshot_thumbnails` | every screenshot's thumbnail made again (monitors, device, size) |
 
@@ -286,6 +316,7 @@ libraries, score blur. The management commands, from `server/`:
 | Where | What happens |
 |---|---|
 | A file that can't be ingested | Logged with its traceback; the next file is ingested |
+| A file that can't be opened, or shows less than a quarter of its picture | Stays in Ingest, listed with the reason (below) |
 | Date | Falls back: EXIF → exiftool → file name → modification time |
 | Details, thumbnail or hashes | Each step on its own: a failure is logged and the photo kept without it |
 | exiftool missing, or a file it can't read | Logged; the video keeps what Pillow and OpenCV found |
@@ -313,6 +344,7 @@ where to choose it: the library is never guessed.
   the library: imported, the library file is the same file (a hard link) and the Ingest copy goes; one the library
   holds already goes at once. One that can't be imported yet (a RAW with no photo and no preview inside, a library still being
   ingested) stays in `Ingest/Uploads/`, and the next ingest picks it up.
-- The answer is `new` (with the photo's id), `in` (held already, or routed to the screenshot library) or `waiting`
-  (202). New photos get `index_files` (and AI indexing when it's on) and a view refresh, as after any ingest.
+- The answer is `new` (with the photo's id), `in` (held already, a Live Photo's clip gone with its photo, or routed to the screenshot library), `waiting`
+  (202), or `broken` (202: it can't be opened and stays in Ingest, with the reason). New photos get `index_files` (and
+  AI indexing when it's on) and a view refresh, as after any ingest.
 

@@ -1,4 +1,4 @@
-// Permanently delete photos (files, originals and RAW): typing DELETE confirms, since it can't be undone.
+// Permanently delete photos (files, originals, RAW and Live Photo clips): typing DELETE confirms, since it can't be undone.
 import { useState } from 'react'
 import { post, toast } from '@nilaya/sdk'
 import { Button, Dialog, Field, Input } from '@nilaya/sdk/ui'
@@ -41,8 +41,8 @@ export function DeleteDialog({ ids, onClose, onDone }: { ids: string[]; onClose:
       }
     >
       <p className="text-sm">
-        This removes the files from disk, including originals and RAW files. It can't be undone. To keep them out of sight instead, use{' '}
-        <strong>Hide</strong>.
+        This removes the files from disk, including originals, RAW files and Live Photo clips. It can't be undone. To keep them out of sight
+        instead, use <strong>Hide</strong>.
       </p>
       <Field
         label={

@@ -244,7 +244,9 @@ def have(request, payload: Md5In):
     mine = LibraryMember.objects.filter(user=request.user)
     if payload.owned:
         mine = mine.filter(library__owner=request.user)
-    return dict(Photo.objects.filter(library_id__in=mine.values("library_id"), md5_hash__in=wanted).values_list("md5_hash", "id"))
+    held = Photo.objects.filter(Q(md5_hash__in=wanted) | Q(live_md5__in=wanted), library_id__in=mine.values("library_id"))
+    # A Live Photo's clip is held as its photo.
+    return {md5: pk for pk, *both in held.values_list("id", "md5_hash", "live_md5") for md5 in both if md5 in wanted}
 
 
 class SidebarOut(Schema):

@@ -49,6 +49,7 @@ So every photo page, count, map and album leaves screenshots out without having 
 | `kind` | text choice | `photos` or `screenshots` |
 | `screenshots_to` | FK → Library, null | SET_NULL; a photo library's screenshot library: screenshots arriving in its Ingest go there, and photos that may be screenshots are listed for review |
 | `faces` | bool | default true: faces are looked for in it; switching it off deletes its faces |
+| `refused` | JSON | `[{name, why}]`: files in its Ingest that can't be opened, as the last ingest found them (`broken.py`) |
 
 ## `LibraryMember`
 
@@ -69,6 +70,9 @@ A photo or video file in a library. Its methods for reading the file and making 
 | `library` | FK → Library | PROTECT: a library can't be deleted while it holds photos |
 | `filepath` | char(512) | relative to the library's `path` |
 | `orig_filepath`, `raw_filepath` | char(512), null | an original and a RAW kept next to it |
+| `live_filepath`, `live_md5` | char(512), char(32), null | a Live Photo's clip kept next to it, and that file's MD5 |
+| `motion_start`, `motion_size` | int, null | a motion photo's clip inside its own file: where its bytes start and how many |
+| `content_id` | char(64), null | what iPhones write in both files of a Live Photo, so they find each other (`live.py`) |
 | `photo_hash`, `thumbnail_hash` | char(32), null | the file's and the thumbnail's URL signatures as written (`signed.stored_signature`), for clients that build URLs from them; the API signs URLs itself |
 | `md5_hash` | char(32), null | MD5 of the file's bytes: exact duplicates |
 | `file_not_available` | bool | a stale flag kept from v2; the views count these photos |
@@ -103,7 +107,7 @@ A photo or video file in a library. Its methods for reading the file and making 
 | `duration_s`, `framerate`, `bitrate` | int, null | a video's |
 | `mimetype` | char(32) | |
 | `size_kb` | int | the file the app shows |
-| `size_total_kb` | int | with its original and RAW |
+| `size_total_kb` | int | with its original, RAW and Live Photo clip |
 | `camera_make`, `camera_model` | char(32) | |
 | `exif` | JSON | every plain EXIF tag by name, as text; the camera details the API shows (exposure, f-number, ISO, shutter speed, aperture, flash, focal length) are read from it (`EXIF_FIELDS`) |
 | `ai_index_info` | JSON | `objects` (stored object ids), `objects_model`, `blur_score`, `faces` (the face model id: looked at) |
@@ -125,6 +129,7 @@ A photo or video file in a library. Its methods for reading the file and making 
 | `photo_lat_lng_idx` (`latitude`, `longitude`) | photos near a place (a bounding box) |
 | `photo_orig_idx` (`library`, `orig_filepath`), `photo_raw_idx` (`library`, `raw_filepath`), only where set | whose original or RAW a file is (Superlatives and stats) |
 | `photo_captioned_idx` (`library`, only rows with a caption) | search in captions |
+| `photo_content_id_idx` (content_id, where not null) | the other file of a Live Photo |
 | `idx_objects_gin` GIN on `ai_index_info` | object search (`ai_index_info @> '{"objects": [92]}'`); Postgres only, SQLite searches with `json_each` |
 
 `Photo.save` copies the library's kind into a new row and cuts text read from files to fit its column. Background
@@ -208,6 +213,7 @@ changes. Settings › Maintenance › Refresh photo caches does it by hand.
 | What | Where | URL |
 |---|---|---|
 | Library files | `<library path><filepath>`, under `[paths] photos` | `/photo_cdn/<signature>/<path>` (`url`) |
+| a motion photo's clip | in the photo's file, never cut out to disk | `/photo_clip/<signature>/<path>?start=&size=` (`live_url`) |
 | HEIF shown in a browser | made when asked for, never stored | `/photo_view/<signature>/<path>` (`view_url`) |
 | Thumbnails | `<[paths] private>/photo_cache/thumbnail/<id>.webp`: at most 500 × 200 (screenshots larger), a video's from its first frame | `/private/<signature>/photo_cache/thumbnail/<id>.webp`, plus `?v=<thumb_version>` once remade (`thumb_url`) |
 

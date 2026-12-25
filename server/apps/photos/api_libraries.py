@@ -24,6 +24,7 @@ from ninja import Field, Router, Schema
 from ninja.errors import HttpError
 from ninja.security import django_auth
 
+from . import broken
 from . import cache as photo_cache
 from . import hidden as hidden_mode
 from .api_common import LibraryOut
@@ -210,6 +211,12 @@ class KeepDays(Schema):
     raw: Optional[int] = Field(None, ge=0, le=3650)
 
 
+class RefusedOut(Schema):
+    """A file in a library's Ingest that can't be opened (photos/broken.py)."""
+    name: str  # in the Ingest folder
+    why: str   # in plain words
+
+
 class ManagedLibraryOut(Schema):
     id: int
     name: str
@@ -218,6 +225,7 @@ class ManagedLibraryOut(Schema):
     folder: str                    # relative to the libraries' folder
     count: int                     # photos or screenshots, hidden ones too
     screenshots_to: Optional[int]  # a photo library's: the screenshot library its screenshots go to
+    refused: list[RefusedOut]      # files waiting in its Ingest that can't be opened: for its owners and editors only
     keep_in_ingest: KeepDays       # its own days per kind; None: the server's default (LibrariesOut.keep_defaults)
 
 
@@ -236,6 +244,7 @@ def _managed(subs):
                   .annotate(n=Count("id")).order_by())
     return [{"id": s.library_id, "name": s.library.name, "kind": s.library.kind, "role": s.role,
              "folder": _relative(s.library.path), "count": counts.get(s.library_id, 0),
+             "refused": broken.waiting(s.library, ingest_folder(s.library.path)) if s.can_edit else [],
              "screenshots_to": s.library.screenshots_to_id, "keep_in_ingest": _keep(s.library)} for s in subs]
 
 
@@ -330,7 +339,8 @@ class UploadRulesOut(Schema):
 
 
 class UploadOut(Schema):
-    status: Literal["new", "in", "waiting"]  # imported; held already (or sent to screenshots); waits in Ingest
+    # imported; held already (or sent to screenshots); waits in Ingest; stays in Ingest, as it can't be opened
+    status: Literal["new", "in", "waiting", "broken"]
     photo_id: Optional[str] = None
     message: str
 
@@ -363,5 +373,5 @@ def upload_file(request, library_id: int, name: str, modified: Optional[int] = N
         transaction.on_commit(photo_cache.schedule_matview_refresh)
         if library.kind != SCREENSHOTS:
             transaction.on_commit(lambda: index_new([photo]))
-    return (202 if status == "waiting" else 200), {"status": status, "photo_id": str(photo.id) if photo else None,
+    return (202 if status in ("waiting", "broken") else 200), {"status": status, "photo_id": str(photo.id) if photo else None,
                                                      "message": message}

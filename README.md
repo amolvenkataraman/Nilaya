@@ -34,7 +34,7 @@ It's built for **a family or a small group**, a few people to a few dozen, on ha
 | **Tasks** | Nested projects as list, board, table, calendar or timeline (Gantt); plain-language quick add (`Pay rent tomorrow 5pm *bills !3 every month`); repeats, reminders, sharing | Todoist, Microsoft To Do |
 | **Habits** | Yes/no or measurable habits, daily to monthly goals, streaks, a Loop-style score and a year heat map | Loop Habit Tracker |
 | **Contacts** | A personal CRM: imports, duplicate merging, interactions, keep-in-touch and birthday reminders | Monica, Clay |
-| **Photos** | A timeline of photos and videos with their RAW files and originals, camera libraries and shared albums, favourites and captions, smart search (`dog toronto 2019`), object tags, faces, map, stats, storage, screenshot review and hidden photos; HEIC, TIFF and RAW open in any browser | Google Photos, Immich |
+| **Photos** | A timeline of photos and videos with their RAW files, originals and Live Photo clips, camera libraries and shared albums, favourites and captions, smart search (`dog toronto 2019`), object tags, faces, map, stats, storage, screenshot review and hidden photos; HEIC, TIFF and RAW open in any browser | Google Photos, Immich |
 | **Places** | Saved places, the photos taken near each, places suggested from photo GPS, GeoJSON, Takeout and KML import and export | Google My Maps |
 
 <sub>Product names are trademarks of their owners. Nilaya isn't affiliated with or endorsed by any of them.</sub>

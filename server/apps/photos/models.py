@@ -69,6 +69,9 @@ class Library(models.Model):
     keep_photos_days = models.PositiveSmallIntegerField(null=True, blank=True)
     keep_videos_days = models.PositiveSmallIntegerField(null=True, blank=True)
     keep_raw_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Files in its Ingest that can't be opened, as the last ingest found them: [{"name": in Ingest, "why": plain
+    # words}] (photos/broken.py). They stay there.
+    refused = models.JSONField(default=list, blank=True)
 
     class Meta:
         verbose_name_plural = "libraries"
@@ -112,6 +115,14 @@ class Photo(PhotoFile, models.Model):
     filepath = models.CharField(max_length=512)
     raw_filepath = models.CharField(max_length=512, null=True, blank=True)
     orig_filepath = models.CharField(max_length=512, null=True, blank=True)
+    # A Live Photo's clip, kept next to it as a RAW is (photos/live.py), and the clip's MD5 (md5_hash is the photo's).
+    live_filepath = models.CharField(max_length=512, null=True, blank=True)
+    live_md5 = models.CharField(max_length=32, null=True, blank=True)
+    # A motion photo's clip is inside its own file: where its bytes start there, and how many they are.
+    motion_start = models.PositiveIntegerField(null=True, blank=True)
+    motion_size = models.PositiveIntegerField(null=True, blank=True)
+    # What iPhones write in both files of a Live Photo, so they find each other whichever arrives first.
+    content_id = models.CharField(max_length=64, null=True, blank=True)
     thumbnail_hash = models.CharField(max_length=32, null=True, blank=True)
     photo_hash = models.CharField(max_length=32, null=True, blank=True)
 
@@ -143,7 +154,7 @@ class Photo(PhotoFile, models.Model):
     megapixels = models.FloatField(null=True, blank=True)
     bitrate = models.IntegerField(null=True, blank=True)
     size_kb = models.IntegerField(null=True, blank=True)  # the file the app shows
-    size_total_kb = models.IntegerField(null=True, blank=True)  # with its original and RAW
+    size_total_kb = models.IntegerField(null=True, blank=True)  # with its original, RAW and Live Photo clip
 
     camera_make = models.CharField(max_length=32, null=True, blank=True)
     camera_model = models.CharField(max_length=32, null=True, blank=True)
@@ -191,6 +202,8 @@ class Photo(PhotoFile, models.Model):
             models.Index(fields=['library', 'raw_filepath'], name='photo_raw_idx', condition=models.Q(raw_filepath__isnull=False)),
             # Searching captions reads only the photos that have one
             models.Index(fields=['library'], condition=models.Q(caption__gt=''), name='photo_captioned_idx'),
+            # The other file of a Live Photo, looked up as each one arrives
+            models.Index(fields=['content_id'], name='photo_content_id_idx', condition=models.Q(content_id__isnull=False)),
         ]
 
     def __str__(self):
@@ -243,8 +256,9 @@ class Photo(PhotoFile, models.Model):
                 pass
         return False
 
-    def get_path(self):
-        return str(self.library.path.replace(settings.PHOTOS_ROOT, "") + self.filepath)
+    def get_path(self, filepath=None):
+        """Its file (or `filepath`, one kept next to it) under PHOTOS_ROOT, as signed URLs name it."""
+        return str(self.library.path.replace(settings.PHOTOS_ROOT, "") + (filepath or self.filepath))
 
     def get_filepath(self):
         return str(self.library.path + self.filepath)

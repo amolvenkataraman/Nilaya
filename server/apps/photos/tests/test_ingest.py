@@ -263,9 +263,7 @@ class HostileFileTests(IngestCase):
                                  content_type="application/json")
         self.assertEqual(r.status_code, 400)
         self.assertFalse(gs.mock_calls)
-        # Named .jpg, the EPS is kept like any photo whose picture can't be read; the real one is imported.
-        self.assertEqual(len(self.paths()), 2)
-        self.assertIn("2024/5/fine.jpg", self.paths())
+        self.assertEqual(self.paths(), ["2024/5/fine.jpg"])  # the EPS stays in Ingest (photos/broken.py)
 
     def test_big_phone_shots_open(self):
         # A PNG header claiming 16320 x 12240 (a 200 MP phone): over Pillow's default limit, within Nilaya's.

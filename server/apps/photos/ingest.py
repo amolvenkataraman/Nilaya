@@ -9,7 +9,9 @@ A file counts as imported only when the library holds the same bytes under its n
 hash); another file with that name (a second camera's IMG_1234.JPG) is imported under a numbered one. Photos and
 videos go in the folder of their date; a RAW file goes next to the photo it belongs to. One that matches none becomes a
 photo itself, shown by the preview inside it (photos/imaging.py), until its photo turns up and takes its place
-(`_lone_raw_of`); one with no preview stays where it was. A library that sends its screenshots elsewhere routes them (photos/screenshots/ingest.py).
+(`_lone_raw_of`); one with no preview stays where it was. A Live Photo's clip goes next to its photo (photos/live.py). A
+library that sends its screenshots elsewhere routes them (photos/screenshots/ingest.py). A file that can't be opened
+stays where it was (photos/broken.py).
 
 How the source is treated is the run's (`Run`, set for one run with `running()`):
 - `move`: each file imported leaves its source once the library file is proven to hold the same bytes (on one disk the
@@ -22,6 +24,7 @@ import contextlib
 import contextvars
 import dataclasses
 import datetime
+import functools
 import hashlib
 import itertools
 import logging
@@ -35,7 +38,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from nilaya.utils import cache_lock
-from apps.photos import captions, imaging
+from apps.photos import broken, captions, imaging
 from apps.photos.models import SCREENSHOTS, Library, Photo
 from apps.photos.photofile import (PHOTO_EXTENSIONS, RAW_EXTENSIONS, VIDEO_EXTENSIONS, _extension, _extract_date_taken,
                                    make_naive)
@@ -58,6 +61,8 @@ class Run:
     # During a move: the (source, library file) pairs place() made for the file being imported, let go of (let_go)
     # once that file's import went through.
     placed: list = dataclasses.field(default_factory=list)
+    # (path, why in plain words) of each file that can't be opened (photos/broken.py): left where it was.
+    refused: list = dataclasses.field(default_factory=list)
 
 
 _run = contextvars.ContextVar("photos_ingest_run", default=None)
@@ -268,7 +273,8 @@ def drop_if_old(path, st, why, days):
 def import_file(library, user, family, path, st, dt=None):
     """Put the file `path` in `library`, in the folder of its date (date_folder): `dt` (naive local wall time), else
     what the file says. A new Photo with its details and thumbnail, or None when the library holds it already (then
-    the source is treated as the run says: drop_if_old) or can't be compared."""
+    the source is treated as the run says: drop_if_old) or can't be compared. Raises broken.Broken for a file that
+    can't be opened."""
     dt = dt or _extract_date_taken(path)
     name = os.path.basename(path)
     state, where = library_slot(path, library, family, date_folder(library, dt), name)
@@ -278,6 +284,12 @@ def import_file(library, user, family, path, st, dt=None):
     if state == "unknown":
         print(f"  -> File {name}: {where} has its name but can't be read to compare. Retaining it.")
         return None
+
+    from apps.photos import live
+    stills = live.stills_of(library, path)
+    if stills and import_clip(library, family, path, st, stills):
+        return None
+    broken.refuse(path)
 
     dest = library.path + where
     print(f"  -> Ingesting new file: {name} -> {dest}")
@@ -297,12 +309,53 @@ def import_file(library, user, family, path, st, dt=None):
         os.remove(dest)  # a library file without its photo would pass for imported at the next ingest
         raise
     # Each step on its own: a photo whose details or thumbnail can't be read is still kept and shown.
-    for step in (p.update_all_metadata, p.gen_thumbnail, p.regen_hashes):
+    for step in (p.update_all_metadata, p.gen_thumbnail, p.regen_hashes, functools.partial(live.settle, p)):
         try:
             step()
         except Exception:
-            logger.exception("%s failed for %s; the photo is kept without it", step.__name__, dest)
+            logger.exception("%s failed for %s; the photo is kept without it",
+                             getattr(step, "__name__", "Pairing with its clip"), dest)
     return p
+
+
+def import_clip(library, family, path, st, stills):
+    """A Live Photo's clip whose photo is in the library (`stills`): put next to it. True when that's done, or was
+    before; False when every one of them has another clip already, and this is a video like any other."""
+    from apps.photos.AI.duplicates import md5_hash
+    name, free = os.path.basename(path), None
+    for still in stills:
+        if still.live_filepath:
+            where = library.path + still.live_filepath
+            try:
+                state = "in library" if same_content(path, where) else "another"
+            except OSError:
+                state = "unknown"
+        else:
+            folder = os.path.dirname(still.filepath)
+            state, where = library_slot(path, library, family, f"{folder}/" if folder else "", name)
+        if state == "in library":
+            drop_if_old(path, st, f"Clip {name} is already in the library (as {where})", keep_days(library, "video"))
+            return True
+        if state == "unknown":
+            print(f"  -> Clip {name}: {where} has its name but can't be read to compare. Retaining it.")
+            return True
+        if state == "new" and free is None:
+            free = still, where
+    if free is None:
+        return False
+
+    still, where = free
+    print(f"  -> Clip {name} goes with Photo ID {still.id} ({still.filepath})")
+    dest = library.path + where
+    place(path, dest)
+    try:
+        still.live_filepath, still.live_md5 = where, md5_hash(dest)
+        still.update_file_sizes()
+        still.save_fields(["live_filepath", "live_md5", "size_kb", "size_total_kb"])
+    except Exception:
+        os.remove(dest)  # as for a photo that can't be saved
+        raise
+    return True
 
 
 def _base_name(path):
@@ -365,6 +418,7 @@ def import_raw(library, user, family, raw_filepath, st):
 
     print(f"  -> Associating RAW file {raw_base_name} with Photo ID {chosen_photo.id}")
     dest = chosen_photo.library.path + where
+    broken.refuse(raw_filepath)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     place(raw_filepath, dest)
 
@@ -416,6 +470,10 @@ def ingest_batch(library, user, files, lock):
             run.placed.clear()
             try:
                 photo = step(library, user, family, path, st)
+            except broken.Broken as why:
+                print(f"  -> {os.path.basename(path)} can't come in, and stays where it is. {why}.")
+                run.refused.append((path, str(why)))
+                continue
             except Exception:  # one bad file mustn't stop the others
                 logger.exception("Couldn't ingest %s; carrying on", path)
                 continue  # a move keeps the source

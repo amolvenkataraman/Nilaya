@@ -52,6 +52,9 @@ export function labelText(p: Photo, l: TileLabel): string {
   }
 }
 
+/** What a photo's total size has beyond the photo: the files kept next to it. */
+export const keptWith = (p: Photo) => (p.live_url && !p.has_raw && !p.has_orig ? 'its Live clip' : 'originals')
+
 /** Everything about a tile, for its tooltip. */
 export function tileTitle(p: Photo): string {
   const lines: string[] = p.caption ? [p.caption] : []
@@ -62,12 +65,13 @@ export function tileTitle(p: Photo): string {
     p.width && p.height ? `${p.width}×${p.height}` : '',
     p.megapixels ? `${p.megapixels.toFixed(1)} MP` : '',
     p.size_kb ? fmtBytes(p.size_kb) : '',
-    p.size_total_kb && p.size_kb && p.size_total_kb > p.size_kb ? `${fmtBytes(p.size_total_kb)} with originals` : '',
+    p.size_total_kb && p.size_kb && p.size_total_kb > p.size_kb ? `${fmtBytes(p.size_total_kb)} with ${keptWith(p)}` : '',
   ]
     .filter(Boolean)
     .join(' · ')
   if (tech) lines.push(tech)
   if (p.blur != null) lines.push(`Blur score ${p.blur}`)
+  if (p.live_url) lines.push('Live Photo')
   if (p.has_raw || p.has_orig) lines.push(`${[p.has_raw && 'RAW', p.has_orig && 'Original'].filter(Boolean).join(' + ')} kept`)
   return lines.join('\n')
 }

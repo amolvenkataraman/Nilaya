@@ -51,8 +51,9 @@ export async function uploadFiles(qc: QueryClient, files: File[], choose: () => 
   if (refused.length) toast.error(refused.length === 1 ? refused[0]! : `${plural(refused.length, 'file')} skipped: ${refused[0]}`)
   if (!sending.length) return
   toast.show(`Uploading ${plural(sending.length, 'file')} to ${lib.name}…`)
-  const counts = { new: 0, in: 0, waiting: 0, failed: 0 }
+  const counts = { new: 0, in: 0, waiting: 0, broken: 0, failed: 0 }
   let lastError = ''
+  let lastBroken = ''
   for (const file of sending) {
     try {
       const r = await api<UploadResult>(`photos/libraries/${lib.id}/upload`, {
@@ -61,6 +62,7 @@ export async function uploadFiles(qc: QueryClient, files: File[], choose: () => 
         query: { name: file.name, modified: file.lastModified || undefined },
       })
       counts[r.status] += 1
+      if (r.status === 'broken') lastBroken = r.message
     } catch (e) {
       counts.failed += 1
       lastError = (e as ApiError).message
@@ -72,6 +74,10 @@ export async function uploadFiles(qc: QueryClient, files: File[], choose: () => 
     counts.waiting && `${counts.waiting} waiting in its Ingest folder`,
   ].filter(Boolean)
   if (said.length) toast.show(said.join(', '))
+  if (counts.broken) {
+    toast.error(counts.broken === 1 ? lastBroken : `${counts.broken} files can't be opened: Photos › Libraries says why`)
+    qc.invalidateQueries({ queryKey: librariesQuery.queryKey })
+  }
   if (counts.failed) toast.error(`${plural(counts.failed, 'upload')} failed: ${lastError}`)
   if (counts.new) qc.invalidateQueries({ queryKey: ['photos'] })
 }

@@ -12,6 +12,7 @@ import logging
 import os
 import stat
 
+from apps.photos import broken
 from apps.photos.ingest import Run, ingest_batch, ingest_lock, running, same_content
 from apps.photos.models import Photo, refresh_photo_matviews
 
@@ -65,19 +66,19 @@ def copies_in(path, by_size):
 
 
 def delete_photos(photos):
-    """Delete photos with their files (main, original, RAW) and thumbnails. Copies of those files still in the
-    library's Ingest folder go too, or the next ingest would bring them back; but only copies with the same bytes,
-    compared before the library file goes: another photo that happens to have the same name stays."""
+    """Delete photos with their files (main, original, RAW, Live Photo clip) and thumbnails. Copies of those files
+    still in the library's Ingest folder go too, or the next ingest would bring them back; but only copies with the
+    same bytes, compared before the library file goes: another photo that happens to have the same name stays."""
     ingest = functools.cache(ingest_by_size)  # each library's Ingest walked once, however many photos go
     for p in photos:
         location = p.library.path
-        files = [location + f for f in (p.filepath, p.orig_filepath, p.raw_filepath) if f]
+        files = [location + f for f in (p.filepath, p.orig_filepath, p.raw_filepath, p.live_filepath) if f]
         copies = [c for f in files if os.path.isfile(f) for c in copies_in(f, ingest(location))]
 
         for path in (p.get_thumb_filepath(), p.get_filepath()):
             with contextlib.suppress(FileNotFoundError):
                 os.remove(path)
-        for rel in (p.orig_filepath, p.raw_filepath):
+        for rel in (p.orig_filepath, p.raw_filepath, p.live_filepath):
             if rel is not None:
                 with contextlib.suppress(FileNotFoundError):
                     os.remove(location + rel)
@@ -96,13 +97,14 @@ def photo_ingest_for_library(library, user, refresh_matviews=True, move=False):
     next to the photo they go with. Returns the new photos, or None when another ingest of this library is running
     (the owner and an editor both pressing Ingest, or the Maintenance job): it is left to that one, as two at once
     would both import the same files. `move`: each file imported leaves Ingest (ingest.let_go) rather than being
-    copied."""
+    copied. Files that can't be opened stay, listed in `library.refused`."""
     with ingest_lock(library.pk) as lock:
         if not lock:
             print(f"Library ID {library.id} ({library.name}) is being ingested already; skipped.")
             return None
-        with running(Run(move=move)):
+        with running(Run(move=move)) as run:
             new_photos = ingest_batch(library, user, ingest_files(library.path), lock)
+        broken.record(library, ingest_folder(library.path), run.refused, replace=True)
     if refresh_matviews:
         refresh_photo_matviews()
     return new_photos

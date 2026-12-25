@@ -258,13 +258,13 @@ class PhotoFile:
             self.update_info_exiftool(True, update_location)
 
     def update_file_sizes(self):
-        """Calculate and store size_kb (main file) and size_total_kb (main + orig + raw)."""
+        """Calculate and store size_kb (main file) and size_total_kb (main + orig + raw + Live Photo clip)."""
         try:
             sz = os.path.getsize(self.get_filepath())
         except OSError:
             return
         self.size_kb = int(sz / 1024)
-        for rel in (self.orig_filepath, self.raw_filepath):
+        for rel in (self.orig_filepath, self.raw_filepath, self.live_filepath):
             if rel:
                 try:
                     sz += os.path.getsize(os.path.join(self.library.path, rel))
@@ -386,6 +386,7 @@ class PhotoFile:
                     with imaging.open_image(self.get_filepath()) as original:
                         # JPEGs decode straight at 1/2-1/8 of their size: a 200 MP shot is 600 MB in full.
                         original.draft(None, (1000, 1000))
+                        imaging.load(original)  # what there is of a cut-off photo
                         img = ImageOps.exif_transpose(original)
                         if img.mode.startswith("I;16"):  # a 16-bit scan
                             img = imaging.flat(img)

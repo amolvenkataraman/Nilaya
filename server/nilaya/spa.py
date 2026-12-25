@@ -39,8 +39,8 @@ IMPORT_MAP = "importmap.json"  # next to index.html: what the build shares with 
 # Never served by the app (nilaya/urls.py keeps them out of the catch-all): unknown paths there 404.
 # ocm and ocm-provider: Open Cloud Mesh, standard federation (the legacy discovery path and the protocol's endpoints).
 # Nilaya Link, the family tier, needs nothing more: it lives under api/v3/federation/ and .well-known/nilaya.
-RESERVED = ("api", "admin", "static", "media", "private", "photo_cdn", "photo_view", "feeds", ".well-known", "dav",
-            "ocm", "ocm-provider")
+RESERVED = ("api", "admin", "static", "media", "private", "photo_cdn", "photo_view", "photo_clip", "feeds", ".well-known",
+            "dav", "ocm", "ocm-provider")
 
 # Removed pages: a plain 404 rather than the app (or, signed out, the sign-in page).
 GONE = re.compile(r"^/photos/upload/?$")

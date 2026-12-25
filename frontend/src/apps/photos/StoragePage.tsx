@@ -1,4 +1,4 @@
-// Photos › Storage (/photos/storage): disk space of optimized files and the originals and RAW files kept
+// Photos › Storage (/photos/storage): disk space of optimized files and the originals, RAW files and Live clips kept
 // next to them, as the classic Storage page shows it: tiles, a table by library / year / month (header,
 // first column and totals stay in view), bars by camera and type, and the largest items. Photos and videos wear the
 // chart kit's slots 1 and 2 (as on Stats); the RAW files and video originals kept beside them a lighter step of the
@@ -18,7 +18,7 @@ type SeriesKey = 'photo' | 'raw' | 'video' | 'orig'
 const COLOUR: Record<SeriesKey, string> = { photo: PHOTO_COLOUR, raw: tint(PHOTO_COLOUR), video: VIDEO_COLOUR, orig: tint(VIDEO_COLOUR) }
 const SERIES: { key: SeriesKey; label: string }[] = [
   { key: 'photo', label: 'Photos' },
-  { key: 'raw', label: 'Photos RAW' },
+  { key: 'raw', label: 'RAW and Live clips' },
   { key: 'video', label: 'Videos' },
   { key: 'orig', label: 'Video originals' },
 ]
@@ -117,7 +117,7 @@ function StorageTable({
             </th>
           </tr>
           <tr>
-            {['Count', 'Optimized', 'RAW', 'Count', 'Duration', 'Optimized', 'Original'].map((h, i) => (
+            {['Count', 'Optimized', 'RAW, Live clips', 'Count', 'Duration', 'Optimized', 'Original'].map((h, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: fixed headings, two "Count" and two "Optimized"
               <th key={i} scope="col" className={sub}>
                 {h}
@@ -241,7 +241,7 @@ function StorageBody({ s, failed, retry }: { s: Storage; failed: boolean; retry:
               </Nw>{' '}
               ·{' '}
               <Nw>
-                <strong>{fb(s.photo.overhead_kb)}</strong> RAW
+                <strong>{fb(s.photo.overhead_kb)}</strong> RAW and Live clips
               </Nw>{' '}
               · <Nw>{n(s.photo.count)} files</Nw>
             </>
