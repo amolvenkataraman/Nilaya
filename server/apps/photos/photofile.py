@@ -118,20 +118,43 @@ def _pillow_date(filepath):
     return next(filter(None, (_exif_time(exif.get(tag)) for tag in (36867, 306, 36868))), None)
 
 
+_NAME_TIME = re.compile(r"(\d{8})_(\d{6})")
+_WHATSAPP = re.compile(r"^(?:IMG|VID)-(\d{8})-WA(\d+)", re.I)
+
+
+def _name_date(filepath):
+    """When it was taken by its file name, as naive local wall time, or None. Chat apps take the EXIF out of what they
+    send, and a copy loses the modification time: then the name is all there is. Cameras' YYYYMMDD_HHMMSS (a Pixel's
+    PXL_ is in UTC); WhatsApp's IMG-20240622-WA0012, a day and a number: from noon, one second each, which keeps
+    their order; and the names screenshots have (photos/screenshots/signals.json), as Signal, Telegram and WhatsApp
+    on a computer write them too."""
+    from apps.photos.screenshots import detect  # it imports this module
+
+    name = os.path.basename(filepath)
+    try:
+        if m := _WHATSAPP.match(name):
+            noon = datetime.datetime.strptime(m.group(1), "%Y%m%d") + datetime.timedelta(hours=12)
+            return noon + datetime.timedelta(seconds=min(int(m.group(2)), 9999))
+        if m := _NAME_TIME.search(name):
+            dt = datetime.datetime.strptime("".join(m.groups()), "%Y%m%d%H%M%S")
+            return _exif_time(f"{dt:%Y:%m:%d %H:%M:%S}", utc=True) if name.startswith("PXL_") else dt
+    except ValueError:  # digits that aren't a date
+        pass
+    dt = detect.date_from_name(filepath)
+    # Any other run of digits can look like a date: only one when there were digital photos, and not to come.
+    return dt if dt and 1990 <= dt.year and dt < datetime.datetime.now() + datetime.timedelta(days=1) else None
+
+
 def _extract_date_taken(filepath) -> datetime.datetime:
     """When a photo or video was taken, as naive local wall time (_exif_time): Pillow's EXIF for photos, then
-    exiftool (videos, RAWs, photos without an EXIF date), then a YYYYMMDD_HHMMSS file name, then the file's
-    modification time."""
+    exiftool (videos, RAWs, photos without an EXIF date), then its name (_name_date), then the file's modification
+    time."""
     dt = None if _extension(filepath) in VIDEO_EXTENSIONS else _pillow_date(filepath)
     if dt is None:
         meta = read_exiftool(filepath) or {}
         dt = next(filter(None, (_exif_time(meta.get(tag), utc) for tag, utc in EXIFTOOL_DATES)), None)
     if dt is None:
-        match = re.search(r'(\d{8})_(\d{6})', os.path.basename(filepath))
-        try:
-            dt = datetime.datetime.strptime(f"{match.group(1)}_{match.group(2)}", "%Y%m%d_%H%M%S") if match else None
-        except ValueError:
-            pass
+        dt = _name_date(filepath)
     if dt is None:
         try:
             dt = datetime.datetime.fromtimestamp(os.path.getmtime(filepath))

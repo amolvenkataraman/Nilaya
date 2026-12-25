@@ -288,6 +288,25 @@ class RobustnessTests(IngestCase):
         self.assertTrue(CacheLock("test:lock", 60).acquire())
 
 
+class NameDateTests(TestCase):
+    def test_a_date_in_the_name_beats_the_files_own(self):
+        """Chat apps take the EXIF out and a copy loses the mtime: the name is all there is."""
+        day = lambda *time: datetime.datetime(2024, 6, 22, *time)
+        for name, taken in {
+            "IMG_20240622_090807.jpg": day(9, 8, 7),
+            "PXL_20240622_130807123.jpg": day(9, 8, 7),  # Pixels name in UTC (Canada/Eastern, -4 in June)
+            "Screenshot_2024-06-22-09-08-07.png": day(9, 8, 7),
+            "signal-2024-06-22-09-08-07-123.jpg": day(9, 8, 7),
+            "photo_2024-06-22_09-08-07.jpg": day(9, 8, 7),
+            "WhatsApp Image 2024-06-22 at 9.08.07 PM.jpeg": day(21, 8, 7),
+            "IMG-20240622-WA0012.jpg": day(12, 0, 12),  # only a day: from noon, in the order they came
+            "VID-20240622-WA0013.mp4": day(12, 0, 13),
+            "IMG-20249922-WA0012.jpg": None, "12345678901234.jpg": None, "20990101-000000.jpg": None, "IMG_1234.jpg": None,
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(photofile._name_date(f"/2011-01-01 10-11-12/{name}"), taken)
+
+
 class VideoDateTests(TestCase):
     def date(self, metadata, name="IMG_1234.MOV"):
         with mock.patch.object(photofile, "read_exiftool", return_value=metadata):
