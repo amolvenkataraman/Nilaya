@@ -249,6 +249,29 @@ class RobustnessTests(IngestCase):
         self.assertEqual(Photo.objects.count(), 0)
         self.assertEqual(len(self.run_ingest()), 1)
 
+    def test_overlapping_ingests_never_delete_each_others_photo(self):
+        # The lock lets every run through while the cache is down, so another run can put its photo at the name this
+        # one was given, between the look (library_slot) and the copy or link.
+        for hardlink in (False, True):
+            with self.subTest(hardlink=hardlink):
+                name = f"E{int(hardlink)}.JPG"
+                jpeg(self.ingest + name)
+                theirs = self.lib + f"2024/5/{name}"
+                real = ingest.library_slot
+
+                def slot(*args):
+                    found = real(*args)
+                    if args[0] == self.ingest + name:
+                        jpeg(theirs, (1, 2, 3))
+                    return found
+
+                with mock.patch.object(ingest, "library_slot", slot):
+                    self.assertEqual(self.run_ingest(PHOTOS_INGEST_HARDLINK=hardlink), [])
+                with Image.open(theirs) as im:
+                    self.assertLess(im.getpixel((5, 5))[0], 50)  # theirs, whole
+                self.assertTrue(os.path.isfile(self.ingest + name))  # ours waits in Ingest
+                self.assertEqual([p.filepath for p in self.run_ingest()], [f"2024/5/E{int(hardlink)}_2.JPG"])
+
     def test_a_lock_is_released_only_by_its_holder(self):
         from django.core.cache import cache
 

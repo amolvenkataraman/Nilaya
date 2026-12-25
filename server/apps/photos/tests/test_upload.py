@@ -14,7 +14,7 @@ from PIL import Image
 from nilaya.users.models import User
 
 from apps.photos import ingest, webupload
-from apps.photos.models import LibraryMember, Photo
+from apps.photos.models import Library, LibraryMember, Photo
 
 from .test_ingest import IngestCase, jpeg
 
@@ -43,6 +43,22 @@ class IngestFileTests(IngestCase):
         self.call("--move", src)
         self.assertFalse(os.path.exists(src))
         self.assertEqual(os.stat(self.lib + "2024/5/IMG_2.JPG").st_ino, ino)
+
+    def test_move_never_takes_a_librarys_own_file(self):
+        self.call(jpeg(self.dir + "/outside/IMG_4.JPG"))
+        own = self.lib + "2024/5/IMG_4.JPG"
+        link = self.dir + "/by-another-path"
+        os.symlink(self.lib, link)
+        other = Library.objects.create(name="Other", owner=self.user, path=self.dir + "/other/")
+        for args in ((own,), (link + "/2024/5/IMG_4.JPG",), ("--library", str(other.id), own)):
+            with self.subTest(args=args):
+                self.assertIn("0 new of 1; 1 stayed", self.call("--move", *args))
+                self.assertTrue(os.path.isfile(own))
+        self.assertEqual(Photo.objects.count(), 1)
+        self.assertIn("1 new of 1", self.call("--library", str(other.id), own))  # a copy only reads it
+        waiting = jpeg(self.ingest + "IMG_5.JPG")  # an Ingest folder's files aren't the library's yet
+        self.assertIn("1 new of 1", self.call("--move", waiting))
+        self.assertFalse(os.path.exists(waiting))
 
     def test_a_photo_and_its_raw_pair_up(self):
         photo = jpeg(self.dir + "/outside/IMG_7.JPG")

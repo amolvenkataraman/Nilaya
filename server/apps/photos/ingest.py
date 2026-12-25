@@ -34,7 +34,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from nilaya.utils import cache_lock
-from apps.photos.models import SCREENSHOTS, Photo
+from apps.photos.models import SCREENSHOTS, Library, Photo
 from apps.photos.photofile import (PHOTO_EXTENSIONS, RAW_EXTENSIONS, VIDEO_EXTENSIONS, _extension, _extract_date_taken,
                                    make_naive)
 
@@ -159,8 +159,11 @@ def _place(src, dest, link):
             raise OSError(f"{src} is not a regular file")
     with open_regular(src) as fin:
         st = os.fstat(fin.fileno())
+        # Outside the try: when dest exists by now (another run's photo: the lock lets every run through while the
+        # cache is down) this raises, and that file isn't ours to remove.
+        fout = open(dest, "xb")
         try:
-            with open(dest, "xb") as fout:
+            with fout:
                 shutil.copyfileobj(fin, fout, CHUNK)
             os.utime(dest, ns=(st.st_atime_ns, st.st_mtime_ns))
             os.chmod(dest, stat.S_IMODE(st.st_mode))
@@ -398,23 +401,58 @@ def ingest_batch(library, user, files, lock):
     return new_photos
 
 
+def _folders():
+    """{(device, inode): whether what's in it is a library's own} of every library's folder (True) and its Ingest
+    folder (False). By inode, so a link or a second mount of a library is still that library."""
+    from apps.photos.indeximg import ingest_folder
+    folders = {}
+    for location in Library.objects.values_list("path", flat=True):
+        for folder, own in ((location, True), (ingest_folder(location), False)):
+            with contextlib.suppress(OSError):  # not there (disk offline, no Ingest yet)
+                st = os.stat(folder)
+                folders[st.st_dev, st.st_ino] = own
+    return folders
+
+
+def _is_own(path, folders):
+    """Whether `path` is one of a library's own files, not one waiting in an Ingest folder: the nearest of `folders`
+    (_folders) above it decides."""
+    folder = os.path.dirname(os.path.realpath(path))
+    while True:
+        st = os.stat(folder)
+        own = folders.get((st.st_dev, st.st_ino))
+        if own is not None:
+            return own
+        if folder == os.path.dirname(folder):
+            return False
+        folder = os.path.dirname(folder)
+
+
 def ingest_paths(library, user, paths, run=None, wait=0):
     """Ingest these files (paths on this server) into `library` as `user`, as `run` says (default: copy, as from an
     Ingest folder), taking the library's lock and waiting up to `wait` seconds for a running ingest of it. The new
-    photos, or None when the library stayed busy. Paths that aren't regular files (a symlink, a folder) are skipped."""
+    photos, or None when the library stayed busy. Paths that aren't regular files (a symlink, a folder) are skipped.
+    So is a library's own file, unless the run only reads its sources: it would be found "in the library" as itself
+    and deleted, or taken out from under its photo."""
+    run = run or Run()
+    folders = _folders() if run.move or run.held != "leave" else {}
     files = []
     for path in paths:
         try:
             st = os.lstat(path)
         except OSError:
             continue
-        if stat.S_ISREG(st.st_mode):
-            files.append((path, st))
+        if not stat.S_ISREG(st.st_mode):
+            continue
+        if folders and _is_own(path, folders):
+            print(f"  -> {path} is a library's own file. Leaving it where it is.")
+            continue
+        files.append((path, st))
     deadline = time.monotonic() + wait
     while True:
         with ingest_lock(library.pk) as lock:
             if lock:
-                with running(run or Run()):
+                with running(run):
                     return ingest_batch(library, user, files, lock)
         if time.monotonic() >= deadline:
             return None

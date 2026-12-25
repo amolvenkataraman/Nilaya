@@ -8,7 +8,8 @@ date folders, RAW pairing (a photo and its RAW given together pair up) and scree
 named, never guessed, and the files become its owner's (`--user` for one of its editors).
 
 By default the files are only read: copied in, never moved, deleted or changed, even one the library holds already.
-`--move` lets go of each file once the library holds the same bytes (a hard link on the same disk: nothing copied).
+`--move` lets go of each file once the library holds the same bytes (a hard link on the same disk: nothing copied);
+a file that is already one of a library's own stays where it is.
 """
 
 import os
