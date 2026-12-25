@@ -237,6 +237,7 @@ const P = {
     </>
   ),
   send: <path d="M21 3 10 14M21 3l-7 18-4-7-7-4 18-7Z" />,
+  upload: <path d="M12 15V4M7 9l5-5 5 5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />,
   mail: (
     <>
       <rect x="3" y="5" width="18" height="14" rx="2" />

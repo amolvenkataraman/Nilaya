@@ -61,3 +61,8 @@ ai_threads = 1
 # face_models = "/full/path/folder"        # default: [paths] models (the two face models); "" switches faces off
 serve_files = false                      # true: Django serves /private/ and /photo_cdn/ (no nginx: local only)
 ingest_hardlink = false                  # true: ingest links files instead of copying (local only)
+# Days a file stays in a library's Ingest folder once the library holds the same bytes; then it's deleted from
+# Ingest (only ever a proven copy). Each library can set its own in Photos › Libraries.
+keep_photos_days = 90
+keep_videos_days = 30
+keep_raw_days = 30

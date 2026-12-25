@@ -1,4 +1,5 @@
-// The Photos app: top bar (search, filters, select, tile label, thumbnail size) and the routes. The sidebar
+// The Photos app: top bar (search, filters, select, tile label, thumbnail size), the routes, and uploading files
+// dragged onto it (UploadDrop). The sidebar
 // (PhotosSidebar), the timeline (Timeline) and the other screens are their own files; the rarely opened ones
 // load on demand.
 import { lazy, Suspense } from 'react'
@@ -18,6 +19,7 @@ import { tileLabel } from './tileLabel'
 import { LabelMenu, SelectToggle, ZoomSwitch } from './ToolbarControls'
 import { Sidebar } from './PhotosSidebar'
 import { TimelinePage } from './Timeline'
+import { UploadDrop } from './UploadDrop'
 
 // Rarely opened screens load on demand, so the timeline doesn't pull in Leaflet (map, games) or the stats pages.
 const PhotoMapPage = lazy(() => import('./PhotoMap').then((m) => ({ default: m.PhotoMapPage })))
@@ -96,6 +98,7 @@ export default function PhotosPage() {
           </button>
         </div>
       )}
+      <UploadDrop />
       <Suspense fallback={<div aria-busy="true" />}>
         <Routes>
           <Route index element={<TimelinePage zoom={zoom} />} />

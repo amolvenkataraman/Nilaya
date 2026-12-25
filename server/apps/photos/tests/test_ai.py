@@ -19,7 +19,7 @@ from nilaya.users.models import User
 
 from apps.photos.AI import dfine, objects, pipeline
 from apps.photos.models import Library, Photo
-from apps.photos.tasks import ai_index_photos
+from apps.photos.tasks import ai_index_photos, index_files
 
 
 class FakeDetector:
@@ -48,6 +48,7 @@ class AiIndexTests(TestCase):
         cls.photo = Photo.objects.create(owner=user, library=album, filepath="a.jpg")
 
     def index(self):
+        index_files([str(self.photo.id)])
         ai_index_photos([str(self.photo.id)])
         self.photo.refresh_from_db()
         return self.photo.ai_index_info or {}

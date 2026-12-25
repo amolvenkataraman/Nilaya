@@ -203,6 +203,13 @@ def library_folders(request, path: str = ""):
                         for n in names[:LISTED]]}
 
 
+class KeepDays(Schema):
+    """Days a file stays in a library's Ingest once the library holds the same bytes, per kind."""
+    photos: Optional[int] = Field(None, ge=0, le=3650)
+    videos: Optional[int] = Field(None, ge=0, le=3650)
+    raw: Optional[int] = Field(None, ge=0, le=3650)
+
+
 class ManagedLibraryOut(Schema):
     id: int
     name: str
@@ -211,11 +218,17 @@ class ManagedLibraryOut(Schema):
     folder: str                    # relative to the libraries' folder
     count: int                     # photos or screenshots, hidden ones too
     screenshots_to: Optional[int]  # a photo library's: the screenshot library its screenshots go to
+    keep_in_ingest: KeepDays       # its own days per kind; None: the server's default (LibrariesOut.keep_defaults)
 
 
 class LibrariesOut(Schema):
     base: Optional[str]  # the libraries' folder on the server: only for those who may add libraries (staff)
+    keep_defaults: KeepDays  # the server's ([photos] keep_*_days in nilaya.toml)
     libraries: list[ManagedLibraryOut]
+
+
+def _keep(library):
+    return {"photos": library.keep_photos_days, "videos": library.keep_videos_days, "raw": library.keep_raw_days}
 
 
 def _managed(subs):
@@ -223,14 +236,17 @@ def _managed(subs):
                   .annotate(n=Count("id")).order_by())
     return [{"id": s.library_id, "name": s.library.name, "kind": s.library.kind, "role": s.role,
              "folder": _relative(s.library.path), "count": counts.get(s.library_id, 0),
-             "screenshots_to": s.library.screenshots_to_id} for s in subs]
+             "screenshots_to": s.library.screenshots_to_id, "keep_in_ingest": _keep(s.library)} for s in subs]
 
 
 @router.get("/libraries/manage", response=LibrariesOut,
             summary="Your libraries of either kind, with their folders and where their screenshots go")
 def manage_libraries(request):
     subs = list(LibraryMember.all_kinds.filter(user=request.user).select_related("library").order_by("library__name"))
-    return {"base": settings.PHOTOS_ROOT if request.user.is_staff else None, "libraries": _managed(subs)}
+    keep = settings.PHOTOS_INGEST_KEEP_DAYS
+    return {"base": settings.PHOTOS_ROOT if request.user.is_staff else None,
+            "keep_defaults": {"photos": keep["photo"], "videos": keep["video"], "raw": keep["raw"]},
+            "libraries": _managed(subs)}
 
 
 class LibraryIn(Schema):
@@ -292,3 +308,60 @@ def set_screenshots_to(request, library_id: int, payload: ScreenshotsToIn):
     sub.library.screenshots_to = None if target is None else _screenshot_library(request.user, target)
     sub.library.save(update_fields=["screenshots_to"])
     return _managed([sub])[0]
+
+
+@router.put("/libraries/{int:library_id}/keep-in-ingest", response=ManagedLibraryOut,
+            summary="How long files stay in a library's Ingest once it holds them, per kind; null: the server's default "
+                    "(owner)")
+def set_keep_in_ingest(request, library_id: int, payload: KeepDays):
+    sub = get_object_or_404(LibraryMember.all_kinds.select_related("library"), user=request.user, library_id=library_id,
+                            role="owner")
+    lib = sub.library
+    lib.keep_photos_days, lib.keep_videos_days, lib.keep_raw_days = payload.photos, payload.videos, payload.raw
+    lib.save(update_fields=["keep_photos_days", "keep_videos_days", "keep_raw_days"])
+    return _managed([sub])[0]
+
+
+# ---------------------------------------------------------------- uploading (photos/webupload.py)
+
+class UploadRulesOut(Schema):
+    max_bytes: int
+    extensions: list[str]  # lower case, no dot: photos, videos and RAW files
+
+
+class UploadOut(Schema):
+    status: Literal["new", "in", "waiting"]  # imported; held already (or sent to screenshots); waits in Ingest
+    photo_id: Optional[str] = None
+    message: str
+
+
+@router.get("/upload-rules", response=UploadRulesOut, summary="What an upload may be: its largest size and the file "
+                                                                 "types Photos takes")
+def upload_rules(request):
+    from .ingest import MEDIA_EXTENSIONS
+    from .webupload import MAX_BYTES
+    return {"max_bytes": MAX_BYTES, "extensions": sorted(MEDIA_EXTENSIONS)}
+
+
+@router.post("/libraries/{int:library_id}/upload", response={200: UploadOut, 202: UploadOut},
+             summary="Upload one photo, video or RAW file (the raw body, at most 1 GB; ?name= its file name, "
+                     "?modified= its lastModified in ms) into a library you own or edit")
+def upload_file(request, library_id: int, name: str, modified: Optional[int] = None):
+    from . import webupload
+    try:
+        length = int(request.META.get("CONTENT_LENGTH") or 0) or None
+    except ValueError:
+        length = None
+    try:
+        library = webupload.target(request.user, library_id)
+        status, photo, message = webupload.upload(library, request.user, request, name, length,
+                                                  webupload.modified_from(modified))
+    except webupload.Refused as exc:
+        raise HttpError(exc.status, str(exc)) from None
+    if photo is not None:
+        from .tasks import index_new
+        transaction.on_commit(photo_cache.schedule_matview_refresh)
+        if library.kind != SCREENSHOTS:
+            transaction.on_commit(lambda: index_new([photo]))
+    return (202 if status == "waiting" else 200), {"status": status, "photo_id": str(photo.id) if photo else None,
+                                                     "message": message}

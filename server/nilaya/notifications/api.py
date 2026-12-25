@@ -149,8 +149,9 @@ def send_to_self(request, payload: SendIn):
 # ---------------------------------------------------------------- channels
 
 def _session_only(request):
-    """Adding, changing or testing a channel decides where notifications are sent, so it needs a
-    signed-in browser session: a notifications:write key can't forward everything elsewhere."""
+    """Channels decide where notifications are sent, so listing, adding, changing, testing or deleting one needs a
+    signed-in browser session: a notifications key can't read their settings, forward everything elsewhere,
+    or delete the channels that would warn you."""
     from nilaya.apikeys.models import ApiKey
     if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Setting up channels needs a signed-in browser session")
@@ -164,8 +165,9 @@ def channel_types(request):
             for kind in NotificationChannel.Kind]
 
 
-@router.get("/channels", response=list[ChannelOut])
+@router.get("/channels", response=list[ChannelOut], summary="Your channels (browser session only)")
 def list_channels(request):
+    _session_only(request)  # a channel's settings say where your notifications go; keys don't need them
     return list(NotificationChannel.objects.filter(user=request.user))
 
 
@@ -199,8 +201,9 @@ def update_channel(request, channel_id: uuid.UUID, payload: ChannelPatch):
     return channel
 
 
-@router.delete("/channels/{uuid:channel_id}", response={204: None})
+@router.delete("/channels/{uuid:channel_id}", response={204: None}, summary="Delete a channel (browser session only)")
 def delete_channel(request, channel_id: uuid.UUID):
+    _session_only(request)  # a key could otherwise silence the channels that would warn you
     get_object_or_404(NotificationChannel, id=channel_id, user=request.user).delete()
     return 204, None
 

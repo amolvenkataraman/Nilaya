@@ -6,6 +6,13 @@ import sys
 
 def main():
     """Run administrative tasks."""
+    if sys.argv[1:2] == ['init']:  # before Django: settings need the config and secrets it makes (nilaya/init.py)
+        import importlib.util
+        from pathlib import Path
+        spec = importlib.util.spec_from_file_location("_nilaya_init", Path(__file__).parent / "nilaya" / "init.py")
+        init = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(init)  # on its own: importing the nilaya package needs the config
+        sys.exit(init.run(sys.argv[2:]))
     os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'nilaya.settings')
     try:
         from django.core.management import execute_from_command_line

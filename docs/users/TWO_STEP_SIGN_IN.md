@@ -73,12 +73,8 @@ Settings: `GET /me/2fa` (status), `POST /me/2fa/setup` (a new key: QR as a `data
 
 `cryptography` and `segno` are in `server/requirements.txt`, and the `TwoFactor` table is in the users app's first
 migration. What a server needs is the key file, in its `[paths] secrets` folder
-([UPGRADING.md](../UPGRADING.md#server-files-and-settings)). From the checkout, with the default `secrets`:
-
-```bash
-.venv/bin/python -c "import secrets; print(secrets.token_urlsafe(48))" > secrets/totp_key.txt
-chmod 600 secrets/totp_key.txt   # owned by the user Daphne runs as; back it up with secret.txt
-```
+([UPGRADING.md](../UPGRADING.md#server-files-and-settings)). `manage.py init` makes it when it's missing (and never
+replaces one that's there), with `secret.txt` and `salt.txt`; back it up with `secret.txt`.
 
 Then restart Daphne. A server moved from v2 copies its v2 `totp_key.txt` into the secrets folder
 ([v3/CUTOVER.md](../v3/CUTOVER.md)), so everyone's two-step sign-in keeps working. `localdev/setup.sh` makes the

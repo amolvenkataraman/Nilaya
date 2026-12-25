@@ -34,6 +34,12 @@ class PerPrincipalThrottle(AuthRateThrottle):
             log.warning("Rate limit skipped: cache unavailable")
             return True
 
+    def get_ident(self, request):
+        """A signed-out caller is counted by its real address (client_ip: X-Real-IP from our own proxy only).
+        Ninja's default reads X-Forwarded-For, which the client writes, so changing it each time dodged the limit."""
+        from nilaya.users.auth_api import client_ip
+        return client_ip(request)
+
     def get_cache_key(self, request):
         auth = getattr(request, "auth", None)
         if auth is None:

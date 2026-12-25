@@ -11,7 +11,7 @@
 
 </div>
 
-<a href="https://haiscale.amolven.com/M1/"><img alt="HAI Scale M1, Mixed, human-leaning. Hand-written from 2020 to early 2025. Since then, AI coding tools have helped restore lost work and build new features, and I reviewed, tested and ran every change in production. The full history is in “How AI was (and wasn't) used” below. Provided as is, with no warranty." src="https://raw.githubusercontent.com/amolvenkataraman/Nilaya/master/.github/assets/hai.svg" width="100%"></a>
+<a href="https://haiscale.amolven.com/M2/"><img alt="HAI Scale M2, Mixed, even split. 100% human-written before 2025. Since then, mostly implemented by AI, with a whole lot of human ideas, testing, security checks, and repeated review and prompting. The full history is in “How AI was (and wasn't) used” below. Provided as is, with no warranty." src="https://raw.githubusercontent.com/amolvenkataraman/Nilaya/master/.github/assets/hai.svg" width="100%"></a>
 <!-- header:end -->
 
 Calendar, tasks, habits, contacts, photos and places for a family: six apps that work together, on a server you own, built to run lean and to work fully offline.
@@ -85,9 +85,9 @@ Nilaya is built to be fast and light, with as little bloat as possible, so it ru
 - **A relatively lean schema.** One Postgres database, with no separate search engine or vector store; photo summaries are precomputed views.
 - **A lean trust model, on purpose.** Every app runs in one process and trusts the others, with no microservices, internal tokens or message bus between them (see [Is it for you?](#is-it-for-you-read-this-first)).
 - **Sized to the machine.** It runs on anything from a small single-board computer to a big server. The Celery worker uses one process per core less one (1 to 4), there are no websockets, and the web app loads each page's code only when it's opened.
-- **Heavy features are optional.** Object tags and faces are a separate install (`server/requirements-ai.txt`), and `[photos] index_on_ingest = false` keeps ingest quick and leaves indexing for later.
+- **Heavy features are optional.** Object tags and faces are a separate install (`server/requirements-ai.txt`), and `[photos] index_on_ingest = false` leaves them for later. Duplicates and blur scores need neither: they run on the main worker.
 - **Storage can be tiered.** Put the database and thumbnails on an SSD and the original photos on a large HDD (`[paths] private` and `photos` in `nilaya.toml`).
-- **The biggest user of RAM today is placewise**, the offline place-name service, and its cache. It's being rebuilt to use much less.
+- **placewise, the offline place-name service, needs about 600 MB of RAM** with every pack installed (version 0.3: half of what 0.1 took), and less with fewer packs.
 
 ## Guiding principles
 
@@ -154,9 +154,9 @@ localdev/run.sh                   # http://127.0.0.1:8000  (login: amol / locald
 
 ## How AI was (and wasn't) used
 
-- **2021 to early 2025:** written by hand, almost entirely without AI.
+- **2020 to early 2025:** 100% written by hand, without AI.
 - **2025:** early AI coding tools (Cursor, Windsurf and Google Antigravity) helped rebuild what the SSD failure took, then sped up fixes and features.
-- **From 2026:** many features have been researched, prototyped, built and tested with the help of AI.
+- **From 2026:** mostly implemented by AI, with a whole lot of human ideas, testing, security checks, and repeated review and prompting.
 
 The promise: every feature that goes into production has been tested by me. It's impossible to read every single line, but everything has been reviewed, with extra care for anything to do with safety or security. Family and friends contributed ideas and the odd fix; the design and the final say are mine.
 

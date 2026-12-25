@@ -125,7 +125,7 @@ export function Timeline({ zoom, params }: { zoom: Zoom; params: URLSearchParams
                 ? 'No videos yet.'
                 : filtered
                   ? 'No photos in this range.'
-                  : 'No photos yet. Use Ingest new photos in the sidebar to add some.'
+                  : 'No photos yet. Drag some onto this page, or use Ingest new photos in the sidebar for files already on the server.'
         }
       />
     </div>

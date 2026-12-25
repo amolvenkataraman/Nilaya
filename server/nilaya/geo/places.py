@@ -112,7 +112,7 @@ def _find(phrase):
     """placewise's hits for a phrase, cached a day (the choice among them depends on the caller's data)."""
     from placewise.model.places import Entity
 
-    key = "geo:find:" + hashlib.sha1(re.sub(r"\s+", " ", phrase.casefold()).encode()).hexdigest()
+    key = service.CACHE_PREFIX + "find:" + hashlib.sha1(re.sub(r"\s+", " ", phrase.casefold()).encode()).hexdigest()
     cached = cache.get(key)
     if cached is not None:
         return [Entity.from_dict(d) for d in cached]
@@ -218,7 +218,7 @@ def water_near(spots):
     near (_water_facts). Cached per spot whatever was searched, so a spot is looked up once; the rest go to
     placewise in chunks, each cached as it comes back. Raises service.Unavailable."""
     spots = list(spots)
-    keys = {spot: "geo:water:%.*f,%.*f" % (WATER_SPOT_DECIMALS, spot[0], WATER_SPOT_DECIMALS, spot[1]) for spot in spots}
+    keys = {spot: service.CACHE_PREFIX + "water:%.*f,%.*f" % (WATER_SPOT_DECIMALS, spot[0], WATER_SPOT_DECIMALS, spot[1]) for spot in spots}
     out = {}
     for start in range(0, len(spots), WATER_LOOKUP_CHUNK * 5):
         part = spots[start:start + WATER_LOOKUP_CHUNK * 5]

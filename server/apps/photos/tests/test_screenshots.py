@@ -213,7 +213,7 @@ class RoutingTests(ScreenshotCase):
         self.assertEqual((Photo.objects.count(), Screenshot.objects.count()), (2, 0))  # not duplicated
 
     def test_routing_waits_for_the_screenshot_librarys_lock(self):
-        from apps.photos.indeximg import ingest_lock
+        from apps.photos.ingest import ingest_lock
         png(self.ingest + "Screenshot_20250409-014028.png")
         with ingest_lock(self.screens.pk) as held:  # its own ingest or a move is running
             self.assertTrue(held)
@@ -561,3 +561,21 @@ class LibraryTests(ScreenshotCase):
         self.assertEqual(put(None, f"/api/v3/photos/libraries/{self.screens.id}/screenshots-to").status_code, 404)
         LibraryMember.objects.filter(library=self.library).update(role="editor")
         self.assertEqual(put(None).status_code, 404)  # an editor can't change it
+
+    @override_settings(PHOTOS_INGEST_KEEP_DAYS={"photo": 90, "video": 30, "raw": 30})
+    def test_keep_in_ingest(self):
+        url = f"/api/v3/photos/libraries/{self.library.id}/keep-in-ingest"
+        put = lambda body, u=url: self.client.put(u, body, content_type="application/json")  # noqa: E731
+        listing = self.client.get("/api/v3/photos/libraries/manage").json()
+        self.assertEqual(listing["keep_defaults"], {"photos": 90, "videos": 30, "raw": 30})
+        mine = next(lib for lib in listing["libraries"] if lib["id"] == self.library.id)
+        self.assertEqual(mine["keep_in_ingest"], {"photos": None, "videos": None, "raw": None})  # the server's
+        r = put({"photos": 7, "videos": None, "raw": 0})
+        self.assertEqual(r.json()["keep_in_ingest"], {"photos": 7, "videos": None, "raw": 0})
+        self.library.refresh_from_db()
+        self.assertEqual((self.library.keep_photos_days, self.library.keep_videos_days, self.library.keep_raw_days),
+                         (7, None, 0))
+        self.assertEqual(put({"photos": -1}).status_code, 422)
+        self.assertEqual(put({}, f"/api/v3/photos/libraries/{self.screens.id}/keep-in-ingest").status_code, 200)
+        LibraryMember.objects.filter(library=self.library).update(role="editor")
+        self.assertEqual(put({"photos": 1}).status_code, 404)  # owners only

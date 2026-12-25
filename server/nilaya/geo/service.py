@@ -17,6 +17,12 @@ log = logging.getLogger(__name__)
 
 INTERACTIVE_TIMEOUT_S = 5  # a search box or a map click
 BATCH_TIMEOUT_S = 120  # naming thousands of photos per request
+# Names in English only, for now: placewise 0.3 answers in each place's local language unless asked (東京都, ಬೆಂಗಳೂರು),
+# which would put a different script in each photo's place fields. Every call that returns names passes this.
+LANGUAGES = ("en",)
+# Prefix of every cached placewise answer here and in places.py. Change it when placewise or its data changes in a
+# way that makes the cached answers wrong (0.3: new ids, English names): old keys then simply expire.
+CACHE_PREFIX = "geo:pw3:"
 
 
 class Unavailable(Exception):
@@ -44,28 +50,28 @@ def _call(fn, *args, timeout=INTERACTIVE_TIMEOUT_S, **kwargs):
 
 def lookup(lat, lon):
     """placewise Result for one point."""
-    return _call(lambda c: c.lookup(lat, lon))
+    return _call(lambda c: c.lookup(lat, lon, languages=LANGUAGES))
 
 
 def lookup_many(lats, lons):
     """placewise Results for many points, in order (the client batches them)."""
-    return _call(lambda c: c.lookup_many(lats, lons), timeout=BATCH_TIMEOUT_S)
+    return _call(lambda c: c.lookup_many(lats, lons, languages=LANGUAGES), timeout=BATCH_TIMEOUT_S)
 
 
 def find(text, **options):
     """placewise Entities named `text` (names, codes, typos, prefixes); options as placewise.find."""
-    return _call(lambda c: c.find(text, **options))
+    return _call(lambda c: c.find(text, **{"languages": LANGUAGES, **options}))
 
 
 def outline(place_id):
     """GeoJSON FeatureCollection of a place's outline (empty when it has none), rings thinned for drawing.
     None for an unknown id."""
-    key = f"geo:outline:{place_id}"
+    key = f"{CACHE_PREFIX}outline:{place_id}"
     found = cache.get(key)
     if found is not None:
         return found
     try:
-        entity = _call(lambda c: c.get(place_id, geometry=True))
+        entity = _call(lambda c: c.get(place_id, geometry=True, languages=LANGUAGES))
     except KeyError:
         return None
     rings = [] if entity.outline is None else [[[lon, lat] for lat, lon in _thin(r)] for r in entity.outline.rings]
@@ -79,12 +85,12 @@ def outline(place_id):
 def rings(place_id):
     """A place's outline at full detail, as rings of [lat, lon] pairs ([] when it has none; None for an unknown
     id), cached a day. For geometry (geo.places' water search); outline() is the thinned GeoJSON for drawing."""
-    key = f"geo:rings:{place_id}"
+    key = f"{CACHE_PREFIX}rings:{place_id}"
     found = cache.get(key)
     if found is not None:
         return found
     try:
-        entity = _call(lambda c: c.get(place_id, geometry=True))
+        entity = _call(lambda c: c.get(place_id, geometry=True, languages=LANGUAGES))
     except KeyError:
         return None
     found = [] if entity.outline is None else [[list(p) for p in r] for r in entity.outline.rings]
@@ -99,10 +105,10 @@ def health():
 
 def attribution():
     """The served packs' data sources as registry entries (name, licence, URL, what they're used for)."""
-    found = cache.get("geo:attribution")
+    found = cache.get(CACHE_PREFIX + "attribution")
     if found is None:
         found = _call(lambda c: c.attribution(format="json"))
-        cache.set("geo:attribution", found, 3600)
+        cache.set(CACHE_PREFIX + "attribution", found, 3600)
     return found
 
 

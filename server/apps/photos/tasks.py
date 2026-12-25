@@ -51,10 +51,7 @@ def ingest_all_photos(user_id=None):
     logger.info("Refreshing photo location cache materialized view")
     refresh_photo_matviews()
 
-    if getattr(settings, 'PHOTOS_AI_INDEX_ON_INGEST', False) and all_new_photos:
-        new_photo_ids = [str(p.id) for p in all_new_photos]
-        logger.info(f"Triggering AI indexing for {len(new_photo_ids)} newly ingested photos")
-        ai_index_photos.delay(new_photo_ids)
+    index_new(all_new_photos)
 
     for who, parts in per_user.items():
         photos = sum(n for library, n in parts if library.kind != SCREENSHOTS)
@@ -71,30 +68,58 @@ def ingest_all_photos(user_id=None):
     logger.info("Photo ingestion and location cache refresh complete.")
 
 
+def index_new(photos):
+    """After an ingest: md5 and blur on the main queue, always; object tags and faces on the "ai" queue only when
+    [photos] index_on_ingest is on, so an install without the AI worker never piles up tasks nobody takes."""
+    ids = [str(p.id) for p in photos]
+    if not ids:
+        return
+    index_files.delay(ids)
+    if getattr(settings, 'PHOTOS_AI_INDEX_ON_INGEST', False):
+        logger.info(f"Triggering AI indexing for {len(ids)} newly ingested photos")
+        ai_index_photos.delay(ids)
+
+
 FILE_STEPS = ("duplicates", "quality")  # cheap first: a crash in a model can't cost them
 PICTURE_STEPS = ("objects", "faces")  # one decode per photo for both (photos/AI/pipeline.py)
 
 
 @shared_task
-def ai_index_photos(photo_ids):
-    """md5 (duplicates), blur score (quality), object tags and faces for these photos. Each step runs on its own: one
-    that fails (a missing library or model, a bug) is logged and the others still run. Routed to the "ai" queue
-    (settings CELERY_TASK_ROUTES)."""
-    from apps.photos.AI import pipeline
-
+def index_files(photo_ids):
+    """md5 (duplicates) and blur score (quality) for these photos: cheap, no models, so on the main queue where every
+    install has a worker. Each step runs on its own: one that fails is logged and the other still runs."""
     photos = list(Photo.objects.filter(id__in=photo_ids).select_related("library"))
-    logger.info(f"Running AI indexing on {len(photos)} photos")
-
     failed = []
     for step in FILE_STEPS:
         try:
             importlib.import_module(f"apps.photos.AI.{step}").run(photos)
         except Exception:
-            logger.exception(f"AI indexing: the {step} step failed; the other steps still run")
+            logger.exception(f"Indexing: the {step} step failed; the other step still runs")
             failed.append(step)
-    failed += sorted(pipeline.run(photos, PICTURE_STEPS))
+    logger.info(f"Duplicates and blur for {len(photos)} photos done." + (f" Failed: {', '.join(failed)}." if failed else ""))
 
+
+@shared_task
+def ai_index_photos(photo_ids):
+    """Object tags and faces for these photos (each on its own: a missing model is logged and the other still runs).
+    Routed to the "ai" queue (settings CELERY_TASK_ROUTES); md5 and blur are index_files, on the main queue."""
+    from apps.photos.AI import pipeline
+
+    photos = list(Photo.objects.filter(id__in=photo_ids).select_related("library"))
+    logger.info(f"Running AI indexing on {len(photos)} photos")
+    failed = sorted(pipeline.run(photos, PICTURE_STEPS))
     logger.info("AI indexing complete." + (f" Failed: {', '.join(failed)}." if failed else ""))
+
+
+@shared_task(ignore_result=True)
+def find_faces_nightly():
+    """Beat's nightly faces run (catching up on libraries the AI install hadn't seen yet), on the main queue: it queues
+    find_faces on the "ai" queue only when this server can run faces and a library has them on. Without that check, an
+    install with no AI worker gained one unread message a night in Redis."""
+    from apps.photos.AI import faces
+    if faces.missing() or not Library.objects.filter(faces=True).exists():
+        return
+    find_faces.delay()
 
 
 @shared_task

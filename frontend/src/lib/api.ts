@@ -21,7 +21,8 @@ type Query = Record<string, string | number | boolean | null | undefined | reado
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE'
   query?: Query
-  /** JSON-encoded, except FormData, which goes as multipart (file uploads). */
+  /** JSON-encoded, except FormData, which goes as multipart (file uploads), and a Blob or File, sent as the raw body
+   *  (one file per request: Photos uploads). */
   body?: unknown
   signal?: AbortSignal
   /** Let the request finish after the page unloads (deletes sent on pagehide). */
@@ -84,9 +85,12 @@ export async function api<T>(path: string, opts: RequestOptions = {}): Promise<T
   const method = opts.method ?? 'GET'
   const headers: Record<string, string> = { Accept: opts.as === 'text' ? 'text/plain, text/markdown, */*' : 'application/json' }
   if (!SAFE.has(method)) headers['X-CSRFToken'] = readCookie('csrftoken')
-  let body: string | FormData | undefined
+  let body: string | FormData | Blob | undefined
   if (opts.body instanceof FormData) {
     body = opts.body // the browser sets the multipart Content-Type with its boundary
+  } else if (opts.body instanceof Blob) {
+    headers['Content-Type'] = 'application/octet-stream'
+    body = opts.body
   } else if (opts.body !== undefined) {
     headers['Content-Type'] = 'application/json'
     body = JSON.stringify(opts.body)

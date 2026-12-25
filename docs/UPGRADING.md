@@ -22,6 +22,14 @@ addresses, paths, the database, Redis, email, placewise, photos and which apps a
 - `[apps] off`: apps and integrations switched off; `manage.py app` lists, enables, disables, installs and removes
   them ([APPS.md](APPS.md)).
 - `[paths] data`: installed apps and `apps.lock`.
+- `[photos] keep_photos_days`, `keep_videos_days`, `keep_raw_days` (90, 30, 30): how long a file stays in a
+  library's Ingest folder once the library holds the same bytes. Each library's owner can set its own
+  (Photos › Libraries).
+
+A new server: `manage.py init` copies the example to `nilaya.toml` (or `NILAYA_CONFIG`) when there's none, and makes
+the secrets folder with `secret.txt`, `salt.txt` and `totp_key.txt` (`--db-password`: `db_password.txt` too). It
+never replaces a file that's there, and nothing runs it on start, so a server moved from another install keeps its
+own. Then edit the config, `manage.py migrate` and `manage.py createsuperuser`.
 
 **Secrets** are files in `[paths] secrets`, never in the TOML. Keep them `chmod 600`:
 
@@ -43,7 +51,7 @@ addresses, paths, the database, Redis, email, placewise, photos and which apps a
 
 ### placewise data packs
 
-Place names and place search come from placewise, which runs offline (`--offline`) and never downloads anything itself. As the user that runs `deploy/nilaya.sh`, install the packs once (about 250 MB to download, 650 MB on disk; the service uses about 2 GB of RAM):
+Place names and place search come from placewise, which runs offline (`--offline`) and never downloads anything itself. As the user that runs `deploy/nilaya.sh`, install the packs once (data 2026.12.1: one `.pw` file per pack, about 260 MB on disk; the service uses about 600 MB of RAM with all of them, more as its answer cache fills). Nilaya asks placewise for English names only.
 
 ```bash
 placewise data install world usa can ind usa-parks can-parks world-notable world-parks world-postal world-towns world-water
@@ -53,11 +61,21 @@ curl -s http://127.0.0.1:8770/v1/health    # once the service runs
 
 `placewise data update` fetches newer packs when you choose; restart window 4 afterwards. Set `[placewise] url` in nilaya.toml if the service runs elsewhere.
 
+**Moving from placewise 0.1 to 0.3** (Nilaya after 3.0.0): `pip install -r server/requirements.txt` brings 0.3, which
+needs data 2026.12 or newer. Run the same `placewise data install` line again (the pack names are unchanged), restart
+window 4 and the app, then `placewise data prune` removes the 2026.11.1 folders. A few photos' place names change
+(English spellings such as Montreal and Quebec, India's cities from a new source, park labels): run Photos'
+maintenance job "photo places" with Preview first to see them, then without it to apply them.
+
 ### nginx
 
 [`deploy/nginx.conf`](../deploy/nginx.conf) is a template; its header lists what to replace (host name, certificate
 paths, the salt, and the folders from `[paths]`). `manage.py app nginx` prints the rules for apps that are off. Once
 HTTPS works everywhere, you can add HSTS; browsers remember it.
+
+Uploads from the web app (files dragged onto Photos) need the template's `/api/v3/photos/libraries/<id>/upload`
+location: it allows 1 GB per file and streams it to Daphne. Without it, the server's general `client_max_body_size`
+applies.
 
 ### Daphne on the LAN
 
