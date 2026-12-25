@@ -12,7 +12,7 @@ VIEWS = ("location_cache", "daily")
 
 
 def create(apps, schema_editor, trash=False):
-    """trash=False: without the views' trashed_at test, a column that only comes with 0008_trash."""
+    """trash=False: without the views' trashed_at test, a column that only comes with 0004_live_favourites_trash."""
     vendor = "postgres" if schema_editor.connection.vendor == "postgresql" else "sqlite"
     for view in VIEWS:
         sql = (SQL / f"{view}.{vendor}.sql").read_text().replace("{time_zone}", settings.TIME_ZONE)

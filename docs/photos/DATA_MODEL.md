@@ -3,8 +3,8 @@
 The Photos app (`apps.photos`, label `photos`): libraries of photos and videos on disk, the photos themselves,
 shared albums, faces and people, screenshots, and two materialized views. Models are in
 `server/apps/photos/models.py` and `screenshots/models.py`; the migrations are `0001_initial` (written from the
-models), `0002_views` (the views, from `sql/`), `0003_library_keep_days`, `0004_original_raw_indexes`,
-`0005_favourites_captions`, `0006_live_photos`, `0007_library_refused` and `0008_trash`.
+models), `0002_views` (the views, from `sql/`), `0003_library_keep_days` and
+`0004_live_favourites_trash`.
 How files become photos: [ETL_PIPELINES.md](ETL_PIPELINES.md).
 Coming from v2: [../v3/DATA_MODEL.md](../v3/DATA_MODEL.md) has the renames, table by table.
 
@@ -194,7 +194,7 @@ decide. `photo` (one-to-one, the primary key, CASCADE), `reason`, `verdict` (nul
 
 ## Materialized views
 
-Both are made by `0002_views` (and again by `0008_trash`) from `apps/photos/sql/`: materialized views on PostgreSQL,
+Both are made by `0002_views` (and again by `0004_live_favourites_trash`) from `apps/photos/sql/`: materialized views on PostgreSQL,
 plain views on SQLite (the local test instance). Django doesn't manage them (`managed = False`).
 Screenshots, hidden photos and Trash are left out of both; photos flagged `file_not_available` are counted.
 
