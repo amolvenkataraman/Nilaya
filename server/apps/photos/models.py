@@ -183,6 +183,9 @@ class Photo(PhotoFile, models.Model):
             models.Index(fields=['date_taken', 'id'], name='photo_date_taken_idx'),
             # Photos near a place: bounding-box query (latitude range, longitude checked in the index)
             models.Index(fields=['latitude', 'longitude'], name='photo_lat_lng_idx'),
+            # Whose original or RAW is this file (api_insights._pool): without them SQLite reads the library per photo
+            models.Index(fields=['library', 'orig_filepath'], name='photo_orig_idx', condition=models.Q(orig_filepath__isnull=False)),
+            models.Index(fields=['library', 'raw_filepath'], name='photo_raw_idx', condition=models.Q(raw_filepath__isnull=False)),
         ]
 
     def __str__(self):

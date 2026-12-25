@@ -122,6 +122,7 @@ A photo or video file in a library. Its methods for reading the file and making 
 | `photo_date_taken_idx` (`date_taken`, `id`) | the timeline, newest first, keyset paging; date-range counts |
 | `photo_kind_date_idx` (`kind`, `date_taken`, `id`) | the screenshot pages |
 | `photo_lat_lng_idx` (`latitude`, `longitude`) | photos near a place (a bounding box) |
+| `photo_orig_idx` (`library`, `orig_filepath`), `photo_raw_idx` (`library`, `raw_filepath`), only where set | whose original or RAW a file is (Superlatives and stats) |
 | `idx_objects_gin` GIN on `ai_index_info` | object search (`ai_index_info @> '{"objects": [92]}'`); Postgres only, SQLite searches with `json_each` |
 
 `Photo.save` copies the library's kind into a new row and cuts text read from files to fit its column. Background

@@ -87,6 +87,16 @@ class SuperlativesTests(TestCase):
         self.assertEqual(get("biggest-overhead")["summary"]["count"], 2)
         days = get("day-longest-video-time")["days"]
         self.assertEqual([(d["date"], d["videos"], d["length_s"]) for d in days], [("2024-05-01", 1, 90)])
+        # Finding what is another photo's original or RAW is one index lookup a photo, not a read of the whole library.
+        from types import SimpleNamespace
+
+        from django.db import connection
+
+        from apps.photos.api_insights import _pool
+        if connection.vendor == "sqlite":
+            plan = _pool(SimpleNamespace(user=user)).explain()
+            for index in ("photo_orig_idx", "photo_raw_idx"):
+                self.assertIn(index, plan)
 
 
 class YearToDateTests(TestCase):
