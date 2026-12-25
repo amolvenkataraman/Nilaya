@@ -102,8 +102,9 @@ export const Thumb = memo(function Thumb({
 
 type Day = ReturnType<typeof groupByDay<Photo>>[number]
 
-/** "Fri, Jul 31  Goa · Panaji  +2    10 photos · 1 video · 56.6 MB", with select-all-of-the-day. */
-function DayHeader({ day, info, link }: { day: Day; info?: DayInfo; link: boolean }) {
+/** "Fri, Jul 31  Goa · Panaji  +2    10 photos · 1 video · 56.6 MB", with select-all-of-the-day. `narrow` (days side by side): cut
+ *  to one line per part, with all of it in the tooltip. */
+function DayHeader({ day, info, link, narrow }: { day: Day; info?: DayInfo; link: boolean; narrow: boolean }) {
   const { date, items, key } = day
   const allPicked = selection.useSelect((s) => s.picked.size > 0 && items.length > 0 && items.every((p) => s.picked.has(p.id)))
   const places = useMemo(() => {
@@ -116,24 +117,42 @@ function DayHeader({ day, info, link }: { day: Day; info?: DayInfo; link: boolea
   }, [items])
   const v = info ? info.videos : items.filter((p) => p.video).length
   const ph = info ? info.photos : items.length - v
+  const count = [
+    ph ? `${ph} photo${ph === 1 ? '' : 's'}` : '',
+    v ? `${v} video${v === 1 ? '' : 's'}` : '',
+    info?.size_kb ? fmtBytes(info.size_kb) : '',
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  const placeTitle = places.map(([k, n]) => `${k}: ${n}`).join('\n')
   return (
-    <h2 className="mb-2 flex items-center gap-2 pt-1 text-sm font-semibold tracking-[-0.005em] max-md:flex-wrap max-md:gap-y-0">
+    <h2
+      className="mb-2 flex items-center gap-2 pt-1 text-sm font-semibold tracking-[-0.005em] max-md:flex-wrap max-md:gap-y-0"
+      title={narrow ? [date ? dayLabel(date) : 'Undated', placeTitle, count].filter(Boolean).join('\n') : undefined}
+    >
       <PickAll
         all={allPicked}
         label={`Select all from ${date ? dayLabel(date) : 'this day'}`}
         onClick={() => selection.setMany(items, !allPicked)}
       />
       {date && link ? (
-        <Link to={`/photos/day/${key}`} className="text-inherit hover:text-accent hover:no-underline" title="All photos from this day">
+        <Link
+          to={`/photos/day/${key}`}
+          className={cn('text-inherit hover:text-accent hover:no-underline', narrow && 'min-w-0 truncate max-md:flex-1')}
+          title="All photos from this day"
+        >
           {dayLabel(date)}
         </Link>
       ) : (
-        <span>{date ? dayLabel(date) : 'Undated'}</span>
+        <span className={cn(narrow && 'min-w-0 truncate max-md:flex-1')}>{date ? dayLabel(date) : 'Undated'}</span>
       )}
       {places.length > 0 && (
         <span
-          className="text-xs font-normal text-muted max-md:min-w-0 max-md:flex-1 max-md:truncate"
-          title={places.map(([k, n]) => `${k}: ${n}`).join('\n')}
+          className={cn(
+            'text-xs font-normal text-muted max-md:min-w-0 max-md:flex-1 max-md:truncate',
+            narrow && 'min-w-0 truncate max-md:hidden',
+          )}
+          title={placeTitle}
         >
           {places
             .slice(0, 5)
@@ -142,14 +161,19 @@ function DayHeader({ day, info, link }: { day: Day; info?: DayInfo; link: boolea
           {places.length > 5 ? ` +${places.length - 5}` : ''}
         </span>
       )}
-      <span className="ml-auto text-xs font-normal text-muted tabular-nums max-md:ml-0 max-md:basis-full max-md:pl-6.5">
-        {[
-          ph ? `${ph} photo${ph === 1 ? '' : 's'}` : '',
-          v ? `${v} video${v === 1 ? '' : 's'}` : '',
-          info?.size_kb ? fmtBytes(info.size_kb) : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')}
+      <span
+        className={cn(
+          'text-xs font-normal text-muted tabular-nums max-md:ml-0 max-md:basis-full max-md:pl-6.5',
+          narrow ? 'truncate max-md:min-w-0' : 'ml-auto',
+          narrow && items.length === 1 && !info?.videos && 'md:hidden', // one photo in sight says it
+        )}
+      >
+        {narrow && places[0] && <span className="md:hidden">{places[0][0].split(',')[0]}</span>}
+        {/* one photo in sight says how many: the place gets the room on a phone */}
+        <span className={cn(narrow && places[0] && items.length === 1 && 'max-md:hidden')}>
+          {narrow && places[0] && <span className="md:hidden"> · </span>}
+          {count}
+        </span>
       </span>
     </h2>
   )
@@ -244,7 +268,10 @@ export function PhotoStream<P extends StreamPage = PhotoPage>({
     (p: Photo, b: Box) => <Thumb key={p.id} photo={p} width={b.width} height={b.height} onOpen={onOpen} order={getOrder} />,
     [onOpen, getOrder],
   )
-  const renderHeader = useCallback((d: Day) => <DayHeader day={d} info={dayMap[d.key]} link={dayLinks} />, [dayMap, dayLinks])
+  const renderHeader = useCallback(
+    (d: Day, narrow: boolean) => <DayHeader day={d} info={dayMap[d.key]} link={dayLinks} narrow={narrow} />,
+    [dayMap, dayLinks],
+  )
 
   const sentinel = useNextPage(q, items.length)
 
@@ -269,6 +296,7 @@ export function PhotoStream<P extends StreamPage = PhotoPage>({
             renderHeader={renderHeader}
             renderTile={renderTile}
             sectionClassName="group/day"
+            share={sectionGap}
           />
         )
       )}
