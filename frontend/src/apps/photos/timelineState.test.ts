@@ -19,6 +19,7 @@ describe('parseTimelineState', () => {
         start: undefined,
       },
     ],
+    ['favourites=1&city=Goa', { place: 'Goa', filter: { favourites: true, city: 'Goa' }, plain: false, count: 2, start: undefined }],
     // Oldest first pages forward from the start, whatever the date.
     [
       'min_blur=150&order=oldest&date=2026-07-26',

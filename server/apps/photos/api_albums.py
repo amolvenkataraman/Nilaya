@@ -187,7 +187,8 @@ def album_photos(request, album_id: uuid.UUID, before: Optional[datetime.datetim
     album = get_object_or_404(Album.objects.filter(
         Q(owner=request.user) | Q(members__user=request.user) | Q(public=True)).distinct(),
         id=album_id)
-    return _page(hidden_mode.visible(Photo.objects.filter(album_entries__album=album), request), before, limit, before_id)
+    return _page(hidden_mode.visible(Photo.objects.filter(album_entries__album=album), request),
+                 before, limit, before_id, user=request.user)
 
 
 def _writable_album(user, album_id):

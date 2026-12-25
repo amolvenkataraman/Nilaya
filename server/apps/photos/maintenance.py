@@ -23,6 +23,14 @@ def photo_places(run, options):
     return f"{found['total']:,} photos checked, {found['changed']:,} {verb}", found
 
 
+def photo_captions(run, options):
+    from .captions import read_missing
+
+    found = read_missing(progress=run.progress)
+    missing = f", {found['missing']:,} files not found (run again when they're back)" if found["missing"] else ""
+    return f"{found['total']:,} photos read, {found['found']:,} captions found{missing}", found
+
+
 def photo_caches(run, options):
     refresh_photo_matviews()
     return "Photo map and day caches refreshed", {}
@@ -48,6 +56,10 @@ JOBS = (
         "Name every geotagged photo's city, state and country with placewise. Preview first to see what changes.",
         "Photos", photo_places,
         (Option("preview", "Preview only (change nothing)", True), Option("missing_only", "Only photos without a place"))),
+    Job("photo-captions", "Read captions from files",
+        "Fill in captions from the photos' files and .xmp sidecars, for photos imported before captions were read. Each "
+        "photo is read once: captions you wrote or cleared stay, and a run that stops goes on where it was.",
+        "Photos", photo_captions),
     Job("photo-caches", "Refresh photo caches",
         "Rebuild the photo map and per-day caches and clear cached stats, for when they look out of date.",
         "Photos", photo_caches),

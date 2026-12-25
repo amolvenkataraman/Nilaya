@@ -88,8 +88,11 @@ Photos and videos go first, then RAW files, so a RAW finds the photo it belongs 
    alone.
 4. **Copy** (`place`): from a descriptor opened without following links, keeping the file's times and mode. The
    local test instance hardlinks instead (`[photos] ingest_hardlink`).
-5. **Row:** a `Photo` with its owner (who ran the ingest), library, `filepath`, `video` and `date_taken`. If the row
-   can't be saved, the copied file is removed again, so it can't pass for imported next time.
+5. **Row:** a `Photo` with its owner (who ran the ingest), library, `filepath`, `video`, `date_taken` and `caption`.
+   If the row can't be saved, the copied file is removed again, so it can't pass for imported next time. The caption
+   (`captions.py`) comes from an `.xmp` sidecar beside the file in Ingest (`IMG.JPG.xmp` or `IMG.xmp`; it stays
+   there), else for photos from the file: XMP dc:description, IPTC Caption-Abstract, EXIF ImageDescription. What
+   cameras write there by themselves ("OLYMPUS DIGITAL CAMERA") is skipped. Star ratings aren't read.
 6. **Details**, each step on its own (one that fails is logged, and the photo is kept without it):
    - `update_all_metadata`: sizes (`size_kb`, `size_total_kb`); for a photo, through Pillow: width and height (as
      displayed), orientation, camera make and model, every plain EXIF tag (`exif`), and GPS (Pillow,
@@ -267,8 +270,8 @@ models take ~200 MB for objects and ~1 GB for faces.
 
 ## 4. Maintenance
 
-Settings › Maintenance runs Photos' jobs (`maintenance.py`): name photo places, refresh photo caches, ingest new
-files, fix photo orientation, find duplicate files (MD5 for photos without one), find screenshots in photo
+Settings › Maintenance runs Photos' jobs (`maintenance.py`): name photo places, read captions from
+files (each photo once, so it can be stopped and run again), refresh photo caches, ingest new files, fix photo orientation, find duplicate files (MD5 for photos without one), find screenshots in photo
 libraries, score blur. The management commands, from `server/`:
 
 | Command | What |

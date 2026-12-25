@@ -1,4 +1,4 @@
-// The photo viewer's details panel ("i"): date, file, video, camera and exposure, place with a small map, hidden
+// The photo viewer's details panel ("i"): caption, date, file, video, camera and exposure, place with a small map, hidden
 // state, sharpness, detected objects and the people in it (your names only). It reads the same photoDetailsQuery
 // entry as the viewer's actions.
 import { useQuery } from '@tanstack/react-query'
@@ -6,6 +6,8 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { fmtAltitude, fmtBytes, fmtDate, fmtDuration, fmtTime, osmUrl, type Photo, placeText } from '@nilaya/sdk'
 import { Button, chipClass, Icon, type IconName } from '@nilaya/sdk/ui'
+import { useCanEdit } from './actions'
+import { Caption } from './Caption'
 import { FaceList } from './FaceList'
 import { type PhotoDetails, photoDetailsQuery } from './queries'
 
@@ -85,6 +87,7 @@ export function DetailsAside({ onClose, children }: { onClose: () => void; child
 export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => void }) {
   const q = useQuery(photoDetailsQuery(photo.id))
   const d: Partial<PhotoDetails> & Photo = { ...photo, ...(q.data ?? {}) }
+  const canEdit = useCanEdit(photo)
   const when = d.date_taken ? new Date(d.date_taken) : null
   // A coordinate of exactly 0 is broken GPS (e.g. a phone writing longitude 0.0): shown as no location.
   const ok =
@@ -102,6 +105,7 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
     d.flash !== undefined && d.flash !== null && d.flash !== '' ? (Number(d.flash) % 2 === 1 ? 'Flash fired' : 'No flash') : null
   return (
     <DetailsAside onClose={onClose}>
+      {(d.caption || canEdit) && row('comment', <Caption key={d.id} photo={d} canEdit={canEdit} />, 'caption')}
       {when &&
         row(
           'calendar',

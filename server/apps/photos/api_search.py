@@ -21,7 +21,7 @@ from . import cache as photo_cache
 from . import hidden as hidden_mode
 from . import search
 from .days import photo_day
-from .models import BROKEN_GPS, Album, AlbumPhoto, FacePerson, LibraryMember, Photo, with_contacts
+from .models import BROKEN_GPS, Album, AlbumPhoto, FacePerson, Favourite, LibraryMember, Photo, with_contacts
 
 router = Router(tags=["photos"])
 
@@ -94,7 +94,7 @@ def base_queryset(request, terms):
     return qs if qs is not None else library(request.user, request, listing=True)
 
 
-@router.get("", response=_schemas(), summary="Search photos by person, place, object, camera, date, type, album; newest first")
+@router.get("", response=_schemas(), summary="Search photos by person, place, object, camera, date, type, album, caption; newest first")
 def search_photos(request, q: str = "", before: Optional[datetime.datetime] = None,
                   before_id: Optional[uuid.UUID] = None, limit: int = 120):
     from .api import _page, library
@@ -115,7 +115,9 @@ def search_photos(request, q: str = "", before: Optional[datetime.datetime] = No
     # Date words read the user's day: at 1:30 am with days starting at 5, "today" is still yesterday's date.
     day_start = preferences.day_offset(request.user)
     now = timezone.localtime(timezone.now(), tz) - day_start
-    terms, unmatched = search.parse(q[:200], v, now, names(request), places=place)
+    terms, unmatched = search.parse(
+        q[:200], v, now, names(request), places=place,
+        captioned=lambda word: search.captioned([word]).filter(id__in=library(request.user, request).values("id")).exists())
     if q.strip() and not terms:  # nothing understood: say so rather than showing everything
         return {"items": [], "next_before": None, "interpreted": [], "unmatched": unmatched, "count": 0}
     for t in terms:  # a stored place that is a lake or sea ("San Francisco Bay"): search it as water, on or near it
@@ -132,7 +134,9 @@ def search_photos(request, q: str = "", before: Optional[datetime.datetime] = No
             # Per searched set: a named library or album narrows `base` (the per-spot answers behind it are shared).
             t.data["ids"] = photo_cache.cached(request, "water:v2", found, t.data["id"], _named(terms))
     qs = base.filter(search.filters(terms, v["city_countries"], day_start, photo_day(request.user, tz)))
-    page = _page(qs, before, limit, before_id)
+    if any(t.value == "favourite" for t in terms if t.type == "media"):
+        qs = qs.filter(id__in=Favourite.objects.filter(user=request.user).values("photo_id"))
+    page = _page(qs, before, limit, before_id, user=request.user)
     count = None
     if not before and not before_id:
         count = qs.exclude(date_taken__isnull=True).order_by()[:COUNT_CAP + 1].count()

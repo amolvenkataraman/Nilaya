@@ -2156,6 +2156,11 @@
             ],
             "title": "Camera"
           },
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
           "city": {
             "anyOf": [
               {
@@ -2200,6 +2205,11 @@
               }
             ],
             "title": "Duration S"
+          },
+          "favourite": {
+            "default": false,
+            "title": "Favourite",
+            "type": "boolean"
           },
           "has_orig": {
             "default": false,
@@ -2353,9 +2363,26 @@
           "has_raw",
           "has_orig",
           "blur",
+          "caption",
+          "favourite",
           "reason"
         ],
         "title": "CandidateOut",
+        "type": "object"
+      },
+      "CaptionIn": {
+        "properties": {
+          "caption": {
+            "description": "Empty clears it",
+            "maxLength": 2000,
+            "title": "Caption",
+            "type": "string"
+          }
+        },
+        "required": [
+          "caption"
+        ],
+        "title": "CaptionIn",
         "type": "object"
       },
       "CategoryCount": {
@@ -5639,6 +5666,31 @@
         "title": "FacesIn",
         "type": "object"
       },
+      "FavouriteIn": {
+        "properties": {
+          "favourite": {
+            "default": true,
+            "description": "false takes the heart off",
+            "title": "Favourite",
+            "type": "boolean"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "FavouriteIn",
+        "type": "object"
+      },
       "FeedIn": {
         "properties": {
           "kind": {
@@ -8785,6 +8837,11 @@
             ],
             "title": "Camera Model"
           },
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
           "city": {
             "anyOf": [
               {
@@ -8851,6 +8908,11 @@
             },
             "title": "Faces",
             "type": "array"
+          },
+          "favourite": {
+            "default": false,
+            "title": "Favourite",
+            "type": "boolean"
           },
           "filename": {
             "title": "Filename",
@@ -9098,6 +9160,8 @@
           "has_raw",
           "has_orig",
           "blur",
+          "caption",
+          "favourite",
           "filename",
           "library",
           "mimetype",
@@ -9216,6 +9280,11 @@
             ],
             "title": "Camera"
           },
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
           "city": {
             "anyOf": [
               {
@@ -9260,6 +9329,11 @@
               }
             ],
             "title": "Duration S"
+          },
+          "favourite": {
+            "default": false,
+            "title": "Favourite",
+            "type": "boolean"
           },
           "has_orig": {
             "default": false,
@@ -9408,7 +9482,9 @@
           "megapixels",
           "has_raw",
           "has_orig",
-          "blur"
+          "blur",
+          "caption",
+          "favourite"
         ],
         "title": "PhotoOut",
         "type": "object"
@@ -21988,6 +22064,42 @@
         ]
       }
     },
+    "/api/v3/photos/favourite": {
+      "post": {
+        "operationId": "photos_favourites_favourite",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FavouriteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Add photos you can see to your favourites, or take them out",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
     "/api/v3/photos/game/round": {
       "get": {
         "operationId": "photos_api_game_round",
@@ -24157,7 +24269,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Search photos by person, place, object, camera, date, type, album; newest first",
+        "summary": "Search photos by person, place, object, camera, date, type, album, caption; newest first",
         "tags": [
           "photos"
         ]
@@ -24597,6 +24709,16 @@
               "title": "Order",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "favourites",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Favourites",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -24701,6 +24823,60 @@
           }
         ],
         "summary": "One photo (from your libraries or a shared album you're in)",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v3/photos/{photo_id}/caption": {
+      "post": {
+        "operationId": "photos_api_set_caption",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Photo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Write a photo's caption (library owners/editors); the file isn't changed",
         "tags": [
           "photos"
         ]

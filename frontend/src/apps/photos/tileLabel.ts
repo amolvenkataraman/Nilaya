@@ -54,7 +54,7 @@ export function labelText(p: Photo, l: TileLabel): string {
 
 /** Everything about a tile, for its tooltip. */
 export function tileTitle(p: Photo): string {
-  const lines: string[] = []
+  const lines: string[] = p.caption ? [p.caption] : []
   if (p.date_taken) lines.push(fmtStamp(p.date_taken))
   if (p.city || p.country) lines.push(placeText([p.city, p.country].filter(Boolean).join(', ')))
   if (p.camera) lines.push(p.camera)

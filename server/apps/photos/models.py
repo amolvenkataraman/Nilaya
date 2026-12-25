@@ -152,6 +152,9 @@ class Photo(PhotoFile, models.Model):
     exif = models.JSONField(default=dict, blank=True)
 
     ai_index_info = models.JSONField(default=dict, null=True, blank=True)
+    # Words about it, shown to everyone who sees it. Filled from the file on import and edited by the library's owner
+    # and editors; the file keeps its own. Null: its file wasn't read for one yet (captions.py).
+    caption = models.TextField(null=True, blank=True)
     file_not_available = models.BooleanField(default=False)
     hidden = models.BooleanField(default=False, db_index=True, help_text="Hidden from everyone; the owner sees it only in show-hidden mode")
 
@@ -186,6 +189,8 @@ class Photo(PhotoFile, models.Model):
             # Whose original or RAW is this file (api_insights._pool): without them SQLite reads the library per photo
             models.Index(fields=['library', 'orig_filepath'], name='photo_orig_idx', condition=models.Q(orig_filepath__isnull=False)),
             models.Index(fields=['library', 'raw_filepath'], name='photo_raw_idx', condition=models.Q(raw_filepath__isnull=False)),
+            # Searching captions reads only the photos that have one
+            models.Index(fields=['library'], condition=models.Q(caption__gt=''), name='photo_captioned_idx'),
         ]
 
     def __str__(self):
@@ -300,6 +305,15 @@ class Photo(PhotoFile, models.Model):
             return (500, 200)
         from apps.photos.screenshots.screens import MONITORS
         return (max(1000, MONITORS["thumb_px"] * monitors), 480)
+
+
+class Favourite(models.Model):
+    """Someone's heart on a photo: their own, never seen by others (favourites.py)."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='+')
+    photo = models.ForeignKey(Photo, on_delete=models.CASCADE, related_name='+')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'photo'], name='photos_favourite_uniq')]
 
 
 class Album(models.Model):

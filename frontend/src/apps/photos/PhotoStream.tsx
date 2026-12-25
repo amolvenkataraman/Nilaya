@@ -2,7 +2,7 @@
 // viewer. Pages of 120 load as the end comes within ~1.5 screens; JustifiedDays keeps only the rows near the
 // viewport in the DOM, so a long scroll through a big library stays light. Tiles are memoized and subscribe
 // to their own selected state, so selecting one photo or loading a page doesn't re-render every tile.
-import { useInfiniteQuery, useQueries } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueries, useQueryClient } from '@tanstack/react-query'
 import { memo, type ReactNode, useCallback, useEffect, useMemo } from 'react'
 import { Link } from 'react-router'
 import {
@@ -25,13 +25,14 @@ import {
   useSize,
 } from '@nilaya/sdk'
 import { ErrorBox, useIsPhone } from '@nilaya/sdk/ui'
+import { setFavourite } from './favourites'
 import { type Box, justify } from './justify'
 import { JustifiedDays, useStableSections } from './JustifiedDays'
 import { type DayInfo, dayInfoQuery } from './queries'
 import { SelectionBar } from './SelectionBar'
 import { selection } from './selection'
 import { PhotoTile, tileText } from './PhotoTile'
-import { PickAll, TileCheck } from './TilePick'
+import { PickAll, TileCheck, TileHeart } from './TilePick'
 import { labelText, tileLabel, tileTitle } from './tileLabel'
 import { usePhotoParam } from './usePhotoParam'
 import { Viewer } from './Viewer'
@@ -64,9 +65,10 @@ export const Thumb = memo(function Thumb({
   const mode = selection.useSelect((s) => s.mode)
   const picked = selection.useSelect((s) => s.picked.has(photo.id))
   const label = tileLabel.use()
+  const qc = useQueryClient()
   const press = useLongPress(() => selection.toggle(photo, order()))
   const when = photo.date_taken ? new Date(photo.date_taken) : null
-  const aria = `${photo.video ? 'Video' : 'Photo'}${when ? ` from ${fmtDate(when, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}${photo.city ? `, ${placeText(photo.city)}` : ''}`
+  const aria = `${photo.video ? 'Video' : 'Photo'}${when ? ` from ${fmtDate(when, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}${photo.city ? `, ${placeText(photo.city)}` : ''}${photo.caption ? `: ${photo.caption}` : ''}${photo.favourite ? ' (favourite)' : ''}`
   const text = labelText(photo, label)
   return (
     <PhotoTile
@@ -89,6 +91,7 @@ export const Thumb = memo(function Thumb({
       {...press.handlers}
     >
       <TileCheck picked={picked} mode={mode} onPick={(e) => selection.toggle(photo, order(), e.shiftKey)} />
+      <TileHeart on={photo.favourite} mode={mode} onToggle={() => setFavourite(qc, [photo], !photo.favourite)} />
       {(photo.has_raw || photo.has_orig) && (
         <span className="absolute top-1.5 right-1.5 z-1 flex gap-0.5 [&>span]:rounded-[3px] [&>span]:bg-[rgba(0,0,0,0.6)] [&>span]:px-1 [&>span]:text-white [&>span]:[font:700_0.5625rem/1.5_var(--app-font)] [&>span]:tracking-[0.04em]">
           {photo.has_raw && <span>RAW</span>}

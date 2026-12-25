@@ -114,6 +114,7 @@ function FiltersDrawer({ onClose }: { onClose: () => void }) {
   return (
     <FilterDrawer label="Photo filters" apply="Show photos" onApply={apply} onClear={() => setF(EMPTY)} onClose={onClose}>
       <Switch checked={f.kind === 'videos'} onChange={(v) => set('kind', v ? 'videos' : '')} label="Videos only" />
+      <Switch checked={!!f.favourites} onChange={(v) => set('favourites', v ? '1' : '')} label="Favourites only" />
       <FieldRow>
         <Field label="Taken on or after">
           <Input type="date" value={f.from} max={f.date || undefined} onChange={(e) => set('from', e.target.value)} />

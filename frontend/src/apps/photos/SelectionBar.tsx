@@ -1,6 +1,6 @@
 // The sticky action bar of select mode: count and size, then set as cover / remove from album (on an album
-// page), add to album, share, download, hide/unhide, delete. Delete key opens the delete confirmation. Its frame
-// (SelectBar) is shared with the Screenshots pages, which have their own actions.
+// page), favourite, add to album, share, download, hide/unhide, delete. Delete key opens the delete confirmation.
+// Its frame (SelectBar) is shared with the Screenshots pages, which have their own actions.
 import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useEffect, useState } from 'react'
 import { fmtBytes, layerOpen, safeHref, toast, useLatest } from '@nilaya/sdk'
@@ -8,6 +8,7 @@ import { Button, Icon, isTyping } from '@nilaya/sdk/ui'
 import { copyLinks, downloadFiles, removeFromAlbum, setAlbumCover, setPhotosHidden, undoHide, useHiddenMode } from './actions'
 import { AlbumPicker } from './AlbumPicker'
 import { DeleteDialog } from './DeleteDialog'
+import { setFavourites } from './favourites'
 import { albumContext, selection } from './selection'
 
 /** Button labels give way to icons on phones. */
@@ -68,6 +69,7 @@ export function SelectionBar() {
   const photos = [...s.picked.values()]
   const ids = photos.map((p) => p.id)
   const n = ids.length
+  const allFavourite = photos.every((p) => p.favourite)
   if (!s.mode) return null
   const refresh = () => qc.invalidateQueries({ queryKey: ['photos'] })
 
@@ -109,6 +111,14 @@ export function SelectionBar() {
           <span className={label}>Remove from album</span>
         </Button>
       )}
+      <Button
+        size="sm"
+        onClick={() => setFavourites(qc, photos, !allFavourite).then((ok) => ok && selection.setMode(false))}
+        title={allFavourite ? 'Take the heart off these' : 'Give these a heart (only you see it)'}
+      >
+        <Icon name="heart" size={14} />
+        <span className={label}>{allFavourite ? 'Unfavourite' : 'Favourite'}</span>
+      </Button>
       <Button size="sm" onClick={() => setAlbumPick(true)}>
         <Icon name="album" size={14} />
         <span className={label}>Add to album</span>

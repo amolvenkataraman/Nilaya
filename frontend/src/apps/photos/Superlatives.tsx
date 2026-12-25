@@ -172,6 +172,8 @@ const asPhoto = (p: RankedItem): Photo => ({
   has_raw: p.has_raw,
   has_orig: p.has_orig,
   blur: null,
+  caption: '',
+  favourite: false,
 })
 
 /** The viewer over the ranking, in rank order: the open item is its full record (GET /photos/{id}). */

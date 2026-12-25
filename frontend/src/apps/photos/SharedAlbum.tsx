@@ -44,7 +44,7 @@ const PAGE = 120
 const card = 'min-w-0 rounded-md border border-border bg-surface shadow-card'
 const GAP = 4
 const SPAN: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }
-const caption = (iso: string) =>
+const taken = (iso: string) =>
   fmtDate(new Date(iso), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 function dateRange(a: string | null, b: string | null): string {
@@ -198,7 +198,7 @@ function Grid({
         width={b.width}
         height={b.height}
         onClick={() => onOpenRef.current(indexOf.get(p.id) ?? 0)}
-        aria-label={(p.video ? 'Video' : 'Photo') + (p.date_taken ? `, ${caption(p.date_taken)}` : '')}
+        aria-label={(p.video ? 'Video' : 'Photo') + (p.date_taken ? `, ${taken(p.date_taken)}` : '') + (p.caption ? `: ${p.caption}` : '')}
       />
     ),
     [indexOf],
@@ -270,7 +270,7 @@ function Lightbox({ items, index, onGo, onClose }: { items: Photo[]; index: numb
     >
       <div className="flex items-center gap-2 px-3 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-2">
         <span className="grid min-w-0 flex-1 text-sm">
-          <span>{p.date_taken ? caption(p.date_taken) : 'Undated'}</span>
+          <span>{p.date_taken ? taken(p.date_taken) : 'Undated'}</span>
           {place && (
             <span className={cn('inline-flex items-center gap-1 text-xs', dimWhite)}>
               <Icon name="location" size={12} />
@@ -293,7 +293,7 @@ function Lightbox({ items, index, onGo, onClose }: { items: Photo[]; index: numb
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: a click beside the photo closes, as Escape does */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: same */}
       <div
-        className="grid min-h-0 flex-1 place-items-center px-2 pb-3 [&>img,&>video]:max-h-full [&>img,&>video]:max-w-full [&>img,&>video]:bg-contain [&>img,&>video]:bg-center [&>img,&>video]:bg-no-repeat [&>img,&>video]:object-contain"
+        className="grid min-h-0 flex-1 grid-cols-1 grid-rows-1 place-items-center px-2 pb-3 [&>img,&>video]:max-h-full [&>img,&>video]:max-w-full [&>img,&>video]:bg-contain [&>img,&>video]:bg-center [&>img,&>video]:bg-no-repeat [&>img,&>video]:object-contain"
         onClick={(e) => e.target === e.currentTarget && onClose()}
       >
         {p.video ? (
@@ -302,6 +302,11 @@ function Lightbox({ items, index, onGo, onClose }: { items: Photo[]; index: numb
           <img key={p.id} src={shown ?? thumb ?? ''} alt="" style={thumb ? { backgroundImage: `url("${thumb}")` } : undefined} />
         )}
       </div>
+      {p.caption && (
+        <p className="max-h-[25vh] flex-none overflow-auto px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] text-center text-sm whitespace-pre-line">
+          {p.caption}
+        </p>
+      )}
       {prev !== null && (
         <button type="button" className={cn(lbNav, 'left-3')} onClick={() => go(prev)} aria-label="Previous">
           <Icon name="chevronLeft" size={22} />

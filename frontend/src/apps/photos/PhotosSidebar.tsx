@@ -58,6 +58,7 @@ export function Sidebar() {
           active={onTimeline && kind === 'videos'}
           count={s?.videos.toLocaleString()}
         />
+        <SideItem icon="heart" label="Favourites" to="/photos?favourites=1" active={onTimeline && !!params.get('favourites')} />
         <SideItem
           icon="album"
           label="Albums"

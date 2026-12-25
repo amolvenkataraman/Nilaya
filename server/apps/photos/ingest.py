@@ -35,7 +35,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from nilaya.utils import cache_lock
-from apps.photos import imaging
+from apps.photos import captions, imaging
 from apps.photos.models import SCREENSHOTS, Library, Photo
 from apps.photos.photofile import (PHOTO_EXTENSIONS, RAW_EXTENSIONS, VIDEO_EXTENSIONS, _extension, _extract_date_taken,
                                    make_naive)
@@ -290,6 +290,7 @@ def import_file(library, user, family, path, st, dt=None):
         p.raw_filepath, p.filepath, p.date_taken = p.filepath, where, timezone.make_aware(dt)
     else:
         p = Photo(owner=user, library=library, filepath=where, video=video, date_taken=timezone.make_aware(dt))
+    p.caption = p.caption or captions.read(path)  # from Ingest, where its sidecar is
     try:
         p.save()
     except Exception:

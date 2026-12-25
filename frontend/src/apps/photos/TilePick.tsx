@@ -38,6 +38,28 @@ export function TileCheck({ picked, mode, onPick }: { picked: boolean; mode: boo
   )
 }
 
+/** A favourite's heart in the bottom-right corner. Pointing at any tile offers it; clicking it gives or takes it
+ *  (with a mouse only, and not in select mode: a tap there opens or picks the photo). */
+export function TileHeart({ on, mode, onToggle }: { on: boolean; mode: boolean; onToggle: () => void }) {
+  if (!on && mode) return null
+  return (
+    <span
+      className={cn(
+        'absolute right-0.5 bottom-0.5 z-2 grid size-7 place-items-center text-white [&_svg]:drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]',
+        on ? '[&_svg]:fill-current' : 'opacity-0 group-hover/tile:opacity-100 touch:hidden',
+        mode ? 'pointer-events-none' : 'touch:pointer-events-none',
+      )}
+      aria-hidden="true"
+      onClick={(e) => {
+        e.stopPropagation()
+        onToggle()
+      }}
+    >
+      <Icon name="heart" size={15} />
+    </span>
+  )
+}
+
 /** Picks (or unpicks) a whole section; shown on hover of its `group/day` section, and always on touch screens. */
 export function PickAll({ all, label, onClick }: { all: boolean; label: string; onClick: () => void }) {
   return (

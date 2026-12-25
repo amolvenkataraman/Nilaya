@@ -148,7 +148,8 @@ def person_photos(request, person_id: int, before: Optional[datetime.datetime] =
                   before_id: Optional[uuid.UUID] = None, limit: int = 120):
     person = _mine(request, person_id)
     faces = Face.objects.filter(assignments__person=person, assignments__source__in=people.PLACED)
-    return _page(library(request.user, request).filter(id__in=faces.values("photo_id")), before, limit, before_id)
+    return _page(library(request.user, request).filter(id__in=faces.values("photo_id")), before, limit, before_id,
+                 user=request.user)
 
 
 class PersonFaceOut(FaceOut):

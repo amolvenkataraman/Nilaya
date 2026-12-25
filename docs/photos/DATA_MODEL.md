@@ -74,6 +74,7 @@ A photo or video file in a library. Its methods for reading the file and making 
 | `file_not_available` | bool | a stale flag kept from v2; the views count these photos |
 | `hidden` | bool, indexed | hidden from everyone; the owner sees it only in show-hidden mode |
 | `kind` | text choice | `photo` or `screenshot`: always its library's |
+| `caption` | text, null | what owners and editors wrote, or found in the file (`captions.py`); shown to everyone who sees the photo. `''`: none; null: the file wasn't read for one yet. Never written to the file |
 
 **Picture and thumbnail**
 
@@ -123,11 +124,18 @@ A photo or video file in a library. Its methods for reading the file and making 
 | `photo_kind_date_idx` (`kind`, `date_taken`, `id`) | the screenshot pages |
 | `photo_lat_lng_idx` (`latitude`, `longitude`) | photos near a place (a bounding box) |
 | `photo_orig_idx` (`library`, `orig_filepath`), `photo_raw_idx` (`library`, `raw_filepath`), only where set | whose original or RAW a file is (Superlatives and stats) |
+| `photo_captioned_idx` (`library`, only rows with a caption) | search in captions |
 | `idx_objects_gin` GIN on `ai_index_info` | object search (`ai_index_info @> '{"objects": [92]}'`); Postgres only, SQLite searches with `json_each` |
 
 `Photo.save` copies the library's kind into a new row and cuts text read from files to fit its column. Background
 jobs save only the fields they change (`save_fields`, `merge_ai_index_info`), so an edit made meanwhile (a
 location, hiding) isn't undone.
+
+## `Favourite`
+
+A photo a person gave a heart: `user` and `photo` (both CASCADE), unique together (`photos_favourite_uniq`). Each
+person has their own; shared albums and public links never show them. Lists get the flag in their own query
+(`with_favourite` in `api_common.py`).
 
 ## `Album`, `AlbumPhoto`, `AlbumMember`
 

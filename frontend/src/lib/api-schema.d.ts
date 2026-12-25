@@ -1775,6 +1775,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v3/photos/{photo_id}/caption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Write a photo's caption (library owners/editors); the file isn't changed */
+        post: operations["photos_api_set_caption"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v3/photos/{photo_id}/delete-original": {
         parameters: {
             query?: never;
@@ -2013,6 +2030,23 @@ export interface paths {
         get: operations["photos_api_people_face_picture"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/photos/favourite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add photos you can see to your favourites, or take them out */
+        post: operations["photos_favourites_favourite"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2705,7 +2739,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search photos by person, place, object, camera, date, type, album; newest first */
+        /** Search photos by person, place, object, camera, date, type, album, caption; newest first */
         get: operations["photos_api_search_search_photos"];
         put?: never;
         post?: never;
@@ -4472,6 +4506,11 @@ export interface components {
             blur: number | null;
             /** Camera */
             camera: string | null;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
             /** City */
             city: string | null;
             /** Country */
@@ -4480,6 +4519,11 @@ export interface components {
             date_taken: string | null;
             /** Duration S */
             duration_s: number | null;
+            /**
+             * Favourite
+             * @default false
+             */
+            favourite: boolean;
             /**
              * Has Orig
              * @default false
@@ -4523,6 +4567,14 @@ export interface components {
             view_url: string;
             /** Width */
             width: number | null;
+        };
+        /** CaptionIn */
+        CaptionIn: {
+            /**
+             * Caption
+             * @description Empty clears it
+             */
+            caption: string;
         };
         /** CategoryCount */
         CategoryCount: {
@@ -5696,6 +5748,17 @@ export interface components {
             /** Person */
             person?: number | null;
         };
+        /** FavouriteIn */
+        FavouriteIn: {
+            /**
+             * Favourite
+             * @description false takes the heart off
+             * @default true
+             */
+            favourite?: boolean;
+            /** Ids */
+            ids: string[];
+        };
         /** FeedIn */
         FeedIn: {
             /**
@@ -6801,6 +6864,11 @@ export interface components {
             camera_make: string | null;
             /** Camera Model */
             camera_model: string | null;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
             /** City */
             city: string | null;
             /** Colour */
@@ -6815,6 +6883,11 @@ export interface components {
             exposure: string | null;
             /** Faces */
             faces: components["schemas"]["PhotoFaceOut"][];
+            /**
+             * Favourite
+             * @default false
+             */
+            favourite: boolean;
             /** Filename */
             filename: string;
             /** Flash */
@@ -6898,6 +6971,11 @@ export interface components {
             blur: number | null;
             /** Camera */
             camera: string | null;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
             /** City */
             city: string | null;
             /** Country */
@@ -6906,6 +6984,11 @@ export interface components {
             date_taken: string | null;
             /** Duration S */
             duration_s: number | null;
+            /**
+             * Favourite
+             * @default false
+             */
+            favourite: boolean;
             /**
              * Has Orig
              * @default false
@@ -12183,6 +12266,32 @@ export interface operations {
             };
         };
     };
+    photos_api_set_caption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                photo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptionIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoOut"];
+                };
+            };
+        };
+    };
     photos_api_delete_original: {
         parameters: {
             query?: never;
@@ -12627,6 +12736,28 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_favourites_favourite: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FavouriteIn"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -13725,6 +13856,7 @@ export interface operations {
                 city?: string;
                 country?: string;
                 east?: number | null;
+                favourites?: boolean;
                 limit?: number;
                 max_blur?: number | null;
                 min_blur?: number | null;
