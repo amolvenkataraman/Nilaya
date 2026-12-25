@@ -27,4 +27,7 @@ pi-heif                 # HEIF (.heic, .hif): decode-only; not pillow-heif, whos
 PyExifTool              # video details and what Pillow can't read (apps/photos/photofile.py); needs exiftool installed
 opencv-python-headless  # video frames for thumbnails and object detection, the blur score; headless: no Qt/X11
 numpy                   # face clustering (apps/photos/people.py); OpenCV needs it too
-placewise==0.1.0a2      # nilaya/geo/: offline place names and search; runs as a service (deploy/nilaya.sh)
+# placewise 0.3's release candidates are wheels on its GitHub release, not on PyPI (final versions only): drop this
+# line once 0.3.0 is on PyPI.
+--find-links https://github.com/amolvenkataraman/placewise/releases/expanded_assets/v0.3.0-rc.4
+placewise==0.3.0rc4     # nilaya/geo/: offline place names and search; runs as a service (deploy/nilaya.sh)

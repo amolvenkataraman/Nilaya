@@ -87,7 +87,7 @@ Nilaya is built to be fast and light, with as little bloat as possible, so it ru
 - **Sized to the machine.** It runs on anything from a small single-board computer to a big server. The Celery worker uses one process per core less one (1 to 4), there are no websockets, and the web app loads each page's code only when it's opened.
 - **Heavy features are optional.** Object tags and faces are a separate install (`server/requirements-ai.txt`), and `[photos] index_on_ingest = false` leaves them for later. Duplicates and blur scores need neither: they run on the main worker.
 - **Storage can be tiered.** Put the database and thumbnails on an SSD and the original photos on a large HDD (`[paths] private` and `photos` in `nilaya.toml`).
-- **The biggest user of RAM today is placewise**, the offline place-name service, and its cache. It's being rebuilt to use much less.
+- **placewise, the offline place-name service, needs about 600 MB of RAM** with every pack installed (version 0.3: half of what 0.1 took), and less with fewer packs.
 
 ## Guiding principles
 

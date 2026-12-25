@@ -51,7 +51,7 @@ own. Then edit the config, `manage.py migrate` and `manage.py createsuperuser`.
 
 ### placewise data packs
 
-Place names and place search come from placewise, which runs offline (`--offline`) and never downloads anything itself. As the user that runs `deploy/nilaya.sh`, install the packs once (about 250 MB to download, 650 MB on disk; the service uses about 2 GB of RAM):
+Place names and place search come from placewise, which runs offline (`--offline`) and never downloads anything itself. As the user that runs `deploy/nilaya.sh`, install the packs once (data 2026.12.1: one `.pw` file per pack, about 260 MB on disk; the service uses about 600 MB of RAM with all of them, more as its answer cache fills). Nilaya asks placewise for English names only.
 
 ```bash
 placewise data install world usa can ind usa-parks can-parks world-notable world-parks world-postal world-towns world-water
@@ -60,6 +60,12 @@ curl -s http://127.0.0.1:8770/v1/health    # once the service runs
 ```
 
 `placewise data update` fetches newer packs when you choose; restart window 4 afterwards. Set `[placewise] url` in nilaya.toml if the service runs elsewhere.
+
+**Moving from placewise 0.1 to 0.3** (Nilaya after 3.0.0): `pip install -r server/requirements.txt` brings 0.3, which
+needs data 2026.12 or newer. Run the same `placewise data install` line again (the pack names are unchanged), restart
+window 4 and the app, then `placewise data prune` removes the 2026.11.1 folders. A few photos' place names change
+(English spellings such as Montreal and Quebec, India's cities from a new source, park labels): run Photos'
+maintenance job "photo places" with Preview first to see them, then without it to apply them.
 
 ### nginx
 

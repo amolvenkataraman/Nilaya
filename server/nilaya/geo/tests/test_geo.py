@@ -137,3 +137,46 @@ class WaterSearchTests(TestCase):
     def test_placewise_down_finds_nothing(self):
         with mock.patch.object(places.service, "rings", side_effect=places.service.Unavailable("down")):
             self.assertEqual(places.ids_on_or_near_water(self.photos, TERM), [])
+
+
+class ServiceCallTests(TestCase):
+    """Every call that returns names asks placewise for English (0.3 answers in local languages otherwise), and
+    cached answers live under service.CACHE_PREFIX."""
+
+    def setUp(self):
+        cache.clear()
+        self.calls = []
+        test = self
+
+        class Client:
+            def __getattr__(self, name):
+                def call(*args, **kwargs):
+                    test.calls.append((name, kwargs))
+                    if name == "get":
+                        return NS(outline=None, place=NS(id="x:1", name="X"))
+                    return [] if name in ("lookup_many", "find") else NS()
+                return call
+
+        from nilaya.geo import service
+        self.service = service
+        patcher = mock.patch.object(service, "_client", return_value=Client())
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.addCleanup(cache.clear)
+
+    def test_every_call_asks_for_english(self):
+        s = self.service
+        s.lookup(43.6, -79.4)
+        s.lookup_many([43.6], [-79.4])
+        s.find("toronto", limit=3)
+        s.outline("x:1")
+        s.rings("x:2")
+        self.assertEqual([n for n, _ in self.calls], ["lookup", "lookup_many", "find", "get", "get"])
+        for name, kwargs in self.calls:
+            self.assertEqual(kwargs.get("languages"), ("en",), name)
+
+    def test_cached_answers_use_the_prefix(self):
+        self.service.outline("x:1")
+        places._find("toronto")
+        self.assertIsNotNone(cache.get(self.service.CACHE_PREFIX + "outline:x:1"))
+        self.assertIsNone(cache.get("geo:outline:x:1"))
