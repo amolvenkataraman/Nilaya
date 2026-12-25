@@ -53,6 +53,20 @@ class TimelineFilterTests(TestCase):
             r = self.client.post("/api/v3/photos/have", {"md5": ["A" * 32, "b" * 32]}, content_type="application/json")
             self.assertEqual((r.status_code, r.json()), (200, expected))
 
+    def test_have_can_count_only_the_libraries_you_own(self):
+        Photo.objects.filter(id=self.paris.id).update(md5_hash="a" * 32)
+        held = {"a" * 32: str(self.paris.id)}
+        for role in ("editor", "viewer"):
+            friend = User.objects.create_user(role, password="pw")
+            LibraryMember.objects.create(library=self.paris.library, user=friend, role=role)
+        for name, owned in ((self.user.username, held), ("editor", {}), ("viewer", {})):
+            self.client.force_login(User.objects.get(username=name))
+            for extra, expected in (({}, held), ({"owned": False}, held), ({"owned": True}, owned)):
+                with self.subTest(user=name, **extra):
+                    r = self.client.post("/api/v3/photos/have", {"md5": ["a" * 32], **extra},
+                                         content_type="application/json")
+                    self.assertEqual((r.status_code, r.json()), (200, expected))
+
 
 class SuperlativesTests(TestCase):
     def test_rankings_count_an_imported_original_once_and_rank_days(self):

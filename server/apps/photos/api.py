@@ -222,6 +222,8 @@ def days(request, start: datetime.date, end: datetime.date):
 
 class Md5In(Schema):
     md5: list[str] = Field(..., min_length=1, max_length=1000)
+    owned: bool = Field(False, description="Only count libraries you own, not ones shared with you (whose owner can "
+                                           "delete the photo or stop sharing it)")
 
 
 @router.post("/have", response=dict[str, uuid.UUID],
@@ -232,8 +234,10 @@ def have(request, payload: Md5In):
     show as one. Hidden photos and libraries switched off in Sources count too: the question is whether the
     bytes are on the server, not whether they're showing."""
     wanted = {m.lower() for m in payload.md5 if len(m) == 32}
-    mine = LibraryMember.objects.filter(user=request.user).values("library_id")
-    return dict(Photo.objects.filter(library_id__in=mine, md5_hash__in=wanted).values_list("md5_hash", "id"))
+    mine = LibraryMember.objects.filter(user=request.user)
+    if payload.owned:
+        mine = mine.filter(library__owner=request.user)
+    return dict(Photo.objects.filter(library_id__in=mine.values("library_id"), md5_hash__in=wanted).values_list("md5_hash", "id"))
 
 
 class SidebarOut(Schema):

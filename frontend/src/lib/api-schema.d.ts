@@ -6553,6 +6553,12 @@ export interface components {
         Md5In: {
             /** Md5 */
             md5: string[];
+            /**
+             * Owned
+             * @description Only count libraries you own, not ones shared with you (whose owner can delete the photo or stop sharing it)
+             * @default false
+             */
+            owned?: boolean;
         };
         /** MeOut */
         MeOut: {
