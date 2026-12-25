@@ -11,7 +11,7 @@
 
 </div>
 
-<a href="https://haiscale.amolven.com/M1/"><img alt="HAI Scale M1, Mixed, human-leaning. Hand-written from 2020 to early 2025. Since then, AI coding tools have helped restore lost work and build new features, and I reviewed, tested and ran every change in production. The full history is in “How AI was (and wasn't) used” below. Provided as is, with no warranty." src="https://raw.githubusercontent.com/amolvenkataraman/Nilaya/master/.github/assets/hai.svg" width="100%"></a>
+<a href="https://haiscale.amolven.com/M2/"><img alt="HAI Scale M2, Mixed, even split. 100% human-written before 2025. Since then, mostly implemented by AI, with a whole lot of human ideas, testing, security checks, and repeated review and prompting. The full history is in “How AI was (and wasn't) used” below. Provided as is, with no warranty." src="https://raw.githubusercontent.com/amolvenkataraman/Nilaya/master/.github/assets/hai.svg" width="100%"></a>
 <!-- header:end -->
 
 Calendar, tasks, habits, contacts, photos and places for a family: six apps that work together, on a server you own, built to run lean and to work fully offline.
@@ -154,9 +154,9 @@ localdev/run.sh                   # http://127.0.0.1:8000  (login: amol / locald
 
 ## How AI was (and wasn't) used
 
-- **2021 to early 2025:** written by hand, almost entirely without AI.
+- **2020 to early 2025:** 100% written by hand, without AI.
 - **2025:** early AI coding tools (Cursor, Windsurf and Google Antigravity) helped rebuild what the SSD failure took, then sped up fixes and features.
-- **From 2026:** many features have been researched, prototyped, built and tested with the help of AI.
+- **From 2026:** mostly implemented by AI, with a whole lot of human ideas, testing, security checks, and repeated review and prompting.
 
 The promise: every feature that goes into production has been tested by me. It's impossible to read every single line, but everything has been reviewed, with extra care for anything to do with safety or security. Family and friends contributed ideas and the odd fix; the design and the final say are mine.
 
