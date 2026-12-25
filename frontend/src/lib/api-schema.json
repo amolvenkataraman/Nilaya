@@ -11377,6 +11377,47 @@
         "title": "PublicEventOut",
         "type": "object"
       },
+      "PurgeIn": {
+        "properties": {
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: everything you see in Trash",
+            "title": "Ids"
+          }
+        },
+        "title": "PurgeIn",
+        "type": "object"
+      },
+      "PurgeOut": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          },
+          "left": {
+            "title": "Left",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted",
+          "left"
+        ],
+        "title": "PurgeOut",
+        "type": "object"
+      },
       "QuickIn": {
         "properties": {
           "bucket_id": {
@@ -12863,13 +12904,17 @@
           },
           "summary": {
             "$ref": "#/components/schemas/SummaryOut"
+          },
+          "trash": {
+            "$ref": "#/components/schemas/TrashSummaryOut"
           }
         },
         "required": [
           "summary",
           "albums",
           "libraries",
-          "hidden_mode"
+          "hidden_mode",
+          "trash"
         ],
         "title": "SidebarOut",
         "type": "object"
@@ -15056,6 +15101,321 @@
           "best"
         ],
         "title": "Totals",
+        "type": "object"
+      },
+      "TrashItemOut": {
+        "properties": {
+          "aspect": {
+            "title": "Aspect",
+            "type": "number"
+          },
+          "blur": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blur"
+          },
+          "camera": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera"
+          },
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "date_taken": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Taken"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "favourite": {
+            "default": false,
+            "title": "Favourite",
+            "type": "boolean"
+          },
+          "has_orig": {
+            "default": false,
+            "title": "Has Orig",
+            "type": "boolean"
+          },
+          "has_raw": {
+            "default": false,
+            "title": "Has Raw",
+            "type": "boolean"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "photo",
+              "screenshot"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "library_id": {
+            "title": "Library Id",
+            "type": "integer"
+          },
+          "live_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Url"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "megapixels": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Megapixels"
+          },
+          "size_kb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Kb"
+          },
+          "size_total_kb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Total Kb"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "thumb_url": {
+            "title": "Thumb Url",
+            "type": "string"
+          },
+          "trashed_at": {
+            "format": "date-time",
+            "title": "Trashed At",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "video": {
+            "title": "Video",
+            "type": "boolean"
+          },
+          "view_url": {
+            "title": "View Url",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "thumb_url",
+          "url",
+          "view_url",
+          "live_url",
+          "width",
+          "height",
+          "aspect",
+          "date_taken",
+          "video",
+          "duration_s",
+          "city",
+          "state",
+          "country",
+          "lat",
+          "lon",
+          "camera",
+          "library_id",
+          "size_kb",
+          "size_total_kb",
+          "megapixels",
+          "has_raw",
+          "has_orig",
+          "blur",
+          "caption",
+          "favourite",
+          "kind",
+          "trashed_at"
+        ],
+        "title": "TrashItemOut",
+        "type": "object"
+      },
+      "TrashPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrashItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "required": [
+          "items",
+          "next_offset"
+        ],
+        "title": "TrashPageOut",
+        "type": "object"
+      },
+      "TrashSummaryOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "keep_days": {
+            "title": "Keep Days",
+            "type": "integer"
+          },
+          "size_kb": {
+            "title": "Size Kb",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "size_kb",
+          "keep_days"
+        ],
+        "title": "TrashSummaryOut",
         "type": "object"
       },
       "TwoFactorConfirm": {
@@ -22050,7 +22410,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Delete photos (removes the files; library owners/editors only)",
+        "summary": "Put photos in Trash, restorable for a while (library owners/editors only)",
         "tags": [
           "photos"
         ]
@@ -23929,7 +24289,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Delete screenshots (their files too; owners/editors of the library)",
+        "summary": "Put screenshots in Trash, restorable for a while (owners/editors of the library)",
         "tags": [
           "screenshots"
         ]
@@ -24366,7 +24726,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Summary, shared albums, libraries and show-hidden mode in one request",
+        "summary": "Summary, shared albums, libraries, show-hidden mode and Trash's size in one request",
         "tags": [
           "photos"
         ]
@@ -24814,6 +25174,172 @@
         ]
       }
     },
+    "/api/v3/photos/trash": {
+      "get": {
+        "operationId": "photos_api_trash_list_trash",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 120,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashPageOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Deleted photos and screenshots you can restore, last deleted first",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v3/photos/trash/delete": {
+      "post": {
+        "operationId": "photos_api_trash_delete_for_good",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Delete photos in Trash for good, files included, up to 200 per request (browser only)",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v3/photos/trash/restore": {
+      "post": {
+        "operationId": "photos_api_trash_restore",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotosIdsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Take photos out of Trash, back into their albums, places and people",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v3/photos/trash/summary": {
+      "get": {
+        "operationId": "photos_api_trash_trash_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashSummaryOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "How much is in Trash, and how long it stays there",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
     "/api/v3/photos/upload-rules": {
       "get": {
         "operationId": "photos_api_upload_rules",
@@ -24996,6 +25522,16 @@
               "title": "Photo Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "trash",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Trash",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -25021,7 +25557,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Everything known about one photo (info panel)",
+        "summary": "Everything known about one photo (info panel); trash=true: one in Trash",
         "tags": [
           "photos"
         ]

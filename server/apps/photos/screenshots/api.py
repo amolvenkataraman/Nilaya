@@ -18,7 +18,7 @@ from nilaya.apikeys.models import ApiKey
 from nilaya import zones
 from nilaya.users import preferences
 from apps.photos import hidden as hidden_mode
-from apps.photos import indeximg, models, signed
+from apps.photos import models, signed, trash
 from apps.photos.api_common import IdsIn, PhotoOut, _page
 from apps.photos.days import day_range
 
@@ -199,12 +199,12 @@ def screenshot(request, shot_id: uuid.UUID):
     return shot
 
 
-@router.post("/delete", summary="Delete screenshots (their files too; owners/editors of the library)")
+@router.post("/delete", summary="Put screenshots in Trash, restorable for a while (owners/editors of the library)")
 def delete(request, payload: IdsIn):
     if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Deleting screenshots needs a signed-in browser session")
     items = list(shots(request, editable=True).filter(id__in=payload.ids).select_related("library"))
-    indeximg.delete_photos(items)
+    trash.put(items)
     return {"deleted": len(items)}
 
 

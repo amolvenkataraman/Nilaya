@@ -3,6 +3,7 @@
 // nothing here ever reads a photo endpoint: screenshots and photos never share a list.
 import { type InfiniteData, infiniteQueryOptions, type QueryClient, queryOptions, useQuery } from '@tanstack/react-query'
 import { get, plural, post, type Schemas, toast } from '@nilaya/sdk'
+import { undoTrash } from '../trash'
 
 export type Shot = Schemas['ScreenshotOut']
 export type ShotDetail = Schemas['ScreenshotDetailOut']
@@ -75,11 +76,11 @@ export const reviewQuery = queryOptions({
 
 type Moved = { moved: string[]; failed: Record<string, string> }
 
-/** Run an action on screenshots (or review-list photos), toast the outcome and refresh the pages. */
-async function act<T>(qc: QueryClient, run: () => Promise<T>, done: (r: T) => string) {
+/** Run an action on screenshots (or review-list photos), toast the outcome (with its undo) and refresh the pages. */
+async function act<T>(qc: QueryClient, run: () => Promise<T>, done: (r: T) => string, undo?: { label: string; run: () => void }) {
   try {
     const r = await run()
-    toast.show(done(r))
+    toast.show(done(r), { action: undo })
     await qc.invalidateQueries({ queryKey: ['photos'] }) // moves change photo pages too
     return r
   } catch (e) {
@@ -135,7 +136,8 @@ export const deleteShots = (qc: QueryClient, ids: string[]) =>
   act(
     qc,
     () => post<{ deleted: number }>('photos/screenshots/delete', { ids }),
-    (r) => `${plural(r.deleted, 'screenshot')} deleted`,
+    (r) => `Moved ${plural(r.deleted, 'screenshot')} to Trash`,
+    undoTrash(qc, ids),
   )
 
 export const moveToPhotos = (qc: QueryClient, ids: string[]) =>

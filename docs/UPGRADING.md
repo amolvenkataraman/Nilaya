@@ -25,6 +25,8 @@ addresses, paths, the database, Redis, email, placewise, photos and which apps a
 - `[photos] keep_photos_days`, `keep_videos_days`, `keep_raw_days` (90, 30, 30): how long a file stays in a
   library's Ingest folder once the library holds the same bytes. Each library's owner can set its own
   (Photos › Libraries).
+- `[photos] keep_trash_days` (30): how long a deleted photo or screenshot stays in Photos › Trash. Then a daily job
+  (beat `photos-trash`, 04:15) deletes it for good, with its original and RAW. Its files take up disk space until then.
 
 A new server: `manage.py init` copies the example to `nilaya.toml` (or `NILAYA_CONFIG`) when there's none, and makes
 the secrets folder with `secret.txt`, `salt.txt` and `totp_key.txt` (`--db-password`: `db_password.txt` too). It

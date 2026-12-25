@@ -22,11 +22,11 @@ router = Router()  # tags come from photos.api.router
 def _album_totals(request):
     """count and size_kb of a shared album (OuterRef "pk") as subqueries: joining photos and members in one
     query multiplied the size by the number of members. Hidden photos count only in show-hidden mode.
-    The join to the photo doesn't go through Photo.objects, so photo__kind says photos only (screenshots can't be
-    added to an album, and leave every album when moved: this is the second lock)."""
+    The join to the photo doesn't go through Photo.objects, so photo__trashed_at leaves Trash out and photo__kind says
+    photos only (screenshots can't be added to an album, and leave every album when moved: this is the second lock)."""
     from .models import AlbumPhoto
-    rows = hidden_mode.visible(AlbumPhoto.objects.filter(album=OuterRef("pk"), photo__kind=PHOTO), request,
-                               prefix="photo__") \
+    rows = hidden_mode.visible(AlbumPhoto.objects.filter(album=OuterRef("pk"), photo__kind=PHOTO,
+                                                         photo__trashed_at=None), request, prefix="photo__") \
         .order_by().values("album")
     return {"count": Coalesce(Subquery(rows.annotate(n=Count("id")).values("n")), 0),
             "videos": Coalesce(Subquery(rows.annotate(n=Count("id", filter=Q(photo__video=True))).values("n")), 0),
@@ -37,12 +37,13 @@ def _album_totals(request):
 
 def cover_id(album="pk"):
     """A shared album's cover (album id from OuterRef(album)) as a subquery: the chosen cover while it's still in
-    the album and not hidden, else the newest photo that isn't hidden. Covers never show hidden photos, even in
+    the album and not hidden (or in Trash), else the newest photo that isn't. Covers never show hidden photos, even in
     show-hidden mode: the album's members see the same cover."""
     from django.db.models.functions import Coalesce
 
     from .models import AlbumPhoto
-    shown = AlbumPhoto.objects.filter(album=OuterRef(album), photo__hidden=False, photo__kind=PHOTO)
+    shown = AlbumPhoto.objects.filter(album=OuterRef(album), photo__hidden=False, photo__kind=PHOTO,
+                                      photo__trashed_at=None)
     chosen = shown.filter(photo_id=OuterRef("cover_photo_id")).values("photo_id")[:1]
     newest = shown.order_by(F("photo__date_taken").desc(nulls_last=True)).values("photo_id")[:1]
     return Coalesce(Subquery(chosen), Subquery(newest), output_field=UUIDField())

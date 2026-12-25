@@ -4,6 +4,7 @@ parameters) before and after a screenshot arrives that matches everything those 
 an "on this day" date, a detected object, a camera, an MD5. The answers must be byte for byte the same, in normal
 and in show-hidden mode. A screenshot linked into a shared album and made its cover behind the API's back (the
 add-time check is the first lock) must still not show. Writes that name the screenshot must change nothing.
+A photo in Trash (photos/trash.py) is held to the same: with a face, in an album and its cover, it shows nowhere.
 
 A second test greps the code for ways around Photo.objects (raw SQL, the all-kinds managers): each one is on an
 allow-list here, so a new one gets a conscious look."""
@@ -22,6 +23,7 @@ from nilaya.api import api
 from apps.places.models import Group, Place
 from nilaya.users.models import User
 
+from apps.photos import trash
 from apps.photos.models import (SCREENSHOT, Album, AlbumMember, AlbumPhoto, Face, FaceAssignment, FacePerson, Library,
                                 LibraryMember, Photo, refresh_photo_matviews)
 from apps.photos.screenshots.models import Screenshot
@@ -31,6 +33,7 @@ PREFIXES = ("/api/v3/photos", "/api/v3/places", "/api/v3/calendar/insights")
 # screenshots' own, or list libraries of both kinds on purpose (Photos › Libraries).
 NOT_PHOTOS = re.compile(r"/guide\.md$|/places/(geocode|here|outline)$|/photos/hidden-mode$|/photos/screenshots"
                         r"|/photos/libraries/(manage|folders)$")
+TRASH = re.compile(r"/photos/(trash|sidebar)")  # what does tell of Trash
 LAT, LON = 43.4643, -80.5204
 # Required query parameters, by name. A new endpoint with another required parameter fails until it's added here.
 QUERY = {"start": None, "end": None, "south": LAT - 1, "north": LAT + 1, "west": LON - 1, "east": LON + 1,
@@ -149,6 +152,19 @@ class ScreenshotLeakTests(TestCase):
         shot = self.add_screenshot(shot_id, hidden=True)
         self.compare(before, self.snapshot(shot_id), shot)
 
+    def test_nor_when_there_is_a_photo_in_trash(self):
+        photo_id = uuid.uuid4()
+        before = self.snapshot(photo_id)
+        gone = Photo.objects.create(id=photo_id, **self.alike(self.photo.library, "Screenshot_1.jpg"))
+        AlbumPhoto.objects.create(album=self.shared, photo=gone)
+        Album.objects.filter(id=self.shared.id).update(cover_photo=gone)
+        face = Face.objects.create(photo=gone, x=0, y=0, w=10, h=10, score=900, model=1, embedding=bytes(512), quality=200)
+        FaceAssignment.objects.create(user=self.me, face=face, person=self.person, source=FaceAssignment.CONFIRMED)
+        FacePerson.objects.filter(id=self.person.id).update(cover=face)
+        trash.put([gone])
+        after = {k: v for k, v in self.snapshot(photo_id).items() if not TRASH.search(k[0])}
+        self.compare(before, after, gone)
+
     def test_writes_naming_a_screenshot_change_nothing(self):
         shot = self.add_screenshot()
         post = lambda url, body: self.client.post(url, body, content_type="application/json")  # noqa: E731
@@ -184,7 +200,9 @@ ALLOWED = {
     "apps/photos/search.py": 2,          # RawSQL import + one Q(id__in=RawSQL) that only narrows Photo.objects
     "apps/photos/models.py": 7,          # the managers themselves; merging ai_index_info; matview refresh
     "apps/photos/indeximg.py": 1,        # deleting an item's orig/RAW rows: every kind
-    "apps/photos/ingest.py": 2,          # ingest's name check and RAW pairing: every kind
+    "apps/photos/ingest.py": 3,          # ingest's name check and RAW pairing, and whether a held photo or RAW is in Trash
+    "apps/photos/live.py": 1,            # a clip's photo, in Trash too: photos only, as screenshots have no clips
+    "apps/photos/trash.py": 7,           # Trash holds both kinds: its list, putting there, restoring and emptying
     "apps/photos/webupload.py": 1,       # uploading into a library you own or edit, either kind
     "apps/photos/management/commands/ingest_file.py": 1,  # --user must own or edit the library, either kind
     "apps/photos/tasks.py": 1,           # Ingest runs over every library the user owns or edits, screenshot ones too

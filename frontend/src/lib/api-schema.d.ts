@@ -1816,7 +1816,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Everything known about one photo (info panel) */
+        /** Everything known about one photo (info panel); trash=true: one in Trash */
         get: operations["photos_api_photo_details"];
         put?: never;
         post?: never;
@@ -1994,7 +1994,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Delete photos (removes the files; library owners/editors only) */
+        /** Put photos in Trash, restorable for a while (library owners/editors only) */
         post: operations["photos_api_delete_photos"];
         delete?: never;
         options?: never;
@@ -2622,7 +2622,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Delete screenshots (their files too; owners/editors of the library) */
+        /** Put screenshots in Trash, restorable for a while (owners/editors of the library) */
         post: operations["photos_screenshots_api_delete"];
         delete?: never;
         options?: never;
@@ -2756,7 +2756,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Summary, shared albums, libraries and show-hidden mode in one request */
+        /** Summary, shared albums, libraries, show-hidden mode and Trash's size in one request */
         get: operations["photos_api_sidebar"];
         put?: never;
         post?: never;
@@ -2843,6 +2843,74 @@ export interface paths {
         };
         /** Newest first (order=oldest: oldest first); pass next_before and next_before_id back to get the next page */
         get: operations["photos_api_timeline"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/photos/trash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Deleted photos and screenshots you can restore, last deleted first */
+        get: operations["photos_api_trash_list_trash"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/photos/trash/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete photos in Trash for good, files included, up to 200 per request (browser only) */
+        post: operations["photos_api_trash_delete_for_good"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/photos/trash/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Take photos out of Trash, back into their albums, places and people */
+        post: operations["photos_api_trash_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v3/photos/trash/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** How much is in Trash, and how long it stays there */
+        get: operations["photos_api_trash_trash_summary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -7690,6 +7758,21 @@ export interface components {
              */
             start_at: string;
         };
+        /** PurgeIn */
+        PurgeIn: {
+            /**
+             * Ids
+             * @description None: everything you see in Trash
+             */
+            ids?: string[] | null;
+        };
+        /** PurgeOut */
+        PurgeOut: {
+            /** Deleted */
+            deleted: number;
+            /** Left */
+            left: number;
+        };
         /** QuickIn */
         QuickIn: {
             /** Bucket Id */
@@ -8224,6 +8307,7 @@ export interface components {
             /** Libraries */
             libraries: components["schemas"]["LibraryOut"][];
             summary: components["schemas"]["SummaryOut"];
+            trash: components["schemas"]["TrashSummaryOut"];
         };
         /** SignedIn */
         SignedIn: {
@@ -8998,6 +9082,102 @@ export interface components {
             total: number;
             /** Week */
             week: number;
+        };
+        /** TrashItemOut */
+        TrashItemOut: {
+            /** Aspect */
+            aspect: number;
+            /** Blur */
+            blur: number | null;
+            /** Camera */
+            camera: string | null;
+            /**
+             * Caption
+             * @default
+             */
+            caption: string;
+            /** City */
+            city: string | null;
+            /** Country */
+            country: string | null;
+            /** Date Taken */
+            date_taken: string | null;
+            /** Duration S */
+            duration_s: number | null;
+            /**
+             * Favourite
+             * @default false
+             */
+            favourite: boolean;
+            /**
+             * Has Orig
+             * @default false
+             */
+            has_orig: boolean;
+            /**
+             * Has Raw
+             * @default false
+             */
+            has_raw: boolean;
+            /** Height */
+            height: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "photo" | "screenshot";
+            /** Lat */
+            lat: number | null;
+            /** Library Id */
+            library_id: number;
+            /** Live Url */
+            live_url: string | null;
+            /** Lon */
+            lon: number | null;
+            /** Megapixels */
+            megapixels: number | null;
+            /** Size Kb */
+            size_kb: number | null;
+            /** Size Total Kb */
+            size_total_kb: number | null;
+            /** State */
+            state: string | null;
+            /** Thumb Url */
+            thumb_url: string;
+            /**
+             * Trashed At
+             * Format: date-time
+             */
+            trashed_at: string;
+            /** Url */
+            url: string;
+            /** Video */
+            video: boolean;
+            /** View Url */
+            view_url: string;
+            /** Width */
+            width: number | null;
+        };
+        /** TrashPageOut */
+        TrashPageOut: {
+            /** Items */
+            items: components["schemas"]["TrashItemOut"][];
+            /** Next Offset */
+            next_offset: number | null;
+        };
+        /** TrashSummaryOut */
+        TrashSummaryOut: {
+            /** Count */
+            count: number;
+            /** Keep Days */
+            keep_days: number;
+            /** Size Kb */
+            size_kb: number;
         };
         /** TwoFactorConfirm */
         TwoFactorConfirm: {
@@ -12332,7 +12512,9 @@ export interface operations {
     };
     photos_api_photo_details: {
         parameters: {
-            query?: never;
+            query?: {
+                trash?: boolean;
+            };
             header?: never;
             path: {
                 photo_id: string;
@@ -13899,6 +14081,95 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PageOut"];
+                };
+            };
+        };
+    };
+    photos_api_trash_list_trash: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashPageOut"];
+                };
+            };
+        };
+    };
+    photos_api_trash_delete_for_good: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PurgeIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PurgeOut"];
+                };
+            };
+        };
+    };
+    photos_api_trash_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotosIdsIn"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    photos_api_trash_trash_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrashSummaryOut"];
                 };
             };
         };

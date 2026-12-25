@@ -10,10 +10,11 @@ export const usePhotoSummary = () => useQuery(photoSummaryQuery<PhotoSummary>())
 
 export type PhotoDetails = Schemas['PhotoDetailOut']
 
-export const photoDetailsQuery = (id: string) =>
+/** `trash`: one in Trash, which the photo pages don't find. */
+export const photoDetailsQuery = (id: string, trash?: true) =>
   queryOptions({
-    queryKey: ['photos', 'details', id],
-    queryFn: ({ signal }) => get<PhotoDetails>(`photos/${id}/details`, undefined, signal),
+    queryKey: ['photos', 'details', id, trash],
+    queryFn: ({ signal }) => get<PhotoDetails>(`photos/${id}/details`, { trash }, signal),
     staleTime: 10 * 60_000,
   })
 

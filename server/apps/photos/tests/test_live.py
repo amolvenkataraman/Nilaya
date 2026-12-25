@@ -10,8 +10,9 @@ from unittest import mock
 from django.core.management import call_command
 from PIL import Image
 
-from apps.photos import imaging, ingest, live, signed
+from apps.photos import imaging, ingest, live, signed, trash
 from apps.photos.indeximg import delete_photos
+from apps.photos.ingest import Run, ingest_paths
 from apps.photos.models import Album, AlbumPhoto, Favourite, Library, LibraryMember, Photo
 from apps.photos.screenshots.moves import move
 
@@ -77,6 +78,26 @@ class LivePhotoTests(IngestCase):
                 delete_photos([photo])
                 self.assertEqual(os.listdir(self.ingest), [])  # its Ingest copies, or the next ingest brings them back
                 self.assertFalse(os.path.exists(self.lib + photo.live_filepath))
+
+    def test_in_trash_the_two_stay_one(self):
+        still(self.ingest + "IMG_7001.JPG")
+        clip(self.ingest + "IMG_7001.MOV")
+        photo, = self.run_ingest()
+        trash.put([photo])
+        self.assertEqual(self.run_ingest(), [])  # both were in Ingest all along
+        self.assertEqual(Photo.all_kinds.count(), 1)
+        self.assertEqual(ingest_paths(self.library, self.user, [self.ingest + "IMG_7001.MOV"], Run(held="leave")), [photo])
+        photo = self.pair()
+        trash.put([photo])
+        self.assertEqual(trash.purge(Photo.all_kinds.all()), 1)
+        self.assertEqual(os.listdir(self.ingest), [])
+        self.assertFalse(os.path.exists(self.lib + photo.live_filepath))
+
+    def test_a_clip_whose_photo_is_in_trash_without_it_is_a_video(self):
+        still(self.ingest + "IMG_7001.JPG")
+        trash.put(self.run_ingest())
+        clip(self.ingest + "IMG_7001.MOV")
+        self.assertEqual([p.video for p in self.run_ingest()], [True])
 
     def test_a_raw_then_a_clip_then_their_photo_are_one(self):
         with open(self.ingest + "IMG_7001.DNG", "wb") as f:

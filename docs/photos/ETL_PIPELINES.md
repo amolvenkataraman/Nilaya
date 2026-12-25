@@ -85,7 +85,8 @@ Photos and videos go first, then RAW files, so a RAW finds the photo it belongs 
    for its kind (`keep_days`): the library's own (Photos › Libraries, the clock button; owners), else the server's,
    `[photos] keep_photos_days` (90), `keep_videos_days` (30) and `keep_raw_days` (30). Counted from when the file
    arrived, not when it was taken. When the file of that name can't be read (disk offline), the Ingest file is left
-   alone.
+   alone. A photo in Trash still holds its name: a copy that was in Ingest all along leaves it there, and one added
+   since (uploaded, named by hand, or arrived in Ingest after the photo was deleted) restores it (`added_again`).
 4. **Copy** (`place`): from a descriptor opened without following links, keeping the file's times and mode. The
    local test instance hardlinks instead (`[photos] ingest_hardlink`).
 5. **Row:** a `Photo` with its owner (who ran the ingest), library, `filepath`, `video`, `date_taken` and `caption`.
@@ -113,11 +114,11 @@ downloads stay the original.
 
 A RAW file goes next to the photo it belongs to: same base name (ignoring `(1)` and `_2` style suffixes) or the same
 `YYYYMMDD_HHMMSS`, the nearest in time if several match. It's placed in that photo's folder and recorded as its
-`raw_filepath`, and the photo's `size_total_kb` grows. A RAW that matches no photo
-becomes a photo itself, shown by the JPEG its camera put inside it (`imaging.raw_preview`, exiftool). When its photo
-turns up later (same name, taken within two seconds), the same row takes that file as its picture and keeps the RAW
-next to it, so albums, place and everything else stay. A RAW with no preview of at least 600 px stays in Ingest: it may
-be the only copy of that picture.
+`raw_filepath`, and the photo's `size_total_kb` grows. One whose photo is in Trash stays in Ingest. A RAW that matches
+no photo becomes a photo itself, shown by the JPEG its camera put inside it (`imaging.raw_preview`, exiftool). When its
+photo turns up later (same name, taken within two seconds), the same row takes that file as its picture and keeps the
+RAW next to it, so albums, place and everything else stay (unless the RAW is in Trash: then that file is a photo of its
+own). A RAW with no preview of at least 600 px stays in Ingest: it may be the only copy of that picture.
 
 ### Files that can't be opened (`broken.py`)
 
@@ -135,8 +136,8 @@ MakerNotes in the still, the QuickTime key `com.apple.quicktime.content.identifi
 photo: the clip is its `live_filepath`, counted in `size_total_kb`, and never an item of its own.
 
 - **The photo first**: the clip goes next to it when it arrives, however much later. **The clip first**: it comes in as
-  a video, and becomes the photo's clip when the photo arrives (its file stays where it is; its places in albums go to
-  the photo, which is hidden if the clip was).
+  a video, and becomes the photo's clip when the photo arrives (its file stays where it is; its places in albums,
+  hearts and caption go to the photo, which is hidden if the clip was).
 - An edited photo and its clip (`IMG_E7001`) can carry the original's identifier, so edited files only pair with edited
   ones. A clip whose photo has another clip already is an ordinary video.
 - A **motion photo** (Google, Samsung) is one file with an MP4 at its end. Its place comes from the XMP
@@ -164,9 +165,16 @@ second ingest of a busy library skips it, leaving its new files to the one runni
 
 ### Deleting photos
 
-`delete_photos` (`indeximg.py`) removes the thumbnail, the library file, its original, RAW and Live Photo clip (and their rows, if
-they have their own), and copies with the same bytes still in the library's Ingest folder, or the next ingest would
-bring them back; then the row.
+Deleting a photo or screenshot puts it in Trash (`trash.py`): `Photo.trashed_at` is set, and it's gone from every
+page. The library's owners and editors can restore it from Photos › Trash, or delete it for good, for `[photos]
+keep_trash_days` (30). Then the daily `empty_old_trash` (beat `photos-trash`, 04:15) deletes it for good. One whose
+library folder is missing or empty (a disk that isn't mounted) waits in Trash. A signed file link copied earlier
+works while the photo is in Trash, as it does for a hidden one.
+
+Deleting for good is `delete_photos` (`indeximg.py`): it removes the library file, the thumbnail, the original, RAW and
+Live Photo clip (and their rows, if they have their own), and copies with the same bytes still in the library's Ingest
+folder, or the next ingest would bring them back (but not one that arrived after the photo went to Trash: it was added
+again); then the row.
 
 ## 2. AI indexing
 

@@ -13,7 +13,7 @@ federates = ["album", "photo"]
 package = "apps.photos"
 register = "apps.photos.app:register"  # what it plugs in once Django is ready (app.py)
 tasks = ["apps.photos.tasks"]
-beat = ["photos-faces"]
+beat = ["photos-faces", "photos-trash"]
 scopes = { photos = "Photos" }
 # Regexes of the paths nginx serves for Photos without Django (`manage.py app nginx` refuses them while it's off).
 nginx = ["^/photo_cdn/", "^/private/[0-9a-f]{32}/photo_cache/", "^/media/photos/"]

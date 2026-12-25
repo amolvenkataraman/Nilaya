@@ -16,7 +16,7 @@ export const useRole = (photo: Photo) => useLibraries().data?.find((l) => l.id =
 export const useCanEdit = (photo: Photo) => ['owner', 'editor'].includes(useRole(photo) ?? '')
 
 // Keys whose data depends on which libraries are visible / whether hidden photos show, or that an ingest changes
-// (screenshots: photo ingest routes them to their own library).
+// (screenshots: photo ingest routes them to their own library; Trash: adding a photo again restores it).
 const LISTING = new Set([
   'timeline',
   'summary',
@@ -29,6 +29,7 @@ const LISTING = new Set([
   'libraries',
   'counts',
   'screenshots',
+  'trash',
 ])
 /** Refetch everything that lists the library (timeline, totals, stats…), not albums or single photos. */
 export function refreshListings(qc: QueryClient) {

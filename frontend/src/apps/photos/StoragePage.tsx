@@ -11,6 +11,7 @@ import { cardClass, Icon, InlineFail, pageClass, PageHead, QueryView, SkeletonRo
 import { BarList, ChartCard, Legend, SegmentedBar, Swatch, tint } from '@nilaya/sdk/charts'
 import { CardHead, PHOTO_COLOUR, StatTile, VIDEO_COLOUR, cardGridClass, tilesClass } from './StatCards'
 import { type Breakdown, type Group, type Storage, allMonths, n, storageOf, storageQuery, sumRows } from './statsData'
+import { useTrash } from './trash'
 import { useParamSetter } from './useParamSetter'
 
 const fb = (kb: number) => fmtBytes(kb, true) // the classic page's precision
@@ -215,6 +216,7 @@ export function StoragePage() {
 function StorageBody({ s, failed, retry }: { s: Storage; failed: boolean; retry: () => void }) {
   const [params, setParam] = useParamSetter()
   const tab: Table = (TABLES.find(([k]) => k === params.get('by')) ?? TABLES[0])[0]
+  const trash = useTrash()
   const months = useMemo(() => allMonths(s.by_month, monthName), [s])
   const undated = s.undated ? [{ key: 'undated', name: 'No date', muted: true, r: s.undated }] : []
   const tables = {
@@ -280,6 +282,17 @@ function StorageBody({ s, failed, retry }: { s: Storage; failed: boolean; retry:
             </>
           }
         />
+        {!!trash?.count && (
+          <StatTile
+            label="In Trash, not counted here"
+            value={fb(trash.size_kb)}
+            sub={
+              <>
+                <Nw>{n(trash.count)} files</Nw> · <Link to="/photos/trash">Open Trash</Link>
+              </>
+            }
+          />
+        )}
       </div>
       <section className={cn(cardClass, 'mb-3')}>
         <CardHead>

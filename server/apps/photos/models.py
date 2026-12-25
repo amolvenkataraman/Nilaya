@@ -18,7 +18,8 @@ from nilaya.users.models import User
 # What a library holds. Screenshots live in libraries of their own and never show next to photos: each item's kind
 # is copied from its library (Photo.kind), and the default managers below return photos and photo libraries only,
 # so every photo page, count, map and album leaves screenshots out without having to remember to
-# (photos/screenshots/, photos/test_screenshots_leak.py).
+# (photos/screenshots/, photos/test_screenshots_leak.py). Photos in Trash (Photo.trashed_at, photos/trash.py) are left
+# out of both the same way.
 PHOTOS, SCREENSHOTS = "photos", "screenshots"  # Library.kind
 PHOTO, SCREENSHOT = "photo", "screenshot"  # Photo.kind
 KIND_OF_LIBRARY = {PHOTOS: PHOTO, SCREENSHOTS: SCREENSHOT}
@@ -30,11 +31,12 @@ EDITORS = ("owner", "editor")
 
 
 class PhotosOnly(models.Manager):
-    """Photo.objects: photos only (kind PHOTO). Screenshots are reached through photos.screenshots.models.Screenshot;
-    code that must see both (ingest's name check, deleting an original's row) uses Photo.all_kinds."""
+    """Photo.objects: photos only (kind PHOTO), not the ones in Trash. Screenshots are reached through
+    photos.screenshots.models.Screenshot; code that must see every row (ingest's name check, deleting an original's
+    row, Trash itself) uses Photo.all_kinds."""
 
     def get_queryset(self):
-        return super().get_queryset().filter(kind=PHOTO)
+        return super().get_queryset().filter(kind=PHOTO, trashed_at=None)
 
 
 class MemberQuerySet(models.QuerySet):
@@ -168,6 +170,9 @@ class Photo(PhotoFile, models.Model):
     caption = models.TextField(null=True, blank=True)
     file_not_available = models.BooleanField(default=False)
     hidden = models.BooleanField(default=False, db_index=True, help_text="Hidden from everyone; the owner sees it only in show-hidden mode")
+    # When it was put in Trash; None: it isn't there. Nothing else about it changes, on disk or in other rows, so
+    # restoring it brings everything back. The default managers leave it out (photos/trash.py).
+    trashed_at = models.DateTimeField(null=True, blank=True)
 
     # Duplicate detection — stored as flat columns for fast DB-level lookups
     md5_hash = models.CharField(max_length=32, null=True, blank=True, help_text="MD5 of the file bytes — exact duplicate detection")
@@ -204,6 +209,8 @@ class Photo(PhotoFile, models.Model):
             models.Index(fields=['library'], condition=models.Q(caption__gt=''), name='photo_captioned_idx'),
             # The other file of a Live Photo, looked up as each one arrives
             models.Index(fields=['content_id'], name='photo_content_id_idx', condition=models.Q(content_id__isnull=False)),
+            # Trash: its list, count and daily clean-up, over only the few photos in it
+            models.Index(fields=['trashed_at'], name='photo_trashed_idx', condition=models.Q(trashed_at__isnull=False)),
         ]
 
     def __str__(self):

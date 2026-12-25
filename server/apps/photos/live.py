@@ -184,17 +184,18 @@ def edited(path):
     return bool(re.match(r"IMG_E\d", os.path.basename(path)))
 
 
-def _others(library, content_id, path, video):
+def _others(library, content_id, path, video, photos=Photo.objects):
     """The library's items (stills, or with `video` clips on their own) that are the other half of `path`."""
     if not content_id:
         return []
-    rows = Photo.objects.filter(library=library, content_id=content_id, video=video).select_related("library")
+    rows = photos.filter(library=library, content_id=content_id, video=video).select_related("library")
     return [p for p in rows.order_by("date_taken", "id") if edited(p.filepath) == edited(path)]
 
 
 def stills_of(library, path):
-    """The photos in the library that the .MOV `path` is the clip of (more than one when a photo was exported twice)."""
-    return _others(library, clip_id(path), path, video=False) if is_mov(path) else []
+    """The photos in the library, or in its Trash, that the .MOV `path` is the clip of (more than one when a photo was
+    exported twice)."""
+    return _others(library, clip_id(path), path, video=False, photos=Photo.all_kinds) if is_mov(path) else []
 
 
 def settle(photo):

@@ -8,6 +8,7 @@ import { Button, Confirm, Icon } from '@nilaya/sdk/ui'
 import { downloadFiles, useHiddenMode } from '../actions'
 import { label, SelectBar } from '../SelectionBar'
 import { createSelection } from '../store'
+import { useTrash } from '../trash'
 import { AppDialog } from './AppDialog'
 import { deleteShots, hideShots, moveToPhotos, type Shot } from './api'
 
@@ -19,6 +20,7 @@ export function ShotsBar() {
   const hiddenMode = useHiddenMode().data?.show ?? false
   const [del, setDel] = useState(false)
   const [naming, setNaming] = useState(false)
+  const days = useTrash()?.keep_days ?? 30
   if (!s.mode) return null
   const picked = [...s.picked.values()]
   const ids = picked.map((p) => p.id)
@@ -70,8 +72,9 @@ export function ShotsBar() {
       <Confirm
         open={del}
         onClose={() => setDel(false)}
-        title={`Delete ${plural(ids.length, 'screenshot')}?`}
-        body="The files are deleted from the server. The devices they came from keep their own copies."
+        title={`Move ${plural(ids.length, 'screenshot')} to Trash?`}
+        confirmLabel="Move to Trash"
+        body={`You can restore them from Trash for ${plural(days, 'day')}; then the files are deleted from the server. The devices they came from keep their own copies.`}
         onConfirm={() => deleteShots(qc, ids).then(then)}
       />
     </SelectBar>

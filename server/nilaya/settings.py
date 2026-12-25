@@ -138,6 +138,7 @@ PHOTOS_AI_THREADS = _c("photos", "ai_threads", 1)  # CPU threads per model; one 
 # video, raw). Each library may set its own (Photos › Libraries); these are the defaults for those that don't.
 PHOTOS_INGEST_KEEP_DAYS = {"photo": _c("photos", "keep_photos_days", 90), "video": _c("photos", "keep_videos_days", 30),
                            "raw": _c("photos", "keep_raw_days", 30)}
+PHOTOS_KEEP_TRASH_DAYS = _c("photos", "keep_trash_days", 30)  # how long a deleted photo can be restored
 
 
 # ---- Django and libraries (the same everywhere)
@@ -265,4 +266,6 @@ CELERY_BEAT_SCHEDULE = _switches.schedule({
     # Faces in photos and videos not looked at yet (a library switched on, models newly installed): checked on the main
     # queue, then queued on the "ai" queue only when the face models are installed.
     'photos-faces': {'task': 'apps.photos.tasks.find_faces_nightly', 'schedule': crontab(minute=30, hour=3)},
+    # Photos whose days in Trash ([photos] keep_trash_days) are over: deleted for good.
+    'photos-trash': {'task': 'apps.photos.tasks.empty_old_trash', 'schedule': crontab(minute=15, hour=4)},
 })

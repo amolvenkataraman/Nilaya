@@ -72,7 +72,10 @@ class FacePersonOut(Schema):
 
     @staticmethod
     def resolve_cover(o):
-        return face_out(o.cover, cover=True) if o.cover_id else None
+        cover = o.cover
+        if (cover is None or cover.photo.trashed_at) and o.faces:
+            cover = people.cover_now(o)
+        return face_out(cover, cover=True) if cover and not cover.photo.trashed_at else None
 
 
 class SamePersonOut(Schema):
@@ -102,7 +105,8 @@ def _counted(request, person_id):
 
 @router.get("/people", response=PhotoPeopleOut, summary="Your people (faces grouped in your photos), most photos first")
 def list_people(request):
-    persons = with_contacts(list(people.people(request.user)))
+    # Someone unnamed whose photos are all in Trash (or hidden) isn't shown until one is back.
+    persons = with_contacts([p for p in people.people(request.user) if p.faces or p.name or p.contact_ref])
     return {"unavailable": ai.missing(), "people": persons, "hidden_faces": _hidden(request.user).count(),
             "same": [{"a": a.id, "b": b.id, "similarity": sim} for a, b, sim in people.suggestions(persons)]}
 
@@ -161,7 +165,8 @@ class PersonFaceOut(FaceOut):
             summary="One person's faces (to confirm or reject), newest photo first")
 def person_faces(request, person_id: int, limit: int = 300):
     person = _mine(request, person_id)
-    rows = (FaceAssignment.objects.filter(person=person, user=request.user, face__photo__hidden=False)
+    rows = (FaceAssignment.objects.filter(person=person, user=request.user, face__photo__hidden=False,
+                                          face__photo__trashed_at=None)
             .select_related("face__photo").order_by("source", "-face__photo__date_taken")
             [:max(1, min(limit, MAX_FACES))])
     return [{**face_out(a.face), "source": a.source, "date_taken": a.face.photo.date_taken}

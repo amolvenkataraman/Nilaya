@@ -85,10 +85,11 @@ export function DetailsAside({ onClose, children }: { onClose: () => void; child
   )
 }
 
-export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => void }) {
-  const q = useQuery(photoDetailsQuery(photo.id))
+/** `trashed`: the photo is in Trash, where its details can be read but not changed. */
+export function InfoPanel({ photo, onClose, trashed }: { photo: Photo; onClose: () => void; trashed?: true }) {
+  const q = useQuery(photoDetailsQuery(photo.id, trashed))
   const d: Partial<PhotoDetails> & Photo = { ...photo, ...(q.data ?? {}) }
-  const canEdit = useCanEdit(photo)
+  const canEdit = useCanEdit(photo) && !trashed
   const when = d.date_taken ? new Date(d.date_taken) : null
   // A coordinate of exactly 0 is broken GPS (e.g. a phone writing longitude 0.0): shown as no location.
   const ok =
@@ -193,6 +194,7 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
           'loc',
         )}
       {(lat === null || lon === null) &&
+        !trashed &&
         row(
           'pin',
           <Link className="inline-flex items-center gap-1" to={`/photos/locate?photo=${d.id}`}>
@@ -203,7 +205,7 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
         )}
       {d.hidden && row('ban', <span className={chipClass({ tone: 'warning' })}>Hidden: only you can see it</span>, 'hid')}
       {d.blur !== null && d.blur !== undefined && row('sparkle', <span className="text-muted">Sharpness score {d.blur}</span>, 'blur')}
-      {d.faces && d.faces.length > 0 && row('users', <FaceList photo={photo} faces={d.faces} onOpen={onClose} />, 'faces')}
+      {d.faces && d.faces.length > 0 && !trashed && row('users', <FaceList photo={photo} faces={d.faces} onOpen={onClose} />, 'faces')}
       {d.objects &&
         d.objects.length > 0 &&
         row(

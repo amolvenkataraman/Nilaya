@@ -240,8 +240,8 @@ def _keep(library):
 
 
 def _managed(subs):
-    counts = dict(Photo.all_kinds.filter(library_id__in=[s.library_id for s in subs]).values_list("library_id")
-                  .annotate(n=Count("id")).order_by())
+    counts = dict(Photo.all_kinds.filter(library_id__in=[s.library_id for s in subs], trashed_at=None)
+                  .values_list("library_id").annotate(n=Count("id")).order_by())
     return [{"id": s.library_id, "name": s.library.name, "kind": s.library.kind, "role": s.role,
              "folder": _relative(s.library.path), "count": counts.get(s.library_id, 0),
              "refused": broken.waiting(s.library, ingest_folder(s.library.path)) if s.can_edit else [],

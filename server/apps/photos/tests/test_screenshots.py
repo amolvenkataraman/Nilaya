@@ -403,7 +403,10 @@ class ApiTests(ScreenshotCase):
         self.assertEqual(len(self.get()["items"]), 2)
         path = Screenshot.objects.get(id=ids[1]).get_filepath()
         self.assertEqual(self.post("/delete", {"ids": ids[1:2]}), {"deleted": 1})
-        self.assertFalse(os.path.exists(path))
+        self.assertEqual(len(self.get()["items"]), 1)
+        self.assertTrue(os.path.exists(path))  # in Trash (test_trash.py), with the deleted photos
+        trash = self.client.get("/api/v3/photos/trash").json()["items"]
+        self.assertEqual([(i["id"], i["kind"]) for i in trash], [(ids[1], "screenshot")])
 
     def test_api_keys_reach_them_with_the_photos_scope(self):
         from nilaya.apikeys.models import ApiKey

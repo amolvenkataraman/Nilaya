@@ -155,6 +155,14 @@ def find_faces(library_ids=None):
         pipeline.run(photos, ["faces"])
 
 
+@shared_task(ignore_result=True)
+def empty_old_trash():
+    """Beat's daily run: delete for good what has been in Trash for its days (photos/trash.py)."""
+    from apps.photos import trash
+    gone = trash.purge(trash.expired())
+    logger.info(f"Deleted {gone} photos whose days in Trash were over.")
+
+
 @shared_task
 def group_faces(user_id):
     """Group the faces an account sees into its people: after it was given a library. On the "ai" queue."""

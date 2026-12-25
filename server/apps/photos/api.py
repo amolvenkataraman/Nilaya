@@ -17,9 +17,10 @@ from nilaya.apikeys.models import ApiKey
 from nilaya.sdk.text import plain
 from nilaya.users import preferences as prefs
 
-from . import api_albums, api_insights, api_libraries, api_people, browse, captions, favourites
+from . import api_albums, api_insights, api_libraries, api_people, api_trash, browse, captions, favourites
 from . import cache as photo_cache
 from . import hidden as hidden_mode
+from . import trash as trash_bin
 from .api_albums import albums
 from .api_libraries import libraries
 from .api_common import (
@@ -254,12 +255,14 @@ class SidebarOut(Schema):
     albums: list[AlbumOut]
     libraries: list[LibraryOut]
     hidden_mode: dict
+    trash: api_trash.TrashSummaryOut
 
 
-@router.get("/sidebar", response=SidebarOut, summary="Summary, shared albums, libraries and show-hidden mode in one request")
+@router.get("/sidebar", response=SidebarOut,
+            summary="Summary, shared albums, libraries, show-hidden mode and Trash's size in one request")
 def sidebar(request):
     return {"summary": summary(request), "albums": albums(request), "libraries": libraries(request),
-            "hidden_mode": get_hidden_mode(request)}
+            "hidden_mode": get_hidden_mode(request), "trash": api_trash.trash_summary(request)}
 
 
 @router.post("/ingest", response={202: dict},
@@ -445,8 +448,10 @@ def _viewable(request, photo_id):
     return p
 
 
-@router.get("/{uuid:photo_id}/details", response=PhotoDetailOut, summary="Everything known about one photo (info panel)")
-def photo_details(request, photo_id: uuid.UUID):
+@router.get("/{uuid:photo_id}/details", response=PhotoDetailOut, summary="Everything known about one photo (info panel); trash=true: one in Trash")
+def photo_details(request, photo_id: uuid.UUID, trash: bool = False):
+    if trash:
+        return get_object_or_404(trash_bin.visible(request).select_related("library"), id=photo_id)
     return _viewable(request, photo_id)
 
 
@@ -469,16 +474,13 @@ class HiddenModeIn(Schema):
 
 
 
-@router.post("/delete", summary="Delete photos (removes the files; library owners/editors only)")
+@router.post("/delete", summary="Put photos in Trash, restorable for a while (library owners/editors only)")
 def delete_photos(request, payload: IdsIn):
-    from . import indeximg
     if isinstance(getattr(request, "auth", None), ApiKey):
         raise HttpError(403, "Deleting photos needs a signed-in browser session")
     photos = list(_editable_library(request.user).filter(id__in=payload.ids).select_related("library").distinct())
-    indeximg.delete_photos(photos)  # one walk of each library's Ingest folder for them all
     if photos:
-        from django.db import transaction
-        transaction.on_commit(photo_cache.schedule_matview_refresh)  # per-day counts and the heat map
+        trash_bin.put(photos)
     return {"deleted": len(photos)}
 
 
@@ -504,9 +506,10 @@ def set_hidden_mode(request, payload: HiddenModeIn):
     return {"show": hidden_mode.set_show_hidden(request, payload.show)}
 
 
-# Shared albums and browse/stats/storage/superlatives live in their own modules.
+# Shared albums, Trash and browse/stats/storage/superlatives live in their own modules.
 router.add_router("", api_albums.router)
 router.add_router("", favourites.router)
 router.add_router("", api_libraries.router)
 router.add_router("", api_insights.router)
 router.add_router("", api_people.router)
+router.add_router("", api_trash.router)

@@ -3,7 +3,9 @@
 The Photos app (`apps.photos`, label `photos`): libraries of photos and videos on disk, the photos themselves,
 shared albums, faces and people, screenshots, and two materialized views. Models are in
 `server/apps/photos/models.py` and `screenshots/models.py`; the migrations are `0001_initial` (written from the
-models) and `0002_views` (the views, from `sql/`). How files become photos: [ETL_PIPELINES.md](ETL_PIPELINES.md).
+models), `0002_views` (the views, from `sql/`), `0003_library_keep_days`, `0004_original_raw_indexes`,
+`0005_favourites_captions`, `0006_live_photos`, `0007_library_refused` and `0008_trash`.
+How files become photos: [ETL_PIPELINES.md](ETL_PIPELINES.md).
 Coming from v2: [../v3/DATA_MODEL.md](../v3/DATA_MODEL.md) has the renames, table by table.
 
 ```mermaid
@@ -31,11 +33,13 @@ both are `owner`, `editor` (changes what's in it) and `viewer` (`ROLES`, `EDITOR
 Screenshots live in libraries of their own (`Library.kind = "screenshots"`) and never show next to photos. Each
 item's `Photo.kind` is copied from its library, and the default managers hide screenshots:
 
-- `Photo.objects` returns photos only; `Photo.all_kinds` returns both (ingest's name checks, deletes).
+- `Photo.objects` returns photos only; `Photo.all_kinds` returns both (ingest's name checks, Trash, deletes).
 - `LibraryMember.objects` returns memberships of photo libraries only; `LibraryMember.all_kinds` both.
 - `Screenshot` is a proxy of `Photo` (same table, files and thumbnails) whose manager returns screenshots only.
 
-So every photo page, count, map and album leaves screenshots out without having to remember to.
+So every photo page, count, map and album leaves screenshots out without having to remember to. Both managers leave
+out what's in Trash (`trashed_at`) the same way. A query that reaches photos through another table (album entries,
+faces) doesn't go through them, and says `photo__trashed_at=None` itself.
 
 ## `Library`
 
@@ -77,6 +81,7 @@ A photo or video file in a library. Its methods for reading the file and making 
 | `md5_hash` | char(32), null | MD5 of the file's bytes: exact duplicates |
 | `file_not_available` | bool | a stale flag kept from v2; the views count these photos |
 | `hidden` | bool, indexed | hidden from everyone; the owner sees it only in show-hidden mode |
+| `trashed_at` | datetime, null | when it was put in Trash; null: it isn't there. Its files and every row that points at it stay, so restoring sets it back to null and nothing else |
 | `kind` | text choice | `photo` or `screenshot`: always its library's |
 | `caption` | text, null | what owners and editors wrote, or found in the file (`captions.py`); shown to everyone who sees the photo. `''`: none; null: the file wasn't read for one yet. Never written to the file |
 
@@ -130,6 +135,7 @@ A photo or video file in a library. Its methods for reading the file and making 
 | `photo_orig_idx` (`library`, `orig_filepath`), `photo_raw_idx` (`library`, `raw_filepath`), only where set | whose original or RAW a file is (Superlatives and stats) |
 | `photo_captioned_idx` (`library`, only rows with a caption) | search in captions |
 | `photo_content_id_idx` (content_id, where not null) | the other file of a Live Photo |
+| `photo_trashed_idx` (`trashed_at`), only where it's set | Trash and its daily clean-up |
 | `idx_objects_gin` GIN on `ai_index_info` | object search (`ai_index_info @> '{"objects": [92]}'`); Postgres only, SQLite searches with `json_each` |
 
 `Photo.save` copies the library's kind into a new row and cuts text read from files to fit its column. Background
@@ -188,9 +194,9 @@ decide. `photo` (one-to-one, the primary key, CASCADE), `reason`, `verdict` (nul
 
 ## Materialized views
 
-Both are made by `0002_views` from `apps/photos/sql/`: materialized views on PostgreSQL, plain views on SQLite (the
-local test instance). Django doesn't manage them (`managed = False`). Screenshots and hidden photos are left out of
-both; photos flagged `file_not_available` are counted.
+Both are made by `0002_views` (and again by `0008_trash`) from `apps/photos/sql/`: materialized views on PostgreSQL,
+plain views on SQLite (the local test instance). Django doesn't manage them (`managed = False`).
+Screenshots, hidden photos and Trash are left out of both; photos flagged `file_not_available` are counted.
 
 **`PhotoLocationCache`** (`photos_photo_location_cache`): the photo heat map and place lists. One row per library,
 rounded spot (5 decimals), year and "on a plane": `library_id`, `lat`, `lng`, `on_plane` (altitude at or above

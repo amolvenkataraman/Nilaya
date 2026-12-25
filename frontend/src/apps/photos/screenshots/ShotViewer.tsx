@@ -2,8 +2,9 @@
 // puts the image on the clipboard; download, hide, move to Photos and delete are in the bar. Keys: C copy.
 import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { canCopyImages, cn, copyImage, fmtTime, safeHref, toast, usePref } from '@nilaya/sdk'
+import { canCopyImages, cn, copyImage, fmtTime, plural, safeHref, toast, usePref } from '@nilaya/sdk'
 import { Confirm, Icon, Menu, MenuItem, MenuSeparator } from '@nilaya/sdk/ui'
+import { useTrash } from '../trash'
 import { roundBtn } from '../ViewerActions'
 import { useViewerList, ViewerFrame, viewerDate } from '../ViewerFrame'
 import { dim } from '../ViewerMedia'
@@ -27,6 +28,7 @@ export function ShotViewer({
   const { item: shot, prev, next, missing, position, leave } = useViewerList(id, items, shotQuery(id), { onGo, onClose, onNeedMore })
   const [info, setInfo] = usePref<boolean>('app.photos.info', false)
   const [del, setDel] = useState(false)
+  const days = useTrash()?.keep_days ?? 30
   const href = shot ? safeHref(shot.url) : null
 
   const copy = () => {
@@ -134,8 +136,9 @@ export function ShotViewer({
       <Confirm
         open={del}
         onClose={() => setDel(false)}
-        title="Delete this screenshot?"
-        body="Its file is deleted from the server, with any copy of it still waiting in Ingest. The device it came from keeps its own copy."
+        title="Move this screenshot to Trash?"
+        confirmLabel="Move to Trash"
+        body={`You can restore it from Trash for ${plural(days, 'day')}; then its file is deleted from the server, with any copy of it still waiting in Ingest. The device it came from keeps its own copy.`}
         onConfirm={() => shot && deleteShots(qc, [shot.id]).then((r) => r && leave())}
       />
     </>

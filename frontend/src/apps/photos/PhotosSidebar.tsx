@@ -9,6 +9,7 @@ import { startIngest, useAlbums, useHiddenMode, useLibraries, useLibraryVisibili
 import { usePhotoSummary } from './queries'
 import { shotSummaryQuery } from './screenshots/api'
 import { isPlainTimeline } from './timelineState'
+import { useTrash } from './trash'
 
 // ---------------------------------------------------------------- sidebar
 /** A sidebar row that isn't a link (the libraries, the hidden-mode switch): SideItem's look. */
@@ -24,6 +25,7 @@ export function Sidebar() {
   const albums = useAlbums().data
   const libs = useLibraries().data
   const hidden = useHiddenMode().data
+  const trash = useTrash()
   const toggleHidden = useToggleHidden()
   const { toggle, only } = useLibraryVisibility()
   // Local echo so the controlled checkbox flips in the same event (the query cache notifies a tick later).
@@ -187,6 +189,10 @@ export function Sidebar() {
       <SideSection title="More">
         {canIngest && <SideItem icon="refresh" label="Ingest new photos" onClick={() => startIngest(qc)} />}
         <SideItem icon="folder" label="Manage libraries" to="/photos/libraries" active={at('libraries')} />
+        {/* Only while there's something in it (or while it's open). */}
+        {trash && (trash.count > 0 || at('trash')) && (
+          <SideItem icon="trash" label="Trash" to="/photos/trash" active={at('trash')} count={trash.count.toLocaleString()} />
+        )}
         <label
           className={cn(sideRow, 'cursor-pointer gap-2.5 hover:bg-hover [&>svg]:flex-none [&>svg]:text-muted')}
           title="Shift+H. Only your own hidden photos; turns itself off after 30 minutes."
