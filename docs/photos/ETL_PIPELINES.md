@@ -34,7 +34,7 @@ There's no schedule: files arrive whenever, and an ingest runs when someone asks
   `manage.py ingest --library ID --move`. Each file imported then leaves Ingest instead of staying as a second copy
   (on the same disk the library file is a hard link to it, so no extra space and nothing rewritten; across disks a
   copy, compared byte for byte before the Ingest file goes). Only a file whose library copy is proven identical
-  leaves; one already in the library, unreadable, a RAW with no photo, or one whose import failed stays.
+  leaves; one already in the library, unreadable, a RAW with no photo and no preview inside, or one whose import failed stays.
 - **`manage.py ingest_file --library ID <files>`**: particular files anywhere on the server, without an Ingest
   folder. They're only read (copied in, never moved or deleted, even one the library holds already) unless `--move`
   is given; then each leaves once the library holds the same bytes. The files become the library's owner's
@@ -64,7 +64,7 @@ Everything in `<library path>Ingest/`, at any depth (`ingest_files`), except:
 
 | Kind | Extensions (`photofile.py`) |
 |---|---|
-| Photos | `jpg`, `jpeg`, `png`, `gif`, `heic`, `heif`, `hif` |
+| Photos | `jpg`, `jpeg`, `png`, `gif`, `heic`, `heif`, `hif`, `webp`, `avif`, `tif`, `tiff` |
 | Videos | `mp4`, `mpg`, `m4v`, `mov`, `mod`, `avi`, `3gp`, `mkv` |
 | RAW | `dng`, `cr2`, `cr3`, `nef`, `arw`, `srw`, `orf`, `rw2`, `raf`, `pef`, `3fr`, `erf`, `mef`, `mos`, `crw`, `kdc`, `sr2`, `x3f`, `mrw` |
 
@@ -110,8 +110,11 @@ downloads stay the original.
 
 A RAW file goes next to the photo it belongs to: same base name (ignoring `(1)` and `_2` style suffixes) or the same
 `YYYYMMDD_HHMMSS`, the nearest in time if several match. It's placed in that photo's folder and recorded as its
-`raw_filepath`, and the photo's `size_total_kb` grows. A RAW that matches no photo stays in Ingest: it may be the
-only copy of that picture.
+`raw_filepath`, and the photo's `size_total_kb` grows. A RAW that matches no photo
+becomes a photo itself, shown by the JPEG its camera put inside it (`imaging.raw_preview`, exiftool). When its photo
+turns up later (same name, taken within two seconds), the same row takes that file as its picture and keeps the RAW
+next to it, so albums, place and everything else stay. A RAW with no preview of at least 600 px stays in Ingest: it may
+be the only copy of that picture.
 
 ### Screenshots (`screenshots/`)
 
@@ -305,7 +308,7 @@ where to choose it: the library is never guessed.
   reads hidden files), on the library's own disk, and keep at least 1 GB of the disk free. Renamed (numbered if the
   name is waiting there already), the file is ingested as a move, waiting up to 20 seconds for a running ingest of
   the library: imported, the library file is the same file (a hard link) and the Ingest copy goes; one the library
-  holds already goes at once. One that can't be imported yet (a RAW whose photo hasn't arrived, a library still being
+  holds already goes at once. One that can't be imported yet (a RAW with no photo and no preview inside, a library still being
   ingested) stays in `Ingest/Uploads/`, and the next ingest picks it up.
 - The answer is `new` (with the photo's id), `in` (held already, or routed to the screenshot library) or `waiting`
   (202). New photos get `index_files` (and AI indexing when it's on) and a view refresh, as after any ingest.

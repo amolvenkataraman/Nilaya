@@ -14,10 +14,9 @@ from apps.photos import imaging
 
 logger = logging.getLogger(__name__)
 
-PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "heic", "heif", "hif"}
+PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "heic", "heif", "hif", "webp", "avif", "tif", "tiff"}
 VIDEO_EXTENSIONS = {"mp4", "mpg", "m4v", "mov", "mod", "avi", "3gp", "mkv"}
-RAW_EXTENSIONS = {"dng", "cr2", "cr3", "nef", "arw", "srw", "orf", "rw2", "raf", "pef", "3fr", "erf", "mef", "mos",
-                  "crw", "kdc", "sr2", "x3f", "mrw"}
+RAW_EXTENSIONS = imaging.RAW_EXTENSIONS
 
 
 def _extension(path):
@@ -46,8 +45,9 @@ def read_gps(path, img=None):
         return None
 
 
-def read_exiftool(path):
-    """{"Group:Tag": value} of what exiftool reads in a file (numbers as numbers: -n), or None when it can't.
+def read_exiftool(path, *only):
+    """{"Group:Tag": value} of what exiftool reads in a file (numbers as numbers: -n), or None when it can't. `only`:
+    exiftool's own arguments, to read just some tags (written in code, never from a file or a request).
     PyExifTool hands exiftool its arguments one per line, so a line break in a file name would start new arguments of
     the name's choosing (-if runs Perl): such names are refused. Only absolute paths, so a name can't start with -."""
     if "\n" in path or "\r" in path or not os.path.isabs(path):
@@ -55,7 +55,7 @@ def read_exiftool(path):
         return None
     try:
         with exiftool.ExifToolHelper() as et:
-            return et.get_metadata(path)[0]
+            return et.get_metadata(path, params=list(only) or None)[0]
     except Exception as exc:  # exiftool missing, or a file it can't read
         logger.info("exiftool couldn't read %s: %s", path, exc)
         return None
@@ -149,7 +149,7 @@ def _extract_date_taken(filepath) -> datetime.datetime:
     """When a photo or video was taken, as naive local wall time (_exif_time): Pillow's EXIF for photos, then
     exiftool (videos, RAWs, photos without an EXIF date), then its name (_name_date), then the file's modification
     time."""
-    dt = None if _extension(filepath) in VIDEO_EXTENSIONS else _pillow_date(filepath)
+    dt = None if _extension(filepath) in VIDEO_EXTENSIONS | RAW_EXTENSIONS else _pillow_date(filepath)
     if dt is None:
         meta = read_exiftool(filepath) or {}
         dt = next(filter(None, (_exif_time(meta.get(tag), utc) for tag, utc in EXIFTOOL_DATES)), None)
@@ -315,6 +315,30 @@ class PhotoFile:
                 except (AttributeError, TypeError, KeyError): pass
         except (UnidentifiedImageError, OSError): pass
 
+    def update_info_raw(self):
+        """A RAW file that is the photo itself (no JPEG came with it): its details, read by exiftool."""
+        meta = read_exiftool(self.get_filepath())
+        if meta is None:
+            return
+        self.camera_make, self.camera_model = meta.get("EXIF:Make"), meta.get("EXIF:Model")
+        self.mimetype = meta.get("File:MIMEType")
+        self.orientation = 1  # shown upright already (imaging.open_image)
+        # The sensor's picture, not the preview's: Composite:ImageSize is the RAW's own.
+        try:
+            self.width, self.height = (int(n) for n in str(meta["Composite:ImageSize"]).split())
+        except (KeyError, ValueError):
+            pass
+        else:
+            if meta.get("EXIF:Orientation") in (5, 6, 7, 8):
+                self.width, self.height = self.height, self.width
+            self.calculate_megapixels()
+        if "Composite:GPSLatitude" in meta and "Composite:GPSLongitude" in meta:
+            self.latitude, self.longitude = meta["Composite:GPSLatitude"], meta["Composite:GPSLongitude"]
+            self.altitude = meta.get("Composite:GPSAltitude", self.altitude)
+        names = {"ISO": "ISOSpeedRatings"}  # exiftool's name for the tag Pillow (and EXIF_FIELDS) calls this
+        self.exif = exif_tags({names.get(tag, tag): value for key, value in meta.items()
+                               for group, _, tag in [key.partition(":")] if group == "EXIF"}, str)
+
     # What update_all_metadata may change: saved by name, so an edit made meanwhile (location, hidden) stays.
     METADATA_FIELDS = ["size_kb", "size_total_kb", "width", "height", "megapixels", "latitude", "longitude", "altitude",
                        "orientation", "camera_make", "camera_model", "exif", "mimetype", "bitrate", "md5_hash"]
@@ -324,6 +348,8 @@ class PhotoFile:
         self.update_file_sizes()
         if self.video:
             self.update_info_exiftool(orig=orig, update_location=update_location)
+        elif _extension(self.filepath) in RAW_EXTENSIONS:
+            self.update_info_raw()
         else:
             self.update_info_photo()
 
@@ -361,6 +387,8 @@ class PhotoFile:
                         # JPEGs decode straight at 1/2-1/8 of their size: a 200 MP shot is 600 MB in full.
                         original.draft(None, (1000, 1000))
                         img = ImageOps.exif_transpose(original)
+                        if img.mode.startswith("I;16"):  # a 16-bit scan
+                            img = imaging.flat(img)
                         if screenshot:
                             self.monitors = screens.read_monitors(img, self.monitors)
                             monitors = len(self.monitors["boxes"]) if self.monitors else 0

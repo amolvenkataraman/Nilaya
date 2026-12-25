@@ -9,7 +9,7 @@ ever unpacked. Pillow's own limit (photos/imaging.py) stops an image that would 
 The bytes are written straight into the library's Ingest folder, `Ingest/Uploads/`, under a hidden name (no ingest
 looks at hidden files) and on the library's own disk, then renamed and ingested as a move: imported, the library file
 is that same file (a hard link), and the Ingest copy goes. One the library holds already goes at once. One that can't
-be imported yet (a RAW whose photo hasn't arrived, a library being ingested right now) stays in Ingest/Uploads,
+be imported yet (a RAW with no photo and no preview inside, a library being ingested right now) stays in Ingest/Uploads,
 where the next ingest picks it up."""
 
 import datetime
@@ -126,7 +126,7 @@ def upload(library, user, stream, name, length=None, modified=None):
         return "new", new[0], f"{name} is in {library.name}"
     if not os.path.lexists(final):
         return "in", None, f"{name} is in {library.name} (it was there already, or went to its screenshots)"
-    return "waiting", None, f"{name} waits in {library.name}'s Ingest folder (a RAW waits for its photo)"
+    return "waiting", None, f"{name} waits in {library.name}'s Ingest folder (a RAW with no preview inside waits for its photo)"
 
 
 def modified_from(ms):

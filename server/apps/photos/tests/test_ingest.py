@@ -1,5 +1,6 @@
 import base64
 import datetime
+import io
 import os
 import shutil
 import struct
@@ -99,7 +100,7 @@ class DedupeByContentTests(IngestCase):
         self.assertTrue(os.path.isfile(self.ingest + "IMG_9.JPG"))
         self.assertEqual(Photo.objects.count(), 1)
 
-    def test_raw_files_pair_with_the_numbered_photo_and_unmatched_ones_stay(self):
+    def test_raw_files_pair_with_the_numbered_photo_and_ones_with_nothing_to_show_stay(self):
         jpeg(self.ingest + "a/IMG_7777.JPG", (200, 0, 0), taken="2024:05:06 07:00:00")
         jpeg(self.ingest + "b/IMG_7777.JPG", (0, 200, 0), taken="2024:05:20 07:00:00")
         self.run_ingest()
@@ -146,6 +147,70 @@ class DeleteTests(IngestCase):
         self.assertTrue(os.path.isfile(self.ingest + "c3/IMG_5.JPG"))
         self.assertTrue(os.path.isfile(self.ingest + "IMG_6.JPG"))
         self.assertEqual(self.paths(), ["2024/5/IMG_6.JPG"])
+
+
+class FormatTests(IngestCase):
+    def preview(self, size=(800, 600), turned=1):
+        """What raw_preview gives for any RAW file: a JPEG of `size`, and the RAW's orientation."""
+        path = jpeg(os.path.join(self.dir, "preview.jpg"), size=size)
+        with open(path, "rb") as f:
+            return mock.patch.object(imaging, "raw_preview", return_value=(f.read(), turned))
+
+    def raw(self, name):
+        with open(self.ingest + name, "wb") as f:
+            f.write(name.encode())
+
+    def test_webp_avif_and_tiff_come_in_with_date_size_and_thumbnail(self):
+        exif = Image.Exif()
+        exif.get_ifd(0x8769)[36867] = "2024:05:06 07:08:09"
+        for name, mode in (("A.webp", "RGB"), ("B.avif", "RGB"), ("C.tiff", "RGB"), ("D.tif", "I;16")):
+            im = Image.new(mode, (64, 48), 40000 if mode == "I;16" else (200, 40, 40))
+            im.save(self.ingest + name, exif=exif.tobytes())
+        self.run_ingest()
+        self.assertEqual(self.paths(), ["2024/5/A.webp", "2024/5/B.avif", "2024/5/C.tiff", "2024/5/D.tif"])
+        for p in Photo.objects.all():
+            self.assertEqual((p.width, p.height), (64, 48), p.filepath)
+            self.assertTrue(os.path.isfile(p.get_thumb_filepath()), p.filepath)
+        # Browsers show WebP and AVIF themselves; TIFF as a JPEG. 16 bits are scaled, not cut off to white.
+        self.assertEqual([imaging.needs_jpeg(p) for p in self.paths()], [False, False, True, True])
+        with Image.open(io.BytesIO(imaging.display_jpeg(self.lib + "2024/5/D.tif"))) as im:
+            self.assertAlmostEqual(im.getpixel((5, 5))[0], 40000 // 256, delta=2)
+
+    def test_a_lone_raw_is_a_photo_by_its_preview_upright(self):
+        self.raw("DSC_1.NEF")
+        with self.preview(turned=6), mock.patch.object(ingest, "_extract_date_taken", return_value=datetime.datetime(2024, 5, 6, 7)):
+            self.run_ingest()
+        p = Photo.objects.get()
+        self.assertEqual((p.filepath, p.raw_filepath, p.video), ("2024/5/DSC_1.NEF", None, False))
+        self.assertGreater(p.thumbnail_height, p.thumbnail_width)
+
+    def test_two_raws_with_a_reused_name_are_two_photos(self):
+        when = {"a": datetime.datetime(2023, 5, 6), "b": datetime.datetime(2024, 5, 6)}
+        for folder in when:
+            os.makedirs(self.ingest + folder)
+            self.raw(f"{folder}/DSC_1.NEF")
+        with self.preview() as preview, mock.patch.object(
+                ingest, "_extract_date_taken", side_effect=lambda p: when[os.path.basename(os.path.dirname(p))]):
+            self.run_ingest()
+            looked = preview.call_count
+            self.assertEqual(self.run_ingest(), [])
+            self.assertEqual(preview.call_count, looked)  # held already: not looked into again
+        self.assertEqual(dict(Photo.objects.values_list("filepath", "raw_filepath")),
+                         {"2023/5/DSC_1.NEF": None, "2024/5/DSC_1.NEF": None})
+
+    def test_its_photo_coming_later_takes_over_the_same_row(self):
+        self.raw("DSC_1.NEF")
+        when = mock.patch.object(ingest, "_extract_date_taken", return_value=datetime.datetime(2024, 5, 6, 7, 8, 9))
+        with self.preview(), when:
+            self.run_ingest()
+        first = Photo.objects.get()
+        jpeg(self.ingest + "DSC_1.JPG")
+        jpeg(self.ingest + "DSC_10.JPG")  # another photo: DSC_1 is only the start of its name
+        with when:
+            self.run_ingest()
+        p = Photo.objects.get(id=first.id)
+        self.assertEqual((p.filepath, p.raw_filepath), ("2024/5/DSC_1.JPG", "2024/5/DSC_1.NEF"))
+        self.assertEqual(Photo.objects.count(), 2)
 
 
 class HostileFileTests(IngestCase):

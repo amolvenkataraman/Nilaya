@@ -130,7 +130,7 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
           )}
           <div className={badges}>
             {d.library && <span className={chipClass()}>{d.library}</span>}
-            {d.mimetype && <span className={chipClass()}>{d.mimetype.replace(/^\w+\//, '').toUpperCase()}</span>}
+            {d.mimetype && <span className={chipClass()}>{d.mimetype.replace(/^\w+\/(x-(\w+-)?)?/, '').toUpperCase()}</span>}
             {d.has_raw && <span className={chipClass({ tone: 'accent' })}>RAW</span>}
             {d.has_orig && <span className={chipClass({ tone: 'accent' })}>Original</span>}
           </div>

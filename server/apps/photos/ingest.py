@@ -7,8 +7,9 @@ uses it, so every way in has the same checks and the same dedupe:
 
 A file counts as imported only when the library holds the same bytes under its name (compared byte for byte, never by
 hash); another file with that name (a second camera's IMG_1234.JPG) is imported under a numbered one. Photos and
-videos go in the folder of their date; a RAW file goes next to the photo it belongs to, and stays where it was when it
-matches none. A library that sends its screenshots elsewhere routes them (photos/screenshots/ingest.py).
+videos go in the folder of their date; a RAW file goes next to the photo it belongs to. One that matches none becomes a
+photo itself, shown by the preview inside it (photos/imaging.py), until its photo turns up and takes its place
+(`_lone_raw_of`); one with no preview stays where it was. A library that sends its screenshots elsewhere routes them (photos/screenshots/ingest.py).
 
 How the source is treated is the run's (`Run`, set for one run with `running()`):
 - `move`: each file imported leaves its source once the library file is proven to hold the same bytes (on one disk the
@@ -34,6 +35,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from nilaya.utils import cache_lock
+from apps.photos import imaging
 from apps.photos.models import SCREENSHOTS, Library, Photo
 from apps.photos.photofile import (PHOTO_EXTENSIONS, RAW_EXTENSIONS, VIDEO_EXTENSIONS, _extension, _extract_date_taken,
                                    make_naive)
@@ -282,8 +284,12 @@ def import_file(library, user, family, path, st, dt=None):
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     place(path, dest)
     # EXIF/filename dates are local wall time: store them as such, explicitly.
-    p = Photo(owner=user, library=library, filepath=where, video=_extension(name) in VIDEO_EXTENSIONS,
-              date_taken=timezone.make_aware(dt))
+    video = _extension(name) in VIDEO_EXTENSIONS
+    p = None if video else _lone_raw_of(path, library, dt)
+    if p:  # its RAW came first: the same photo from now on, in its albums and with its place, shown by this file
+        p.raw_filepath, p.filepath, p.date_taken = p.filepath, where, timezone.make_aware(dt)
+    else:
+        p = Photo(owner=user, library=library, filepath=where, video=video, date_taken=timezone.make_aware(dt))
     try:
         p.save()
     except Exception:
@@ -304,9 +310,22 @@ def _base_name(path):
     return re.sub(r'[\s\-\_]+[1-9]$', '', base)
 
 
+def _lone_raw_of(path, library, dt):
+    """The RAW imported as a photo of its own that the photo `path` (taken at `dt`) belongs to, or None: the same name
+    but for the extension, and taken within a couple of seconds, as cameras reuse names."""
+    stem = _base_name(path)
+    for p in Photo.objects.filter(library=library, raw_filepath=None, filepath__icontains=stem,
+                                  date_taken__range=[timezone.make_aware(dt + datetime.timedelta(seconds=s)) for s in (-2, 2)]) \
+            .select_related("library"):
+        if _extension(p.filepath) in RAW_EXTENSIONS and _base_name(p.filepath).lower() == stem.lower():
+            return p
+    return None
+
+
 def import_raw(library, user, family, raw_filepath, st):
     """A RAW file: put next to the photo it goes with (same name, or same YYYYMMDD_HHMMSS, nearest in time). One
-    that matches no photo stays where it is: it may be the only copy of that picture."""
+    that matches no photo becomes a photo itself, by the preview inside it. With no preview to show it stays where it
+    is: it may be the only copy of that picture."""
     raw_dt = _extract_date_taken(raw_filepath)
     raw_base_name = _base_name(raw_filepath)
     raw_match = re.search(r'\d{8}_\d{6,}', raw_base_name)
@@ -315,14 +334,19 @@ def import_raw(library, user, family, raw_filepath, st):
 
     matched_photos = []
     for p in potential:
+        if _extension(p.filepath) in RAW_EXTENSIONS:
+            continue  # a RAW that is a photo itself: this one isn't its RAW, but the same file again or another picture
         p_base_name = _base_name(p.filepath)
         p_match = re.search(r'\d{8}_\d{6,}', p_base_name)
         if p_base_name.lower() == raw_base_name.lower() or (raw_match and p_match and raw_match.group() == p_match.group()):
             matched_photos.append(p)
 
     if not matched_photos:
-        print(f"  -> RAW file {raw_base_name} matched no photos. Skipping (retaining it).")
-        return None
+        state, _ = library_slot(raw_filepath, library, family, date_folder(library, raw_dt), os.path.basename(raw_filepath))
+        if state == "new" and imaging.raw_preview(raw_filepath) is None:
+            print(f"  -> RAW file {raw_base_name} matched no photos and has no preview. Skipping (retaining it).")
+            return None
+        return import_file(library, user, family, raw_filepath, st, raw_dt)
 
     naive_raw_date = make_naive(raw_dt)
     chosen_photo = min(matched_photos, key=lambda p: abs(make_naive(p.date_taken) - naive_raw_date) if make_naive(p.date_taken) and naive_raw_date else datetime.timedelta.max)
