@@ -262,6 +262,7 @@ CELERY_BEAT_SCHEDULE = _switches.schedule({
     'cleanup-notifications': {'task': 'nilaya.notifications.tasks.cleanup_expired_notifications', 'schedule': 6 * 3600.0},
     # Every calendar with "Sync automatically" on (ICS feeds use conditional GETs: cheap when unchanged).
     'calendar-autosync': {'task': 'apps.calendar.tasks.autosync_calendars', 'schedule': 30 * 60.0},
-    # Faces in photos and videos not looked at yet (a library switched on, models newly installed): the "ai" queue.
-    'photos-faces': {'task': 'apps.photos.tasks.find_faces', 'schedule': crontab(minute=30, hour=3)},
+    # Faces in photos and videos not looked at yet (a library switched on, models newly installed): checked on the main
+    # queue, then queued on the "ai" queue only when the face models are installed.
+    'photos-faces': {'task': 'apps.photos.tasks.find_faces_nightly', 'schedule': crontab(minute=30, hour=3)},
 })

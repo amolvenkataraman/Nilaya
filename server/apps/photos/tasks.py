@@ -111,6 +111,17 @@ def ai_index_photos(photo_ids):
     logger.info("AI indexing complete." + (f" Failed: {', '.join(failed)}." if failed else ""))
 
 
+@shared_task(ignore_result=True)
+def find_faces_nightly():
+    """Beat's nightly faces run (catching up on libraries the AI install hadn't seen yet), on the main queue: it queues
+    find_faces on the "ai" queue only when this server can run faces and a library has them on. Without that check, an
+    install with no AI worker gained one unread message a night in Redis."""
+    from apps.photos.AI import faces
+    if faces.missing() or not Library.objects.filter(faces=True).exists():
+        return
+    find_faces.delay()
+
+
 @shared_task
 def find_faces(library_ids=None):
     """Look for faces in the photos and videos not looked at yet, in these libraries (default: every library with

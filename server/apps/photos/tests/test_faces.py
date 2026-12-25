@@ -387,6 +387,19 @@ class LibrarySwitchTests(PeopleTestCase):
             self.switch(True)
         task.assert_called_once_with([self.lib.id])
 
+    def test_the_nightly_run_queues_faces_only_when_they_can_run(self):
+        from apps.photos.tasks import find_faces_nightly
+        with mock.patch.object(ai, "missing", return_value="no models"), mock.patch("apps.photos.tasks.find_faces.delay") as task:
+            find_faces_nightly()
+        task.assert_not_called()  # no AI install: nothing waits in Redis for a worker that isn't there
+        with mock.patch.object(ai, "missing", return_value=None), mock.patch("apps.photos.tasks.find_faces.delay") as task:
+            find_faces_nightly()
+        task.assert_called_once_with()
+        Library.objects.update(faces=False)
+        with mock.patch.object(ai, "missing", return_value=None), mock.patch("apps.photos.tasks.find_faces.delay") as task:
+            find_faces_nightly()
+        task.assert_not_called()
+
     def test_the_task_looks_only_at_photos_not_done_in_libraries_switched_on(self):
         from apps.photos.tasks import find_faces
         off = Library.objects.create(name="Landscapes", owner=self.amol, path="/y/", faces=False)

@@ -323,6 +323,8 @@ class PhotoFile:
         fields = ["thumb_version", "thumbnail_width", "thumbnail_height", "colour"]
         try:
             if not only_get_dims:
+                # A new install has no thumbnail folder until the first one is made ([paths] private).
+                os.makedirs(os.path.dirname(thumb_path), exist_ok=True)
                 if os.path.exists(thumb_path):
                     self.thumb_version = (self.thumb_version or 0) + 1  # a new URL for the new thumbnail
                 screenshot = self.kind == SCREENSHOT
@@ -363,5 +365,5 @@ class PhotoFile:
             self.save_fields(fields)
             self.regen_hashes()
 
-        except (FileNotFoundError, UnidentifiedImageError, OSError):
-            print("Error generating thumbnail for: " + str(self.id))
+        except (FileNotFoundError, UnidentifiedImageError, OSError) as exc:
+            logger.warning("No thumbnail for photo %s (%s): %s", self.id, self.filepath, exc)
