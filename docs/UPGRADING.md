@@ -183,3 +183,13 @@ Do the ones newer than the version you run, oldest first, as part of the routine
 
 Not an upgrade in place: 3.0 is a new checkout with a new database, and a copy script brings the data over. Follow
 [v3/CUTOVER.md](v3/CUTOVER.md). The one-time steps for v2 servers are in the `v2-final` tag's copy of this page.
+
+### After 3.0.0: Live Photos, Trash, hearts and captions
+
+- **End the old `nilaya` tmux session** before starting the new `deploy/nilaya.sh`: with both running there are two
+  beats, and every scheduled job runs twice.
+- Then once, from `server/`, after the migrations. None of them changes an original, and all can be run again:
+  - `manage.py screenshot_thumbnails`: finds the monitors in captures of several that were imported before Nilaya
+    looked for them, and makes whole again the small screenshots an earlier version split into "monitors".
+  - `manage.py join_live_photos`: joins the Live Photos already in a library with their clips.
+  - `manage.py fix_video_times --dry-run`, then without it: videos dated in UTC get the clock time of their place.
