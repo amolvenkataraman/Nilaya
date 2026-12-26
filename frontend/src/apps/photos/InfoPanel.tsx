@@ -10,6 +10,7 @@ import { useCanEdit } from './actions'
 import { Caption } from './Caption'
 import { FaceList } from './FaceList'
 import { type PhotoDetails, photoDetailsQuery } from './queries'
+import { takenDate } from './taken'
 import { keptWith } from './tileLabel'
 
 const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? null : Number(v))
@@ -90,7 +91,7 @@ export function InfoPanel({ photo, onClose, trashed }: { photo: Photo; onClose: 
   const q = useQuery(photoDetailsQuery(photo.id, trashed))
   const d: Partial<PhotoDetails> & Photo = { ...photo, ...(q.data ?? {}) }
   const canEdit = useCanEdit(photo) && !trashed
-  const when = d.date_taken ? new Date(d.date_taken) : null
+  const when = d.date_taken ? takenDate(d.date_taken) : null
   // A coordinate of exactly 0 is broken GPS (e.g. a phone writing longitude 0.0): shown as no location.
   const ok =
     typeof d.lat === 'number' && typeof d.lon === 'number' && Number.isFinite(d.lat) && Number.isFinite(d.lon) && d.lat !== 0 && d.lon !== 0

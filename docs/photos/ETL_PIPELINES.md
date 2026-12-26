@@ -77,7 +77,9 @@ Photos and videos go first, then RAW files, so a RAW finds the photo it belongs 
    videos, EXIF and XMP dates for RAWs and photos without); then its name (`_name_date`): a
    `YYYYMMDD_HHMMSS`, WhatsApp's `IMG-20240622-WA0012` (a day only: from noon, in their order), or a date as
    screenshots, Signal and Telegram write it; then the file's modification time. A date with an offset keeps its
-   wall time; a UTC one (QuickTime's own) is turned into the server's local time.
+   wall time; a UTC one (QuickTime's own, a Pixel's `PXL_` name) is turned into the clock time of the place the
+   file names (`zone_near`), or the server's when it names none. Videos imported before that:
+   `manage.py fix_video_times`.
 2. **Folder:** `<year>/<month>/` when the library is `split`, else the top.
 3. **Name** (`library_slot`): the first free name in that folder: `IMG_1234.JPG`, then `IMG_1234_2.JPG` and so on.
    When a file of that name holds the same bytes (compared byte for byte, never by hash), the file is already in the

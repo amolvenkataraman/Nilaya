@@ -10,6 +10,7 @@ import { countMarker, gridCluster, L, shortCount, useHeatLayer, useLeafletMap, u
 import { HeatFilterControls, HeatRamp, heatParams, useHeatFilter } from './HeatFilters'
 import { photoPointsQuery } from './photoPoints'
 import { photosInArea } from './areaLink'
+import { takenDate } from './taken'
 
 const NEAR = enabled('places.photos')
 
@@ -156,7 +157,7 @@ export function PhotoMapPage() {
     staleTime: 30 * 60_000,
   })
   const total = (points.data ?? []).reduce((t, p) => t + p.count, 0)
-  const day = (iso: string | null) => (iso ? fmtDate(new Date(iso), { month: 'short', day: 'numeric', year: 'numeric' }) : '')
+  const day = (iso: string | null) => (iso ? fmtDate(takenDate(iso), { month: 'short', day: 'numeric', year: 'numeric' }) : '')
 
   return (
     <div className="relative isolate h-[calc(100dvh-var(--topbar-h))]">

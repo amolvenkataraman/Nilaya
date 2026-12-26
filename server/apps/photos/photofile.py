@@ -3,9 +3,12 @@ video was taken, where (GPS), the camera details (EXIF), sizes. Photo gets the m
 (photos/ingest.py) reads dates with `_extract_date_taken`."""
 
 import datetime
+import functools
 import logging
+import math
 import os
 import re
+import zoneinfo
 
 import exiftool
 from django.utils import timezone
@@ -90,12 +93,52 @@ EXIFTOOL_DATES = (
 )
 
 
-def _exif_time(value, utc=False):
+@functools.lru_cache(maxsize=1)
+def _zone_cities():
+    """[(latitude, longitude, zone)] of the time zone database's own table: one city for each zone."""
+    from importlib.resources import files
+
+    from nilaya.users.preferences import valid_zone
+
+    def degrees(text):  # "+3539" or "-0751130": degrees and minutes, maybe seconds
+        sign, digits = (-1 if text[0] == "-" else 1), text[1:]
+        seconds = digits[-2:] if len(digits) > 5 else "0"
+        digits = digits[:-2] if len(digits) > 5 else digits
+        return sign * (int(digits[:-2]) + int(digits[-2:]) / 60 + int(seconds) / 3600)
+    rows = files("tzdata").joinpath("zoneinfo", "zone.tab").read_text().splitlines()
+    cities = []
+    for _, point, zone, *_ in (row.split("\t") for row in rows if row and not row.startswith("#")):
+        lat, lon = re.match(r"([+-]\d+)([+-]\d+)", point).groups()
+        if valid_zone(zone):
+            cities.append((degrees(lat), degrees(lon), zone))
+    return cities
+
+
+def zone_near(lat, lon):
+    """The time zone at a point, as the nearest zone's city has it: right nearly everywhere people live, and at worst
+    an hour out close to a border between two."""
+    def distance(city):
+        east = math.radians((city[1] - lon + 180) % 360 - 180)
+        a, b = math.radians(lat), math.radians(city[0])
+        return -(math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(east))
+    return zoneinfo.ZoneInfo(min(_zone_cities(), key=distance)[2])
+
+
+def _where(meta):
+    """The time zone of the place in a video's exiftool tags; None when it has none."""
+    for group in ("Composite", "QuickTime", "Keys", "EXIF"):
+        lat, lon = meta.get(f"{group}:GPSLatitude"), meta.get(f"{group}:GPSLongitude")
+        if isinstance(lat, (int, float)) and isinstance(lon, (int, float)) and lat and lon:  # 0: broken GPS
+            return zone_near(lat, lon)
+    return None
+
+
+def _exif_time(value, utc=False, zone=None):
     """Naive local wall time from an EXIF or QuickTime date ("2024:05:06 07:08:09", maybe with fractions and an
     offset), or None for none or a blank one ("0000:00:00 00:00:00"). Photos' EXIF dates are the wall time where
     they were taken, and ingest stores them as such in TIME_ZONE; a date with an offset keeps its wall time likewise.
-    A UTC one (`utc` and no offset, or Z) is turned into the server's local time: the nearest guess when the place's
-    offset isn't known."""
+    A UTC one (`utc` and no offset, or Z) is turned into the wall time in `zone`, the place's time zone (zone_near), or
+    into the server's local time when the place isn't known."""
     m = _EXIF_TIME.match(str(value or "").strip())
     if not m:
         return None
@@ -104,8 +147,13 @@ def _exif_time(value, utc=False):
     except ValueError:  # zero month or day
         return None
     if m.group(7) == "Z" or (utc and not m.group(7)):
-        dt = timezone.localtime(dt.replace(tzinfo=datetime.timezone.utc)).replace(tzinfo=None)
+        dt = timezone.localtime(dt.replace(tzinfo=datetime.timezone.utc), zone).replace(tzinfo=None)
     return dt
+
+
+def exiftool_date(meta, zone):
+    """The first of EXIFTOOL_DATES in a file's exiftool tags, as naive wall time (_exif_time)."""
+    return next(filter(None, (_exif_time(meta.get(tag), utc, zone) for tag, utc in EXIFTOOL_DATES)), None)
 
 
 def _pillow_date(filepath):
@@ -122,12 +170,12 @@ _NAME_TIME = re.compile(r"(\d{8})_(\d{6})")
 _WHATSAPP = re.compile(r"^(?:IMG|VID)-(\d{8})-WA(\d+)", re.I)
 
 
-def _name_date(filepath):
+def _name_date(filepath, zone=None):
     """When it was taken by its file name, as naive local wall time, or None. Chat apps take the EXIF out of what they
     send, and a copy loses the modification time: then the name is all there is. Cameras' YYYYMMDD_HHMMSS (a Pixel's
-    PXL_ is in UTC); WhatsApp's IMG-20240622-WA0012, a day and a number: from noon, one second each, which keeps
-    their order; and the names screenshots have (photos/screenshots/signals.json), as Signal, Telegram and WhatsApp
-    on a computer write them too."""
+    PXL_ is in UTC, told in `zone`, the place's, or the server's); WhatsApp's IMG-20240622-WA0012, a day and a number:
+    from noon, one second each, which keeps their order; and the names screenshots have
+    (photos/screenshots/signals.json), as Signal, Telegram and WhatsApp on a computer write them too."""
     from apps.photos.screenshots import detect  # it imports this module
 
     name = os.path.basename(filepath)
@@ -137,7 +185,7 @@ def _name_date(filepath):
             return noon + datetime.timedelta(seconds=min(int(m.group(2)), 9999))
         if m := _NAME_TIME.search(name):
             dt = datetime.datetime.strptime("".join(m.groups()), "%Y%m%d%H%M%S")
-            return _exif_time(f"{dt:%Y:%m:%d %H:%M:%S}", utc=True) if name.startswith("PXL_") else dt
+            return _exif_time(f"{dt:%Y:%m:%d %H:%M:%S}", utc=True, zone=zone) if name.startswith("PXL_") else dt
     except ValueError:  # digits that aren't a date
         pass
     dt = detect.date_from_name(filepath)
@@ -152,9 +200,7 @@ def _extract_date_taken(filepath) -> datetime.datetime:
     dt = None if _extension(filepath) in VIDEO_EXTENSIONS | RAW_EXTENSIONS else _pillow_date(filepath)
     if dt is None:
         meta = read_exiftool(filepath) or {}
-        dt = next(filter(None, (_exif_time(meta.get(tag), utc) for tag, utc in EXIFTOOL_DATES)), None)
-    if dt is None:
-        dt = _name_date(filepath)
+        dt = exiftool_date(meta, _where(meta)) or _name_date(filepath, _where(meta))
     if dt is None:
         try:
             dt = datetime.datetime.fromtimestamp(os.path.getmtime(filepath))

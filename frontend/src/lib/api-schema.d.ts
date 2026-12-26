@@ -7712,6 +7712,8 @@ export interface components {
             public: boolean;
             /** Size Kb */
             size_kb: number;
+            /** Time Zone */
+            time_zone: string;
             /** Videos */
             videos: number;
         };

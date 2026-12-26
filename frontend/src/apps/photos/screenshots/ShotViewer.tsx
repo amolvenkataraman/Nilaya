@@ -10,6 +10,7 @@ import { useViewerList, ViewerFrame, viewerDate } from '../ViewerFrame'
 import { dim } from '../ViewerMedia'
 import { deleteShots, hideShots, moveToPhotos, type Shot, shotQuery, useManyLibraries } from './api'
 import { ShotInfo } from './ShotInfo'
+import { takenDate } from '../taken'
 
 export function ShotViewer({
   id,
@@ -39,7 +40,7 @@ export function ShotViewer({
       (e) => toast.fail(e),
     )
   }
-  const when = shot?.date_taken ? new Date(shot.date_taken) : null
+  const when = shot?.date_taken ? takenDate(shot.date_taken) : null
   const many = useManyLibraries()
   return (
     <>

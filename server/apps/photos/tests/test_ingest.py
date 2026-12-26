@@ -213,6 +213,38 @@ class FormatTests(IngestCase):
         self.assertEqual(Photo.objects.count(), 2)
 
 
+class VideoTimeTests(IngestCase):
+    """A video dated in UTC gets the clock time of the place it knows, as photos have; else the server's."""
+
+    def date(self, **gps):
+        meta = {"QuickTime:CreateDate": "2026:07:02 08:40:06", **{f"Composite:GPS{k.capitalize()}": v for k, v in gps.items()}}
+        with mock.patch.object(photofile, "read_exiftool", return_value=meta):
+            return photofile._extract_date_taken("/x/VID.mp4")
+
+    def test_the_places_clock(self):
+        for place, gps, hour in (("Munich", (48.137, 11.575), 10), ("Tokyo", (35.68, 139.76), 17),
+                                 ("Honolulu, the day before", (21.28, -157.83), 22), ("Kathmandu", (27.7, 85.3), 14)):
+            self.assertEqual(self.date(latitude=gps[0], longitude=gps[1]).hour, hour, place)
+        self.assertEqual(self.date().hour, 4)  # nowhere known: Toronto's clock
+        self.assertEqual(self.date(latitude=0, longitude=0).hour, 4)  # broken GPS
+
+    def test_fix_video_times_changes_the_first_guess_only(self):
+        from django.core.management import call_command
+        from django.utils import timezone
+        meta = {"QuickTime:CreateDate": "2026:07:02 08:40:06"}
+        guess, by_hand = datetime.datetime(2026, 7, 2, 4, 40, 6), datetime.datetime(2026, 7, 1, 12)
+        for name, when in (("a.mp4", guess), ("b.mp4", by_hand)):
+            Photo.objects.create(owner=self.user, library=self.library, filepath=name, video=True, latitude=48.137,
+                                 longitude=11.575, date_taken=timezone.make_aware(when))
+        from apps.photos.management.commands import fix_video_times
+        for _ in range(2):  # the second run finds nothing to do
+            with mock.patch.object(fix_video_times, "read_exiftool", return_value=meta):
+                call_command("fix_video_times", stdout=io.StringIO())
+        dates = dict(Photo.objects.values_list("filepath", "date_taken"))
+        self.assertEqual({k: photofile.make_naive(v) for k, v in dates.items()},
+                         {"a.mp4": datetime.datetime(2026, 7, 2, 10, 40, 6), "b.mp4": by_hand})
+
+
 class HostileFileTests(IngestCase):
     def test_line_breaks_in_names_are_skipped_and_never_given_to_exiftool(self):
         jpeg(self.ingest + "a\n-if\nsystem('touch pwned')\nz.jpg")

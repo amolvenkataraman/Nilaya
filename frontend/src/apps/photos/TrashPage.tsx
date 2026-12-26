@@ -29,6 +29,7 @@ import { ROW_REM, StreamSkeleton, useStreamLayout, type Zoom } from './PhotoStre
 import { PhotoTile, tileText } from './PhotoTile'
 import { photoDetailsQuery } from './queries'
 import { label, SelectBar } from './SelectionBar'
+import { takenDate } from './taken'
 import { PickAll, TileCheck } from './TilePick'
 import { daysLeft, deleteForGood, restoreFromTrash, type TrashItem, trashQuery, trashSelection, useTrash } from './trash'
 import { usePhotoParam } from './usePhotoParam'
@@ -59,7 +60,7 @@ const Tile = memo(function Tile({
   const mode = trashSelection.useSelect((s) => s.mode)
   const picked = trashSelection.useSelect((s) => s.picked.has(photo.id))
   const press = useLongPress(() => trashSelection.toggle(photo, order()))
-  const taken = photo.date_taken ? ` from ${fmtDate(new Date(photo.date_taken), { dateStyle: 'medium' })}` : ''
+  const taken = photo.date_taken ? ` from ${fmtDate(takenDate(photo.date_taken), { dateStyle: 'medium' })}` : ''
   return (
     <PhotoTile
       photo={photo}
@@ -292,7 +293,7 @@ function TrashViewer({
   const list: (Photo & { trashed_at?: string })[] = items
   const { item, prev, next, missing, position, leave } = useViewerList(id, list, photoDetailsQuery(id, true), { onGo, onClose, onNeedMore })
   const [info, setInfo] = usePref<boolean>('app.photos.info', false)
-  const when = item?.date_taken ? new Date(item.date_taken) : null
+  const when = item?.date_taken ? takenDate(item.date_taken) : null
   return (
     <ViewerFrame
       item={item}

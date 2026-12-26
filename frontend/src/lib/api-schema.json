@@ -11240,6 +11240,10 @@
             "title": "Size Kb",
             "type": "integer"
           },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
           "videos": {
             "title": "Videos",
             "type": "integer"
@@ -11256,6 +11260,7 @@
           "size_kb",
           "first",
           "last",
+          "time_zone",
           "cover_url",
           "member"
         ],

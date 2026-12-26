@@ -15,6 +15,7 @@ import { createSelection } from './store'
 import { useParamSetter } from './useParamSetter'
 import { usePhotoParam } from './usePhotoParam'
 import { Viewer } from './Viewer'
+import { takenDate } from './taken'
 
 const HOUR = 60 * 60_000
 const LIMITS = [20, 50, 100, 200] as const
@@ -134,7 +135,7 @@ export function SuperlativesPage() {
   )
 }
 
-const longDate = (iso: string | null) => (iso ? fmtDate(new Date(iso), { month: 'short', day: 'numeric', year: 'numeric' }) : 'Undated')
+const longDate = (iso: string | null) => (iso ? fmtDate(takenDate(iso), { month: 'short', day: 'numeric', year: 'numeric' }) : 'Undated')
 
 function metricOf(p: RankedItem, m: Metric): { value: string; sub: string } {
   const opt = fmtBytes(p.size_kb)

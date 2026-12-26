@@ -2,6 +2,7 @@
 // labelPref makes such a choice; Screenshots has its own (screenshots/shotLabel.ts) with the same menu.
 import { fmtBytes, fmtStamp, fmtTime, type Photo, placeText, readPref, writePref } from '@nilaya/sdk'
 import { createStore } from './store'
+import { takenDate } from './taken'
 
 export type TileLabel = 'none' | 'time' | 'city' | 'camera' | 'mp' | 'size' | 'blur'
 export const TILE_LABELS: [TileLabel, string][] = [
@@ -36,7 +37,7 @@ export const tileLabel = labelPref<TileLabel>('app.photos.label', TILE_LABELS, '
 export function labelText(p: Photo, l: TileLabel): string {
   switch (l) {
     case 'time':
-      return p.date_taken ? fmtTime(new Date(p.date_taken)) : ''
+      return p.date_taken ? fmtTime(takenDate(p.date_taken)) : ''
     case 'city':
       return placeText(p.city ?? '')
     case 'camera':
@@ -58,7 +59,7 @@ export const keptWith = (p: Photo) => (p.live_url && !p.has_raw && !p.has_orig ?
 /** Everything about a tile, for its tooltip. */
 export function tileTitle(p: Photo): string {
   const lines: string[] = p.caption ? [p.caption] : []
-  if (p.date_taken) lines.push(fmtStamp(p.date_taken))
+  if (p.date_taken) lines.push(fmtStamp(takenDate(p.date_taken)))
   if (p.city || p.country) lines.push(placeText([p.city, p.country].filter(Boolean).join(', ')))
   if (p.camera) lines.push(p.camera)
   const tech = [

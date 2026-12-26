@@ -37,6 +37,7 @@ import { labelText, tileLabel, tileTitle } from './tileLabel'
 import { usePhotoParam } from './usePhotoParam'
 import { Viewer } from './Viewer'
 import { pulse } from './skeleton'
+import { takenDate } from './taken'
 
 const PAGE = 120
 
@@ -67,7 +68,7 @@ export const Thumb = memo(function Thumb({
   const label = tileLabel.use()
   const qc = useQueryClient()
   const press = useLongPress(() => selection.toggle(photo, order()))
-  const when = photo.date_taken ? new Date(photo.date_taken) : null
+  const when = photo.date_taken ? takenDate(photo.date_taken) : null
   const aria = `${photo.video ? 'Video' : photo.live_url ? 'Live Photo' : 'Photo'}${when ? ` from ${fmtDate(when, { dateStyle: 'medium', timeStyle: 'short' })}` : ''}${photo.city ? `, ${placeText(photo.city)}` : ''}${photo.caption ? `: ${photo.caption}` : ''}${photo.favourite ? ' (favourite)' : ''}`
   const text = labelText(photo, label)
   return (

@@ -7,6 +7,7 @@ import { FaceThumb } from './FaceThumb'
 import type { Face } from './people'
 import { peopleHeading } from './PersonTile'
 import { pulse } from './skeleton'
+import { takenDate } from './taken'
 
 const grid = 'grid grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] gap-2 max-md:grid-cols-4 max-md:gap-1.5'
 
@@ -69,7 +70,7 @@ export function FacePicker<F extends Face & { date_taken?: string | null }>({
                     )}
                     aria-pressed={picked.has(f.id)}
                     onClick={() => toggle(f.id)}
-                    title={f.date_taken ? fmtDate(new Date(f.date_taken), { dateStyle: 'medium' }) : undefined}
+                    title={f.date_taken ? fmtDate(takenDate(f.date_taken), { dateStyle: 'medium' }) : undefined}
                   >
                     <FaceThumb
                       src={f.thumb_url}

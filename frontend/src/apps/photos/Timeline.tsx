@@ -11,6 +11,7 @@ import { SearchBox, SearchResults } from './Search'
 import { parseTimelineState } from './timelineState'
 import { usePhotoParam } from './usePhotoParam'
 import { Viewer } from './Viewer'
+import { takenDate } from './taken'
 
 // ---------------------------------------------------------------- timeline
 function Summary() {
@@ -19,7 +20,7 @@ function Summary() {
   const n = (x: number) => x.toLocaleString()
   const range =
     s.first && s.last
-      ? `${fmtDate(new Date(s.first), { month: 'short', year: 'numeric' })} – ${fmtDate(new Date(s.last), { month: 'short', year: 'numeric' })}`
+      ? `${fmtDate(takenDate(s.first), { month: 'short', year: 'numeric' })} – ${fmtDate(takenDate(s.last), { month: 'short', year: 'numeric' })}`
       : ''
   return (
     <>

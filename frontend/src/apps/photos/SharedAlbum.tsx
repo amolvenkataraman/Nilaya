@@ -35,6 +35,7 @@ import {
 import type { Box } from './justify'
 import { JustifiedDays } from './JustifiedDays'
 import { PhotoTile } from './PhotoTile'
+import { takenDate } from './taken'
 
 type PublicAlbum = Schemas['PublicAlbumOut']
 type Cursor = { before?: string; before_id?: string }
@@ -44,13 +45,14 @@ const PAGE = 120
 const card = 'min-w-0 rounded-md border border-border bg-surface shadow-card'
 const GAP = 4
 const SPAN: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }
-const taken = (iso: string) =>
-  fmtDate(new Date(iso), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+/** Times are in the album owner's zone (PublicAlbumOut), so everyone with the link reads the same clock. */
+const taken = (iso: string, zone: string) =>
+  fmtDate(takenDate(iso, zone), { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 
-function dateRange(a: string | null, b: string | null): string {
+function dateRange(a: string | null, b: string | null, zone: string): string {
   if (!a || !b) return ''
-  const x = fmtDate(new Date(a), SPAN)
-  const y = fmtDate(new Date(b), SPAN)
+  const x = fmtDate(takenDate(a, zone), SPAN)
+  const y = fmtDate(takenDate(b, zone), SPAN)
   return x === y ? x : `${x} – ${y}`
 }
 
@@ -113,7 +115,7 @@ export default function SharedAlbum() {
     )
   const a = album.data
   const cover = safeHref(a.cover_url)
-  const range = dateRange(a.first, a.last)
+  const range = dateRange(a.first, a.last, a.time_zone)
 
   return (
     <PublicFrame wide>
@@ -151,6 +153,7 @@ export default function SharedAlbum() {
       ) : (
         <Grid
           items={items}
+          zone={a.time_zone}
           onOpen={setOpen}
           more={photos.hasNextPage ? () => !photos.isFetchingNextPage && photos.fetchNextPage() : null}
           loading={photos.isFetchingNextPage}
@@ -160,6 +163,7 @@ export default function SharedAlbum() {
       {open !== null && items[open] && (
         <Lightbox
           items={items}
+          zone={a.time_zone}
           index={open}
           onGo={(i) => {
             setOpen(i)
@@ -174,11 +178,13 @@ export default function SharedAlbum() {
 
 function Grid({
   items,
+  zone,
   onOpen,
   more,
   loading,
 }: {
   items: Photo[]
+  zone: string
   onOpen: (i: number) => void
   more: (() => unknown) | null
   loading: boolean
@@ -198,10 +204,12 @@ function Grid({
         width={b.width}
         height={b.height}
         onClick={() => onOpenRef.current(indexOf.get(p.id) ?? 0)}
-        aria-label={(p.video ? 'Video' : 'Photo') + (p.date_taken ? `, ${taken(p.date_taken)}` : '') + (p.caption ? `: ${p.caption}` : '')}
+        aria-label={
+          (p.video ? 'Video' : 'Photo') + (p.date_taken ? `, ${taken(p.date_taken, zone)}` : '') + (p.caption ? `: ${p.caption}` : '')
+        }
       />
     ),
-    [indexOf],
+    [indexOf, zone],
   )
   useLoadMore(sentinel, !!more, () => more?.(), [sections])
   return (
@@ -223,7 +231,19 @@ const barBtn = buttonClass({
 const lbNav =
   'absolute top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-full border-0 bg-white/12 text-white hover:bg-white/22 max-[640px]:hidden'
 
-function Lightbox({ items, index, onGo, onClose }: { items: Photo[]; index: number; onGo: (i: number) => void; onClose: () => void }) {
+function Lightbox({
+  items,
+  zone,
+  index,
+  onGo,
+  onClose,
+}: {
+  items: Photo[]
+  zone: string
+  index: number
+  onGo: (i: number) => void
+  onClose: () => void
+}) {
   useLayer('viewer', true)
   const p = items[index]
   const prev = index > 0 ? index - 1 : null
@@ -270,7 +290,7 @@ function Lightbox({ items, index, onGo, onClose }: { items: Photo[]; index: numb
     >
       <div className="flex items-center gap-2 px-3 pt-[calc(0.5rem+env(safe-area-inset-top,0px))] pb-2">
         <span className="grid min-w-0 flex-1 text-sm">
-          <span>{p.date_taken ? taken(p.date_taken) : 'Undated'}</span>
+          <span>{p.date_taken ? taken(p.date_taken, zone) : 'Undated'}</span>
           {place && (
             <span className={cn('inline-flex items-center gap-1 text-xs', dimWhite)}>
               <Icon name="location" size={12} />

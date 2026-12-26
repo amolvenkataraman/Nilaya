@@ -13,6 +13,8 @@ from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 from ninja.errors import HttpError
 
+from nilaya.users import preferences
+
 from . import hidden as hidden_mode
 from . import signed
 from .api_albums import album_cover
@@ -33,6 +35,7 @@ class PublicAlbumOut(Schema):
     size_kb: int
     first: Optional[datetime.datetime]
     last: Optional[datetime.datetime]
+    time_zone: str  # the one photo times are in, wherever the visitor is
     cover_url: Optional[str]
     member: bool  # the viewer can also open it inside Photos
 
@@ -63,7 +66,7 @@ def public_album(request, album_id: uuid.UUID):
     return {"id": album.id, "name": album.name, "description": album.description or "",
             "owner": owner.get_full_name() or owner.username, "public": album.public,
             "photos": agg["photos"], "videos": agg["videos"], "size_kb": agg["size"] or 0,
-            "first": agg["first"], "last": agg["last"],
+            "first": agg["first"], "last": agg["last"], "time_zone": preferences.zone(owner).key,
             "cover_url": signed.thumb_url(cover) if cover else None,
             "member": member}
 

@@ -13,6 +13,7 @@ import { CardHead, PHOTO_COLOUR, StatTile, VIDEO_COLOUR, cardGridClass, tilesCla
 import { type Breakdown, type Group, type Storage, allMonths, n, storageOf, storageQuery, sumRows } from './statsData'
 import { useTrash } from './trash'
 import { useParamSetter } from './useParamSetter'
+import { takenDate } from './taken'
 
 const fb = (kb: number) => fmtBytes(kb, true) // the classic page's precision
 type SeriesKey = 'photo' | 'raw' | 'video' | 'orig'
@@ -359,7 +360,7 @@ function LargestItem({ p }: { p: Storage['largest'][number] }) {
     <Link
       to={`/photos?photo=${p.id}`}
       className="relative aspect-square overflow-hidden rounded-sm bg-surface-2"
-      title={p.date_taken ? fmtDate(new Date(p.date_taken), { month: 'short', day: 'numeric', year: 'numeric' }) : ''}
+      title={p.date_taken ? fmtDate(takenDate(p.date_taken), { month: 'short', day: 'numeric', year: 'numeric' }) : ''}
     >
       {src && <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" />}
       <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.75 rounded-full bg-black/60 px-1.5 py-px text-2xs text-white tabular-nums">

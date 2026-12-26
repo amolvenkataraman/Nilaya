@@ -8,6 +8,7 @@ import { photoQuery } from './queries'
 import { ViewerActions } from './ViewerActions'
 import { useViewerList, ViewerFrame, viewerDate } from './ViewerFrame'
 import { dim } from './ViewerMedia'
+import { takenDate } from './taken'
 
 export function Viewer({
   id,
@@ -25,7 +26,7 @@ export function Viewer({
   const { item: photo, prev, next, missing, position, leave } = useViewerList(id, items, photoQuery(id), { onGo, onClose, onNeedMore })
   const [info, setInfo] = usePref<boolean>('app.photos.info', false)
   const qc = useQueryClient()
-  const when = photo?.date_taken ? new Date(photo.date_taken) : null
+  const when = photo?.date_taken ? takenDate(photo.date_taken) : null
   return (
     <ViewerFrame
       item={photo}

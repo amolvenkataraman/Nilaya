@@ -3,6 +3,7 @@
 import { fmtBytes, fmtStamp, fmtTime } from '@nilaya/sdk'
 import { labelPref } from '../tileLabel'
 import { fmtResolution, type Shot } from './api'
+import { takenDate } from '../taken'
 
 export type ShotLabel = 'none' | 'time' | 'resolution' | 'size' | 'app'
 
@@ -23,7 +24,7 @@ const resolution = (s: Shot) => (s.width && s.height ? fmtResolution(s.width, s.
 export function shotLabelText(s: Shot, l: ShotLabel): string {
   switch (l) {
     case 'time':
-      return s.date_taken ? fmtTime(new Date(s.date_taken)) : ''
+      return s.date_taken ? fmtTime(takenDate(s.date_taken)) : ''
     case 'resolution':
       return resolution(s)
     case 'size':
@@ -38,7 +39,7 @@ export function shotLabelText(s: Shot, l: ShotLabel): string {
 /** Everything about a tile, for its tooltip. */
 export function shotTitle(s: Shot, library: boolean): string {
   return [
-    s.date_taken ? fmtStamp(s.date_taken) : '',
+    s.date_taken ? fmtStamp(takenDate(s.date_taken)) : '',
     s.app ?? '',
     library ? s.library : '',
     [resolution(s), s.size_kb ? fmtBytes(s.size_kb) : ''].filter(Boolean).join(' · '),

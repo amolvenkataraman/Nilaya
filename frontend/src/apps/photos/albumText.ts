@@ -1,6 +1,7 @@
 // How an album is described in the grid, the list and on its page: "12 photos · 3 videos · 1.2 GB · by @ann",
 // the span of its photo dates, and its public link.
 import { type Album, fmtBytes, fmtDate, plural } from '@nilaya/sdk'
+import { takenDate } from './taken'
 
 export function albumMeta(a: Album, withOwner = true): string {
   const videos = a.videos ?? 0
@@ -14,7 +15,7 @@ export function albumMeta(a: Album, withOwner = true): string {
     .join(' · ')
 }
 
-const shortDate = (iso: string) => fmtDate(new Date(iso), { month: 'short', day: 'numeric', year: 'numeric' })
+const shortDate = (iso: string) => fmtDate(takenDate(iso), { month: 'short', day: 'numeric', year: 'numeric' })
 /** "Mar 2, 2019 – Aug 30, 2024" (one date when they're the same day). */
 export function albumSpan(a: { first?: string | null; last?: string | null }): string {
   if (!a.first || !a.last) return ''
