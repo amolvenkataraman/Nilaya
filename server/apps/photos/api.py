@@ -155,9 +155,9 @@ def _summary(request):
             "cities": top("location_city"), "per_year": per_year}
 
 
-def _check_range(start, end):
-    if end < start or (end - start).days > 400:
-        raise HttpError(400, "Pick a range of up to 400 days")
+def _check_range(start, end, longest=400):
+    if end < start or (end - start).days > longest:
+        raise HttpError(400, f"Pick a range of up to {longest} days")
 
 
 def _day_rows(request, start, end):
@@ -217,7 +217,7 @@ def points(request, south: float, west: float, north: float, east: float, year: 
 
 @router.get("/days", summary="Per day in [start, end] (the user's days): photos, videos, size_kb (day headers)")
 def days(request, start: datetime.date, end: datetime.date):
-    _check_range(start, end)
+    _check_range(start, end, longest=40_000)  # a page of the timeline can span decades where photos are few
     rollup = daily(request)
     if rollup is None:
         rows = _day_rows(request, start, end).annotate(

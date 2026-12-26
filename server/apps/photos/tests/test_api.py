@@ -193,6 +193,9 @@ class PhotosApiTests(TestCase):
         day = preferences.local_day(self.user, p.date_taken, timezone.get_current_timezone()).isoformat()
         days = self.client.get("/api/v3/photos/days", {"start": day, "end": day}).json()
         self.assertEqual(days[day]["size_kb"] >= 500, True)
+        # A page of old photos can span decades: its days still have their totals.
+        long = self.client.get("/api/v3/photos/days", {"start": "1950-01-01", "end": day}).json()
+        self.assertEqual(long[day], days[day])
         self.client.force_login(self.stranger)
         self.assertEqual(self.client.get("/api/v3/photos/points", {"south": 43, "west": -81, "north": 44, "east": -80}).json(), [])
 
