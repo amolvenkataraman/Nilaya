@@ -431,13 +431,16 @@ class PhotoFile:
                 if not self.video:
                     with imaging.open_image(self.get_filepath()) as original:
                         # JPEGs decode straight at 1/2-1/8 of their size: a 200 MP shot is 600 MB in full.
+                        full = original.size
                         original.draft(None, (1000, 1000))
                         imaging.load(original)  # what there is of a cut-off photo
                         img = ImageOps.exif_transpose(original)
                         if img.mode.startswith("I;16"):  # a 16-bit scan
                             img = imaging.flat(img)
                         if screenshot:
-                            self.monitors = screens.read_monitors(img, self.monitors)
+                            # In the file's own pixels: a big JPEG is decoded smaller.
+                            size = full if (img.width > img.height) == (full[0] > full[1]) else full[::-1]
+                            self.monitors = screens.read_monitors(img, self.monitors, size)
                             monitors = len(self.monitors["boxes"]) if self.monitors else 0
                         img.thumbnail(self.thumbnail_box(monitors), Image.Resampling.LANCZOS)
                         img.save(thumb_path, "WEBP", quality=85)

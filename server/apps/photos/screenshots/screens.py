@@ -36,14 +36,16 @@ def device(width, height, software=None, monitors=0):
     return COMPUTER
 
 
-def read_monitors(img, stored=None):
+def read_monitors(img, stored=None, size=None):
     """Photo.monitors for a capture: {"boxes": find_monitors, "shown": main_monitor, or `stored`'s (a pick made by
-    hand) while there are as many}; None for a capture of one, or one not wider than "min_ratio"."""
+    hand) while there are as many}; None for a capture of one, or one not wider than "min_ratio". `size`: the
+    capture's own, when `img` is a smaller copy of it."""
+    size = size or img.size
     if img.width / img.height <= MONITORS["min_ratio"]:
         return None
     small = img.copy()
     small.thumbnail((2400, 2400))  # plenty to find monitor edges by, and quick
-    boxes = find_monitors(small)
+    boxes = find_monitors(small, size)
     if not boxes:
         return None
     stored = stored or {}
@@ -51,13 +53,26 @@ def read_monitors(img, stored=None):
     return {"boxes": boxes, "shown": main_monitor(small, boxes) if shown is None else shown}
 
 
-def find_monitors(img):
+def _is_screen(width, height, slack):
+    """Whether something this big, in the capture's own pixels, can be a whole monitor: at least "min_screen", either
+    way round, in one of the "screen_shapes" give or take `slack`."""
+    short, long = sorted((width, height))
+    least_short, least_long = MONITORS["min_screen"]
+    return (short >= least_short * 0.99 and long >= least_long * 0.99  # found by a smaller copy: a pixel or two off
+            and any(abs(long / short / shape - 1) <= slack for shape in MONITORS["screen_shapes"]))
+
+
+def find_monitors(img, size=None):
     """The monitors in a capture of several side by side: [x, y, w, h] each, in 1/10000ths of the picture, left to
     right; [] for a capture of one.
     Where monitors differ in size or sit offset, the capture's bounding box has empty (transparent or black) bands
     above or below some of them: a new monitor starts where those bands change. Same-size monitors side by side
-    leave no band; a run still wider than "split_ratio" is split into equal parts of about "screen_ratio"."""
+    leave no band; a run still wider than "split_ratio" is split into equal parts of about "screen_ratio".
+    Every one of them has to be the size and shape of a screen (_is_screen), in the pixels of `size` (the capture's
+    own, when `img` is a smaller copy). Dark parts of a picture look like those bands too, so a part of a screen, such
+    as a wide table, is never taken for several monitors."""
     w, h = img.size
+    scale = (size or img.size)[0] / w
     a = np.asarray(img.convert("RGBA"))
     filled = (a[..., 3] > 0) & (a[..., :3].max(axis=2) >= 6)
     has = filled.any(axis=0)
@@ -74,17 +89,28 @@ def find_monitors(img):
     if w - cuts[-1] <= narrow and len(cuts) > 1:
         cuts.pop()
     cuts.append(w)
+
+    def screens_in(x0, x1, y0, y1):
+        """The monitors side by side in this part of the capture; [] if they wouldn't be screens."""
+        ratio = (x1 - x0) / (y1 - y0)
+        n = max(1, round(ratio / MONITORS["screen_ratio"])) if ratio > MONITORS["split_ratio"] else 1
+        slack = MONITORS["edge_slack" if n == 1 else "split_slack"]
+        if not _is_screen((x1 - x0) / n * scale, (y1 - y0) * scale, slack):
+            return []
+        edges = [x0 + (x1 - x0) * i // n for i in range(n + 1)]
+        return [[a, y0, b - a, y1 - y0] for a, b in zip(edges, edges[1:])]
+
     boxes = []
     for x0, x1 in zip(cuts, cuts[1:]):
         rows = np.nonzero(filled[:, x0:x1].mean(axis=1) > 0.5)[0]  # rows most of the run fills
         if not len(rows):
             continue
-        y0, y1 = int(rows[0]), int(rows[-1]) + 1
-        ratio = (x1 - x0) / (y1 - y0)
-        n = max(1, round(ratio / MONITORS["screen_ratio"])) if ratio > MONITORS["split_ratio"] else 1
-        for i in range(n):
-            a0, a1 = x0 + (x1 - x0) * i // n, x0 + (x1 - x0) * (i + 1) // n
-            boxes.append([a0, y0, a1 - a0, y1 - y0])
+        # The full height too: a black part of what a monitor shows isn't the end of it.
+        found = screens_in(x0, x1, int(rows[0]), int(rows[-1]) + 1) or screens_in(x0, x1, 0, h)
+        if not found:  # cut in the middle of a screen, by something dark on it
+            boxes = screens_in(0, w, 0, h)
+            break
+        boxes += found
     if len(boxes) < 2:
         return []
     return [[round(x * 10000 / w), round(y * 10000 / h), round(bw * 10000 / w), round(bh * 10000 / h)]

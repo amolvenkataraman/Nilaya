@@ -3,11 +3,13 @@ library (and none out of the others), the review list, moves between kinds, inge
 screenshot twice, and making libraries in Photos › Libraries."""
 
 import datetime
+import io
 import os
 import shutil
 import tempfile
 from unittest import mock
 
+from django.core.management import call_command
 from django.test import override_settings
 from PIL import Image
 
@@ -133,6 +135,30 @@ class ScreensTests(ScreenshotCase):
         self.assertIsNone(screens.read_monitors(Image.new("RGB", (1080, 2400))))
         self.assertEqual(screens.read_monitors(offset, {"boxes": [[0, 0, 1, 1]] * 3, "shown": 3})["shown"], 3)  # by hand
 
+    def test_part_of_a_screen_is_never_several_monitors(self):
+        found = lambda img, size=None: len(screens.find_monitors(img, size))  # noqa: E731
+        plain = lambda *size: Image.new("RGB", size, (90, 90, 90))  # noqa: E731
+        # A wide table on black, with a margin and a column after a gap: it looks like offset monitors.
+        table = Image.new("RGB", (1878, 457))
+        for box in ((15, 24, 1770, 445), (1786, 60, 1866, 400)):
+            table.paste((0, 200, 0), box)
+        self.assertEqual(found(table), 0)
+        self.assertIsNone(screens.read_monitors(table))
+        self.assertEqual([found(plain(*s)) for s in ((1878, 457), (2500, 700), (3000, 850), (3840, 300))], [0] * 4)
+        # Whole screens still count, at fractional scaling, in other shapes and upright ones too.
+        for one in ((1920, 1080), (2048, 1152), (2560, 1600), (1280, 720)):
+            self.assertEqual(found(plain(one[0] * 2, one[1])), 2, one)
+        upright = Image.open(monitors_png(self.dir + "/u.png", [(2560, 1440, 200), (1080, 1920, 0)]))
+        self.assertEqual(found(upright.resize((1200, 633)), upright.size), 2)  # measured in the capture's own pixels
+        self.assertEqual(found(plain(1200, 338), (1200, 338)), 0)
+        # Black on a monitor (a letterboxed film, a terminal) doesn't end it.
+        film = plain(3840, 1080)
+        film.paste((0, 0, 0), (1920, 0, 3840, 90))
+        film.paste((0, 0, 0), (1920, 990, 3840, 1080))
+        self.assertEqual(screens.find_monitors(film), [[0, 0, 5000, 10000], [5000, 0, 5000, 10000]])
+        film.paste((0, 0, 0), (2200, 0, 3000, 1080))
+        self.assertEqual(screens.find_monitors(film), [[0, 0, 5000, 10000], [5000, 0, 5000, 10000]])
+
     def test_ingest_stores_app_device_and_monitors_and_sizes_the_thumbnail_for_them(self):
         png(self.shots_dir + "Ingest/Screenshot_20260806_144414_One UI Home.png", size=(1080, 2316), software="Android 14")
         monitors_png(self.shots_dir + "Ingest/Screenshot from 2026-05-01 01-54-14.png",
@@ -149,6 +175,15 @@ class ScreensTests(ScreenshotCase):
         desk.gen_thumbnail()  # made again: what was set by hand stays
         desk.refresh_from_db()
         self.assertEqual((desk.app, desk.monitors["shown"]), ("Firefox", 2))
+        # Part of a screen, split by an older version: whole again once its thumbnail is made again.
+        png(self.shots_dir + "Ingest/Screenshot from 2026-05-02 01-54-14.png", size=(1878, 457))
+        self.ingest_screens()
+        part = Screenshot.objects.get(width=1878)
+        part.monitors = {"boxes": [[0, 0, 5000, 10000], [5000, 0, 5000, 10000]], "shown": 1}
+        part.save()
+        call_command("screenshot_thumbnails", stdout=io.StringIO())
+        part.refresh_from_db()
+        self.assertEqual((part.monitors, part.device), (None, screens.COMPUTER))
         phone.app = ""
         phone.save()
         phone.gen_thumbnail()  # an app taken off isn't read from the name again
