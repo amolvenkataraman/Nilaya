@@ -9,11 +9,12 @@ from django.db import connection
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
+from nilaya.apikeys.models import ApiKey, Device
 from nilaya.users.models import User
 
 from apps.photos import ingest, trash
 from apps.photos.ingest import Run, ingest_paths
-from apps.photos.models import Album, AlbumPhoto, Library, LibraryMember, Photo
+from apps.photos.models import Album, AlbumPhoto, Favourite, Library, LibraryMember, Photo
 from apps.photos.tasks import empty_old_trash
 
 from .test_ingest import IngestCase, jpeg
@@ -185,3 +186,54 @@ class CleanUpTests(TrashCase):
         self.assertEqual(Photo.objects.count(), 0)
         trash.restore([self.photo])
         self.assertEqual(Photo.objects.count(), 2)
+
+
+class PhoneTests(TrashCase):
+    """What the phone app may change with its read-only key (nilaya/apikeys/auth.py PHONE_POSTS)."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.logout()
+        _, self.phone = Device.issue(self.user, "Pixel 8")[0].app_key("photos")
+
+    def ask(self, token, path, method="post", **body):
+        return getattr(self.client, method)(f"/api/v3/photos/{path}", body or None, content_type="application/json",
+                                            HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    def changes(self):
+        ids = [str(self.photo.id)]
+        return (("favourite", {"ids": ids}), (f"{self.photo.id}/caption", {"caption": "Lunch"}), ("delete", {"ids": ids}),
+                ("trash/restore", {"ids": ids}))
+
+    def test_hearts_captions_and_trash_both_ways(self):
+        for path, body in self.changes():
+            self.assertEqual(self.ask(self.phone, path, **body).status_code, 200, path)
+            if path == "delete":
+                listed = self.ask(self.phone, "trash", "get").json()["items"]
+                self.assertEqual([(p["id"], p["favourite"]) for p in listed], [(body["ids"][0], True)])
+        self.photo.refresh_from_db()
+        self.assertEqual((self.photo.caption, self.photo.trashed_at), ("Lunch", None))
+        self.assertTrue(Favourite.objects.filter(user=self.user, photo=self.photo).exists())
+
+    def test_nothing_else_and_nothing_for_good(self):
+        self.trashed()
+        ids = [str(self.photo.id)]
+        for path, body in (("trash/delete", {"ids": ids}), ("trash/delete", {}), ("hide", {"ids": ids}), ("ingest", {}),
+                           (f"{self.photo.id}/delete-original", {}), (f"{self.photo.id}/location", {"lat": 1, "lng": 1}),
+                           ("albums", {"name": "x"})):
+            self.assertEqual(self.ask(self.phone, path, **body).status_code, 403, path)
+        self.assertTrue(os.path.isfile(self.file))
+
+    def test_keys_made_in_settings_get_none_of_it_from_reading(self):
+        _, reader = ApiKey.issue(self.user, "Script", ["photos:read"])
+        for path, body in self.changes():
+            self.assertEqual(self.ask(reader, path, **body).status_code, 403, path)
+        _, writer = ApiKey.issue(self.user, "Script", ["photos:write"])
+        self.assertEqual(self.ask(writer, "delete", ids=[str(self.photo.id)]).status_code, 403)
+        _, tasks = Device.issue(self.user, "Other app")[0].app_key("tasks")
+        self.assertEqual(self.ask(tasks, "favourite", ids=[str(self.photo.id)]).status_code, 403)
+
+    def test_a_viewer_cannot_delete_or_caption_from_a_phone(self):
+        LibraryMember.objects.filter(user=self.user).update(role="viewer")
+        self.assertEqual(self.ask(self.phone, "delete", ids=[str(self.photo.id)]).json(), {"deleted": 0})
+        self.assertEqual(self.ask(self.phone, f"{self.photo.id}/caption", caption="x").status_code, 404)

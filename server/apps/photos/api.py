@@ -474,10 +474,11 @@ class HiddenModeIn(Schema):
 
 
 
-@router.post("/delete", summary="Put photos in Trash, restorable for a while (library owners/editors only)")
+@router.post("/delete", summary="Put photos in Trash, restorable for a while (library owners/editors, from a browser or a signed-in phone)")
 def delete_photos(request, payload: IdsIn):
-    if isinstance(getattr(request, "auth", None), ApiKey):
-        raise HttpError(403, "Deleting photos needs a signed-in browser session")
+    key = getattr(request, "auth", None)
+    if isinstance(key, ApiKey) and not key.device_id:
+        raise HttpError(403, "Deleting photos needs a signed-in browser session or phone")
     photos = list(_editable_library(request.user).filter(id__in=payload.ids).select_related("library").distinct())
     if photos:
         trash_bin.put(photos)

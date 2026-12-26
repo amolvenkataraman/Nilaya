@@ -27,6 +27,8 @@ addresses, paths, the database, Redis, email, placewise, photos and which apps a
   (Photos › Libraries).
 - `[photos] keep_trash_days` (30): how long a deleted photo or screenshot stays in Photos › Trash. Then a daily job
   (beat `photos-trash`, 04:15) deletes it for good, with its original and RAW. Its files take up disk space until then.
+- Phones signed in to the Photos app, now or before, can set hearts, write captions (in libraries their person owns or
+  edits), and put photos in Trash and restore them. Nothing else on their key changed: they can't delete for good.
 
 A new server: `manage.py init` copies the example to `nilaya.toml` (or `NILAYA_CONFIG`) when there's none, and makes
 the secrets folder with `secret.txt`, `salt.txt` and `totp_key.txt` (`--db-password`: `db_password.txt` too). It

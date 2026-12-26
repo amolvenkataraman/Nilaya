@@ -13,7 +13,7 @@ from ninja.errors import HttpError
 from nilaya.apikeys.models import ApiKey
 
 from . import trash
-from .api_common import IdsIn, PhotoOut
+from .api_common import IdsIn, PhotoOut, with_favourite
 
 router = Router()  # tags come from photos.api.router
 BATCH = 200  # photos deleted for good per request: a few seconds' work
@@ -38,7 +38,7 @@ class TrashSummaryOut(Schema):
 @router.get("/trash", response=TrashPageOut, summary="Deleted photos and screenshots you can restore, last deleted first")
 def list_trash(request, offset: int = 0, limit: int = 120):
     offset, limit = max(0, offset), max(1, min(limit, 300))
-    rows = list(trash.visible(request).select_related("library")
+    rows = list(with_favourite(trash.visible(request), request.user).select_related("library")
                 .order_by("-trashed_at", F("date_taken").desc(nulls_last=True), "id")[offset:offset + limit + 1])
     return {"items": rows[:limit], "next_offset": offset + limit if len(rows) > limit else None}
 

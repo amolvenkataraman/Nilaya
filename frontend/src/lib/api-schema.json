@@ -22415,7 +22415,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Put photos in Trash, restorable for a while (library owners/editors only)",
+        "summary": "Put photos in Trash, restorable for a while (library owners/editors, from a browser or a signed-in phone)",
         "tags": [
           "photos"
         ]

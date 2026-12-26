@@ -1994,7 +1994,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Put photos in Trash, restorable for a while (library owners/editors only) */
+        /** Put photos in Trash, restorable for a while (library owners/editors, from a browser or a signed-in phone) */
         post: operations["photos_api_delete_photos"];
         delete?: never;
         options?: never;

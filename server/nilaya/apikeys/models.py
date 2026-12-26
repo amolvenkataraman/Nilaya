@@ -19,7 +19,7 @@ class Device(HashedToken):
     keys, so a second app doesn't ask for the password. Deleting a device revokes all of its keys."""
 
     KIND = "nld"
-    READ_ONLY_APPS = {"photos"}  # the phone app shows the library and never changes it
+    READ_ONLY_APPS = {"photos"}  # the phone app shows the library; the little it may change is in auth.PHONE_POSTS
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="devices")
