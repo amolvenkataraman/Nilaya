@@ -248,6 +248,8 @@ CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = CELERY_RESULT_SERIALIZER = 'json'
 # AI indexing runs in its own queue, served by one worker process (deploy/nilaya.sh): the face models take ~1 GB.
 CELERY_TASK_ROUTES = {f"apps.photos.tasks.{t}": {"queue": "ai"} for t in ("ai_index_photos", "find_faces", "group_faces")}
+# One worker process at rest, more while tasks are waiting (nilaya/autoscale.py; the worker's --autoscale).
+CELERY_WORKER_AUTOSCALER = 'nilaya.autoscale:Autoscaler'
 # django-celery-beat's DatabaseScheduler that also switches off the entries of apps that are off (nilaya/beat.py).
 CELERY_BEAT_SCHEDULER = 'nilaya.beat:Scheduler'
 # Written into the beat database on every beat start: change intervals here, not in the admin. Only the entries of

@@ -300,11 +300,12 @@ duplicates, blur scores and everything else work.
 
 ## 3. Workers
 
-`deploy/nilaya.sh` starts the main Celery worker (window 2, queue `nilaya`) with `--concurrency` = the CPU cores
-less one (left for Daphne and Postgres), at least 1 and at most 4: 2 cores → 1, a 4-core Pi → 3, 8 or more → 4.
+`deploy/nilaya.sh` starts the main Celery worker (window 2, queue `nilaya`) with one process at rest and, while tasks are
+waiting (`nilaya/autoscale.py`), at most the CPU cores less one (left for Daphne and Postgres), at least 1 and at most 4: 2 cores → 1, a 4-core Pi → 3, 8 or more → 4.
 Set `CELERY_CONCURRENCY` in its environment to choose. AI indexing (`ai_index_photos`, `find_faces`, `group_faces`)
-is routed to the `ai` queue (`CELERY_TASK_ROUTES`), served by its own worker with concurrency 1 (window 5): the
-models take ~200 MB for objects and ~1 GB for faces.
+is routed to the `ai` queue (`CELERY_TASK_ROUTES`), served by its own worker (window 5) with one process while there's
+work and none at rest: the models take ~200 MB for objects and ~1 GB for faces. Without a model file the main worker
+takes that queue and window 5 isn't started, so run `deploy/nilaya.sh` again after installing models.
 
 ## 4. Maintenance
 

@@ -2,7 +2,7 @@
 
 Commands assume the layout the scripts use: the checkout in `/opt/nilaya` with its venv in `.venv`, the
 configuration in `/opt/nilaya/nilaya.toml`, a Postgres database `nilaya`, nginx in front, and a tmux session
-`nilaya` started by `deploy/nilaya.sh` (window 0 Daphne, 2 Celery worker, 3 beat, 4 placewise, 5 the AI worker).
+`nilaya` started by `deploy/nilaya.sh` (window 0 Daphne, 2 the Celery worker with beat inside it, 4 placewise, 5 the AI worker when a model file is installed).
 Moving a v2 server to 3.0 is its own procedure: [v3/CUTOVER.md](v3/CUTOVER.md).
 
 ## Server files and settings
@@ -53,7 +53,7 @@ own. Then edit the config, `manage.py migrate` and `manage.py createsuperuser`.
 
 ### placewise data packs
 
-Place names and place search come from placewise, which runs offline (`--offline`) and never downloads anything itself. As the user that runs `deploy/nilaya.sh`, install the packs once (data 2026.12.1: one `.pw` file per pack, about 260 MB on disk; the service uses about 600 MB of RAM with all of them, more as its answer cache fills). Nilaya asks placewise for English names only.
+Place names and place search come from placewise, which runs offline (`--offline`) and never downloads anything itself. As the user that runs `deploy/nilaya.sh`, install the packs once (data 2026.12.1: one `.pw` file per pack, about 260 MB on disk; the service uses about 600 MB of RAM with all of them, more as its answer cache fills; `deploy/placewise.sh` starts it afresh after 15 quiet minutes, back to about 85 MB). Nilaya asks placewise for English names only.
 
 ```bash
 placewise data install world usa can ind usa-parks can-parks world-notable world-parks world-postal world-towns world-water
