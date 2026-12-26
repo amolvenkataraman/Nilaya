@@ -47,7 +47,7 @@ flowchart LR
 | `server/apps/places/` | Place groups and places |
 | `frontend/src/` | `shell/`, `apps/<id>/`, `sdk/` (`@nilaya/sdk`), `components/`, `lib/` |
 | `examples/bookmarks/` | The example app (MIT): what an installed app looks like |
-| `deploy/` | `nilaya.sh` (tmux: Daphne, worker, beat, placewise, AI worker), `nginx.conf`, `nilaya.example.toml` |
+| `deploy/` | `nilaya.sh` (tmux: Daphne, worker with beat, placewise, AI worker), `placewise.sh` (starts placewise afresh after a quiet spell), `nginx.conf`, `nilaya.example.toml` |
 
 ## Stack
 

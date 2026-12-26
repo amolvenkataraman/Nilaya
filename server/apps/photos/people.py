@@ -40,9 +40,9 @@ PLACED = (FaceAssignment.AUTO, FaceAssignment.CONFIRMED)
 
 
 def visible_faces(user):
-    """The faces in photos this account sees through its libraries (hidden photos left out)."""
+    """The faces in photos this account sees through its libraries (hidden photos and Trash left out)."""
     subs = LibraryMember.objects.filter(user=user).values("library_id")
-    return Face.objects.filter(photo__library_id__in=subs, photo__hidden=False)
+    return Face.objects.filter(photo__library_id__in=subs, photo__hidden=False, photo__trashed_at=None)
 
 
 def _rows(qs):
@@ -172,6 +172,14 @@ def best_cover(faces):
     return max(rows, key=rank, default=(None,))[0]
 
 
+def cover_now(person):
+    """The face to show as a person's cover when theirs can't be (its photo is in Trash, or was deleted): the best of
+    the others. Not stored, so a restored photo's face is the cover again."""
+    faces = Face.objects.filter(assignments__person=person, assignments__source__in=PLACED, photo__hidden=False,
+                                photo__trashed_at=None)
+    return Face.objects.select_related("photo").filter(id=best_cover(faces)).first()
+
+
 def cover_square(box, aspect):
     """The square around a face (box: x, y, w, h in 1/10000ths of a picture `aspect` wide per 1 high) that its
     cover shows, kept inside the picture: (left, top, side) in picture heights."""
@@ -225,7 +233,7 @@ def refresh(person_ids):
             continue
         person.centroid = ai.direction(vecs.mean(0))
         if not (person.cover_chosen and person.cover_id in ids):
-            person.cover_id, person.cover_chosen = best_cover(placed), False
+            person.cover_id, person.cover_chosen = best_cover(placed.filter(photo__trashed_at=None)), False
         person.save(update_fields=["centroid", "cover", "cover_chosen"])
 
 
@@ -360,6 +368,7 @@ def _delete(faces):
 def people(user):
     """This account's people with their face and photo counts, most photos first."""
     qs = FacePerson.objects.filter(owner=user).select_related("cover__photo")
-    placed = Q(assignments__source__in=PLACED, assignments__face__photo__hidden=False)
+    placed = Q(assignments__source__in=PLACED, assignments__face__photo__hidden=False,
+               assignments__face__photo__trashed_at=None)
     return qs.annotate(faces=Count("assignments", filter=placed),
                        photos=Count("assignments__face__photo", filter=placed, distinct=True)).order_by("-photos", "id")

@@ -17,6 +17,7 @@ import { ShotGrid } from './ShotGrid'
 import { shotSelection } from './ShotsBar'
 import { shotSearch } from './ShotsToolbar'
 import { ShotViewer } from './ShotViewer'
+import { takenDate } from '../taken'
 
 const day = (key: string) => fmtDate(parseDayKey(key), { month: 'short', day: 'numeric', year: 'numeric' })
 
@@ -32,7 +33,7 @@ function describe(f: ShotFilters, s: ShotSummary | undefined): string {
 
 /** "312 screenshots · 4 recordings · Jan 2023 – Dec 2026 · 2 libraries · 210 MB", like the timeline's line. */
 function summaryLine(s: ShotSummary): string {
-  const month = (d: string) => fmtDate(new Date(d), { month: 'short', year: 'numeric' })
+  const month = (d: string) => fmtDate(takenDate(d), { month: 'short', year: 'numeric' })
   return [
     plural(s.count - s.videos, 'screenshot'),
     s.videos ? plural(s.videos, 'recording') : '',

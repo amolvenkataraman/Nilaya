@@ -59,6 +59,7 @@ export function ViewerFrame({
   label,
   title,
   position,
+  caption,
   actions,
   info,
   infoOpen,
@@ -75,6 +76,8 @@ export function ViewerFrame({
   label: string
   title: ReactNode
   position: string
+  /** Shown under the item, which makes room for it. */
+  caption?: string
   actions: ReactNode
   info: ReactNode
   infoOpen: boolean
@@ -210,79 +213,86 @@ export function ViewerFrame({
       aria-label={label}
       tabIndex={-1}
     >
-      {/* The zoomed image stays inside its stage (clipped, own stacking context): it never paints over the info panel. */}
-      <div
-        ref={stage}
-        className={cn(
-          'group/stage relative isolate flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden data-zoomed:cursor-grab data-zoomed:data-dragging:cursor-grabbing',
-          // A photo takes every touch gesture itself (useZoom: pinch, pan, double tap; swipes here); a video leaves
-          // vertical pans to the browser for its controls.
-          item?.video ? 'touch-pan-y' : 'touch-none',
-        )}
-        onPointerDown={onPointerDown}
-        onPointerUp={onPointerUp}
-      >
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        {/* The zoomed image stays inside its stage (clipped, own stacking context): it never paints over the info panel. */}
         <div
-          data-viewer-chrome
-          className="absolute inset-x-0 top-0 z-2 flex items-center gap-1 bg-[linear-gradient(rgba(0,0,0,0.6),transparent)] px-2 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-6"
+          ref={stage}
+          className={cn(
+            'group/stage relative isolate flex min-h-0 min-w-0 flex-1 items-center justify-center overflow-hidden data-zoomed:cursor-grab data-zoomed:data-dragging:cursor-grabbing',
+            // A photo takes every touch gesture itself (useZoom: pinch, pan, double tap; swipes here); a video leaves
+            // vertical pans to the browser for its controls.
+            item?.video ? 'touch-pan-y' : 'touch-none',
+          )}
+          onPointerDown={onPointerDown}
+          onPointerUp={onPointerUp}
         >
-          <button type="button" className={roundBtn} onClick={onClose} aria-label="Close (Esc)" title="Close (Esc)">
-            <Icon name="x" size={20} />
-          </button>
-          <div className="grid min-w-0 flex-1 px-2 text-sm font-medium [&>span]:truncate">{title}</div>
-          {/* Phones swipe between items and need the room for the title: the position is desktop-only. */}
-          <span className={cn('px-2 text-xs tabular-nums max-md:hidden', dim)} aria-live="polite">
-            {position}
-          </span>
-          {actions}
-          <button
-            type="button"
-            className={cn(roundBtn, infoOpen && 'bg-white/12')}
-            onClick={onToggleInfo}
-            aria-pressed={infoOpen}
-            aria-label="Details (I)"
-            title="Details (I)"
+          <div
+            data-viewer-chrome
+            className="absolute inset-x-0 top-0 z-2 flex items-center gap-1 bg-[linear-gradient(rgba(0,0,0,0.6),transparent)] px-2 pt-[max(0.5rem,env(safe-area-inset-top,0px))] pb-6"
           >
-            <Icon name="info" size={20} />
-          </button>
+            <button type="button" className={roundBtn} onClick={onClose} aria-label="Close (Esc)" title="Close (Esc)">
+              <Icon name="x" size={20} />
+            </button>
+            <div className="grid min-w-0 flex-1 px-2 text-sm font-medium [&>span]:truncate">{title}</div>
+            {/* Phones swipe between items and need the room for the title: the position is desktop-only. */}
+            <span className={cn('px-2 text-xs tabular-nums max-md:hidden', dim)} aria-live="polite">
+              {position}
+            </span>
+            {actions}
+            <button
+              type="button"
+              className={cn(roundBtn, infoOpen && 'bg-white/12')}
+              onClick={onToggleInfo}
+              aria-pressed={infoOpen}
+              aria-label="Details (I)"
+              title="Details (I)"
+            >
+              <Icon name="info" size={20} />
+            </button>
+          </div>
+          {zoom.badge && (
+            <span
+              ref={zoom.badgeEl}
+              className="pointer-events-none absolute bottom-5 left-1/2 z-5 -translate-x-1/2 animate-[fade-in_0.1s_ease] rounded-full bg-black/60 px-2.5 py-1 text-xs text-white tabular-nums"
+              aria-live="polite"
+            >
+              {Math.round(zoom.state.s * 100)}%
+            </span>
+          )}
+          {item ? (
+            <Media key={item.id} item={item} view={zoom.state} fit={fit} onNatural={(w, h) => setNatural({ id: item.id, w, h })} />
+          ) : missing ? (
+            <p className={dim}>This {label.replace(/ viewer$/, '').toLowerCase()} isn't available.</p>
+          ) : (
+            <span className={cn(spin, 'top-1/2 left-1/2 -m-3.5 size-7')} />
+          )}
+          {prevId && (
+            <button
+              type="button"
+              data-viewer-chrome
+              className={cn(nav, 'left-3')}
+              onClick={() => onGo(prevId)}
+              aria-label="Previous (Left arrow)"
+            >
+              <Icon name="chevronLeft" size={26} />
+            </button>
+          )}
+          {nextId && (
+            <button
+              type="button"
+              data-viewer-chrome
+              className={cn(nav, 'right-3')}
+              onClick={() => onGo(nextId)}
+              aria-label="Next (Right arrow)"
+            >
+              <Icon name="chevronRight" size={26} />
+            </button>
+          )}
         </div>
-        {zoom.badge && (
-          <span
-            ref={zoom.badgeEl}
-            className="pointer-events-none absolute bottom-5 left-1/2 z-5 -translate-x-1/2 animate-[fade-in_0.1s_ease] rounded-full bg-black/60 px-2.5 py-1 text-xs text-white tabular-nums"
-            aria-live="polite"
-          >
-            {Math.round(zoom.state.s * 100)}%
-          </span>
-        )}
-        {item ? (
-          <Media key={item.id} item={item} view={zoom.state} fit={fit} onNatural={(w, h) => setNatural({ id: item.id, w, h })} />
-        ) : missing ? (
-          <p className={dim}>This {label.replace(/ viewer$/, '').toLowerCase()} isn't available.</p>
-        ) : (
-          <span className={cn(spin, 'top-1/2 left-1/2 -m-3.5 size-7')} />
-        )}
-        {prevId && (
-          <button
-            type="button"
-            data-viewer-chrome
-            className={cn(nav, 'left-3')}
-            onClick={() => onGo(prevId)}
-            aria-label="Previous (Left arrow)"
-          >
-            <Icon name="chevronLeft" size={26} />
-          </button>
-        )}
-        {nextId && (
-          <button
-            type="button"
-            data-viewer-chrome
-            className={cn(nav, 'right-3')}
-            onClick={() => onGo(nextId)}
-            aria-label="Next (Right arrow)"
-          >
-            <Icon name="chevronRight" size={26} />
-          </button>
+        {caption && (
+          <p className="max-h-[25vh] flex-none overflow-auto px-6 pb-5 text-center text-sm whitespace-pre-line max-md:px-4 max-md:pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
+            {caption}
+          </p>
         )}
       </div>
       {infoOpen && info}

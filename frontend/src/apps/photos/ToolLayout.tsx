@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { cn, layerOpen, type Photo, safeHref } from '@nilaya/sdk'
 import { afterG } from '@nilaya/sdk/ui'
 import type { L } from '@nilaya/sdk/map'
+import { takenDate } from './taken'
 
 export const tool = {
   page: 'flex h-[calc(100dvh-var(--topbar-h))] min-h-0 flex-col max-md:h-auto max-md:min-h-[calc(100dvh-var(--topbar-h))]',
@@ -29,7 +30,7 @@ export const pinStyle = (colour: string): L.CircleMarkerOptions => ({
   fillColor: colour,
   fillOpacity: 1,
 })
-export const takenAt = (p: Photo) => (p.date_taken ? new Date(p.date_taken) : null)
+export const takenAt = (p: Photo) => (p.date_taken ? takenDate(p.date_taken) : null)
 
 /** Tool shortcuts (Enter, S, N) stay quiet with a modifier, after a "g" (an app jump), under a dialog or menu, or on a
  *  focused control. */

@@ -2156,6 +2156,11 @@
             ],
             "title": "Camera"
           },
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
           "city": {
             "anyOf": [
               {
@@ -2201,6 +2206,11 @@
             ],
             "title": "Duration S"
           },
+          "favourite": {
+            "default": false,
+            "title": "Favourite",
+            "type": "boolean"
+          },
           "has_orig": {
             "default": false,
             "title": "Has Orig",
@@ -2241,6 +2251,17 @@
           "library_id": {
             "title": "Library Id",
             "type": "integer"
+          },
+          "live_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Url"
           },
           "lon": {
             "anyOf": [
@@ -2334,6 +2355,7 @@
           "thumb_url",
           "url",
           "view_url",
+          "live_url",
           "width",
           "height",
           "aspect",
@@ -2353,9 +2375,26 @@
           "has_raw",
           "has_orig",
           "blur",
+          "caption",
+          "favourite",
           "reason"
         ],
         "title": "CandidateOut",
+        "type": "object"
+      },
+      "CaptionIn": {
+        "properties": {
+          "caption": {
+            "description": "Empty clears it",
+            "maxLength": 2000,
+            "title": "Caption",
+            "type": "string"
+          }
+        },
+        "required": [
+          "caption"
+        ],
+        "title": "CaptionIn",
         "type": "object"
       },
       "CategoryCount": {
@@ -5639,6 +5678,31 @@
         "title": "FacesIn",
         "type": "object"
       },
+      "FavouriteIn": {
+        "properties": {
+          "favourite": {
+            "default": true,
+            "description": "false takes the heart off",
+            "title": "Favourite",
+            "type": "boolean"
+          },
+          "ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "title": "FavouriteIn",
+        "type": "object"
+      },
       "FeedIn": {
         "properties": {
           "kind": {
@@ -8014,6 +8078,13 @@
             "title": "Name",
             "type": "string"
           },
+          "refused": {
+            "items": {
+              "$ref": "#/components/schemas/RefusedOut"
+            },
+            "title": "Refused",
+            "type": "array"
+          },
           "role": {
             "enum": [
               "owner",
@@ -8043,6 +8114,7 @@
           "folder",
           "count",
           "screenshots_to",
+          "refused",
           "keep_in_ingest"
         ],
         "title": "ManagedLibraryOut",
@@ -8785,6 +8857,11 @@
             ],
             "title": "Camera Model"
           },
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
           "city": {
             "anyOf": [
               {
@@ -8851,6 +8928,11 @@
             },
             "title": "Faces",
             "type": "array"
+          },
+          "favourite": {
+            "default": false,
+            "title": "Favourite",
+            "type": "boolean"
           },
           "filename": {
             "title": "Filename",
@@ -8957,6 +9039,17 @@
           "library_id": {
             "title": "Library Id",
             "type": "integer"
+          },
+          "live_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Url"
           },
           "lon": {
             "anyOf": [
@@ -9079,6 +9172,7 @@
           "thumb_url",
           "url",
           "view_url",
+          "live_url",
           "width",
           "height",
           "aspect",
@@ -9098,6 +9192,8 @@
           "has_raw",
           "has_orig",
           "blur",
+          "caption",
+          "favourite",
           "filename",
           "library",
           "mimetype",
@@ -9216,6 +9312,11 @@
             ],
             "title": "Camera"
           },
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
           "city": {
             "anyOf": [
               {
@@ -9261,6 +9362,11 @@
             ],
             "title": "Duration S"
           },
+          "favourite": {
+            "default": false,
+            "title": "Favourite",
+            "type": "boolean"
+          },
           "has_orig": {
             "default": false,
             "title": "Has Orig",
@@ -9301,6 +9407,17 @@
           "library_id": {
             "title": "Library Id",
             "type": "integer"
+          },
+          "live_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Url"
           },
           "lon": {
             "anyOf": [
@@ -9390,6 +9507,7 @@
           "thumb_url",
           "url",
           "view_url",
+          "live_url",
           "width",
           "height",
           "aspect",
@@ -9408,7 +9526,9 @@
           "megapixels",
           "has_raw",
           "has_orig",
-          "blur"
+          "blur",
+          "caption",
+          "favourite"
         ],
         "title": "PhotoOut",
         "type": "object"
@@ -11120,6 +11240,10 @@
             "title": "Size Kb",
             "type": "integer"
           },
+          "time_zone": {
+            "title": "Time Zone",
+            "type": "string"
+          },
           "videos": {
             "title": "Videos",
             "type": "integer"
@@ -11136,6 +11260,7 @@
           "size_kb",
           "first",
           "last",
+          "time_zone",
           "cover_url",
           "member"
         ],
@@ -11255,6 +11380,47 @@
           "busy"
         ],
         "title": "PublicEventOut",
+        "type": "object"
+      },
+      "PurgeIn": {
+        "properties": {
+          "ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                "maxItems": 1000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None: everything you see in Trash",
+            "title": "Ids"
+          }
+        },
+        "title": "PurgeIn",
+        "type": "object"
+      },
+      "PurgeOut": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "integer"
+          },
+          "left": {
+            "title": "Left",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleted",
+          "left"
+        ],
+        "title": "PurgeOut",
         "type": "object"
       },
       "QuickIn": {
@@ -11584,6 +11750,25 @@
           "codes"
         ],
         "title": "RecoveryCodesOut",
+        "type": "object"
+      },
+      "RefusedOut": {
+        "description": "A file in a library's Ingest that can't be opened (photos/broken.py).",
+        "properties": {
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "why"
+        ],
+        "title": "RefusedOut",
         "type": "object"
       },
       "RelationIn": {
@@ -12724,13 +12909,17 @@
           },
           "summary": {
             "$ref": "#/components/schemas/SummaryOut"
+          },
+          "trash": {
+            "$ref": "#/components/schemas/TrashSummaryOut"
           }
         },
         "required": [
           "summary",
           "albums",
           "libraries",
-          "hidden_mode"
+          "hidden_mode",
+          "trash"
         ],
         "title": "SidebarOut",
         "type": "object"
@@ -14919,6 +15108,321 @@
         "title": "Totals",
         "type": "object"
       },
+      "TrashItemOut": {
+        "properties": {
+          "aspect": {
+            "title": "Aspect",
+            "type": "number"
+          },
+          "blur": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blur"
+          },
+          "camera": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Camera"
+          },
+          "caption": {
+            "default": "",
+            "title": "Caption",
+            "type": "string"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Country"
+          },
+          "date_taken": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Taken"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "favourite": {
+            "default": false,
+            "title": "Favourite",
+            "type": "boolean"
+          },
+          "has_orig": {
+            "default": false,
+            "title": "Has Orig",
+            "type": "boolean"
+          },
+          "has_raw": {
+            "default": false,
+            "title": "Has Raw",
+            "type": "boolean"
+          },
+          "height": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Height"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "photo",
+              "screenshot"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "lat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lat"
+          },
+          "library_id": {
+            "title": "Library Id",
+            "type": "integer"
+          },
+          "live_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Live Url"
+          },
+          "lon": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lon"
+          },
+          "megapixels": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Megapixels"
+          },
+          "size_kb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Kb"
+          },
+          "size_total_kb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Size Total Kb"
+          },
+          "state": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "State"
+          },
+          "thumb_url": {
+            "title": "Thumb Url",
+            "type": "string"
+          },
+          "trashed_at": {
+            "format": "date-time",
+            "title": "Trashed At",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          },
+          "video": {
+            "title": "Video",
+            "type": "boolean"
+          },
+          "view_url": {
+            "title": "View Url",
+            "type": "string"
+          },
+          "width": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Width"
+          }
+        },
+        "required": [
+          "id",
+          "thumb_url",
+          "url",
+          "view_url",
+          "live_url",
+          "width",
+          "height",
+          "aspect",
+          "date_taken",
+          "video",
+          "duration_s",
+          "city",
+          "state",
+          "country",
+          "lat",
+          "lon",
+          "camera",
+          "library_id",
+          "size_kb",
+          "size_total_kb",
+          "megapixels",
+          "has_raw",
+          "has_orig",
+          "blur",
+          "caption",
+          "favourite",
+          "kind",
+          "trashed_at"
+        ],
+        "title": "TrashItemOut",
+        "type": "object"
+      },
+      "TrashPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/TrashItemOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_offset": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Offset"
+          }
+        },
+        "required": [
+          "items",
+          "next_offset"
+        ],
+        "title": "TrashPageOut",
+        "type": "object"
+      },
+      "TrashSummaryOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "keep_days": {
+            "title": "Keep Days",
+            "type": "integer"
+          },
+          "size_kb": {
+            "title": "Size Kb",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "count",
+          "size_kb",
+          "keep_days"
+        ],
+        "title": "TrashSummaryOut",
+        "type": "object"
+      },
       "TwoFactorConfirm": {
         "properties": {
           "code": {
@@ -15066,7 +15570,8 @@
             "enum": [
               "new",
               "in",
-              "waiting"
+              "waiting",
+              "broken"
             ],
             "title": "Status",
             "type": "string"
@@ -21910,7 +22415,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Delete photos (removes the files; library owners/editors only)",
+        "summary": "Put photos in Trash, restorable for a while (library owners/editors, from a browser or a signed-in phone)",
         "tags": [
           "photos"
         ]
@@ -21983,6 +22488,42 @@
           }
         ],
         "summary": "A video face's picture: the frame it was found in (JPEG)",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v3/photos/favourite": {
+      "post": {
+        "operationId": "photos_favourites_favourite",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FavouriteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Add photos you can see to your favourites, or take them out",
         "tags": [
           "photos"
         ]
@@ -23753,7 +24294,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Delete screenshots (their files too; owners/editors of the library)",
+        "summary": "Put screenshots in Trash, restorable for a while (owners/editors of the library)",
         "tags": [
           "screenshots"
         ]
@@ -24157,7 +24698,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Search photos by person, place, object, camera, date, type, album; newest first",
+        "summary": "Search photos by person, place, object, camera, date, type, album, caption; newest first",
         "tags": [
           "photos"
         ]
@@ -24190,7 +24731,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Summary, shared albums, libraries and show-hidden mode in one request",
+        "summary": "Summary, shared albums, libraries, show-hidden mode and Trash's size in one request",
         "tags": [
           "photos"
         ]
@@ -24597,6 +25138,16 @@
               "title": "Order",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "favourites",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Favourites",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -24623,6 +25174,172 @@
           }
         ],
         "summary": "Newest first (order=oldest: oldest first); pass next_before and next_before_id back to get the next page",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v3/photos/trash": {
+      "get": {
+        "operationId": "photos_api_trash_list_trash",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 120,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashPageOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Deleted photos and screenshots you can restore, last deleted first",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v3/photos/trash/delete": {
+      "post": {
+        "operationId": "photos_api_trash_delete_for_good",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PurgeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurgeOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Delete photos in Trash for good, files included, up to 200 per request (browser only)",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v3/photos/trash/restore": {
+      "post": {
+        "operationId": "photos_api_trash_restore",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotosIdsIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Take photos out of Trash, back into their albums, places and people",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
+    "/api/v3/photos/trash/summary": {
+      "get": {
+        "operationId": "photos_api_trash_trash_summary",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrashSummaryOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "How much is in Trash, and how long it stays there",
         "tags": [
           "photos"
         ]
@@ -24706,6 +25423,60 @@
         ]
       }
     },
+    "/api/v3/photos/{photo_id}/caption": {
+      "post": {
+        "operationId": "photos_api_set_caption",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "photo_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Photo Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoOut"
+                }
+              }
+            },
+            "description": "OK"
+          }
+        },
+        "security": [
+          {
+            "BearerKey": []
+          },
+          {
+            "HeaderKey": []
+          },
+          {
+            "SessionAuth": []
+          }
+        ],
+        "summary": "Write a photo's caption (library owners/editors); the file isn't changed",
+        "tags": [
+          "photos"
+        ]
+      }
+    },
     "/api/v3/photos/{photo_id}/delete-original": {
       "post": {
         "operationId": "photos_api_delete_original",
@@ -24756,6 +25527,16 @@
               "title": "Photo Id",
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "trash",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Trash",
+              "type": "boolean"
+            }
           }
         ],
         "responses": {
@@ -24781,7 +25562,7 @@
             "SessionAuth": []
           }
         ],
-        "summary": "Everything known about one photo (info panel)",
+        "summary": "Everything known about one photo (info panel); trash=true: one in Trash",
         "tags": [
           "photos"
         ]

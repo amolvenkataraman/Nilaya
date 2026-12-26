@@ -3,8 +3,9 @@
 // viewport are in the DOM and the rest is empty space of the right height. A 10,000-photo scroll keeps a few
 // hundred tiles mounted. Sections and rows are absolutely placed inside a box of the total height (no spacers to
 // keep in sync); a section's header is measured once, since every header has the same height at a given width.
+// With `share`, quiet sections (a day with a photo or two) sit side by side instead of each taking a line.
 import { memo, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { type Box, justify, type Row } from './justify'
+import { type Box, justify, type Row, shelve } from './justify'
 
 /** Anything laid out by its aspect (width / height): photos, screenshots. */
 export interface PhotoSection {
@@ -29,6 +30,9 @@ export function useStableSections<S extends PhotoSection>(fresh: S[]): S[] {
 
 interface Placed {
   top: number
+  /** Its place across: all of the width, unless it shares its line (`share`). */
+  left: number
+  width: number
   rows: Row[]
   rowTops: number[]
   rowsH: number
@@ -37,6 +41,8 @@ interface Placed {
 
 /** Scroll positions are rounded to this, so scrolling re-renders only every few rows. */
 const STEP = 160
+/** The least width a section keeps on a shared line, so its header can be read, in rem. */
+const MIN_SHARED_REM = 9
 
 export function JustifiedDays<S extends PhotoSection>({
   sections,
@@ -49,6 +55,7 @@ export function JustifiedDays<S extends PhotoSection>({
   renderTile,
   sectionClassName,
   shownAspect,
+  share,
 }: {
   /** Keep each section object stable while its photos don't change (useStableSections): its layout is cached on it. */
   sections: readonly S[]
@@ -59,12 +66,15 @@ export function JustifiedDays<S extends PhotoSection>({
   sectionGap?: number
   /** Header height before one has been measured, px. */
   headerGuess?: number
-  renderHeader?: (s: S) => ReactNode
+  /** `narrow`: it shares its line, so there's little room. */
+  renderHeader?: (s: S, narrow: boolean) => ReactNode
   renderTile: (p: Item<S>, box: Box) => ReactNode
   sectionClassName?: string
   /** The aspect a tile is shown at, when not the item's own (screenshots: tall captures clamped, one monitor of
    *  several). Read once per section and width: pass a stable function. */
   shownAspect?: (p: Item<S>) => number
+  /** Put sections that leave their only row partly empty side by side, this many px apart. */
+  share?: number
 }) {
   const box = useRef<HTMLDivElement>(null)
   const [headH, setHeadH] = useState(renderHeader ? headerGuess : 0)
@@ -72,8 +82,7 @@ export function JustifiedDays<S extends PhotoSection>({
   const cache = useRef(new WeakMap<S, { sig: string; rows: Row[] }>())
   const placed = useMemo(() => {
     const sig = `${width}:${target}:${gap}`
-    let top = 0
-    return sections.map((s): Placed => {
+    const laid = sections.map((s) => {
       let c = cache.current.get(s)
       if (!c || c.sig !== sig) {
         c = {
@@ -87,19 +96,28 @@ export function JustifiedDays<S extends PhotoSection>({
         }
         cache.current.set(s, c)
       }
+      return c.rows
+    })
+    const minWidth = MIN_SHARED_REM * Number.parseFloat(getComputedStyle(document.documentElement).fontSize || '16')
+    const slots = share === undefined ? null : shelve(laid, width, gap, share, minWidth)
+    let top = 0
+    let bottom = 0 // of the line being filled: its tallest section
+    return laid.map((rows, i): Placed => {
       const rowTops: number[] = []
       let y = 0
-      for (const r of c.rows) {
+      for (const r of rows) {
         rowTops.push(y)
         y += r.height + gap
       }
       const rowsH = Math.max(0, y - gap)
-      const p = { top, rows: c.rows, rowTops, rowsH, height: headH + rowsH }
-      top += p.height + sectionGap
-      return p
+      const slot = slots?.[i] ?? { left: 0, width, first: true }
+      if (slot.first && i) top = bottom + sectionGap
+      const height = headH + rowsH
+      bottom = slot.first ? top + height : Math.max(bottom, top + height)
+      return { top, left: slot.left, width: slot.width, rows, rowTops, rowsH, height }
     })
-  }, [sections, width, target, gap, headH, sectionGap, shownAspect])
-  const total = placed.length ? placed[placed.length - 1].top + placed[placed.length - 1].height : 0
+  }, [sections, width, target, gap, headH, sectionGap, shownAspect, share])
+  const total = placed.reduce((h, p) => Math.max(h, p.top + p.height), 0)
 
   // The window, in px from the top of the box.
   const [win, setWin] = useState({ y0: 0, y1: 0 })
@@ -155,6 +173,7 @@ export function JustifiedDays<S extends PhotoSection>({
         key={s.key}
         section={s}
         placed={p}
+        narrow={p.width < width}
         from={a}
         to={b}
         gap={gap}
@@ -175,6 +194,7 @@ export function JustifiedDays<S extends PhotoSection>({
 function SectionInner<S extends PhotoSection>({
   section,
   placed,
+  narrow,
   from,
   to,
   gap,
@@ -184,10 +204,11 @@ function SectionInner<S extends PhotoSection>({
 }: {
   section: S
   placed: Placed
+  narrow: boolean
   from: number
   to: number
   gap: number
-  header?: (s: S) => ReactNode
+  header?: (s: S, narrow: boolean) => ReactNode
   tile: (p: Item<S>, box: Box) => ReactNode
   className?: string
 }) {
@@ -201,10 +222,13 @@ function SectionInner<S extends PhotoSection>({
     )
   }
   return (
-    <section className={className ? `absolute inset-x-0 ${className}` : 'absolute inset-x-0'} style={{ top: placed.top }}>
+    <section
+      className={className ? `absolute ${className}` : 'absolute'}
+      style={{ top: placed.top, left: placed.left, width: placed.width }}
+    >
       {header && (
         <div data-section-head className="flow-root">
-          {header(section)}
+          {header(section, narrow)}
         </div>
       )}
       <div className="relative" style={{ height: placed.rowsH }}>

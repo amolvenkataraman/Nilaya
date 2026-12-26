@@ -11,10 +11,12 @@ SQL = Path(__file__).resolve().parent.parent / "sql"
 VIEWS = ("location_cache", "daily")
 
 
-def create(apps, schema_editor):
+def create(apps, schema_editor, trash=False):
+    """trash=False: without the views' trashed_at test, a column that only comes with 0004_live_favourites_trash."""
     vendor = "postgres" if schema_editor.connection.vendor == "postgresql" else "sqlite"
     for view in VIEWS:
-        schema_editor.execute((SQL / f"{view}.{vendor}.sql").read_text().replace("{time_zone}", settings.TIME_ZONE))
+        sql = (SQL / f"{view}.{vendor}.sql").read_text().replace("{time_zone}", settings.TIME_ZONE)
+        schema_editor.execute(sql if trash else sql.replace(" AND trashed_at IS NULL", ""))
 
 
 def drop(apps, schema_editor):

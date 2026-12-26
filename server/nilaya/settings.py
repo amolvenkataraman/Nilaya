@@ -101,7 +101,7 @@ else:
 # (the local test instance: in-memory cache, Celery tasks run inline).
 _redis = _c("redis", "url", "redis://localhost:6379")
 if CONFIG.data.get("redis", {}).get("enabled", True):
-    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': f'{_redis}/2',
+    CACHES = {'default': {'BACKEND': 'nilaya.cache.RedisCache', 'LOCATION': f'{_redis}/2',
                           'KEY_PREFIX': 'nilaya', 'TIMEOUT': 300}}
     CELERY_BROKER_URL = CELERY_RESULT_BACKEND = f'{_redis}/1'
 else:
@@ -138,6 +138,7 @@ PHOTOS_AI_THREADS = _c("photos", "ai_threads", 1)  # CPU threads per model; one 
 # video, raw). Each library may set its own (Photos › Libraries); these are the defaults for those that don't.
 PHOTOS_INGEST_KEEP_DAYS = {"photo": _c("photos", "keep_photos_days", 90), "video": _c("photos", "keep_videos_days", 30),
                            "raw": _c("photos", "keep_raw_days", 30)}
+PHOTOS_KEEP_TRASH_DAYS = _c("photos", "keep_trash_days", 30)  # how long a deleted photo can be restored
 
 
 # ---- Django and libraries (the same everywhere)
@@ -245,8 +246,11 @@ CELERY_TASK_DEFAULT_QUEUE = "nilaya"
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TASK_IGNORE_RESULT = True  # nothing reads them, and Redis kept each one a day: 7,000 of the minute jobs'
 # AI indexing runs in its own queue, served by one worker process (deploy/nilaya.sh): the face models take ~1 GB.
 CELERY_TASK_ROUTES = {f"apps.photos.tasks.{t}": {"queue": "ai"} for t in ("ai_index_photos", "find_faces", "group_faces")}
+# One worker process at rest, more while tasks are waiting (nilaya/autoscale.py; the worker's --autoscale).
+CELERY_WORKER_AUTOSCALER = 'nilaya.autoscale:Autoscaler'
 # django-celery-beat's DatabaseScheduler that also switches off the entries of apps that are off (nilaya/beat.py).
 CELERY_BEAT_SCHEDULER = 'nilaya.beat:Scheduler'
 # Written into the beat database on every beat start: change intervals here, not in the admin. Only the entries of
@@ -265,4 +269,6 @@ CELERY_BEAT_SCHEDULE = _switches.schedule({
     # Faces in photos and videos not looked at yet (a library switched on, models newly installed): checked on the main
     # queue, then queued on the "ai" queue only when the face models are installed.
     'photos-faces': {'task': 'apps.photos.tasks.find_faces_nightly', 'schedule': crontab(minute=30, hour=3)},
+    # Photos whose days in Trash ([photos] keep_trash_days) are over: deleted for good.
+    'photos-trash': {'task': 'apps.photos.tasks.empty_old_trash', 'schedule': crontab(minute=15, hour=4)},
 })

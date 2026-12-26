@@ -10,6 +10,7 @@ import { fmtDate, fmtDuration, safeHref } from '@nilaya/sdk'
 import { Button, EmptyState, Icon, pageClass, PageHead, QueryView, SkeletonRows } from '@nilaya/sdk/ui'
 import { videoBadge } from '../PhotoTile'
 import { type Candidate, keepAsPhotos, moveToScreenshots, reviewQuery } from './api'
+import { takenDate } from '../taken'
 
 const REASONS: Record<string, string> = {
   'screen-sized png': 'A PNG the size of a screen',
@@ -21,7 +22,7 @@ const REASONS: Record<string, string> = {
 
 function Card({ c, busy, onMove, onKeep }: { c: Candidate; busy: boolean; onMove: () => void; onKeep: () => void }) {
   const src = safeHref(c.thumb_url)
-  const when = c.date_taken ? new Date(c.date_taken) : null
+  const when = c.date_taken ? takenDate(c.date_taken) : null
   return (
     <li className="grid content-start gap-1.5 rounded-md border border-border bg-surface p-2">
       <Link

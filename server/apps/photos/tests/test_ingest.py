@@ -1,5 +1,6 @@
 import base64
 import datetime
+import io
 import os
 import shutil
 import struct
@@ -99,7 +100,7 @@ class DedupeByContentTests(IngestCase):
         self.assertTrue(os.path.isfile(self.ingest + "IMG_9.JPG"))
         self.assertEqual(Photo.objects.count(), 1)
 
-    def test_raw_files_pair_with_the_numbered_photo_and_unmatched_ones_stay(self):
+    def test_raw_files_pair_with_the_numbered_photo_and_ones_with_nothing_to_show_stay(self):
         jpeg(self.ingest + "a/IMG_7777.JPG", (200, 0, 0), taken="2024:05:06 07:00:00")
         jpeg(self.ingest + "b/IMG_7777.JPG", (0, 200, 0), taken="2024:05:20 07:00:00")
         self.run_ingest()
@@ -146,6 +147,102 @@ class DeleteTests(IngestCase):
         self.assertTrue(os.path.isfile(self.ingest + "c3/IMG_5.JPG"))
         self.assertTrue(os.path.isfile(self.ingest + "IMG_6.JPG"))
         self.assertEqual(self.paths(), ["2024/5/IMG_6.JPG"])
+
+
+class FormatTests(IngestCase):
+    def preview(self, size=(800, 600), turned=1):
+        """What raw_preview gives for any RAW file: a JPEG of `size`, and the RAW's orientation."""
+        path = jpeg(os.path.join(self.dir, "preview.jpg"), size=size)
+        with open(path, "rb") as f:
+            return mock.patch.object(imaging, "raw_preview", return_value=(f.read(), turned))
+
+    def raw(self, name):
+        with open(self.ingest + name, "wb") as f:
+            f.write(name.encode())
+
+    def test_webp_avif_and_tiff_come_in_with_date_size_and_thumbnail(self):
+        exif = Image.Exif()
+        exif.get_ifd(0x8769)[36867] = "2024:05:06 07:08:09"
+        for name, mode in (("A.webp", "RGB"), ("B.avif", "RGB"), ("C.tiff", "RGB"), ("D.tif", "I;16")):
+            im = Image.new(mode, (64, 48), 40000 if mode == "I;16" else (200, 40, 40))
+            im.save(self.ingest + name, exif=exif.tobytes())
+        self.run_ingest()
+        self.assertEqual(self.paths(), ["2024/5/A.webp", "2024/5/B.avif", "2024/5/C.tiff", "2024/5/D.tif"])
+        for p in Photo.objects.all():
+            self.assertEqual((p.width, p.height), (64, 48), p.filepath)
+            self.assertTrue(os.path.isfile(p.get_thumb_filepath()), p.filepath)
+        # Browsers show WebP and AVIF themselves; TIFF as a JPEG. 16 bits are scaled, not cut off to white.
+        self.assertEqual([imaging.needs_jpeg(p) for p in self.paths()], [False, False, True, True])
+        with Image.open(io.BytesIO(imaging.display_jpeg(self.lib + "2024/5/D.tif"))) as im:
+            self.assertAlmostEqual(im.getpixel((5, 5))[0], 40000 // 256, delta=2)
+
+    def test_a_lone_raw_is_a_photo_by_its_preview_upright(self):
+        self.raw("DSC_1.NEF")
+        with self.preview(turned=6), mock.patch.object(ingest, "_extract_date_taken", return_value=datetime.datetime(2024, 5, 6, 7)):
+            self.run_ingest()
+        p = Photo.objects.get()
+        self.assertEqual((p.filepath, p.raw_filepath, p.video), ("2024/5/DSC_1.NEF", None, False))
+        self.assertGreater(p.thumbnail_height, p.thumbnail_width)
+
+    def test_two_raws_with_a_reused_name_are_two_photos(self):
+        when = {"a": datetime.datetime(2023, 5, 6), "b": datetime.datetime(2024, 5, 6)}
+        for folder in when:
+            os.makedirs(self.ingest + folder)
+            self.raw(f"{folder}/DSC_1.NEF")
+        with self.preview() as preview, mock.patch.object(
+                ingest, "_extract_date_taken", side_effect=lambda p: when[os.path.basename(os.path.dirname(p))]):
+            self.run_ingest()
+            looked = preview.call_count
+            self.assertEqual(self.run_ingest(), [])
+            self.assertEqual(preview.call_count, looked)  # held already: not looked into again
+        self.assertEqual(dict(Photo.objects.values_list("filepath", "raw_filepath")),
+                         {"2023/5/DSC_1.NEF": None, "2024/5/DSC_1.NEF": None})
+
+    def test_its_photo_coming_later_takes_over_the_same_row(self):
+        self.raw("DSC_1.NEF")
+        when = mock.patch.object(ingest, "_extract_date_taken", return_value=datetime.datetime(2024, 5, 6, 7, 8, 9))
+        with self.preview(), when:
+            self.run_ingest()
+        first = Photo.objects.get()
+        jpeg(self.ingest + "DSC_1.JPG")
+        jpeg(self.ingest + "DSC_10.JPG")  # another photo: DSC_1 is only the start of its name
+        with when:
+            self.run_ingest()
+        p = Photo.objects.get(id=first.id)
+        self.assertEqual((p.filepath, p.raw_filepath), ("2024/5/DSC_1.JPG", "2024/5/DSC_1.NEF"))
+        self.assertEqual(Photo.objects.count(), 2)
+
+
+class VideoTimeTests(IngestCase):
+    """A video dated in UTC gets the clock time of the place it knows, as photos have; else the server's."""
+
+    def date(self, **gps):
+        meta = {"QuickTime:CreateDate": "2026:07:02 08:40:06", **{f"Composite:GPS{k.capitalize()}": v for k, v in gps.items()}}
+        with mock.patch.object(photofile, "read_exiftool", return_value=meta):
+            return photofile._extract_date_taken("/x/VID.mp4")
+
+    def test_the_places_clock(self):
+        for place, gps, hour in (("Munich", (48.137, 11.575), 10), ("Tokyo", (35.68, 139.76), 17),
+                                 ("Honolulu, the day before", (21.28, -157.83), 22), ("Kathmandu", (27.7, 85.3), 14)):
+            self.assertEqual(self.date(latitude=gps[0], longitude=gps[1]).hour, hour, place)
+        self.assertEqual(self.date().hour, 4)  # nowhere known: Toronto's clock
+        self.assertEqual(self.date(latitude=0, longitude=0).hour, 4)  # broken GPS
+
+    def test_fix_video_times_changes_the_first_guess_only(self):
+        from django.core.management import call_command
+        from django.utils import timezone
+        meta = {"QuickTime:CreateDate": "2026:07:02 08:40:06"}
+        guess, by_hand = datetime.datetime(2026, 7, 2, 4, 40, 6), datetime.datetime(2026, 7, 1, 12)
+        for name, when in (("a.mp4", guess), ("b.mp4", by_hand)):
+            Photo.objects.create(owner=self.user, library=self.library, filepath=name, video=True, latitude=48.137,
+                                 longitude=11.575, date_taken=timezone.make_aware(when))
+        from apps.photos.management.commands import fix_video_times
+        for _ in range(2):  # the second run finds nothing to do
+            with mock.patch.object(fix_video_times, "read_exiftool", return_value=meta):
+                call_command("fix_video_times", stdout=io.StringIO())
+        dates = dict(Photo.objects.values_list("filepath", "date_taken"))
+        self.assertEqual({k: photofile.make_naive(v) for k, v in dates.items()},
+                         {"a.mp4": datetime.datetime(2026, 7, 2, 10, 40, 6), "b.mp4": by_hand})
 
 
 class HostileFileTests(IngestCase):
@@ -198,9 +295,7 @@ class HostileFileTests(IngestCase):
                                  content_type="application/json")
         self.assertEqual(r.status_code, 400)
         self.assertFalse(gs.mock_calls)
-        # Named .jpg, the EPS is kept like any photo whose picture can't be read; the real one is imported.
-        self.assertEqual(len(self.paths()), 2)
-        self.assertIn("2024/5/fine.jpg", self.paths())
+        self.assertEqual(self.paths(), ["2024/5/fine.jpg"])  # the EPS stays in Ingest (photos/broken.py)
 
     def test_big_phone_shots_open(self):
         # A PNG header claiming 16320 x 12240 (a 200 MP phone): over Pillow's default limit, within Nilaya's.
@@ -286,6 +381,25 @@ class RobustnessTests(IngestCase):
         self.assertFalse(CacheLock("test:lock", 60).acquire())  # still the second run's
         second.release()
         self.assertTrue(CacheLock("test:lock", 60).acquire())
+
+
+class NameDateTests(TestCase):
+    def test_a_date_in_the_name_beats_the_files_own(self):
+        """Chat apps take the EXIF out and a copy loses the mtime: the name is all there is."""
+        day = lambda *time: datetime.datetime(2024, 6, 22, *time)
+        for name, taken in {
+            "IMG_20240622_090807.jpg": day(9, 8, 7),
+            "PXL_20240622_130807123.jpg": day(9, 8, 7),  # Pixels name in UTC (Canada/Eastern, -4 in June)
+            "Screenshot_2024-06-22-09-08-07.png": day(9, 8, 7),
+            "signal-2024-06-22-09-08-07-123.jpg": day(9, 8, 7),
+            "photo_2024-06-22_09-08-07.jpg": day(9, 8, 7),
+            "WhatsApp Image 2024-06-22 at 9.08.07 PM.jpeg": day(21, 8, 7),
+            "IMG-20240622-WA0012.jpg": day(12, 0, 12),  # only a day: from noon, in the order they came
+            "VID-20240622-WA0013.mp4": day(12, 0, 13),
+            "IMG-20249922-WA0012.jpg": None, "12345678901234.jpg": None, "20990101-000000.jpg": None, "IMG_1234.jpg": None,
+        }.items():
+            with self.subTest(name):
+                self.assertEqual(photofile._name_date(f"/2011-01-01 10-11-12/{name}"), taken)
 
 
 class VideoDateTests(TestCase):

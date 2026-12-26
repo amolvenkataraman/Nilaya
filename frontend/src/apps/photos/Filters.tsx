@@ -22,6 +22,7 @@ import {
 } from '@nilaya/sdk/ui'
 import { browseQuery } from './queries'
 import { BOUNDS, FILTER_KEYS, type FilterKey, filterCount } from './timelineState'
+import { takenDate } from './taken'
 
 /** Blur score presets (higher is sharper; the viewer shows the same score). */
 const SHARPNESS: [string, string, string][] = [
@@ -114,6 +115,7 @@ function FiltersDrawer({ onClose }: { onClose: () => void }) {
   return (
     <FilterDrawer label="Photo filters" apply="Show photos" onApply={apply} onClear={() => setF(EMPTY)} onClose={onClose}>
       <Switch checked={f.kind === 'videos'} onChange={(v) => set('kind', v ? 'videos' : '')} label="Videos only" />
+      <Switch checked={!!f.favourites} onChange={(v) => set('favourites', v ? '1' : '')} label="Favourites only" />
       <FieldRow>
         <Field label="Taken on or after">
           <Input type="date" value={f.from} max={f.date || undefined} onChange={(e) => set('from', e.target.value)} />
@@ -235,8 +237,8 @@ export function Scrubber({ first, last }: { first: string | null; last: string |
   const navigate = useNavigate()
   const [params] = useSearchParams()
   if (!first || !last) return null
-  const a = new Date(first)
-  const b = new Date(last)
+  const a = takenDate(first)
+  const b = takenDate(last)
   const months: Date[] = []
   for (
     let d = new Date(b.getFullYear(), b.getMonth(), 1);

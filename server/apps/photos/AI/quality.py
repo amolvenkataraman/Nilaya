@@ -2,6 +2,8 @@ import time
 
 import cv2
 
+from apps.photos import imaging
+
 
 def sharpness(gray):
     """Laplacian variance of a grayscale array: higher = sharper (also the faces step's blur filter)."""
@@ -15,13 +17,12 @@ def blur_score(path: str):
     but the threshold is resolution-dependent — calibrate on a sample.
     Returns None if the file cannot be read (e.g. unsupported format).
     """
-    img = cv2.imread(path, cv2.IMREAD_GRAYSCALE)
+    # A RAW's own picture is its preview (imaging.open_image): OpenCV would take a DNG for a TIFF.
+    img = None if imaging.is_raw(path) else cv2.imread(path, cv2.IMREAD_GRAYSCALE)
     if img is None:  # formats OpenCV can't read (HEIF): decode with Pillow
         try:
             import numpy as np
             from PIL import ImageOps
-
-            from apps.photos import imaging
             with imaging.open_image(path) as im:
                 img = np.asarray(ImageOps.exif_transpose(im).convert("L"))
         except Exception:

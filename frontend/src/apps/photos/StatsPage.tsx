@@ -7,6 +7,7 @@ import { Icon, InlineFail, pageClass, PageHead, QueryView, SkeletonRows } from '
 import { BarList, ChartCard, Columns, type Series } from '@nilaya/sdk/charts'
 import { PHOTO_COLOUR, StatTile, Unit, VIDEO_COLOUR, cardGridClass, smallSelectClass, tilesClass } from './StatCards'
 import { type MonthCount, type Series as MediaSeries, monthKey, n, pct, statsOf, statsQuery } from './statsData'
+import { takenDate } from './taken'
 
 /** Change vs the previous period of the same length, as the classic page shows it (+100% from nothing). */
 function Delta({ cur, prev }: { cur: number; prev: number }) {
@@ -245,7 +246,7 @@ export function StatsPage() {
   const t = s?.totals
   const span =
     t?.first && t.last
-      ? `${fmtDate(new Date(t.first), { month: 'short', year: 'numeric' })} – ${fmtDate(new Date(t.last), { month: 'short', year: 'numeric' })}`
+      ? `${fmtDate(takenDate(t.first), { month: 'short', year: 'numeric' })} – ${fmtDate(takenDate(t.last), { month: 'short', year: 'numeric' })}`
       : ''
   return (
     <div className={pageClass(true)}>

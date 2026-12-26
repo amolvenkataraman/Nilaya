@@ -15,7 +15,7 @@ from django.db.models import Q
 
 from apps.photos.AI.duplicates import md5_hash
 from apps.photos.indeximg import ingest_folder
-from apps.photos.ingest import drop_if_old, import_file, ingest_lock, keep_days, kind_of, same_content
+from apps.photos.ingest import added_again, drop_if_old, import_file, ingest_lock, keep_days, kind_of, same_content
 from apps.photos.models import Photo
 
 from . import detect
@@ -62,10 +62,11 @@ class Router:
             held = held_in(path, family + [self.target])
             # A photo imported before its library sent screenshots anywhere stays one (the Find job lists it).
             if held is not None:
+                restored = added_again(held, st)
                 drop_if_old(path, st, f"File {rel} is already in the library (as {held.filepath})",
                             keep_days(library, kind_of(path)))
-            else:
-                self._route(path, st, rel, signal)
+                return restored
+            self._route(path, st, rel, signal)
             return None
         photo = import_file(library, user, family, path, st)
         if photo is not None and signal.medium:

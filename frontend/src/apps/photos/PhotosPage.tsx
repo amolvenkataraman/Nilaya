@@ -19,6 +19,7 @@ import { tileLabel } from './tileLabel'
 import { LabelMenu, SelectToggle, ZoomSwitch } from './ToolbarControls'
 import { Sidebar } from './PhotosSidebar'
 import { TimelinePage } from './Timeline'
+import { trashSelection } from './trash'
 import { UploadDrop } from './UploadDrop'
 
 // Rarely opened screens load on demand, so the timeline doesn't pull in Leaflet (map, games) or the stats pages.
@@ -29,6 +30,7 @@ const BrowsePage = lazy(() => import('./BrowsePage').then((m) => ({ default: m.B
 const StatsPage = lazy(() => import('./StatsPage').then((m) => ({ default: m.StatsPage })))
 const StoragePage = lazy(() => import('./StoragePage').then((m) => ({ default: m.StoragePage })))
 const LibrariesPage = lazy(() => import('./LibrariesPage').then((m) => ({ default: m.LibrariesPage })))
+const TrashPage = lazy(() => import('./TrashPage').then((m) => ({ default: m.TrashPage })))
 const ScreenshotsPage = lazy(() => import('./screenshots/ScreenshotsPage').then((m) => ({ default: m.ScreenshotsPage })))
 const ReviewPage = lazy(() => import('./screenshots/ReviewPage').then((m) => ({ default: m.ReviewPage })))
 const ShotsTopbar = lazy(() => import('./screenshots/ShotsToolbar').then((m) => ({ default: m.ShotsTopbar })))
@@ -40,6 +42,9 @@ const NO_GRID = /\/(map|stats|storage|browse|superlatives|geoguessr|locate|libra
 const SCREENSHOTS = /^\/photos\/screenshots\/?$/
 /** Its review list: a grid of cards with its own buttons, so no controls. */
 const SHOTS_REVIEW = /^\/photos\/screenshots\/review\/?$/
+
+/** Trash: a grid with its own selection; no filters or labels (its tiles say how long they stay). */
+const TRASH = /^\/photos\/trash\/?$/
 
 export default function PhotosPage() {
   const [storedZoom, setZoom] = usePref<string>('app.photos.zoom', 'm')
@@ -65,7 +70,13 @@ export default function PhotosPage() {
           <Suspense fallback={null}>
             <ShotsTopbar zoom={zoom} setZoom={setZoom} />
           </Suspense>
-        ) : SHOTS_REVIEW.test(location.pathname) ? null : (
+        ) : SHOTS_REVIEW.test(location.pathname) ? null : TRASH.test(location.pathname) ? (
+          <>
+            <SearchBox />
+            <SelectToggle selection={trashSelection} noun="items" />
+            <ZoomSwitch zoom={zoom} setZoom={setZoom} />
+          </>
+        ) : (
           <>
             <SearchBox />
             {showZoom && (
@@ -109,6 +120,7 @@ export default function PhotosPage() {
           <Route path="stats" element={<StatsPage />} />
           <Route path="storage" element={<StoragePage />} />
           <Route path="libraries" element={<LibrariesPage />} />
+          <Route path="trash" element={<TrashPage zoom={zoom} />} />
           <Route path="browse" element={<BrowsePage />} />
           <Route path="map" element={<PhotoMapPage />} />
           <Route path="geoguessr" element={<GeoguessrPage />} />

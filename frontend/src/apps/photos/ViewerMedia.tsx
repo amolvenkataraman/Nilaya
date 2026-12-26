@@ -3,11 +3,13 @@
 import { type CSSProperties, type RefObject, useLayoutEffect, useMemo, useState } from 'react'
 import { cn, type Photo, placeText, safeHref } from '@nilaya/sdk'
 import { PHONE_QUERY } from '@nilaya/sdk/ui'
+import { LivePhoto } from './LivePhoto'
 import { type Fit, layerTransform, type ZoomState } from './useZoom'
 
 /** What the viewer needs of a photo or a screenshot (screenshots have no place: alt says "Screenshot"). */
 export type MediaItem = Pick<Photo, 'id' | 'view_url' | 'thumb_url' | 'aspect' | 'video' | 'width' | 'height'> & {
   city?: Photo['city']
+  live_url?: Photo['live_url']
 }
 
 export const dim = 'text-[rgba(232,234,237,0.7)]'
@@ -54,8 +56,9 @@ export function Media({
     'absolute top-0 left-0 max-w-none origin-top-left select-none [-webkit-user-drag:none]',
     view.animate && 'transition-transform duration-200 ease-out',
   )
-  return (
-    <div className={media}>
+  const live = safeHref(photo.live_url)
+  const picture = (
+    <>
       {fit && (
         <>
           {/* Blurred placeholder at fit size (a filter on a natural-size layer would be costly). */}
@@ -93,7 +96,14 @@ export function Media({
         </>
       )}
       {!loaded && <span className={cn(spin, 'right-4 bottom-4 size-4')} role="status" aria-label="Loading full size" />}
-    </div>
+    </>
+  )
+  return live ? (
+    <LivePhoto src={live} fit={fit} view={view} className={media}>
+      {picture}
+    </LivePhoto>
+  ) : (
+    <div className={media}>{picture}</div>
   )
 }
 

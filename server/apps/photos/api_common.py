@@ -6,14 +6,14 @@ import datetime
 import uuid
 from typing import Optional
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 from ninja import Field, Schema
 
 from nilaya.users import preferences
 
 from . import hidden as hidden_mode
 from . import signed
-from .models import LibraryMember, Photo
+from .models import Album, AlbumPhoto, Favourite, LibraryMember, Photo
 
 
 class PhotoOut(Schema):
@@ -21,6 +21,7 @@ class PhotoOut(Schema):
     thumb_url: str
     url: str       # the library file (downloads, "open original")
     view_url: str  # what to show: the same file, or a JPEG of a HEIF photo (photos/imaging.py)
+    live_url: Optional[str] = None  # the clip of a Live Photo or motion photo (photos/live.py)
     width: Optional[int]
     height: Optional[int]
     aspect: float
@@ -40,6 +41,8 @@ class PhotoOut(Schema):
     has_raw: bool = False
     has_orig: bool = False
     blur: Optional[int] = None
+    caption: str = ""
+    favourite: bool = False  # yours; always false in album covers and shared links
 
     @staticmethod
     def resolve_thumb_url(obj):
@@ -52,6 +55,10 @@ class PhotoOut(Schema):
     @staticmethod
     def resolve_view_url(obj):
         return signed.view_url(obj)
+
+    @staticmethod
+    def resolve_live_url(obj):
+        return signed.live_url(obj)
 
     @staticmethod
     def resolve_aspect(obj):
@@ -88,6 +95,14 @@ class PhotoOut(Schema):
     @staticmethod
     def resolve_has_orig(obj):
         return bool(obj.orig_filepath)
+
+    @staticmethod
+    def resolve_caption(obj):
+        return obj.caption or ""
+
+    @staticmethod
+    def resolve_favourite(obj):
+        return getattr(obj, "favourite", False)  # there when the query asked for it (with_favourite)
 
     @staticmethod
     def resolve_blur(obj):
@@ -155,6 +170,22 @@ def library(user, request=None, listing=False):
     return hidden_mode.visible(qs, request)
 
 
+def seen(request, listing=False):
+    """library(), and the photos of shared albums the user owns or was added to."""
+    albums = Album.objects.filter(Q(owner=request.user) | Q(members__user=request.user))
+    subs = LibraryMember.objects.filter(user=request.user)
+    if listing:
+        subs = subs.filter(visible=True)
+    return hidden_mode.visible(Photo.objects.filter(
+        Q(library_id__in=subs.values("library_id"))
+        | Q(id__in=AlbumPhoto.objects.filter(album__in=albums).values("photo_id"))), request)
+
+
+def with_favourite(qs, user):
+    """Each photo's `favourite`: whether `user` gave it a heart (PhotoOut reads it), in the same query."""
+    return qs.annotate(favourite=Exists(Favourite.objects.filter(user=user, photo=OuterRef("pk"))))
+
+
 def daily(request):
     """The per-day rollup view for this user's libraries, or None when it can't be used: show-hidden mode needs
     the live table, and the view's days are in settings.TIME_ZONE and begin at PhotoDaily.DAY_OFFSET (the default
@@ -180,9 +211,10 @@ def _random_pick(qs):
     return qs.filter(id__gte=pivot).order_by("id").first() or qs.filter(id__lt=pivot).order_by("-id").first()
 
 
-def _page(qs, before, limit, before_id=None, oldest=False):
+def _page(qs, before, limit, before_id=None, oldest=False, user=None):
     """Newest first (or oldest first), keyset-paged on (date_taken, id) so photos with the same timestamp
-    aren't skipped. The cursor (next_before, next_before_id) is the last item returned either way."""
+    aren't skipped. The cursor (next_before, next_before_id) is the last item returned either way. `user`: whose
+    hearts the photos carry."""
     qs = qs.exclude(date_taken__isnull=True)
     anchor = qs.filter(id=before_id).values_list("date_taken", flat=True).first() if before_id else None
     past = "gt" if oldest else "lt"
@@ -192,6 +224,8 @@ def _page(qs, before, limit, before_id=None, oldest=False):
         qs = qs.filter(**{f"date_taken__{past}": before})
     limit = max(1, min(limit, 300))
     order = ("date_taken", "id") if oldest else ("-date_taken", "-id")
+    if user:
+        qs = with_favourite(qs, user)
     items = list(qs.select_related("library").order_by(*order)[: limit + 1])
     more = len(items) > limit
     items = items[:limit]

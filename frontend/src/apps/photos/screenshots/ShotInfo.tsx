@@ -9,11 +9,12 @@ import { badges, DetailsAside, row } from '../InfoPanel'
 import { AppDialog } from './AppDialog'
 import { DEVICE_LABELS, fmtResolution, type Shot, type ShotDetail, shotQuery, useEditable } from './api'
 import { shotsHref } from './ShotsToolbar'
+import { takenDate } from '../taken'
 
 export function ShotInfo({ shot, onClose }: { shot: Shot; onClose: () => void }) {
   const q = useQuery(shotQuery(shot.id))
   const d: Shot & Partial<ShotDetail> = { ...shot, ...(q.data ?? {}) }
-  const when = d.date_taken ? new Date(d.date_taken) : null
+  const when = d.date_taken ? takenDate(d.date_taken) : null
   const filter = (key: 'library' | 'app' | 'device' | 'resolution', value: string) => shotsHref(new URLSearchParams({ [key]: value }))
   const editable = useEditable(d.library_id)
   const [naming, setNaming] = useState(false)

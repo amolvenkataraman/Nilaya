@@ -129,6 +129,7 @@ const ICON: Record<SearchTerm['type'], IconName> = {
   library: 'layers',
   text: 'search',
 }
+const MEDIA_ICON: Record<string, IconName> = { video: 'video', favourite: 'heart' }
 /** Each kind of term has its own tint (--tc), lighter in dark mode. */
 const TERM_COLOUR: Record<SearchTerm['type'], string> = {
   person: '[--tc:#c2185b] dark:[--tc:#f472b6]',
@@ -145,6 +146,9 @@ const termClass =
   'inline-flex h-7 max-w-full min-w-0 items-center gap-1.25 rounded-full border border-[color-mix(in_srgb,var(--tc)_22%,transparent)] ' +
   'bg-[color-mix(in_srgb,var(--tc)_10%,var(--app-surface))] pr-1 pl-2.25 text-xs whitespace-nowrap text-fg [&>svg]:shrink-0 [&>svg]:text-(--tc)'
 const termsClass = '-mt-1 mb-2 flex flex-wrap items-center gap-x-2 gap-y-1.5'
+/** Types whose terms must all match: everyone named is in the photo, "raw favourites" are both, and every loose word
+ *  is in the caption or file name. */
+const ANDED = new Set<SearchTerm['type']>(['person', 'media', 'text'])
 const kindOf = (t: SearchTerm) => (t.type === 'date' && /^\d{4}$/.test(t.value) ? 'Year' : t.kind)
 
 /** The results: the normal day-grouped stream (selection, viewer) under how the query was read. */
@@ -200,8 +204,7 @@ function Interpretation({ q, page }: { q: string; page: SearchPage | null }) {
       </div>
     )
   const terms = page.interpreted
-  // Same-type terms side by side with "or" between them (OR within a type, AND across types); people are all in
-  // the photo, so "and".
+  // Same-type terms side by side with "or" between them (OR within a type, AND across types), or "and" (ANDED).
   const order: SearchTerm['type'][] = []
   for (const t of terms) if (!order.includes(t.type)) order.push(t.type)
   const typos = terms.filter((t) => t.typo)
@@ -219,14 +222,14 @@ function Interpretation({ q, page }: { q: string; page: SearchPage | null }) {
                 .filter((t) => t.type === type)
                 .map((t, i) => (
                   <span key={t.value + t.span.join()} className="inline-flex max-w-full min-w-0 items-center gap-1.5">
-                    {i > 0 && <span className="text-xs text-muted">{type === 'person' ? 'and' : 'or'}</span>}
+                    {i > 0 && <span className="text-xs text-muted">{ANDED.has(type) ? 'and' : 'or'}</span>}
                     {/* biome-ignore lint/a11y/useSemanticElements: see the list above */}
                     <span
                       role="listitem"
                       className={cn(termClass, TERM_COLOUR[t.type])}
                       title={[t.detail, t.typo ? `Read "${t.typo}" as ${t.label}` : ''].filter(Boolean).join('\n') || undefined}
                     >
-                      <Icon name={t.type === 'media' && t.value === 'video' ? 'video' : ICON[t.type]} size={12} />
+                      <Icon name={(t.type === 'media' && MEDIA_ICON[t.value]) || ICON[t.type]} size={12} />
                       <span className="font-medium text-muted after:content-[':']">{kindOf(t)}</span>
                       <span className="overflow-hidden font-semibold text-ellipsis">{placeText(t.label)}</span>
                       {t.detail && (
@@ -293,7 +296,7 @@ function NoResults({ q, page }: { q: string; page: SearchPage | null }) {
             ? page!.interpreted.length > 1
               ? 'Terms of different kinds must all match; remove one above to widen the search.'
               : 'Nothing in your libraries matches it yet. Objects need the AI index to have run.'
-            : 'Search by person (the names you gave in Browse › People), place (city or country), thing (dog, car, food), camera (pixel 7, canon), date (2019, june 2023, last summer), type (videos, raw) or album name.'}
+            : 'Search by person (the names you gave in Browse › People), place (city or country), thing (dog, car, food), camera (pixel 7, canon), date (2019, june 2023, last summer), type (videos, raw, favourites), album name or the words of a caption.'}
         </p>
         {examples.length > 0 && (
           <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs text-muted">

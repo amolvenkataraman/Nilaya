@@ -5,7 +5,7 @@ import { useMemo } from 'react'
 import { type QueryClient, useMutation, useQueryClient } from '@tanstack/react-query'
 import { patch } from './api'
 import { addDays, dayKey } from './dates'
-import { DEFAULT_DISPLAY, setDisplayPrefs } from './display'
+import { DEFAULT_DISPLAY, setDisplayPrefs, setDisplayZone } from './display'
 import { meKey, useMe } from './account'
 import { cancelRefetches } from './optimistic'
 import type { Me, Schemas } from './types'
@@ -30,13 +30,15 @@ export function usePreferences(): Preferences {
   return useMe().data?.preferences ?? DEFAULT_PREFS
 }
 
-/** Keeps the formatters' copy of time, date and distance formats (lib/display) in step with /me: from the cache a
+/** Keeps the formatters' copy of time, date and distance formats and the account's time zone (lib/display) in step with /me: from the cache a
  *  reload restored, then on every change to /me's data (a fetch, or useSavePreferences' optimistic write), before
  *  React re-renders with it. Signed out, /me never loads and the browser's formats stay. */
 export function followDisplayPrefs(qc: QueryClient): void {
   const apply = () => {
-    const p = qc.getQueryData<Me>(meKey)?.preferences
-    if (p) setDisplayPrefs(p)
+    const me = qc.getQueryData<Me>(meKey)
+    if (!me) return
+    if (me.preferences) setDisplayPrefs(me.preferences)
+    setDisplayZone(otherZone(me.time_zone))
   }
   apply()
   qc.getQueryCache().subscribe((e) => {
@@ -96,12 +98,11 @@ export const clockMinutes = (t: string) => {
   return h * 60 + (m || 0)
 }
 
+const otherZone = (tz?: string): Zone => (validZone(tz) && tz !== HOME_ZONE ? tz : undefined)
+
 /** The account's time zone (Settings › Profile); undefined, meaning the browser's own (lib/zones' fast path), when
  *  it's the same, unset or unknown to this browser. */
-export function useAccountZone(): Zone {
-  const tz = useMe().data?.time_zone
-  return validZone(tz) && tz !== HOME_ZONE ? tz : undefined
-}
+export const useAccountZone = (): Zone => otherZone(useMe().data?.time_zone)
 
 // ---------------------------------------------------------------- the user's day (photos and habits)
 // A day begins at day_starts_at (5 am by default), so a 1:30 am photo or check-in belongs to the evening before.

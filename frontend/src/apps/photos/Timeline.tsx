@@ -11,6 +11,7 @@ import { SearchBox, SearchResults } from './Search'
 import { parseTimelineState } from './timelineState'
 import { usePhotoParam } from './usePhotoParam'
 import { Viewer } from './Viewer'
+import { takenDate } from './taken'
 
 // ---------------------------------------------------------------- timeline
 function Summary() {
@@ -19,7 +20,7 @@ function Summary() {
   const n = (x: number) => x.toLocaleString()
   const range =
     s.first && s.last
-      ? `${fmtDate(new Date(s.first), { month: 'short', year: 'numeric' })} – ${fmtDate(new Date(s.last), { month: 'short', year: 'numeric' })}`
+      ? `${fmtDate(takenDate(s.first), { month: 'short', year: 'numeric' })} – ${fmtDate(takenDate(s.last), { month: 'short', year: 'numeric' })}`
       : ''
   return (
     <>
@@ -54,7 +55,8 @@ export function TimelinePage({ zoom }: { zoom: Zoom }) {
 
 export function Timeline({ zoom, params }: { zoom: Zoom; params: URLSearchParams }) {
   const t = parseTimelineState(params, useDayRule())
-  const { place, videos, oldest, after, before, eventTitle, fromKey, day } = t
+  const { videos, favourites, oldest, after, before, eventTitle, fromKey, day } = t
+  const place = [favourites && 'Favourites', t.place].filter(Boolean).join(' · ')
   const ranged = !!(after || before)
   const fromLabel = fromKey ? `From ${fmtDate(parseDayKey(fromKey), { month: 'short', day: 'numeric', year: 'numeric' })}` : ''
   const title = ranged
@@ -75,7 +77,8 @@ export function Timeline({ zoom, params }: { zoom: Zoom; params: URLSearchParams
     )
   ) : place ? (
     <>
-      Filtered photos{fromLabel ? ` · ${fromLabel.toLowerCase()}` : ''}
+      {t.place || videos ? 'Filtered photos' : 'The photos and videos you gave a heart'}
+      {fromLabel ? ` · ${fromLabel.toLowerCase()}` : ''}
       {oldest ? ' · oldest first' : ''}
     </>
   ) : videos ? (
@@ -119,13 +122,15 @@ export function Timeline({ zoom, params }: { zoom: Zoom; params: URLSearchParams
         empty={
           ranged
             ? 'No photos were taken in this time range.'
-            : place
-              ? `No photos match ${place}.`
-              : videos
-                ? 'No videos yet.'
-                : filtered
-                  ? 'No photos in this range.'
-                  : 'No photos yet. Drag some onto this page, or use Ingest new photos in the sidebar for files already on the server.'
+            : place === 'Favourites'
+              ? 'No favourites here yet. Open a photo and press the heart, or F.'
+              : place
+                ? `No photos match ${place}.`
+                : videos
+                  ? 'No videos yet.'
+                  : filtered
+                    ? 'No photos in this range.'
+                    : 'No photos yet. Drag some onto this page, or use Ingest new photos in the sidebar for files already on the server.'
         }
       />
     </div>

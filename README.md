@@ -34,7 +34,7 @@ It's built for **a family or a small group**, a few people to a few dozen, on ha
 | **Tasks** | Nested projects as list, board, table, calendar or timeline (Gantt); plain-language quick add (`Pay rent tomorrow 5pm *bills !3 every month`); repeats, reminders, sharing | Todoist, Microsoft To Do |
 | **Habits** | Yes/no or measurable habits, daily to monthly goals, streaks, a Loop-style score and a year heat map | Loop Habit Tracker |
 | **Contacts** | A personal CRM: imports, duplicate merging, interactions, keep-in-touch and birthday reminders | Monica, Clay |
-| **Photos** | A timeline of photos and videos with their RAW files and originals, camera libraries and shared albums, smart search (`dog toronto 2019`), object tags, faces, map, stats, storage, screenshot review and hidden photos; HEIC opens in any browser | Google Photos, Immich |
+| **Photos** | A timeline of photos and videos with their RAW files, originals and Live Photo clips, camera libraries and shared albums, favourites and captions, smart search (`dog toronto 2019`), object tags, faces, map, stats, storage, screenshot review and hidden photos; HEIC, TIFF and RAW open in any browser | Google Photos, Immich |
 | **Places** | Saved places, the photos taken near each, places suggested from photo GPS, GeoJSON, Takeout and KML import and export | Google My Maps |
 
 <sub>Product names are trademarks of their owners. Nilaya isn't affiliated with or endorsed by any of them.</sub>
@@ -65,7 +65,7 @@ This is about what Nilaya does today: its features, its technical design and how
 - **Lean and low on resources.** See [Lean by design](#lean-by-design).
 - **Secure, and able to run 100% offline.** Once it's installed, Nilaya needs no internet connection at all.
 - **A calendar built to keep a record.** There are several kinds of calendar, and the default one keeps an archive of its events for your own later use, rather than mirroring its source.
-- **A photo library that scales without the hardware.** Past a certain number of photos, Nilaya needs far fewer resources than other photo apps, and features can be switched off to go lower still. Photos and videos go out through nginx on signed, hashed links, so there are no proxy files to make and keep remaking. It handles HEIC, 19 RAW formats and videos, keeps a photo's RAW file and original together with it, reads straight from your folders and ingests in bulk, without big spikes in load.
+- **A photo library that scales without the hardware.** Past a certain number of photos, Nilaya needs far fewer resources than other photo apps, and features can be switched off to go lower still. Photos and videos go out through nginx on signed, hashed links, so there are no proxy files to make and keep remaking. It handles HEIC, WebP, AVIF, TIFF, 19 RAW formats and videos, keeps a photo's RAW file and original together with it, reads straight from your folders and ingests in bulk, without big spikes in load.
 - **Built to be built on.** Apps you write install the same way as the built-in ones (`manage.py app install`), on an MIT-licensed SDK; [examples/bookmarks](examples/bookmarks) is a complete one. See [docs/APPS.md](docs/APPS.md).
 
 ## Provenance (or: this is not a weekend AI project)
@@ -80,7 +80,7 @@ A note on [the full story](docs/HISTORY.md): everything in it is real, from this
 
 Nilaya is built to be fast and light, with as little bloat as possible, so it runs on far less hardware than most similar apps and platforms. Detailed benchmarks are coming soon.
 
-- **nginx serves the files.** Photos, videos, thumbnails and the web app go straight from disk through nginx; Django only signs the links. Only HEIC photos pass through Django, to be converted for browsers that can't show them.
+- **nginx serves the files.** Photos, videos, thumbnails and the web app go straight from disk through nginx; Django only signs the links. Only HEIC, TIFF and RAW-only photos pass through Django, to be converted for browsers that can't show them.
 - **Small, proven AI models.** Object tags use D-FINE-N (15 MB). Faces use YuNet (0.2 MB) to find them and AuraFace (260 MB, only if you turn faces on) to recognise them. All run on ONNX Runtime: no PyTorch, no GPU and no separate machine-learning container. Object tagging takes about 0.17 s of one core per photo and about 220 MB of RAM while it runs, in a single background worker.
 - **A relatively lean schema.** One Postgres database, with no separate search engine or vector store; photo summaries are precomputed views.
 - **A lean trust model, on purpose.** Every app runs in one process and trusts the others, with no microservices, internal tokens or message bus between them (see [Is it for you?](#is-it-for-you-read-this-first)).

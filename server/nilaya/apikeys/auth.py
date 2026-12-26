@@ -2,9 +2,11 @@
 
 The app is taken from the URL (/api/v3/<app>/...) and the access level from the method
 (GET/HEAD/OPTIONS = read), except for the lookups in READ_POSTS, which are POST only for their
-body size. Keys never work for /api/v3/keys/ (no key can mint keys)."""
+body size, and the few changes in PHONE_POSTS, which a signed-in phone may make with its read-only key.
+Keys never work for /api/v3/keys/ (no key can mint keys)."""
 
 import datetime
+import re
 
 from django.utils import timezone
 from ninja.errors import HttpError
@@ -17,6 +19,10 @@ from .models import ApiKey
 
 SAFE = {"GET", "HEAD", "OPTIONS"}
 READ_POSTS = {"photos/have"}  # POST lookups that change nothing (the body is too big for a query string)
+# What the Photos phone app may change, though its key is read-only (Device.READ_ONLY_APPS): hearts, captions, and
+# putting photos in Trash and taking them out again. All of it can be undone; nothing here deletes a file. A key
+# someone made in Settings gets none of it from photos:read.
+PHONE_POSTS = re.compile(r"photos/(favourite|delete|trash/restore|[0-9a-f-]{36}/caption)")
 
 
 def _authenticate(request, token):
@@ -28,7 +34,8 @@ def _authenticate(request, token):
     if app is None:
         return None  # key management, docs, or unknown: session only
     write = request.method not in SAFE and not (request.method == "POST" and "/".join(parts) in READ_POSTS)
-    if not key.allows(app, write):
+    from_phone = key.device_id and request.method == "POST" and PHONE_POSTS.fullmatch("/".join(parts))
+    if not key.allows(app, write and not from_phone):
         raise HttpError(403, f"This API key doesn't have {app}:{'write' if write else 'read'} access")
     request.user = key.user
     now = timezone.now()

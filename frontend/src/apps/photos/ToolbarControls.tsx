@@ -7,7 +7,7 @@ import type { LabelPref } from './tileLabel'
 
 import type { Zoom } from './PhotoStream'
 
-/** All the toggle needs of a selection (createSelection's, of photos or of screenshots). */
+/** All the toggle needs of a selection (createSelection's, of photos, screenshots or Trash). */
 type Modal = { useSelect: <U>(pick: (s: { mode: boolean }) => U) => U; setMode: (mode: boolean) => void }
 
 export function SelectToggle({ selection = photoSelection, noun = 'photos' }: { selection?: Modal; noun?: string }) {

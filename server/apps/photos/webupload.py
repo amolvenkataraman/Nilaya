@@ -9,13 +9,14 @@ ever unpacked. Pillow's own limit (photos/imaging.py) stops an image that would 
 The bytes are written straight into the library's Ingest folder, `Ingest/Uploads/`, under a hidden name (no ingest
 looks at hidden files) and on the library's own disk, then renamed and ingested as a move: imported, the library file
 is that same file (a hard link), and the Ingest copy goes. One the library holds already goes at once. One that can't
-be imported yet (a RAW whose photo hasn't arrived, a library being ingested right now) stays in Ingest/Uploads,
-where the next ingest picks it up."""
+be imported yet (a RAW with no photo and no preview inside, a library being ingested right now) stays in Ingest/Uploads,
+where the next ingest picks it up; so does one that can't be opened (photos/broken.py), which the answer says."""
 
 import datetime
 import os
 import uuid
 
+from . import broken
 from .indeximg import ingest_folder
 from .ingest import CHUNK, Run, accepted, ingest_paths, numbered
 
@@ -119,14 +120,19 @@ def upload(library, user, stream, name, length=None, modified=None):
         if os.path.lexists(part):
             os.remove(part)
 
-    new = ingest_paths(library, user, [final], Run(move=True, held="drop"), wait=WAIT_SECONDS)
+    run = Run(move=True, held="drop")
+    new = ingest_paths(library, user, [final], run, wait=WAIT_SECONDS)
     if new is None:
         return "waiting", None, f"{library.name} is being ingested; {name} waits in its Ingest folder for the next one"
+    if run.refused:
+        broken.record(library, ingest_folder(library.path), run.refused, replace=False)
+        why = run.refused[0][1]
+        return "broken", None, f"{name} can't be opened, and stays in {library.name}'s Ingest folder. {why}."
     if new:
         return "new", new[0], f"{name} is in {library.name}"
     if not os.path.lexists(final):
-        return "in", None, f"{name} is in {library.name} (it was there already, or went to its screenshots)"
-    return "waiting", None, f"{name} waits in {library.name}'s Ingest folder (a RAW waits for its photo)"
+        return "in", None, f"{name} is in {library.name} (it was there already, is a Live Photo's clip, or went to its screenshots)"
+    return "waiting", None, f"{name} waits in {library.name}'s Ingest folder (a RAW with no preview inside waits for its photo)"
 
 
 def modified_from(ms):

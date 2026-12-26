@@ -28,6 +28,16 @@ export function setDisplayPrefs({ time_format, date_format, units }: DisplayPref
   for (const l of listeners) l()
 }
 
+let zone: string | undefined
+/** The account's time zone; undefined, meaning the browser's, when they're the same or nobody is signed in. */
+export const displayZone = () => zone
+export function setDisplayZone(tz: string | undefined): void {
+  if (tz === zone) return
+  zone = tz
+  version++
+  for (const l of listeners) l()
+}
+
 /** Called after every change (lib/dates drops its cached Intl formatters). Returns the unsubscribe. */
 export function onDisplayChange(fn: () => void): () => void {
   listeners.add(fn)

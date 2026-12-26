@@ -23,6 +23,14 @@ def photo_places(run, options):
     return f"{found['total']:,} photos checked, {found['changed']:,} {verb}", found
 
 
+def photo_captions(run, options):
+    from .captions import read_missing
+
+    found = read_missing(progress=run.progress)
+    missing = f", {found['missing']:,} files not found (run again when they're back)" if found["missing"] else ""
+    return f"{found['total']:,} photos read, {found['found']:,} captions found{missing}", found
+
+
 def photo_caches(run, options):
     refresh_photo_matviews()
     return "Photo map and day caches refreshed", {}
@@ -48,12 +56,21 @@ JOBS = (
         "Name every geotagged photo's city, state and country with placewise. Preview first to see what changes.",
         "Photos", photo_places,
         (Option("preview", "Preview only (change nothing)", True), Option("missing_only", "Only photos without a place"))),
+    Job("photo-captions", "Read captions from files",
+        "Fill in captions from the photos' files and .xmp sidecars, for photos imported before captions were read. Each "
+        "photo is read once: captions you wrote or cleared stay, and a run that stops goes on where it was.",
+        "Photos", photo_captions),
     Job("photo-caches", "Refresh photo caches",
         "Rebuild the photo map and per-day caches and clear cached stats, for when they look out of date.",
         "Photos", photo_caches),
     Job("photo-ingest", "Ingest new files",
         "Look for new files in every library's folders and add them, as each owner's Ingest button does.",
         "Photos", ingest),
+    Job("photo-live", "Join Live Photos with their clips",
+        "Find iPhones' Live Photos that are in a library as a photo and a separate short video, and make each pair one "
+        "photo that plays; motion photos (Google, Samsung) are marked too. Reads every photo, so it takes a while on a "
+        "big library. Files are never changed or deleted.",
+        "Photos", command("join_live_photos", dry_run=True), (Option("dry_run", "Report only (change nothing)", True),)),
     Job("photo-orientation", "Fix photo orientation",
         "Correct the stored size of rotated photos and remake video thumbnails. Files are never changed.",
         "Photos", command("fix_orientation", dry_run=True), (Option("dry_run", "Report only (change nothing)", True),)),

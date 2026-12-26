@@ -15,6 +15,7 @@ import { createSelection } from './store'
 import { useParamSetter } from './useParamSetter'
 import { usePhotoParam } from './usePhotoParam'
 import { Viewer } from './Viewer'
+import { takenDate } from './taken'
 
 const HOUR = 60 * 60_000
 const LIMITS = [20, 50, 100, 200] as const
@@ -24,7 +25,7 @@ const CATS = [
   {
     id: 'biggest-files',
     name: 'Disk footprint',
-    desc: 'Items ranked by total disk space, with the originals and RAW files kept next to them.',
+    desc: 'Items ranked by total disk space, with the originals, RAW files and Live clips kept next to them.',
     kind: 'item',
     metric: 'total',
   },
@@ -41,7 +42,7 @@ const CATS = [
   {
     id: 'biggest-overhead',
     name: 'Overhead gap',
-    desc: 'The biggest gaps between the optimized file and everything kept for it (originals, RAW).',
+    desc: 'The biggest gaps between the optimized file and everything kept for it (originals, RAW, Live clips).',
     kind: 'item',
     metric: 'overhead',
   },
@@ -134,7 +135,7 @@ export function SuperlativesPage() {
   )
 }
 
-const longDate = (iso: string | null) => (iso ? fmtDate(new Date(iso), { month: 'short', day: 'numeric', year: 'numeric' }) : 'Undated')
+const longDate = (iso: string | null) => (iso ? fmtDate(takenDate(iso), { month: 'short', day: 'numeric', year: 'numeric' }) : 'Undated')
 
 function metricOf(p: RankedItem, m: Metric): { value: string; sub: string } {
   const opt = fmtBytes(p.size_kb)
@@ -152,6 +153,7 @@ const asPhoto = (p: RankedItem): Photo => ({
   id: p.id,
   thumb_url: p.thumb_url,
   url: '',
+  live_url: null,
   view_url: '',
   width: p.width,
   height: p.height,
@@ -172,6 +174,8 @@ const asPhoto = (p: RankedItem): Photo => ({
   has_raw: p.has_raw,
   has_orig: p.has_orig,
   blur: null,
+  caption: '',
+  favourite: false,
 })
 
 /** The viewer over the ranking, in rank order: the open item is its full record (GET /photos/{id}). */

@@ -2,7 +2,7 @@
 // downloading and copying links: the action bar and the viewer use the same ones).
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { photoAlbumsQuery, photoHiddenModeQuery, photoLibrariesQuery } from './photoQueries'
-import { type Album, api, ApiError, type Library, patch, post, toast } from '@nilaya/sdk'
+import { type Album, api, ApiError, type Library, patch, type Photo, post, toast } from '@nilaya/sdk'
 
 export type HiddenMode = { show: boolean; minutes: number }
 export type AlbumMember = { id: number; username: string; name: string; role: 'editor' | 'viewer' }
@@ -11,8 +11,12 @@ export const useAlbums = () => useQuery(photoAlbumsQuery<Album[]>())
 export const useLibraries = () => useQuery(photoLibrariesQuery<Library[]>())
 export const useHiddenMode = () => useQuery(photoHiddenModeQuery<HiddenMode>())
 
+/** Your role in the photo's library (undefined for one from a shared album only). */
+export const useRole = (photo: Photo) => useLibraries().data?.find((l) => l.id === photo.library_id)?.role
+export const useCanEdit = (photo: Photo) => ['owner', 'editor'].includes(useRole(photo) ?? '')
+
 // Keys whose data depends on which libraries are visible / whether hidden photos show, or that an ingest changes
-// (screenshots: photo ingest routes them to their own library).
+// (screenshots: photo ingest routes them to their own library; Trash: adding a photo again restores it).
 const LISTING = new Set([
   'timeline',
   'summary',
@@ -25,6 +29,7 @@ const LISTING = new Set([
   'libraries',
   'counts',
   'screenshots',
+  'trash',
 ])
 /** Refetch everything that lists the library (timeline, totals, stats…), not albums or single photos. */
 export function refreshListings(qc: QueryClient) {

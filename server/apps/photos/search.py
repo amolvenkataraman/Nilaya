@@ -4,7 +4,7 @@ parse(q, vocab, now) reads the query left to right, longest phrase first (up to 
 - dates: years, "june 2023", "jun 5 2023", "5 june", ISO dates, ranges ("2018-2020", "2018 to 2020",
   "between 2018 and 2020"), decades ("2010s"), seasons ("summer 2019"), today/yesterday, this/last
   week/month/year, "last 3 months";
-- media: video(s), photo(s)/picture(s), raw, screenshot(s);
+- media: video(s), photo(s)/picture(s), raw, screenshot(s), favourites (the account's own hearts);
 - places: the cities and countries in the user's library (from the cached browse lists, plane photos left out),
   plus aliases (usa/america/"US" -> United States, uk/england -> United Kingdom, nyc, sf...); words nothing
   else understands go to placewise (`places` resolver, geo.places, shared with other apps): a state ("Ontario")
@@ -19,10 +19,13 @@ parse(q, vocab, now) reads the query left to right, longest phrase first (up to 
 A phrase found in several vocabularies goes to the first of: person, place, camera, object, album, library
 ("orange" is a city if you have photos there, else the fruit). Words that match nothing get a fuzzy try
 (typos, difflib ratio >= FUZZY_CUTOFF); the rest are reported as not understood, never dropped silently.
-When nothing at all is understood, the words are looked up in file names and folders instead.
+When nothing at all is understood, the words are looked up in captions, file names and folders instead; next to
+understood ones, a leftover word that is in a caption is looked up too ("picnic 2024").
 
 Semantics: OR within a type, AND across types: "dog cat 2019 2021" = (dog or cat) and (2019 or 2021).
 People are the exception: "alice bob" = photos with both of them in.
+A photo whose caption has the words themselves also matches, whatever they were read as ("dog" finds "Our first
+dog", on a photo of a person): the dates and media words still apply to it.
 Places also narrow: a country next to one of its cities narrows it
 ("waterloo canada" = Waterloo in Canada, not all of Canada). Media words are attributes, so they AND
 ("raw photos"); "photos and videos" cancels out. A shared album or library term searches that album or
@@ -50,7 +53,7 @@ FUZZY_MIN_LEN = 4
 
 PRIORITY = ("person", "place", "camera", "object", "album", "library")
 KIND = {"person": "Person", "place": "Place", "camera": "Camera", "object": "Object", "album": "Album",
-        "library": "Library", "media": "Type", "date": "Date", "text": "File name"}
+        "library": "Library", "media": "Type", "date": "Date", "text": "Caption or file name"}
 
 STOP = {
     "a", "an", "the", "in", "at", "of", "on", "from", "with", "and", "or", "my", "our", "me", "i", "we", "us",
@@ -79,7 +82,10 @@ for _w in ("raw", "raws", "dng"):
     MEDIA[_w] = "raw"
 for _w in ("screenshot", "screenshots", "screen shot", "screen shots", "screengrab", "screengrabs"):
     MEDIA[_w] = "screenshot"
-MEDIA_LABEL = {"video": "Videos", "photo": "Photos (no videos)", "raw": "Has RAW", "screenshot": "Screenshots"}
+for _w in ("favourite", "favourites", "favorite", "favorites", "faves", "hearted"):
+    MEDIA[_w] = "favourite"
+MEDIA_LABEL = {"video": "Videos", "photo": "Photos (no videos)", "raw": "Has RAW", "screenshot": "Screenshots",
+               "favourite": "Favourites"}
 
 COUNTRY_ALIASES = {
     "United States": ["usa", "america", "united states of america", "the states"],
@@ -158,6 +164,7 @@ class Term:
     data: dict = field(default_factory=dict)
     typo: str = ""      # the words as typed, when matched fuzzily
     detail: str = ""    # tooltip (e.g. the camera models a prefix covers)
+    words: list = field(default_factory=list)  # as typed, without the filler: what a caption is searched for
 
     def out(self):
         return {"type": self.type, "kind": KIND[self.type], "value": self.value, "label": self.label,
@@ -464,9 +471,10 @@ def _lookup(layers, phrase, only=None):
     return None
 
 
-def parse(q, vocab, now, names=None, fallback=True, places=None):
+def parse(q, vocab, now, names=None, fallback=True, places=None, captioned=None):
     """-> (terms, unmatched original words). vocab: build_vocab() output; names: names_vocab() output;
-    places(phrase) -> (payload, label) or None: placewise for words nothing else understood."""
+    places(phrase) -> (payload, label) or None: placewise for words nothing else understood;
+    captioned(word) -> whether a caption has it."""
     words = tokenize(q[:200])
     raw = q.split()
     layers = [vocab["entries"], STATIC, names or {}]
@@ -573,21 +581,28 @@ def parse(q, vocab, now, names=None, fallback=True, places=None):
         if (t.type, t.value) not in seen:
             seen.add((t.type, t.value))
             out.append(t)
-    words_left = []
-    for x in still:
-        word = raw[words[x][1]]
-        if word not in words_left:
-            words_left.append(word)
-    if fallback and not out and still:
-        # Nothing understood: look the words up in file names and folders ("IMG_2041", "wedding").
-        toks = sorted({words[x][1] for x in still})
-        out = [Term("text", raw[k].strip("\"'.,;:!?()").lower(), raw[k].strip("\"'.,;:!?()"), (k, k + 1)) for k in toks
-               if len(raw[k].strip("\"'.,;:!?()")) >= 2]
-        words_left = [w for w in words_left if len(w.strip("\"'.,;:!?()")) < 2]
+    # Nothing understood: look the words up in captions, file names and folders ("IMG_2041", "wedding"). Next to
+    # words that were, only the ones a caption has.
+    alone = fallback and not out
+    words_left, lookups = [], MAX_CAPTION_LOOKUPS
+    for k in sorted({words[x][1] for x in still}):
+        word = raw[k].strip(PUNCTUATION)
+        found = alone
+        if not alone and captioned and len(word) >= 2 and lookups:
+            lookups -= 1
+            found = captioned(word)
+        if found and len(word) >= 2:
+            out.append(Term("text", word.lower(), word, (k, k + 1)))
+        elif raw[k] not in words_left:
+            words_left.append(raw[k])
+    for t in out:
+        t.words = [w for w in (raw[k].strip(PUNCTUATION) for k in range(*t.span)) if w and norm(w) not in STOP]
     return out, words_left
 
 
+PUNCTUATION = "\"'.,;:!?()"
 MAX_PLACE_LOOKUPS = 6
+MAX_CAPTION_LOOKUPS = 6
 
 
 def _runs(idxs):
@@ -701,6 +716,16 @@ def objects_q(ids):
                            f"WHERE j.value IN ({marks})", ids))
 
 
+def captioned(words):
+    """Photos of anyone's whose caption has all of these words, or words starting with them. `caption > ''` is the
+    partial index photo_captioned_idx: only captioned photos are read."""
+    from .models import Photo
+    q = Q(caption__gt="")
+    for w in words:
+        q &= Q(caption__iregex=rf"(^|\W){re.escape(w)}")
+    return Photo.objects.filter(q)
+
+
 def filters(terms, city_countries, day_start, day):
     """Q for every understood term except albums/libraries (those pick the base queryset).
     Dates are the user's days: parse() read them from a clock moved back by `day_start`, so each range moves
@@ -754,6 +779,9 @@ def filters(terms, city_countries, day_start, day):
         if models:
             cq |= Q(camera_model__in=sorted(models))
         q &= cq
+    said = [w for t in terms if t.type in ("place", "person", "object", "camera") for w in t.words]
+    if said and captioned(said).exists():  # an OR costs an index: only when some caption has them
+        q |= Q(id__in=captioned(said).values("id"))
     if by.get("date"):
         dq = Q()
         for t in by["date"]:
@@ -775,5 +803,5 @@ def filters(terms, city_countries, day_start, day):
     if "screenshot" in media:
         q &= Q(filepath__icontains="screenshot") | Q(filepath__iendswith=".png")
     for t in by.get("text", []):
-        q &= Q(filepath__icontains=t.value)
+        q &= Q(filepath__icontains=t.value) | Q(id__in=captioned([t.value]).values("id"))
     return q

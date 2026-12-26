@@ -33,6 +33,7 @@ import { PickAll, pickedImg, TileCheck, tileBg, tileShade } from '../TilePick'
 import { type Shot, shotAspect, showMonitor, useEditable, useManyLibraries } from './api'
 import { ShotsBar, shotSelection } from './ShotsBar'
 import { shotLabel, shotLabelText, shotTitle } from './shotLabel'
+import { takenDate } from '../taken'
 
 /** The narrowest tile: a taller capture shows its top. */
 const MIN_ASPECT = 1 / 3
@@ -118,7 +119,7 @@ const Tile = memo(function Tile({
   const tall = shot.aspect < MIN_ASPECT
   const several = shot.monitors.length > 1
   const m = shot.monitors[shot.monitor] // the monitor shown, of several
-  const when = shot.date_taken ? new Date(shot.date_taken) : null
+  const when = shot.date_taken ? takenDate(shot.date_taken) : null
   // The label's room: the tile less its margins, and less the "↓ 4×" badge or the mini-map in the other corner.
   const room = width - (tall ? 64 : several ? 72 : 12)
   const tile = (

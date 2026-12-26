@@ -18,7 +18,8 @@ from nilaya.users.models import User
 # What a library holds. Screenshots live in libraries of their own and never show next to photos: each item's kind
 # is copied from its library (Photo.kind), and the default managers below return photos and photo libraries only,
 # so every photo page, count, map and album leaves screenshots out without having to remember to
-# (photos/screenshots/, photos/test_screenshots_leak.py).
+# (photos/screenshots/, photos/test_screenshots_leak.py). Photos in Trash (Photo.trashed_at, photos/trash.py) are left
+# out of both the same way.
 PHOTOS, SCREENSHOTS = "photos", "screenshots"  # Library.kind
 PHOTO, SCREENSHOT = "photo", "screenshot"  # Photo.kind
 KIND_OF_LIBRARY = {PHOTOS: PHOTO, SCREENSHOTS: SCREENSHOT}
@@ -30,11 +31,12 @@ EDITORS = ("owner", "editor")
 
 
 class PhotosOnly(models.Manager):
-    """Photo.objects: photos only (kind PHOTO). Screenshots are reached through photos.screenshots.models.Screenshot;
-    code that must see both (ingest's name check, deleting an original's row) uses Photo.all_kinds."""
+    """Photo.objects: photos only (kind PHOTO), not the ones in Trash. Screenshots are reached through
+    photos.screenshots.models.Screenshot; code that must see every row (ingest's name check, deleting an original's
+    row, Trash itself) uses Photo.all_kinds."""
 
     def get_queryset(self):
-        return super().get_queryset().filter(kind=PHOTO)
+        return super().get_queryset().filter(kind=PHOTO, trashed_at=None)
 
 
 class MemberQuerySet(models.QuerySet):
@@ -69,6 +71,9 @@ class Library(models.Model):
     keep_photos_days = models.PositiveSmallIntegerField(null=True, blank=True)
     keep_videos_days = models.PositiveSmallIntegerField(null=True, blank=True)
     keep_raw_days = models.PositiveSmallIntegerField(null=True, blank=True)
+    # Files in its Ingest that can't be opened, as the last ingest found them: [{"name": in Ingest, "why": plain
+    # words}] (photos/broken.py). They stay there.
+    refused = models.JSONField(default=list, blank=True)
 
     class Meta:
         verbose_name_plural = "libraries"
@@ -112,6 +117,14 @@ class Photo(PhotoFile, models.Model):
     filepath = models.CharField(max_length=512)
     raw_filepath = models.CharField(max_length=512, null=True, blank=True)
     orig_filepath = models.CharField(max_length=512, null=True, blank=True)
+    # A Live Photo's clip, kept next to it as a RAW is (photos/live.py), and the clip's MD5 (md5_hash is the photo's).
+    live_filepath = models.CharField(max_length=512, null=True, blank=True)
+    live_md5 = models.CharField(max_length=32, null=True, blank=True)
+    # A motion photo's clip is inside its own file: where its bytes start there, and how many they are.
+    motion_start = models.PositiveIntegerField(null=True, blank=True)
+    motion_size = models.PositiveIntegerField(null=True, blank=True)
+    # What iPhones write in both files of a Live Photo, so they find each other whichever arrives first.
+    content_id = models.CharField(max_length=64, null=True, blank=True)
     thumbnail_hash = models.CharField(max_length=32, null=True, blank=True)
     photo_hash = models.CharField(max_length=32, null=True, blank=True)
 
@@ -143,7 +156,7 @@ class Photo(PhotoFile, models.Model):
     megapixels = models.FloatField(null=True, blank=True)
     bitrate = models.IntegerField(null=True, blank=True)
     size_kb = models.IntegerField(null=True, blank=True)  # the file the app shows
-    size_total_kb = models.IntegerField(null=True, blank=True)  # with its original and RAW
+    size_total_kb = models.IntegerField(null=True, blank=True)  # with its original, RAW and Live Photo clip
 
     camera_make = models.CharField(max_length=32, null=True, blank=True)
     camera_model = models.CharField(max_length=32, null=True, blank=True)
@@ -152,8 +165,14 @@ class Photo(PhotoFile, models.Model):
     exif = models.JSONField(default=dict, blank=True)
 
     ai_index_info = models.JSONField(default=dict, null=True, blank=True)
+    # Words about it, shown to everyone who sees it. Filled from the file on import and edited by the library's owner
+    # and editors; the file keeps its own. Null: its file wasn't read for one yet (captions.py).
+    caption = models.TextField(null=True, blank=True)
     file_not_available = models.BooleanField(default=False)
     hidden = models.BooleanField(default=False, db_index=True, help_text="Hidden from everyone; the owner sees it only in show-hidden mode")
+    # When it was put in Trash; None: it isn't there. Nothing else about it changes, on disk or in other rows, so
+    # restoring it brings everything back. The default managers leave it out (photos/trash.py).
+    trashed_at = models.DateTimeField(null=True, blank=True)
 
     # Duplicate detection — stored as flat columns for fast DB-level lookups
     md5_hash = models.CharField(max_length=32, null=True, blank=True, help_text="MD5 of the file bytes — exact duplicate detection")
@@ -183,6 +202,15 @@ class Photo(PhotoFile, models.Model):
             models.Index(fields=['date_taken', 'id'], name='photo_date_taken_idx'),
             # Photos near a place: bounding-box query (latitude range, longitude checked in the index)
             models.Index(fields=['latitude', 'longitude'], name='photo_lat_lng_idx'),
+            # Whose original or RAW is this file (api_insights._pool): without them SQLite reads the library per photo
+            models.Index(fields=['library', 'orig_filepath'], name='photo_orig_idx', condition=models.Q(orig_filepath__isnull=False)),
+            models.Index(fields=['library', 'raw_filepath'], name='photo_raw_idx', condition=models.Q(raw_filepath__isnull=False)),
+            # Searching captions reads only the photos that have one
+            models.Index(fields=['library'], condition=models.Q(caption__gt=''), name='photo_captioned_idx'),
+            # The other file of a Live Photo, looked up as each one arrives
+            models.Index(fields=['content_id'], name='photo_content_id_idx', condition=models.Q(content_id__isnull=False)),
+            # Trash: its list, count and daily clean-up, over only the few photos in it
+            models.Index(fields=['trashed_at'], name='photo_trashed_idx', condition=models.Q(trashed_at__isnull=False)),
         ]
 
     def __str__(self):
@@ -235,8 +263,9 @@ class Photo(PhotoFile, models.Model):
                 pass
         return False
 
-    def get_path(self):
-        return str(self.library.path.replace(settings.PHOTOS_ROOT, "") + self.filepath)
+    def get_path(self, filepath=None):
+        """Its file (or `filepath`, one kept next to it) under PHOTOS_ROOT, as signed URLs name it."""
+        return str(self.library.path.replace(settings.PHOTOS_ROOT, "") + (filepath or self.filepath))
 
     def get_filepath(self):
         return str(self.library.path + self.filepath)
@@ -297,6 +326,15 @@ class Photo(PhotoFile, models.Model):
             return (500, 200)
         from apps.photos.screenshots.screens import MONITORS
         return (max(1000, MONITORS["thumb_px"] * monitors), 480)
+
+
+class Favourite(models.Model):
+    """Someone's heart on a photo: their own, never seen by others (favourites.py)."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='+')
+    photo = models.ForeignKey(Photo, on_delete=models.CASCADE, related_name='+')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'photo'], name='photos_favourite_uniq')]
 
 
 class Album(models.Model):

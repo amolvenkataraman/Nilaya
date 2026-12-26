@@ -66,3 +66,4 @@ ingest_hardlink = false                  # true: ingest links files instead of c
 keep_photos_days = 90
 keep_videos_days = 30
 keep_raw_days = 30
+keep_trash_days = 30                     # days a deleted photo can be restored from Trash; then its files are deleted

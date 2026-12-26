@@ -1,6 +1,7 @@
 import datetime
 
 from celery import shared_task
+from django.contrib.sessions.models import Session
 from django.db.models import Q
 from django.utils import timezone
 
@@ -33,9 +34,10 @@ def deliver_held_notifications():
 
 @shared_task
 def cleanup_expired_notifications():
-    """Delete notifications past their expiry, and reminder dedupe keys older than 30 days (every reminder they
-    stopped is long past)."""
+    """Delete notifications past their expiry, reminder dedupe keys older than 30 days (every reminder they
+    stopped is long past), and sign-ins past theirs (Django never deletes those itself)."""
     now = timezone.now()
     deleted, _ = Notification.objects.filter(expires_at__lt=now).delete()
     SentReminder.objects.filter(sent_at__lt=now - datetime.timedelta(days=30)).delete()
+    Session.objects.filter(expire_date__lt=now).delete()
     return deleted

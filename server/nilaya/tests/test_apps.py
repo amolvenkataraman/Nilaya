@@ -407,7 +407,7 @@ class AppOffTests(SignedIn):
 
     def test_photo_files_are_not_served(self):
         with switched("photos"):
-            for p in ("/photo_view/abc/x.heic", "/photo_cdn/abc/x.jpg", "/private/abc/photo_cache/x.jpg"):
+            for p in ("/photo_view/abc/x.heic", "/photo_clip/abc/x.jpg", "/photo_cdn/abc/x.jpg", "/private/abc/photo_cache/x.jpg"):
                 self.assertEqual(self.get(p).status_code, 404, p)
 
     def test_the_dev_server_serves_no_uploads_of_an_app_that_is_off(self):

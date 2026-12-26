@@ -3,6 +3,7 @@
 // go (one of their screenshot libraries, or nowhere: then nothing is checked and they stay photos). The server's
 // admins add libraries here (NewLibraryDialog); the one just added is marked New and scrolled to. Each owner also sets
 // how long files stay in the library's Ingest once it holds them (KeepInIngestDialog; the server's default otherwise).
+// Files that couldn't be opened are listed first, for owners and editors (RefusedFiles).
 // Anyone who owns or edits a library can make it this device's upload library: files dragged onto Photos go there
 // (upload.ts; the choice is kept only on this device).
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -28,6 +29,7 @@ import { startIngest } from './actions'
 import { KeepInIngestDialog } from './KeepInIngestDialog'
 import { type KeepDays, type ManagedLibrary, librariesQuery, setScreenshotsTo } from './libraryApi'
 import { NewLibraryDialog } from './NewLibraryDialog'
+import { RefusedFiles } from './RefusedFiles'
 import { UPLOAD_LIBRARY } from './upload'
 
 /** "Family/Phone/ · 2,345 items · you're an editor". */
@@ -278,6 +280,7 @@ export function LibrariesPage() {
             )
           return (
             <>
+              <RefusedFiles libraries={d.libraries} />
               <SettingsSection
                 id="libs-photos"
                 title="Photo libraries"

@@ -37,7 +37,8 @@ class Command(BaseCommand):
             if photos is None:
                 busy.append(lib.name)
                 continue
-            self.stdout.write(f"{lib.name} (id {lib.id}): {len(photos)} new")
+            self.stdout.write(f"{lib.name} (id {lib.id}): {len(photos)} new"
+                              + (f"; {len(lib.refused)} can't be opened (see above)" if lib.refused else ""))
             if lib.kind != SCREENSHOTS:  # screenshots get no indexing
                 new.extend(photos)
         refresh_photo_matviews()

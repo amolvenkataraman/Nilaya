@@ -1,4 +1,4 @@
-// The photo viewer's details panel ("i"): date, file, video, camera and exposure, place with a small map, hidden
+// The photo viewer's details panel ("i"): caption, date, file, video, camera and exposure, place with a small map, hidden
 // state, sharpness, detected objects and the people in it (your names only). It reads the same photoDetailsQuery
 // entry as the viewer's actions.
 import { useQuery } from '@tanstack/react-query'
@@ -6,8 +6,12 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { fmtAltitude, fmtBytes, fmtDate, fmtDuration, fmtTime, osmUrl, type Photo, placeText } from '@nilaya/sdk'
 import { Button, chipClass, Icon, type IconName } from '@nilaya/sdk/ui'
+import { useCanEdit } from './actions'
+import { Caption } from './Caption'
 import { FaceList } from './FaceList'
 import { type PhotoDetails, photoDetailsQuery } from './queries'
+import { takenDate } from './taken'
+import { keptWith } from './tileLabel'
 
 const num = (v: string | number | null | undefined) => (v === null || v === undefined || v === '' ? null : Number(v))
 function shutter(v: string | null): string | null {
@@ -82,10 +86,12 @@ export function DetailsAside({ onClose, children }: { onClose: () => void; child
   )
 }
 
-export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => void }) {
-  const q = useQuery(photoDetailsQuery(photo.id))
+/** `trashed`: the photo is in Trash, where its details can be read but not changed. */
+export function InfoPanel({ photo, onClose, trashed }: { photo: Photo; onClose: () => void; trashed?: true }) {
+  const q = useQuery(photoDetailsQuery(photo.id, trashed))
   const d: Partial<PhotoDetails> & Photo = { ...photo, ...(q.data ?? {}) }
-  const when = d.date_taken ? new Date(d.date_taken) : null
+  const canEdit = useCanEdit(photo) && !trashed
+  const when = d.date_taken ? takenDate(d.date_taken) : null
   // A coordinate of exactly 0 is broken GPS (e.g. a phone writing longitude 0.0): shown as no location.
   const ok =
     typeof d.lat === 'number' && typeof d.lon === 'number' && Number.isFinite(d.lat) && Number.isFinite(d.lon) && d.lat !== 0 && d.lon !== 0
@@ -102,6 +108,7 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
     d.flash !== undefined && d.flash !== null && d.flash !== '' ? (Number(d.flash) % 2 === 1 ? 'Flash fired' : 'No flash') : null
   return (
     <DetailsAside onClose={onClose}>
+      {(d.caption || canEdit) && row('comment', <Caption key={d.id} photo={d} canEdit={canEdit} />, 'caption')}
       {when &&
         row(
           'calendar',
@@ -126,11 +133,14 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
               .join(' · ')}
           </div>
           {d.size_total_kb && d.size_kb && d.size_total_kb > d.size_kb && (
-            <div className="text-xs text-muted">{fmtBytes(d.size_total_kb)} with originals</div>
+            <div className="text-xs text-muted">
+              {fmtBytes(d.size_total_kb)} with {keptWith(d)}
+            </div>
           )}
           <div className={badges}>
             {d.library && <span className={chipClass()}>{d.library}</span>}
-            {d.mimetype && <span className={chipClass()}>{d.mimetype.replace(/^\w+\//, '').toUpperCase()}</span>}
+            {d.mimetype && <span className={chipClass()}>{d.mimetype.replace(/^\w+\/(x-(\w+-)?)?/, '').toUpperCase()}</span>}
+            {d.live_url && <span className={chipClass({ tone: 'accent' })}>Live</span>}
             {d.has_raw && <span className={chipClass({ tone: 'accent' })}>RAW</span>}
             {d.has_orig && <span className={chipClass({ tone: 'accent' })}>Original</span>}
           </div>
@@ -185,6 +195,7 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
           'loc',
         )}
       {(lat === null || lon === null) &&
+        !trashed &&
         row(
           'pin',
           <Link className="inline-flex items-center gap-1" to={`/photos/locate?photo=${d.id}`}>
@@ -195,7 +206,7 @@ export function InfoPanel({ photo, onClose }: { photo: Photo; onClose: () => voi
         )}
       {d.hidden && row('ban', <span className={chipClass({ tone: 'warning' })}>Hidden: only you can see it</span>, 'hid')}
       {d.blur !== null && d.blur !== undefined && row('sparkle', <span className="text-muted">Sharpness score {d.blur}</span>, 'blur')}
-      {d.faces && d.faces.length > 0 && row('users', <FaceList photo={photo} faces={d.faces} onOpen={onClose} />, 'faces')}
+      {d.faces && d.faces.length > 0 && !trashed && row('users', <FaceList photo={photo} faces={d.faces} onOpen={onClose} />, 'faces')}
       {d.objects &&
         d.objects.length > 0 &&
         row(

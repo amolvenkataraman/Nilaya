@@ -2,7 +2,7 @@
 
 Commands assume the layout the scripts use: the checkout in `/opt/nilaya` with its venv in `.venv`, the
 configuration in `/opt/nilaya/nilaya.toml`, a Postgres database `nilaya`, nginx in front, and a tmux session
-`nilaya` started by `deploy/nilaya.sh` (window 0 Daphne, 2 Celery worker, 3 beat, 4 placewise, 5 the AI worker).
+`nilaya` started by `deploy/nilaya.sh` (window 0 Daphne, 2 the Celery worker with beat inside it, 4 placewise, 5 the AI worker when a model file is installed).
 Moving a v2 server to 3.0 is its own procedure: [v3/CUTOVER.md](v3/CUTOVER.md).
 
 ## Server files and settings
@@ -25,6 +25,10 @@ addresses, paths, the database, Redis, email, placewise, photos and which apps a
 - `[photos] keep_photos_days`, `keep_videos_days`, `keep_raw_days` (90, 30, 30): how long a file stays in a
   library's Ingest folder once the library holds the same bytes. Each library's owner can set its own
   (Photos › Libraries).
+- `[photos] keep_trash_days` (30): how long a deleted photo or screenshot stays in Photos › Trash. Then a daily job
+  (beat `photos-trash`, 04:15) deletes it for good, with its original and RAW. Its files take up disk space until then.
+- Phones signed in to the Photos app, now or before, can set hearts, write captions (in libraries their person owns or
+  edits), and put photos in Trash and restore them. Nothing else on their key changed: they can't delete for good.
 
 A new server: `manage.py init` copies the example to `nilaya.toml` (or `NILAYA_CONFIG`) when there's none, and makes
 the secrets folder with `secret.txt`, `salt.txt` and `totp_key.txt` (`--db-password`: `db_password.txt` too). It
@@ -51,7 +55,7 @@ own. Then edit the config, `manage.py migrate` and `manage.py createsuperuser`.
 
 ### placewise data packs
 
-Place names and place search come from placewise, which runs offline (`--offline`) and never downloads anything itself. As the user that runs `deploy/nilaya.sh`, install the packs once (data 2026.12.1: one `.pw` file per pack, about 260 MB on disk; the service uses about 600 MB of RAM with all of them, more as its answer cache fills). Nilaya asks placewise for English names only.
+Place names and place search come from placewise, which runs offline (`--offline`) and never downloads anything itself. As the user that runs `deploy/nilaya.sh`, install the packs once (data 2026.12.1: one `.pw` file per pack, about 260 MB on disk; the service uses about 600 MB of RAM with all of them, more as its answer cache fills; `deploy/placewise.sh` starts it afresh after 15 quiet minutes, back to about 85 MB). Nilaya asks placewise for English names only.
 
 ```bash
 placewise data install world usa can ind usa-parks can-parks world-notable world-parks world-postal world-towns world-water
@@ -179,3 +183,13 @@ Do the ones newer than the version you run, oldest first, as part of the routine
 
 Not an upgrade in place: 3.0 is a new checkout with a new database, and a copy script brings the data over. Follow
 [v3/CUTOVER.md](v3/CUTOVER.md). The one-time steps for v2 servers are in the `v2-final` tag's copy of this page.
+
+### After 3.0.0: Live Photos, Trash, hearts and captions
+
+- **End the old `nilaya` tmux session** before starting the new `deploy/nilaya.sh`: with both running there are two
+  beats, and every scheduled job runs twice.
+- Then once, from `server/`, after the migrations. None of them changes an original, and all can be run again:
+  - `manage.py screenshot_thumbnails`: finds the monitors in captures of several that were imported before Nilaya
+    looked for them, and makes whole again the small screenshots an earlier version split into "monitors".
+  - `manage.py join_live_photos`: joins the Live Photos already in a library with their clips.
+  - `manage.py fix_video_times --dry-run`, then without it: videos dated in UTC get the clock time of their place.

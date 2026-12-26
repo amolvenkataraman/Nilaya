@@ -62,3 +62,26 @@ function makeRow(aspects: number[], start: number, end: number, h: number, gap: 
   }
   return { height: Math.round(h), boxes }
 }
+
+/** Where a section goes on a shared shelf: its left edge and width in px, and whether it starts a new shelf. */
+export interface Slot {
+  left: number
+  width: number
+  first: boolean
+}
+
+/** Quiet sections side by side: consecutive sections whose photos leave part of their only row empty share one line,
+ *  `space` px apart, for as long as they fit in `width`. `rows[i]` is section i's justified rows; `minWidth` leaves a
+ *  narrow photo's header room. A section with more than one row, or one that fills the width, keeps its own line. */
+export function shelve(rows: readonly Row[][], width: number, gap: number, space: number, minWidth: number): Slot[] {
+  let x = 0 // the end of the current shelf; 0: none open
+  return rows.map((r) => {
+    const used = r.length === 1 ? r[0].boxes.reduce((s, b) => s + b.width, gap * (r[0].boxes.length - 1)) : width
+    const w = Math.min(width, Math.max(used, minWidth))
+    const joins = x > 0 && x + space + w <= width
+    const left = joins ? x + space : 0
+    // Nothing may follow a section of several rows: it would sit beside the first one only.
+    x = r.length === 1 && left + w < width ? left + w : 0
+    return { left, width: joins || x > 0 ? w : width, first: !joins }
+  })
+}

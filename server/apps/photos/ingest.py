@@ -6,9 +6,13 @@ uses it, so every way in has the same checks and the same dedupe:
 - uploads from the web app (photos/uploads.py), which land in the library's Ingest folder first.
 
 A file counts as imported only when the library holds the same bytes under its name (compared byte for byte, never by
-hash); another file with that name (a second camera's IMG_1234.JPG) is imported under a numbered one. Photos and
-videos go in the folder of their date; a RAW file goes next to the photo it belongs to, and stays where it was when it
-matches none. A library that sends its screenshots elsewhere routes them (photos/screenshots/ingest.py).
+hash); another file with that name (a second camera's IMG_1234.JPG) is imported under a numbered one. A photo in Trash
+still counts, so a copy of it left in Ingest doesn't bring it back; adding it again does (added_again). Photos and
+videos go in the folder of their date; a RAW file goes next to the photo it belongs to. One that matches none becomes a
+photo itself, shown by the preview inside it (photos/imaging.py), until its photo turns up and takes its place
+(`_lone_raw_of`); one with no preview stays where it was. A Live Photo's clip goes next to its photo (photos/live.py). A
+library that sends its screenshots elsewhere routes them (photos/screenshots/ingest.py). A file that can't be opened
+stays where it was (photos/broken.py).
 
 How the source is treated is the run's (`Run`, set for one run with `running()`):
 - `move`: each file imported leaves its source once the library file is proven to hold the same bytes (on one disk the
@@ -21,6 +25,7 @@ import contextlib
 import contextvars
 import dataclasses
 import datetime
+import functools
 import hashlib
 import itertools
 import logging
@@ -31,9 +36,11 @@ import stat
 import time
 
 from django.conf import settings
+from django.db.models import Q
 from django.utils import timezone
 
 from nilaya.utils import cache_lock
+from apps.photos import broken, captions, imaging
 from apps.photos.models import SCREENSHOTS, Library, Photo
 from apps.photos.photofile import (PHOTO_EXTENSIONS, RAW_EXTENSIONS, VIDEO_EXTENSIONS, _extension, _extract_date_taken,
                                    make_naive)
@@ -56,6 +63,8 @@ class Run:
     # During a move: the (source, library file) pairs place() made for the file being imported, let go of (let_go)
     # once that file's import went through.
     placed: list = dataclasses.field(default_factory=list)
+    # (path, why in plain words) of each file that can't be opened (photos/broken.py): left where it was.
+    refused: list = dataclasses.field(default_factory=list)
 
 
 _run = contextvars.ContextVar("photos_ingest_run", default=None)
@@ -261,41 +270,128 @@ def drop_if_old(path, st, why, days):
         print(f"  -> {why}. Skipping (retaining in Ingest).")
 
 
+def arrived_after(st, when):
+    """Whether a file (its os.stat_result) was put where it is after `when`: its change time, which a copy or a sync
+    app keeping the original's dates doesn't set back."""
+    return st.st_ctime > when.timestamp()
+
+
 # ---------------------------------------------------------------- importing one file
+
+def added_again(photo, st):
+    """A file whose photo the library holds: when that's in Trash and someone added the file again since (uploaded or
+    named it, or it arrived in Ingest after the photo was deleted), the photo is restored and returned, as if new.
+    None otherwise: a copy that was in Ingest all along doesn't undo a deletion."""
+    if photo is None or photo.trashed_at is None:
+        return None
+    if current().held == "keep" and not arrived_after(st, photo.trashed_at):
+        return None
+    from apps.photos import trash
+    trash.restore([photo])
+    print(f"  -> {photo.filepath} was in Trash, and was added again. Restored it.")
+    return photo
+
+
+def _holder(library, path):
+    """The photo whose file is the library's `path`, or the one in Trash that has it next to it (RAW, clip)."""
+    rel, photos = path.removeprefix(library.path), Photo.all_kinds.filter(library=library)
+    return (photos.filter(filepath=rel).first()
+            or photos.filter(Q(raw_filepath=rel) | Q(live_filepath=rel), trashed_at__isnull=False).first())
+
 
 def import_file(library, user, family, path, st, dt=None):
     """Put the file `path` in `library`, in the folder of its date (date_folder): `dt` (naive local wall time), else
     what the file says. A new Photo with its details and thumbnail, or None when the library holds it already (then
-    the source is treated as the run says: drop_if_old) or can't be compared."""
+    the source is treated as the run says: drop_if_old) or can't be compared. One restored from Trash is as good as
+    new (added_again). Raises broken.Broken for a file that can't be opened."""
     dt = dt or _extract_date_taken(path)
     name = os.path.basename(path)
     state, where = library_slot(path, library, family, date_folder(library, dt), name)
     if state == "in library":
+        restored = added_again(_holder(library, where), st)
         drop_if_old(path, st, f"File {name} is already ingested (as {where})", keep_days(library, kind_of(path)))
-        return None
+        return restored
     if state == "unknown":
         print(f"  -> File {name}: {where} has its name but can't be read to compare. Retaining it.")
         return None
+
+    from apps.photos import live
+    stills = live.stills_of(library, path)
+    if stills:
+        done, restored = import_clip(library, family, path, st, stills)
+        if done:
+            return restored
+    broken.refuse(path)
 
     dest = library.path + where
     print(f"  -> Ingesting new file: {name} -> {dest}")
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     place(path, dest)
     # EXIF/filename dates are local wall time: store them as such, explicitly.
-    p = Photo(owner=user, library=library, filepath=where, video=_extension(name) in VIDEO_EXTENSIONS,
-              date_taken=timezone.make_aware(dt))
+    video = _extension(name) in VIDEO_EXTENSIONS
+    p = None if video else _lone_raw_of(path, library, dt)
+    if p:  # its RAW came first: the same photo from now on, in its albums and with its place, shown by this file
+        p.raw_filepath, p.filepath, p.date_taken = p.filepath, where, timezone.make_aware(dt)
+    else:
+        p = Photo(owner=user, library=library, filepath=where, video=video, date_taken=timezone.make_aware(dt))
+    p.caption = p.caption or captions.read(path)  # from Ingest, where its sidecar is
     try:
         p.save()
     except Exception:
         os.remove(dest)  # a library file without its photo would pass for imported at the next ingest
         raise
     # Each step on its own: a photo whose details or thumbnail can't be read is still kept and shown.
-    for step in (p.update_all_metadata, p.gen_thumbnail, p.regen_hashes):
+    for step in (p.update_all_metadata, p.gen_thumbnail, p.regen_hashes, functools.partial(live.settle, p)):
         try:
             step()
         except Exception:
-            logger.exception("%s failed for %s; the photo is kept without it", step.__name__, dest)
+            logger.exception("%s failed for %s; the photo is kept without it",
+                             getattr(step, "__name__", "Pairing with its clip"), dest)
     return p
+
+
+def import_clip(library, family, path, st, stills):
+    """A Live Photo's clip whose photo is in the library (`stills`): put next to it. (True, None) when that's done, or
+    was before; (True, the photo) when it was in Trash with this clip and is restored (added_again); (False, None) when
+    every one of them has another clip already or is in Trash without one, and this is a video like any other."""
+    from apps.photos.AI.duplicates import md5_hash
+    name, free = os.path.basename(path), None
+    for still in stills:
+        if still.live_filepath:
+            where = library.path + still.live_filepath
+            try:
+                state = "in library" if same_content(path, where) else "another"
+            except OSError:
+                state = "unknown"
+        elif still.trashed_at:  # the clip would be deleted with it
+            continue
+        else:
+            folder = os.path.dirname(still.filepath)
+            state, where = library_slot(path, library, family, f"{folder}/" if folder else "", name)
+        if state == "in library":
+            restored = added_again(still, st)
+            drop_if_old(path, st, f"Clip {name} is already in the library (as {where})", keep_days(library, "video"))
+            return True, restored
+        if state == "unknown":
+            print(f"  -> Clip {name}: {where} has its name but can't be read to compare. Retaining it.")
+            return True, None
+        if state == "new" and free is None:
+            free = still, where
+    if free is None:
+        return False, None
+
+    still, where = free
+    print(f"  -> Clip {name} goes with Photo ID {still.id} ({still.filepath})")
+    dest = library.path + where
+    place(path, dest)
+    try:
+        still.live_filepath, still.live_md5 = where, md5_hash(dest)
+        still.update_file_sizes()
+        still.save_fields(["live_filepath", "live_md5", "size_kb", "size_total_kb"])
+    except Exception:
+        os.remove(dest)  # as for a photo that can't be saved
+        raise
+    return True, None
 
 
 def _base_name(path):
@@ -304,9 +400,23 @@ def _base_name(path):
     return re.sub(r'[\s\-\_]+[1-9]$', '', base)
 
 
+def _lone_raw_of(path, library, dt):
+    """The RAW imported as a photo of its own that the photo `path` (taken at `dt`) belongs to, or None: the same name
+    but for the extension, and taken within a couple of seconds, as cameras reuse names. Not one in Trash: the photo
+    that arrived would be deleted with it."""
+    stem = _base_name(path)
+    for p in Photo.objects.filter(library=library, raw_filepath=None, filepath__icontains=stem,
+                                  date_taken__range=[timezone.make_aware(dt + datetime.timedelta(seconds=s)) for s in (-2, 2)]) \
+            .select_related("library"):
+        if _extension(p.filepath) in RAW_EXTENSIONS and _base_name(p.filepath).lower() == stem.lower():
+            return p
+    return None
+
+
 def import_raw(library, user, family, raw_filepath, st):
     """A RAW file: put next to the photo it goes with (same name, or same YYYYMMDD_HHMMSS, nearest in time). One
-    that matches no photo stays where it is: it may be the only copy of that picture."""
+    that matches no photo becomes a photo itself, by the preview inside it. With no preview to show it stays where it
+    is: it may be the only copy of that picture."""
     raw_dt = _extract_date_taken(raw_filepath)
     raw_base_name = _base_name(raw_filepath)
     raw_match = re.search(r'\d{8}_\d{6,}', raw_base_name)
@@ -315,14 +425,19 @@ def import_raw(library, user, family, raw_filepath, st):
 
     matched_photos = []
     for p in potential:
+        if _extension(p.filepath) in RAW_EXTENSIONS:
+            continue  # a RAW that is a photo itself: this one isn't its RAW, but the same file again or another picture
         p_base_name = _base_name(p.filepath)
         p_match = re.search(r'\d{8}_\d{6,}', p_base_name)
         if p_base_name.lower() == raw_base_name.lower() or (raw_match and p_match and raw_match.group() == p_match.group()):
             matched_photos.append(p)
 
     if not matched_photos:
-        print(f"  -> RAW file {raw_base_name} matched no photos. Skipping (retaining it).")
-        return None
+        state, _ = library_slot(raw_filepath, library, family, date_folder(library, raw_dt), os.path.basename(raw_filepath))
+        if state == "new" and imaging.raw_preview(raw_filepath) is None:
+            print(f"  -> RAW file {raw_base_name} matched no photos and has no preview. Skipping (retaining it).")
+            return None
+        return import_file(library, user, family, raw_filepath, st, raw_dt)
 
     naive_raw_date = make_naive(raw_dt)
     chosen_photo = min(matched_photos, key=lambda p: abs(make_naive(p.date_taken) - naive_raw_date) if make_naive(p.date_taken) and naive_raw_date else datetime.timedelta.max)
@@ -331,15 +446,20 @@ def import_raw(library, user, family, raw_filepath, st):
     state, where = library_slot(raw_filepath, chosen_photo.library, family, f"{folder}/" if folder else "",
                                 os.path.basename(raw_filepath))
     if state == "in library":
+        restored = added_again(_holder(chosen_photo.library, where), st)
         drop_if_old(raw_filepath, st, f"RAW file {raw_base_name} is already associated (as {where})",
                     keep_days(library, "raw"))
-        return None
+        return restored
     if state == "unknown":
         print(f"  -> RAW file {raw_base_name}: {where} has its name but can't be read to compare. Retaining it.")
+        return None
+    if chosen_photo.trashed_at:  # it would be deleted with that photo
+        print(f"  -> RAW file {raw_base_name} goes with a photo in Trash. Retaining it.")
         return None
 
     print(f"  -> Associating RAW file {raw_base_name} with Photo ID {chosen_photo.id}")
     dest = chosen_photo.library.path + where
+    broken.refuse(raw_filepath)
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     place(raw_filepath, dest)
 
@@ -391,6 +511,10 @@ def ingest_batch(library, user, files, lock):
             run.placed.clear()
             try:
                 photo = step(library, user, family, path, st)
+            except broken.Broken as why:
+                print(f"  -> {os.path.basename(path)} can't come in, and stays where it is. {why}.")
+                run.refused.append((path, str(why)))
+                continue
             except Exception:  # one bad file mustn't stop the others
                 logger.exception("Couldn't ingest %s; carrying on", path)
                 continue  # a move keeps the source

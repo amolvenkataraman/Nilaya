@@ -3,7 +3,9 @@
 The Photos app (`apps.photos`, label `photos`): libraries of photos and videos on disk, the photos themselves,
 shared albums, faces and people, screenshots, and two materialized views. Models are in
 `server/apps/photos/models.py` and `screenshots/models.py`; the migrations are `0001_initial` (written from the
-models) and `0002_views` (the views, from `sql/`). How files become photos: [ETL_PIPELINES.md](ETL_PIPELINES.md).
+models), `0002_views` (the views, from `sql/`), `0003_library_keep_days` and
+`0004_live_favourites_trash`.
+How files become photos: [ETL_PIPELINES.md](ETL_PIPELINES.md).
 Coming from v2: [../v3/DATA_MODEL.md](../v3/DATA_MODEL.md) has the renames, table by table.
 
 ```mermaid
@@ -31,11 +33,13 @@ both are `owner`, `editor` (changes what's in it) and `viewer` (`ROLES`, `EDITOR
 Screenshots live in libraries of their own (`Library.kind = "screenshots"`) and never show next to photos. Each
 item's `Photo.kind` is copied from its library, and the default managers hide screenshots:
 
-- `Photo.objects` returns photos only; `Photo.all_kinds` returns both (ingest's name checks, deletes).
+- `Photo.objects` returns photos only; `Photo.all_kinds` returns both (ingest's name checks, Trash, deletes).
 - `LibraryMember.objects` returns memberships of photo libraries only; `LibraryMember.all_kinds` both.
 - `Screenshot` is a proxy of `Photo` (same table, files and thumbnails) whose manager returns screenshots only.
 
-So every photo page, count, map and album leaves screenshots out without having to remember to.
+So every photo page, count, map and album leaves screenshots out without having to remember to. Both managers leave
+out what's in Trash (`trashed_at`) the same way. A query that reaches photos through another table (album entries,
+faces) doesn't go through them, and says `photo__trashed_at=None` itself.
 
 ## `Library`
 
@@ -49,6 +53,7 @@ So every photo page, count, map and album leaves screenshots out without having 
 | `kind` | text choice | `photos` or `screenshots` |
 | `screenshots_to` | FK → Library, null | SET_NULL; a photo library's screenshot library: screenshots arriving in its Ingest go there, and photos that may be screenshots are listed for review |
 | `faces` | bool | default true: faces are looked for in it; switching it off deletes its faces |
+| `refused` | JSON | `[{name, why}]`: files in its Ingest that can't be opened, as the last ingest found them (`broken.py`) |
 
 ## `LibraryMember`
 
@@ -69,11 +74,16 @@ A photo or video file in a library. Its methods for reading the file and making 
 | `library` | FK → Library | PROTECT: a library can't be deleted while it holds photos |
 | `filepath` | char(512) | relative to the library's `path` |
 | `orig_filepath`, `raw_filepath` | char(512), null | an original and a RAW kept next to it |
+| `live_filepath`, `live_md5` | char(512), char(32), null | a Live Photo's clip kept next to it, and that file's MD5 |
+| `motion_start`, `motion_size` | int, null | a motion photo's clip inside its own file: where its bytes start and how many |
+| `content_id` | char(64), null | what iPhones write in both files of a Live Photo, so they find each other (`live.py`) |
 | `photo_hash`, `thumbnail_hash` | char(32), null | the file's and the thumbnail's URL signatures as written (`signed.stored_signature`), for clients that build URLs from them; the API signs URLs itself |
 | `md5_hash` | char(32), null | MD5 of the file's bytes: exact duplicates |
 | `file_not_available` | bool | a stale flag kept from v2; the views count these photos |
 | `hidden` | bool, indexed | hidden from everyone; the owner sees it only in show-hidden mode |
+| `trashed_at` | datetime, null | when it was put in Trash; null: it isn't there. Its files and every row that points at it stay, so restoring sets it back to null and nothing else |
 | `kind` | text choice | `photo` or `screenshot`: always its library's |
+| `caption` | text, null | what owners and editors wrote, or found in the file (`captions.py`); shown to everyone who sees the photo. `''`: none; null: the file wasn't read for one yet. Never written to the file |
 
 **Picture and thumbnail**
 
@@ -102,7 +112,7 @@ A photo or video file in a library. Its methods for reading the file and making 
 | `duration_s`, `framerate`, `bitrate` | int, null | a video's |
 | `mimetype` | char(32) | |
 | `size_kb` | int | the file the app shows |
-| `size_total_kb` | int | with its original and RAW |
+| `size_total_kb` | int | with its original, RAW and Live Photo clip |
 | `camera_make`, `camera_model` | char(32) | |
 | `exif` | JSON | every plain EXIF tag by name, as text; the camera details the API shows (exposure, f-number, ISO, shutter speed, aperture, flash, focal length) are read from it (`EXIF_FIELDS`) |
 | `ai_index_info` | JSON | `objects` (stored object ids), `objects_model`, `blur_score`, `faces` (the face model id: looked at) |
@@ -122,11 +132,21 @@ A photo or video file in a library. Its methods for reading the file and making 
 | `photo_date_taken_idx` (`date_taken`, `id`) | the timeline, newest first, keyset paging; date-range counts |
 | `photo_kind_date_idx` (`kind`, `date_taken`, `id`) | the screenshot pages |
 | `photo_lat_lng_idx` (`latitude`, `longitude`) | photos near a place (a bounding box) |
+| `photo_orig_idx` (`library`, `orig_filepath`), `photo_raw_idx` (`library`, `raw_filepath`), only where set | whose original or RAW a file is (Superlatives and stats) |
+| `photo_captioned_idx` (`library`, only rows with a caption) | search in captions |
+| `photo_content_id_idx` (content_id, where not null) | the other file of a Live Photo |
+| `photo_trashed_idx` (`trashed_at`), only where it's set | Trash and its daily clean-up |
 | `idx_objects_gin` GIN on `ai_index_info` | object search (`ai_index_info @> '{"objects": [92]}'`); Postgres only, SQLite searches with `json_each` |
 
 `Photo.save` copies the library's kind into a new row and cuts text read from files to fit its column. Background
 jobs save only the fields they change (`save_fields`, `merge_ai_index_info`), so an edit made meanwhile (a
 location, hiding) isn't undone.
+
+## `Favourite`
+
+A photo a person gave a heart: `user` and `photo` (both CASCADE), unique together (`photos_favourite_uniq`). Each
+person has their own; shared albums and public links never show them. Lists get the flag in their own query
+(`with_favourite` in `api_common.py`).
 
 ## `Album`, `AlbumPhoto`, `AlbumMember`
 
@@ -174,9 +194,9 @@ decide. `photo` (one-to-one, the primary key, CASCADE), `reason`, `verdict` (nul
 
 ## Materialized views
 
-Both are made by `0002_views` from `apps/photos/sql/`: materialized views on PostgreSQL, plain views on SQLite (the
-local test instance). Django doesn't manage them (`managed = False`). Screenshots and hidden photos are left out of
-both; photos flagged `file_not_available` are counted.
+Both are made by `0002_views` (and again by `0004_live_favourites_trash`) from `apps/photos/sql/`: materialized views on PostgreSQL,
+plain views on SQLite (the local test instance). Django doesn't manage them (`managed = False`).
+Screenshots, hidden photos and Trash are left out of both; photos flagged `file_not_available` are counted.
 
 **`PhotoLocationCache`** (`photos_photo_location_cache`): the photo heat map and place lists. One row per library,
 rounded spot (5 decimals), year and "on a plane": `library_id`, `lat`, `lng`, `on_plane` (altitude at or above
@@ -199,6 +219,7 @@ changes. Settings › Maintenance › Refresh photo caches does it by hand.
 | What | Where | URL |
 |---|---|---|
 | Library files | `<library path><filepath>`, under `[paths] photos` | `/photo_cdn/<signature>/<path>` (`url`) |
+| a motion photo's clip | in the photo's file, never cut out to disk | `/photo_clip/<signature>/<path>?start=&size=` (`live_url`) |
 | HEIF shown in a browser | made when asked for, never stored | `/photo_view/<signature>/<path>` (`view_url`) |
 | Thumbnails | `<[paths] private>/photo_cache/thumbnail/<id>.webp`: at most 500 × 200 (screenshots larger), a video's from its first frame | `/private/<signature>/photo_cache/thumbnail/<id>.webp`, plus `?v=<thumb_version>` once remade (`thumb_url`) |
 

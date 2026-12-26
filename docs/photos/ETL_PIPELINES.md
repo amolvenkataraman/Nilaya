@@ -34,7 +34,7 @@ There's no schedule: files arrive whenever, and an ingest runs when someone asks
   `manage.py ingest --library ID --move`. Each file imported then leaves Ingest instead of staying as a second copy
   (on the same disk the library file is a hard link to it, so no extra space and nothing rewritten; across disks a
   copy, compared byte for byte before the Ingest file goes). Only a file whose library copy is proven identical
-  leaves; one already in the library, unreadable, a RAW with no photo, or one whose import failed stays.
+  leaves; one already in the library, unreadable, a RAW with no photo and no preview inside, or one whose import failed stays.
 - **`manage.py ingest_file --library ID <files>`**: particular files anywhere on the server, without an Ingest
   folder. They're only read (copied in, never moved or deleted, even one the library holds already) unless `--move`
   is given; then each leaves once the library holds the same bytes. The files become the library's owner's
@@ -64,7 +64,7 @@ Everything in `<library path>Ingest/`, at any depth (`ingest_files`), except:
 
 | Kind | Extensions (`photofile.py`) |
 |---|---|
-| Photos | `jpg`, `jpeg`, `png`, `gif`, `heic`, `heif`, `hif` |
+| Photos | `jpg`, `jpeg`, `png`, `gif`, `heic`, `heif`, `hif`, `webp`, `avif`, `tif`, `tiff` |
 | Videos | `mp4`, `mpg`, `m4v`, `mov`, `mod`, `avi`, `3gp`, `mkv` |
 | RAW | `dng`, `cr2`, `cr3`, `nef`, `arw`, `srw`, `orf`, `rw2`, `raf`, `pef`, `3fr`, `erf`, `mef`, `mos`, `crw`, `kdc`, `sr2`, `x3f`, `mrw` |
 
@@ -74,9 +74,12 @@ Photos and videos go first, then RAW files, so a RAW finds the photo it belongs 
 
 1. **When it was taken** (`_extract_date_taken`), as the camera's wall clock: Pillow's EXIF for photos (tags 36867
    DateTimeOriginal, 306, 36868; HEIF too); then exiftool (`EXIFTOOL_DATES`: QuickTime and Sony XML dates for
-   videos, EXIF and XMP dates for RAWs and photos without); then a `YYYYMMDD_HHMMSS` in the file name; then the
-   file's modification time. A date with an offset keeps its wall time; a UTC one (QuickTime's own) is turned into
-   the server's local time.
+   videos, EXIF and XMP dates for RAWs and photos without); then its name (`_name_date`): a
+   `YYYYMMDD_HHMMSS`, WhatsApp's `IMG-20240622-WA0012` (a day only: from noon, in their order), or a date as
+   screenshots, Signal and Telegram write it; then the file's modification time. A date with an offset keeps its
+   wall time; a UTC one (QuickTime's own, a Pixel's `PXL_` name) is turned into the clock time of the place the
+   file names (`zone_near`), or the server's when it names none. Videos imported before that:
+   `manage.py fix_video_times`.
 2. **Folder:** `<year>/<month>/` when the library is `split`, else the top.
 3. **Name** (`library_slot`): the first free name in that folder: `IMG_1234.JPG`, then `IMG_1234_2.JPG` and so on.
    When a file of that name holds the same bytes (compared byte for byte, never by hash), the file is already in the
@@ -84,11 +87,15 @@ Photos and videos go first, then RAW files, so a RAW finds the photo it belongs 
    for its kind (`keep_days`): the library's own (Photos › Libraries, the clock button; owners), else the server's,
    `[photos] keep_photos_days` (90), `keep_videos_days` (30) and `keep_raw_days` (30). Counted from when the file
    arrived, not when it was taken. When the file of that name can't be read (disk offline), the Ingest file is left
-   alone.
+   alone. A photo in Trash still holds its name: a copy that was in Ingest all along leaves it there, and one added
+   since (uploaded, named by hand, or arrived in Ingest after the photo was deleted) restores it (`added_again`).
 4. **Copy** (`place`): from a descriptor opened without following links, keeping the file's times and mode. The
    local test instance hardlinks instead (`[photos] ingest_hardlink`).
-5. **Row:** a `Photo` with its owner (who ran the ingest), library, `filepath`, `video` and `date_taken`. If the row
-   can't be saved, the copied file is removed again, so it can't pass for imported next time.
+5. **Row:** a `Photo` with its owner (who ran the ingest), library, `filepath`, `video`, `date_taken` and `caption`.
+   If the row can't be saved, the copied file is removed again, so it can't pass for imported next time. The caption
+   (`captions.py`) comes from an `.xmp` sidecar beside the file in Ingest (`IMG.JPG.xmp` or `IMG.xmp`; it stays
+   there), else for photos from the file: XMP dc:description, IPTC Caption-Abstract, EXIF ImageDescription. What
+   cameras write there by themselves ("OLYMPUS DIGITAL CAMERA") is skipped. Star ratings aren't read.
 6. **Details**, each step on its own (one that fails is logged, and the photo is kept without it):
    - `update_all_metadata`: sizes (`size_kb`, `size_total_kb`); for a photo, through Pillow: width and height (as
      displayed), orientation, camera make and model, every plain EXIF tag (`exif`), and GPS (Pillow,
@@ -109,8 +116,39 @@ downloads stay the original.
 
 A RAW file goes next to the photo it belongs to: same base name (ignoring `(1)` and `_2` style suffixes) or the same
 `YYYYMMDD_HHMMSS`, the nearest in time if several match. It's placed in that photo's folder and recorded as its
-`raw_filepath`, and the photo's `size_total_kb` grows. A RAW that matches no photo stays in Ingest: it may be the
-only copy of that picture.
+`raw_filepath`, and the photo's `size_total_kb` grows. One whose photo is in Trash stays in Ingest. A RAW that matches
+no photo becomes a photo itself, shown by the JPEG its camera put inside it (`imaging.raw_preview`, exiftool). When its
+photo turns up later (same name, taken within two seconds), the same row takes that file as its picture and keeps the
+RAW next to it, so albums, place and everything else stay (unless the RAW is in Trash: then that file is a photo of its
+own). A RAW with no preview of at least 600 px stays in Ingest: it may be the only copy of that picture.
+
+### Files that can't be opened (`broken.py`)
+
+Each new file is looked at before it is placed. One that is empty, isn't a photo or video whatever its name says, or is
+cut off with less than a quarter of the picture there stays in Ingest, and is never deleted. Its reason, in plain
+words, goes in `Library.refused`, which every ingest of the folder writes anew (so a file whose copy finishes comes in
+next time): Photos › Libraries lists them for the library's owners and editors, the ingest notification counts the new
+ones, and an upload answers with it at once. A cut-off photo that shows more than that comes in, with a thumbnail of
+what is there. An error of the disk isn't the file's fault and isn't listed.
+
+### Live Photos and motion photos (`live.py`)
+
+An iPhone's Live Photo is a still and a clip of about three seconds, with the same identifier in both (Apple's
+MakerNotes in the still, the QuickTime key `com.apple.quicktime.content.identifier` in the `.MOV`). They are one
+photo: the clip is its `live_filepath`, counted in `size_total_kb`, and never an item of its own.
+
+- **The photo first**: the clip goes next to it when it arrives, however much later. **The clip first**: it comes in as
+  a video, and becomes the photo's clip when the photo arrives (its file stays where it is; its places in albums,
+  hearts and caption go to the photo, which is hidden if the clip was).
+- An edited photo and its clip (`IMG_E7001`) can carry the original's identifier, so edited files only pair with edited
+  ones. A clip whose photo has another clip already is an ordinary video.
+- A **motion photo** (Google, Samsung) is one file with an MP4 at its end. Its place comes from the XMP
+  (`MotionPhoto`'s directory, or the older `MicroVideoOffset`), Samsung's trailer, or HEIF's `mpvd` box, and counts
+  only if an MP4 really starts there. Nothing is cut out to disk: `/photo_clip/` sends those bytes of the photo.
+- Deleting, hiding and moving a photo between libraries take its clip along. Albums shared by a link show the photo
+  without its clip.
+
+`manage.py join_live_photos` (Settings › Maintenance) joins the pairs of libraries from before this.
 
 ### Screenshots (`screenshots/`)
 
@@ -129,9 +167,16 @@ second ingest of a busy library skips it, leaving its new files to the one runni
 
 ### Deleting photos
 
-`delete_photos` (`indeximg.py`) removes the thumbnail, the library file, its original and RAW (and their rows, if
-they have their own), and copies with the same bytes still in the library's Ingest folder, or the next ingest would
-bring them back; then the row.
+Deleting a photo or screenshot puts it in Trash (`trash.py`): `Photo.trashed_at` is set, and it's gone from every
+page. The library's owners and editors can restore it from Photos › Trash, or delete it for good, for `[photos]
+keep_trash_days` (30). Then the daily `empty_old_trash` (beat `photos-trash`, 04:15) deletes it for good. One whose
+library folder is missing or empty (a disk that isn't mounted) waits in Trash. A signed file link copied earlier
+works while the photo is in Trash, as it does for a hidden one.
+
+Deleting for good is `delete_photos` (`indeximg.py`): it removes the library file, the thumbnail, the original, RAW and
+Live Photo clip (and their rows, if they have their own), and copies with the same bytes still in the library's Ingest
+folder, or the next ingest would bring them back (but not one that arrived after the photo went to Trash: it was added
+again); then the row.
 
 ## 2. AI indexing
 
@@ -255,22 +300,25 @@ duplicates, blur scores and everything else work.
 
 ## 3. Workers
 
-`deploy/nilaya.sh` starts the main Celery worker (window 2, queue `nilaya`) with `--concurrency` = the CPU cores
-less one (left for Daphne and Postgres), at least 1 and at most 4: 2 cores → 1, a 4-core Pi → 3, 8 or more → 4.
+`deploy/nilaya.sh` starts the main Celery worker (window 2, queue `nilaya`) with one process at rest and, while tasks are
+waiting (`nilaya/autoscale.py`), at most the CPU cores less one (left for Daphne and Postgres), at least 1 and at most 4: 2 cores → 1, a 4-core Pi → 3, 8 or more → 4.
 Set `CELERY_CONCURRENCY` in its environment to choose. AI indexing (`ai_index_photos`, `find_faces`, `group_faces`)
-is routed to the `ai` queue (`CELERY_TASK_ROUTES`), served by its own worker with concurrency 1 (window 5): the
-models take ~200 MB for objects and ~1 GB for faces.
+is routed to the `ai` queue (`CELERY_TASK_ROUTES`), served by its own worker (window 5) with one process while there's
+work and none at rest: the models take ~200 MB for objects and ~1 GB for faces. Without a model file the main worker
+takes that queue and window 5 isn't started, so run `deploy/nilaya.sh` again after installing models.
 
 ## 4. Maintenance
 
-Settings › Maintenance runs Photos' jobs (`maintenance.py`): name photo places, refresh photo caches, ingest new
-files, fix photo orientation, find duplicate files (MD5 for photos without one), find screenshots in photo
+Settings › Maintenance runs Photos' jobs (`maintenance.py`): name photo places, read captions from files (each photo
+once, so it can be stopped and run again), refresh photo caches, ingest new files, join Live Photos with their clips,
+fix photo orientation, find duplicate files (MD5 for photos without one), find screenshots in photo
 libraries, score blur. The management commands, from `server/`:
 
 | Command | What |
 |---|---|
 | `index_photos` | the AI steps over the whole library |
 | `fetch_object_model [--faces] [--check]` | the model files |
+| `join_live_photos [--dry-run]` | iPhones' photos and clips listed apart become one photo, and motion photos are marked; files never change |
 | `fix_orientation [--dry-run]` | the stored size of rotated photos, and video thumbnails made again; files never change |
 | `screenshot_thumbnails` | every screenshot's thumbnail made again (monitors, device, size) |
 
@@ -279,6 +327,7 @@ libraries, score blur. The management commands, from `server/`:
 | Where | What happens |
 |---|---|
 | A file that can't be ingested | Logged with its traceback; the next file is ingested |
+| A file that can't be opened, or shows less than a quarter of its picture | Stays in Ingest, listed with the reason (below) |
 | Date | Falls back: EXIF → exiftool → file name → modification time |
 | Details, thumbnail or hashes | Each step on its own: a failure is logged and the photo kept without it |
 | exiftool missing, or a file it can't read | Logged; the video keeps what Pillow and OpenCV found |
@@ -304,8 +353,9 @@ where to choose it: the library is never guessed.
   reads hidden files), on the library's own disk, and keep at least 1 GB of the disk free. Renamed (numbered if the
   name is waiting there already), the file is ingested as a move, waiting up to 20 seconds for a running ingest of
   the library: imported, the library file is the same file (a hard link) and the Ingest copy goes; one the library
-  holds already goes at once. One that can't be imported yet (a RAW whose photo hasn't arrived, a library still being
+  holds already goes at once. One that can't be imported yet (a RAW with no photo and no preview inside, a library still being
   ingested) stays in `Ingest/Uploads/`, and the next ingest picks it up.
-- The answer is `new` (with the photo's id), `in` (held already, or routed to the screenshot library) or `waiting`
-  (202). New photos get `index_files` (and AI indexing when it's on) and a view refresh, as after any ingest.
+- The answer is `new` (with the photo's id), `in` (held already, a Live Photo's clip gone with its photo, or routed to the screenshot library), `waiting`
+  (202), or `broken` (202: it can't be opened and stays in Ingest, with the reason). New photos get `index_files` (and
+  AI indexing when it's on) and a view refresh, as after any ingest.
 

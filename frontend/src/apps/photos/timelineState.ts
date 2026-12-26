@@ -6,6 +6,7 @@ import { addDays, type DayRule, parseDayKey, placeText, userDayStart } from '@ni
 /** Params the filters drawer owns (it rewrites all of them on Apply). */
 export const FILTER_KEYS = [
   'kind',
+  'favourites',
   'from',
   'date',
   'camera',
@@ -31,7 +32,21 @@ export const filterCount = (params: URLSearchParams) =>
   (BOUNDS.every((k) => params.get(k)) ? 1 : 0)
 
 /** The sidebar's Timeline row is active unless something narrows the view (a date jump or "from" still counts as the timeline). */
-const NARROWING = ['kind', 'city', 'country', 'q', 'camera', 'objects', 'after', 'camera_make', 'north', 'min_blur', 'max_blur', 'order']
+const NARROWING = [
+  'kind',
+  'favourites',
+  'city',
+  'country',
+  'q',
+  'camera',
+  'objects',
+  'after',
+  'camera_make',
+  'north',
+  'min_blur',
+  'max_blur',
+  'order',
+]
 export const isPlainTimeline = (params: URLSearchParams) => !NARROWING.some((k) => params.get(k))
 
 const validIso = (v: string | null) => (v && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? new Date(v) : null)
@@ -41,6 +56,8 @@ export type ApiFilter = Record<string, string | number | boolean | undefined>
 
 export interface TimelineState {
   videos: boolean
+  /** Your favourites only. */
+  favourites: boolean
   /** "San Francisco · Camera: Pixel 7 · In this map area" (empty when no such filter is on). */
   place: string
   oldest: boolean
@@ -66,6 +83,7 @@ export function parseTimelineState(params: URLSearchParams, rule: DayRule): Time
     return v && Number.isFinite(Number(v)) ? Number(v) : undefined
   }
   const videos = params.get('kind') === 'videos'
+  const favourites = !!params.get('favourites')
   const city = str('city', 128)
   const country = str('country', 64)
   const camera = str('camera', 128)
@@ -84,6 +102,7 @@ export function parseTimelineState(params: URLSearchParams, rule: DayRule): Time
 
   const filter: ApiFilter = {}
   if (videos) filter.video = true
+  if (favourites) filter.favourites = true
   if (city) filter.city = city
   if (country) filter.country = country
   if (camera) filter.camera = camera
@@ -115,6 +134,7 @@ export function parseTimelineState(params: URLSearchParams, rule: DayRule): Time
   const startBefore = oldest ? undefined : (before ?? dayEnd)?.toISOString()
   return {
     videos,
+    favourites,
     place,
     oldest,
     after,

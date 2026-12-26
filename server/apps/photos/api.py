@@ -14,11 +14,13 @@ from ninja import Field, Query, Router, Schema
 from ninja.errors import HttpError
 
 from nilaya.apikeys.models import ApiKey
+from nilaya.sdk.text import plain
 from nilaya.users import preferences as prefs
 
-from . import api_albums, api_insights, api_libraries, api_people, browse
+from . import api_albums, api_insights, api_libraries, api_people, api_trash, browse, captions, favourites
 from . import cache as photo_cache
 from . import hidden as hidden_mode
+from . import trash as trash_bin
 from .api_albums import albums
 from .api_libraries import libraries
 from .api_common import (
@@ -34,9 +36,11 @@ from .api_common import (
     _random_pick,
     daily,
     library,
+    seen,
+    with_favourite,
 )
 from .days import day_range, photo_day
-from .models import BROKEN_GPS, Album, LibraryMember, Photo
+from .models import BROKEN_GPS, Favourite, LibraryMember, Photo
 
 router = Router(tags=["photos"])
 
@@ -63,8 +67,12 @@ def timeline(request, before: Optional[datetime.datetime] = None, limit: int = 1
              camera: str = "", objects: str = "", after: Optional[datetime.datetime] = None,
              q: str = "", camera_make: str = "", north: Optional[float] = None, south: Optional[float] = None,
              east: Optional[float] = None, west: Optional[float] = None, min_blur: Optional[float] = None,
-             max_blur: Optional[float] = None, order: Literal["newest", "oldest"] = "newest"):
-    qs = library(request.user, request, listing=True)
+             max_blur: Optional[float] = None, order: Literal["newest", "oldest"] = "newest", favourites: bool = False):
+    if favourites:  # also the ones in shared albums, which aren't in your libraries
+        mine = Favourite.objects.filter(user=request.user).values("photo_id")
+        qs = seen(request, listing=True).filter(id__in=mine)
+    else:
+        qs = library(request.user, request, listing=True)
     if after:
         qs = qs.filter(date_taken__gte=after)  # with before: a time range (e.g. an event's photos)
     if q.strip():  # free text: a place, a camera or a detected object
@@ -94,8 +102,8 @@ def timeline(request, before: Optional[datetime.datetime] = None, limit: int = 1
     if city:
         qs = qs.filter(location_city=city)
     if order == "oldest":  # `before` is then the cursor of the previous page (it pages forward in time)
-        return _page(qs, before, limit, before_id, oldest=True)
-    return _page(qs, before, limit, before_id)
+        return _page(qs, before, limit, before_id, oldest=True, user=request.user)
+    return _page(qs, before, limit, before_id, user=request.user)
 
 
 @router.get("/on-this-day", response=list[YearGroup], summary="Photos from today's date in earlier years")
@@ -103,7 +111,7 @@ def on_this_day(request, per_year: int = 12):
     tz = prefs.zone(request.user)
     today = prefs.today(request.user, tz)  # the user's day (their time zone and day start), not the server's
     per_year = max(1, min(per_year, 50))
-    lib = library(request.user, request, listing=True).select_related("library")
+    lib = with_favourite(library(request.user, request, listing=True), request.user).select_related("library")
     rollup = daily(request)
     if rollup is not None:
         # Month/day filters can't use an index (every call scanned the library): find the matching
@@ -147,9 +155,9 @@ def _summary(request):
             "cities": top("location_city"), "per_year": per_year}
 
 
-def _check_range(start, end):
-    if end < start or (end - start).days > 400:
-        raise HttpError(400, "Pick a range of up to 400 days")
+def _check_range(start, end, longest=400):
+    if end < start or (end - start).days > longest:
+        raise HttpError(400, f"Pick a range of up to {longest} days")
 
 
 def _day_rows(request, start, end):
@@ -209,7 +217,7 @@ def points(request, south: float, west: float, north: float, east: float, year: 
 
 @router.get("/days", summary="Per day in [start, end] (the user's days): photos, videos, size_kb (day headers)")
 def days(request, start: datetime.date, end: datetime.date):
-    _check_range(start, end)
+    _check_range(start, end, longest=40_000)  # a page of the timeline can span decades where photos are few
     rollup = daily(request)
     if rollup is None:
         rows = _day_rows(request, start, end).annotate(
@@ -237,7 +245,9 @@ def have(request, payload: Md5In):
     mine = LibraryMember.objects.filter(user=request.user)
     if payload.owned:
         mine = mine.filter(library__owner=request.user)
-    return dict(Photo.objects.filter(library_id__in=mine.values("library_id"), md5_hash__in=wanted).values_list("md5_hash", "id"))
+    held = Photo.objects.filter(Q(md5_hash__in=wanted) | Q(live_md5__in=wanted), library_id__in=mine.values("library_id"))
+    # A Live Photo's clip is held as its photo.
+    return {md5: pk for pk, *both in held.values_list("id", "md5_hash", "live_md5") for md5 in both if md5 in wanted}
 
 
 class SidebarOut(Schema):
@@ -245,12 +255,14 @@ class SidebarOut(Schema):
     albums: list[AlbumOut]
     libraries: list[LibraryOut]
     hidden_mode: dict
+    trash: api_trash.TrashSummaryOut
 
 
-@router.get("/sidebar", response=SidebarOut, summary="Summary, shared albums, libraries and show-hidden mode in one request")
+@router.get("/sidebar", response=SidebarOut,
+            summary="Summary, shared albums, libraries, show-hidden mode and Trash's size in one request")
 def sidebar(request):
     return {"summary": summary(request), "albums": albums(request), "libraries": libraries(request),
-            "hidden_mode": get_hidden_mode(request)}
+            "hidden_mode": get_hidden_mode(request), "trash": api_trash.trash_summary(request)}
 
 
 @router.post("/ingest", response={202: dict},
@@ -369,7 +381,7 @@ class PhotoDetailOut(PhotoOut):
 
 @router.get("/game/round", response=PhotoOut, summary="Geoguessr: a random geotagged photo from your libraries")
 def game_round(request):
-    p = (library(request.user, request, listing=True).exclude(latitude__isnull=True).exclude(longitude__isnull=True)
+    p = (with_favourite(library(request.user, request, listing=True), request.user).exclude(latitude__isnull=True).exclude(longitude__isnull=True)
          .exclude(BROKEN_GPS).filter(video=False).select_related("library"))
     p = _random_pick(p)
     if p is None:
@@ -380,7 +392,7 @@ def game_round(request):
 @router.get("/locate/next", response=PhotoOut, summary="Location entry: the next photo without a location (optionally a year/month)")
 def locate_next(request, year: Optional[int] = None, month: Optional[int] = None, zero: bool = False,
                 exclude: list[uuid.UUID] = Query([], max_length=200, description="Photos skipped this session")):
-    qs = library(request.user, request, listing=True).select_related("library")
+    qs = with_favourite(library(request.user, request, listing=True), request.user).select_related("library")
     if exclude:
         qs = qs.exclude(id__in=exclude)
     if year:
@@ -406,7 +418,8 @@ def set_location(request, photo_id: uuid.UUID, payload: LocationIn):
     from django.db import transaction
     if (payload.lat is None) != (payload.lng is None):
         raise HttpError(422, "Give both lat and lng, or both null to clear")
-    p = get_object_or_404(_editable_library(request.user).select_related("library").distinct(), id=photo_id)
+    p = get_object_or_404(with_favourite(_editable_library(request.user), request.user).select_related("library").distinct(),
+                          id=photo_id)
     p.set_location(payload.lat, payload.lng)
     # Only the heat-map view has locations (photos_photo_daily doesn't change). Queued and coalesced:
     # saving one location after another refreshes the view once per burst, not once per save.
@@ -414,20 +427,31 @@ def set_location(request, photo_id: uuid.UUID, payload: LocationIn):
     return p
 
 
+class CaptionIn(Schema):
+    caption: str = Field(..., max_length=captions.MAX, description="Empty clears it")
+
+
+@router.post("/{uuid:photo_id}/caption", response=PhotoOut,
+             summary="Write a photo's caption (library owners/editors); the file isn't changed")
+def set_caption(request, photo_id: uuid.UUID, payload: CaptionIn):
+    p = get_object_or_404(with_favourite(_editable_library(request.user), request.user).select_related("library"), id=photo_id)
+    p.caption = plain(payload.caption)
+    Photo.objects.filter(id=p.id).update(caption=p.caption)  # no save: the cached totals don't have captions
+    return p
+
+
 def _viewable(request, photo_id):
     """One photo from your libraries, or from a shared album you own or were added to."""
-    p = library(request.user, request).select_related("library").filter(id=photo_id).first()
-    if p is None:
-        albums = Album.objects.filter(Q(owner=request.user) | Q(members__user=request.user))
-        p = hidden_mode.visible(Photo.objects.filter(id=photo_id, album_entries__album__in=albums), request) \
-            .select_related("library").first()
+    p = with_favourite(seen(request), request.user).select_related("library").filter(id=photo_id).first()
     if p is None:
         raise HttpError(404, "Not found")
     return p
 
 
-@router.get("/{uuid:photo_id}/details", response=PhotoDetailOut, summary="Everything known about one photo (info panel)")
-def photo_details(request, photo_id: uuid.UUID):
+@router.get("/{uuid:photo_id}/details", response=PhotoDetailOut, summary="Everything known about one photo (info panel); trash=true: one in Trash")
+def photo_details(request, photo_id: uuid.UUID, trash: bool = False):
+    if trash:
+        return get_object_or_404(trash_bin.visible(request).select_related("library"), id=photo_id)
     return _viewable(request, photo_id)
 
 
@@ -450,16 +474,14 @@ class HiddenModeIn(Schema):
 
 
 
-@router.post("/delete", summary="Delete photos (removes the files; library owners/editors only)")
+@router.post("/delete", summary="Put photos in Trash, restorable for a while (library owners/editors, from a browser or a signed-in phone)")
 def delete_photos(request, payload: IdsIn):
-    from . import indeximg
-    if isinstance(getattr(request, "auth", None), ApiKey):
-        raise HttpError(403, "Deleting photos needs a signed-in browser session")
+    key = getattr(request, "auth", None)
+    if isinstance(key, ApiKey) and not key.device_id:
+        raise HttpError(403, "Deleting photos needs a signed-in browser session or phone")
     photos = list(_editable_library(request.user).filter(id__in=payload.ids).select_related("library").distinct())
-    indeximg.delete_photos(photos)  # one walk of each library's Ingest folder for them all
     if photos:
-        from django.db import transaction
-        transaction.on_commit(photo_cache.schedule_matview_refresh)  # per-day counts and the heat map
+        trash_bin.put(photos)
     return {"deleted": len(photos)}
 
 
@@ -485,8 +507,10 @@ def set_hidden_mode(request, payload: HiddenModeIn):
     return {"show": hidden_mode.set_show_hidden(request, payload.show)}
 
 
-# Shared albums and browse/stats/storage/superlatives live in their own modules.
+# Shared albums, Trash and browse/stats/storage/superlatives live in their own modules.
 router.add_router("", api_albums.router)
+router.add_router("", favourites.router)
 router.add_router("", api_libraries.router)
 router.add_router("", api_insights.router)
 router.add_router("", api_people.router)
+router.add_router("", api_trash.router)

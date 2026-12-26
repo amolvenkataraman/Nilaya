@@ -1,4 +1,4 @@
-// Photos › Storage (/photos/storage): disk space of optimized files and the originals and RAW files kept
+// Photos › Storage (/photos/storage): disk space of optimized files and the originals, RAW files and Live clips kept
 // next to them, as the classic Storage page shows it: tiles, a table by library / year / month (header,
 // first column and totals stay in view), bars by camera and type, and the largest items. Photos and videos wear the
 // chart kit's slots 1 and 2 (as on Stats); the RAW files and video originals kept beside them a lighter step of the
@@ -11,14 +11,16 @@ import { cardClass, Icon, InlineFail, pageClass, PageHead, QueryView, SkeletonRo
 import { BarList, ChartCard, Legend, SegmentedBar, Swatch, tint } from '@nilaya/sdk/charts'
 import { CardHead, PHOTO_COLOUR, StatTile, VIDEO_COLOUR, cardGridClass, tilesClass } from './StatCards'
 import { type Breakdown, type Group, type Storage, allMonths, n, storageOf, storageQuery, sumRows } from './statsData'
+import { useTrash } from './trash'
 import { useParamSetter } from './useParamSetter'
+import { takenDate } from './taken'
 
 const fb = (kb: number) => fmtBytes(kb, true) // the classic page's precision
 type SeriesKey = 'photo' | 'raw' | 'video' | 'orig'
 const COLOUR: Record<SeriesKey, string> = { photo: PHOTO_COLOUR, raw: tint(PHOTO_COLOUR), video: VIDEO_COLOUR, orig: tint(VIDEO_COLOUR) }
 const SERIES: { key: SeriesKey; label: string }[] = [
   { key: 'photo', label: 'Photos' },
-  { key: 'raw', label: 'Photos RAW' },
+  { key: 'raw', label: 'RAW and Live clips' },
   { key: 'video', label: 'Videos' },
   { key: 'orig', label: 'Video originals' },
 ]
@@ -117,7 +119,7 @@ function StorageTable({
             </th>
           </tr>
           <tr>
-            {['Count', 'Optimized', 'RAW', 'Count', 'Duration', 'Optimized', 'Original'].map((h, i) => (
+            {['Count', 'Optimized', 'RAW, Live clips', 'Count', 'Duration', 'Optimized', 'Original'].map((h, i) => (
               // biome-ignore lint/suspicious/noArrayIndexKey: fixed headings, two "Count" and two "Optimized"
               <th key={i} scope="col" className={sub}>
                 {h}
@@ -215,6 +217,7 @@ export function StoragePage() {
 function StorageBody({ s, failed, retry }: { s: Storage; failed: boolean; retry: () => void }) {
   const [params, setParam] = useParamSetter()
   const tab: Table = (TABLES.find(([k]) => k === params.get('by')) ?? TABLES[0])[0]
+  const trash = useTrash()
   const months = useMemo(() => allMonths(s.by_month, monthName), [s])
   const undated = s.undated ? [{ key: 'undated', name: 'No date', muted: true, r: s.undated }] : []
   const tables = {
@@ -241,7 +244,7 @@ function StorageBody({ s, failed, retry }: { s: Storage; failed: boolean; retry:
               </Nw>{' '}
               ·{' '}
               <Nw>
-                <strong>{fb(s.photo.overhead_kb)}</strong> RAW
+                <strong>{fb(s.photo.overhead_kb)}</strong> RAW and Live clips
               </Nw>{' '}
               · <Nw>{n(s.photo.count)} files</Nw>
             </>
@@ -280,6 +283,17 @@ function StorageBody({ s, failed, retry }: { s: Storage; failed: boolean; retry:
             </>
           }
         />
+        {!!trash?.count && (
+          <StatTile
+            label="In Trash, not counted here"
+            value={fb(trash.size_kb)}
+            sub={
+              <>
+                <Nw>{n(trash.count)} files</Nw> · <Link to="/photos/trash">Open Trash</Link>
+              </>
+            }
+          />
+        )}
       </div>
       <section className={cn(cardClass, 'mb-3')}>
         <CardHead>
@@ -346,7 +360,7 @@ function LargestItem({ p }: { p: Storage['largest'][number] }) {
     <Link
       to={`/photos?photo=${p.id}`}
       className="relative aspect-square overflow-hidden rounded-sm bg-surface-2"
-      title={p.date_taken ? fmtDate(new Date(p.date_taken), { month: 'short', day: 'numeric', year: 'numeric' }) : ''}
+      title={p.date_taken ? fmtDate(takenDate(p.date_taken), { month: 'short', day: 'numeric', year: 'numeric' }) : ''}
     >
       {src && <img src={src} alt="" loading="lazy" decoding="async" className="size-full object-cover" />}
       <span className="absolute bottom-1 left-1 inline-flex items-center gap-0.75 rounded-full bg-black/60 px-1.5 py-px text-2xs text-white tabular-nums">

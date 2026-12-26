@@ -3,9 +3,12 @@ video was taken, where (GPS), the camera details (EXIF), sizes. Photo gets the m
 (photos/ingest.py) reads dates with `_extract_date_taken`."""
 
 import datetime
+import functools
 import logging
+import math
 import os
 import re
+import zoneinfo
 
 import exiftool
 from django.utils import timezone
@@ -14,10 +17,9 @@ from apps.photos import imaging
 
 logger = logging.getLogger(__name__)
 
-PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "heic", "heif", "hif"}
+PHOTO_EXTENSIONS = {"jpg", "jpeg", "png", "gif", "heic", "heif", "hif", "webp", "avif", "tif", "tiff"}
 VIDEO_EXTENSIONS = {"mp4", "mpg", "m4v", "mov", "mod", "avi", "3gp", "mkv"}
-RAW_EXTENSIONS = {"dng", "cr2", "cr3", "nef", "arw", "srw", "orf", "rw2", "raf", "pef", "3fr", "erf", "mef", "mos",
-                  "crw", "kdc", "sr2", "x3f", "mrw"}
+RAW_EXTENSIONS = imaging.RAW_EXTENSIONS
 
 
 def _extension(path):
@@ -46,8 +48,9 @@ def read_gps(path, img=None):
         return None
 
 
-def read_exiftool(path):
-    """{"Group:Tag": value} of what exiftool reads in a file (numbers as numbers: -n), or None when it can't.
+def read_exiftool(path, *only):
+    """{"Group:Tag": value} of what exiftool reads in a file (numbers as numbers: -n), or None when it can't. `only`:
+    exiftool's own arguments, to read just some tags (written in code, never from a file or a request).
     PyExifTool hands exiftool its arguments one per line, so a line break in a file name would start new arguments of
     the name's choosing (-if runs Perl): such names are refused. Only absolute paths, so a name can't start with -."""
     if "\n" in path or "\r" in path or not os.path.isabs(path):
@@ -55,7 +58,7 @@ def read_exiftool(path):
         return None
     try:
         with exiftool.ExifToolHelper() as et:
-            return et.get_metadata(path)[0]
+            return et.get_metadata(path, params=list(only) or None)[0]
     except Exception as exc:  # exiftool missing, or a file it can't read
         logger.info("exiftool couldn't read %s: %s", path, exc)
         return None
@@ -90,12 +93,52 @@ EXIFTOOL_DATES = (
 )
 
 
-def _exif_time(value, utc=False):
+@functools.lru_cache(maxsize=1)
+def _zone_cities():
+    """[(latitude, longitude, zone)] of the time zone database's own table: one city for each zone."""
+    from importlib.resources import files
+
+    from nilaya.users.preferences import valid_zone
+
+    def degrees(text):  # "+3539" or "-0751130": degrees and minutes, maybe seconds
+        sign, digits = (-1 if text[0] == "-" else 1), text[1:]
+        seconds = digits[-2:] if len(digits) > 5 else "0"
+        digits = digits[:-2] if len(digits) > 5 else digits
+        return sign * (int(digits[:-2]) + int(digits[-2:]) / 60 + int(seconds) / 3600)
+    rows = files("tzdata").joinpath("zoneinfo", "zone.tab").read_text().splitlines()
+    cities = []
+    for _, point, zone, *_ in (row.split("\t") for row in rows if row and not row.startswith("#")):
+        lat, lon = re.match(r"([+-]\d+)([+-]\d+)", point).groups()
+        if valid_zone(zone):
+            cities.append((degrees(lat), degrees(lon), zone))
+    return cities
+
+
+def zone_near(lat, lon):
+    """The time zone at a point, as the nearest zone's city has it: right nearly everywhere people live, and at worst
+    an hour out close to a border between two."""
+    def distance(city):
+        east = math.radians((city[1] - lon + 180) % 360 - 180)
+        a, b = math.radians(lat), math.radians(city[0])
+        return -(math.sin(a) * math.sin(b) + math.cos(a) * math.cos(b) * math.cos(east))
+    return zoneinfo.ZoneInfo(min(_zone_cities(), key=distance)[2])
+
+
+def _where(meta):
+    """The time zone of the place in a video's exiftool tags; None when it has none."""
+    for group in ("Composite", "QuickTime", "Keys", "EXIF"):
+        lat, lon = meta.get(f"{group}:GPSLatitude"), meta.get(f"{group}:GPSLongitude")
+        if isinstance(lat, (int, float)) and isinstance(lon, (int, float)) and lat and lon:  # 0: broken GPS
+            return zone_near(lat, lon)
+    return None
+
+
+def _exif_time(value, utc=False, zone=None):
     """Naive local wall time from an EXIF or QuickTime date ("2024:05:06 07:08:09", maybe with fractions and an
     offset), or None for none or a blank one ("0000:00:00 00:00:00"). Photos' EXIF dates are the wall time where
     they were taken, and ingest stores them as such in TIME_ZONE; a date with an offset keeps its wall time likewise.
-    A UTC one (`utc` and no offset, or Z) is turned into the server's local time: the nearest guess when the place's
-    offset isn't known."""
+    A UTC one (`utc` and no offset, or Z) is turned into the wall time in `zone`, the place's time zone (zone_near), or
+    into the server's local time when the place isn't known."""
     m = _EXIF_TIME.match(str(value or "").strip())
     if not m:
         return None
@@ -104,8 +147,13 @@ def _exif_time(value, utc=False):
     except ValueError:  # zero month or day
         return None
     if m.group(7) == "Z" or (utc and not m.group(7)):
-        dt = timezone.localtime(dt.replace(tzinfo=datetime.timezone.utc)).replace(tzinfo=None)
+        dt = timezone.localtime(dt.replace(tzinfo=datetime.timezone.utc), zone).replace(tzinfo=None)
     return dt
+
+
+def exiftool_date(meta, zone):
+    """The first of EXIFTOOL_DATES in a file's exiftool tags, as naive wall time (_exif_time)."""
+    return next(filter(None, (_exif_time(meta.get(tag), utc, zone) for tag, utc in EXIFTOOL_DATES)), None)
 
 
 def _pillow_date(filepath):
@@ -118,20 +166,41 @@ def _pillow_date(filepath):
     return next(filter(None, (_exif_time(exif.get(tag)) for tag in (36867, 306, 36868))), None)
 
 
+_NAME_TIME = re.compile(r"(\d{8})_(\d{6})")
+_WHATSAPP = re.compile(r"^(?:IMG|VID)-(\d{8})-WA(\d+)", re.I)
+
+
+def _name_date(filepath, zone=None):
+    """When it was taken by its file name, as naive local wall time, or None. Chat apps take the EXIF out of what they
+    send, and a copy loses the modification time: then the name is all there is. Cameras' YYYYMMDD_HHMMSS (a Pixel's
+    PXL_ is in UTC, told in `zone`, the place's, or the server's); WhatsApp's IMG-20240622-WA0012, a day and a number:
+    from noon, one second each, which keeps their order; and the names screenshots have
+    (photos/screenshots/signals.json), as Signal, Telegram and WhatsApp on a computer write them too."""
+    from apps.photos.screenshots import detect  # it imports this module
+
+    name = os.path.basename(filepath)
+    try:
+        if m := _WHATSAPP.match(name):
+            noon = datetime.datetime.strptime(m.group(1), "%Y%m%d") + datetime.timedelta(hours=12)
+            return noon + datetime.timedelta(seconds=min(int(m.group(2)), 9999))
+        if m := _NAME_TIME.search(name):
+            dt = datetime.datetime.strptime("".join(m.groups()), "%Y%m%d%H%M%S")
+            return _exif_time(f"{dt:%Y:%m:%d %H:%M:%S}", utc=True, zone=zone) if name.startswith("PXL_") else dt
+    except ValueError:  # digits that aren't a date
+        pass
+    dt = detect.date_from_name(filepath)
+    # Any other run of digits can look like a date: only one when there were digital photos, and not to come.
+    return dt if dt and 1990 <= dt.year and dt < datetime.datetime.now() + datetime.timedelta(days=1) else None
+
+
 def _extract_date_taken(filepath) -> datetime.datetime:
     """When a photo or video was taken, as naive local wall time (_exif_time): Pillow's EXIF for photos, then
-    exiftool (videos, RAWs, photos without an EXIF date), then a YYYYMMDD_HHMMSS file name, then the file's
-    modification time."""
-    dt = None if _extension(filepath) in VIDEO_EXTENSIONS else _pillow_date(filepath)
+    exiftool (videos, RAWs, photos without an EXIF date), then its name (_name_date), then the file's modification
+    time."""
+    dt = None if _extension(filepath) in VIDEO_EXTENSIONS | RAW_EXTENSIONS else _pillow_date(filepath)
     if dt is None:
         meta = read_exiftool(filepath) or {}
-        dt = next(filter(None, (_exif_time(meta.get(tag), utc) for tag, utc in EXIFTOOL_DATES)), None)
-    if dt is None:
-        match = re.search(r'(\d{8})_(\d{6})', os.path.basename(filepath))
-        try:
-            dt = datetime.datetime.strptime(f"{match.group(1)}_{match.group(2)}", "%Y%m%d_%H%M%S") if match else None
-        except ValueError:
-            pass
+        dt = exiftool_date(meta, _where(meta)) or _name_date(filepath, _where(meta))
     if dt is None:
         try:
             dt = datetime.datetime.fromtimestamp(os.path.getmtime(filepath))
@@ -235,13 +304,13 @@ class PhotoFile:
             self.update_info_exiftool(True, update_location)
 
     def update_file_sizes(self):
-        """Calculate and store size_kb (main file) and size_total_kb (main + orig + raw)."""
+        """Calculate and store size_kb (main file) and size_total_kb (main + orig + raw + Live Photo clip)."""
         try:
             sz = os.path.getsize(self.get_filepath())
         except OSError:
             return
         self.size_kb = int(sz / 1024)
-        for rel in (self.orig_filepath, self.raw_filepath):
+        for rel in (self.orig_filepath, self.raw_filepath, self.live_filepath):
             if rel:
                 try:
                     sz += os.path.getsize(os.path.join(self.library.path, rel))
@@ -292,6 +361,30 @@ class PhotoFile:
                 except (AttributeError, TypeError, KeyError): pass
         except (UnidentifiedImageError, OSError): pass
 
+    def update_info_raw(self):
+        """A RAW file that is the photo itself (no JPEG came with it): its details, read by exiftool."""
+        meta = read_exiftool(self.get_filepath())
+        if meta is None:
+            return
+        self.camera_make, self.camera_model = meta.get("EXIF:Make"), meta.get("EXIF:Model")
+        self.mimetype = meta.get("File:MIMEType")
+        self.orientation = 1  # shown upright already (imaging.open_image)
+        # The sensor's picture, not the preview's: Composite:ImageSize is the RAW's own.
+        try:
+            self.width, self.height = (int(n) for n in str(meta["Composite:ImageSize"]).split())
+        except (KeyError, ValueError):
+            pass
+        else:
+            if meta.get("EXIF:Orientation") in (5, 6, 7, 8):
+                self.width, self.height = self.height, self.width
+            self.calculate_megapixels()
+        if "Composite:GPSLatitude" in meta and "Composite:GPSLongitude" in meta:
+            self.latitude, self.longitude = meta["Composite:GPSLatitude"], meta["Composite:GPSLongitude"]
+            self.altitude = meta.get("Composite:GPSAltitude", self.altitude)
+        names = {"ISO": "ISOSpeedRatings"}  # exiftool's name for the tag Pillow (and EXIF_FIELDS) calls this
+        self.exif = exif_tags({names.get(tag, tag): value for key, value in meta.items()
+                               for group, _, tag in [key.partition(":")] if group == "EXIF"}, str)
+
     # What update_all_metadata may change: saved by name, so an edit made meanwhile (location, hidden) stays.
     METADATA_FIELDS = ["size_kb", "size_total_kb", "width", "height", "megapixels", "latitude", "longitude", "altitude",
                        "orientation", "camera_make", "camera_model", "exif", "mimetype", "bitrate", "md5_hash"]
@@ -301,6 +394,8 @@ class PhotoFile:
         self.update_file_sizes()
         if self.video:
             self.update_info_exiftool(orig=orig, update_location=update_location)
+        elif _extension(self.filepath) in RAW_EXTENSIONS:
+            self.update_info_raw()
         else:
             self.update_info_photo()
 
@@ -336,10 +431,16 @@ class PhotoFile:
                 if not self.video:
                     with imaging.open_image(self.get_filepath()) as original:
                         # JPEGs decode straight at 1/2-1/8 of their size: a 200 MP shot is 600 MB in full.
+                        full = original.size
                         original.draft(None, (1000, 1000))
+                        imaging.load(original)  # what there is of a cut-off photo
                         img = ImageOps.exif_transpose(original)
+                        if img.mode.startswith("I;16"):  # a 16-bit scan
+                            img = imaging.flat(img)
                         if screenshot:
-                            self.monitors = screens.read_monitors(img, self.monitors)
+                            # In the file's own pixels: a big JPEG is decoded smaller.
+                            size = full if (img.width > img.height) == (full[0] > full[1]) else full[::-1]
+                            self.monitors = screens.read_monitors(img, self.monitors, size)
                             monitors = len(self.monitors["boxes"]) if self.monitors else 0
                         img.thumbnail(self.thumbnail_box(monitors), Image.Resampling.LANCZOS)
                         img.save(thumb_path, "WEBP", quality=85)
