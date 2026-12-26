@@ -49,7 +49,7 @@ tmux send-keys -t "$SESSION:2" "cd $SERVER && $VENV/bin/celery -A nilaya worker 
 # packs are installed once with `placewise data install ...` (docs/UPGRADING.md). deploy/placewise.sh starts it afresh
 # after a quiet spell, which gives back what its lookups loaded.
 tmux new-window -t "$SESSION:4" -n placewise
-tmux send-keys -t "$SESSION:4" "bash $WORKDIR/deploy/placewise.sh $VENV/bin/placewise --offline serve --host 127.0.0.1 --port 8770" C-m
+tmux send-keys -t "$SESSION:4" "bash $WORKDIR/deploy/placewise.sh $VENV/bin/placewise --offline serve --host 127.0.0.1 --port 8770 --cache-size 10000" C-m
 
 # Window 5: the AI worker: photos' AI indexing (object tags, faces; queue "ai"). One process while there's work and none
 # at rest, so the models' memory (~1 GB with faces) is given back.

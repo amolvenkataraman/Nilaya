@@ -101,7 +101,7 @@ else:
 # (the local test instance: in-memory cache, Celery tasks run inline).
 _redis = _c("redis", "url", "redis://localhost:6379")
 if CONFIG.data.get("redis", {}).get("enabled", True):
-    CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': f'{_redis}/2',
+    CACHES = {'default': {'BACKEND': 'nilaya.cache.RedisCache', 'LOCATION': f'{_redis}/2',
                           'KEY_PREFIX': 'nilaya', 'TIMEOUT': 300}}
     CELERY_BROKER_URL = CELERY_RESULT_BACKEND = f'{_redis}/1'
 else:
@@ -246,6 +246,7 @@ CELERY_TASK_DEFAULT_QUEUE = "nilaya"
 CELERY_TIMEZONE = TIME_ZONE
 CELERY_ACCEPT_CONTENT = ['json']
 CELERY_TASK_SERIALIZER = CELERY_RESULT_SERIALIZER = 'json'
+CELERY_TASK_IGNORE_RESULT = True  # nothing reads them, and Redis kept each one a day: 7,000 of the minute jobs'
 # AI indexing runs in its own queue, served by one worker process (deploy/nilaya.sh): the face models take ~1 GB.
 CELERY_TASK_ROUTES = {f"apps.photos.tasks.{t}": {"queue": "ai"} for t in ("ai_index_photos", "find_faces", "group_faces")}
 # One worker process at rest, more while tasks are waiting (nilaya/autoscale.py; the worker's --autoscale).

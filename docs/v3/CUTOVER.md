@@ -62,7 +62,7 @@ Allow an hour. Tell people beforehand; uploads and edits made during it would be
    listens on the `nilaya` queue, and the AI worker on `ai`.
 7. **Check**: sign in; open each app; open a photo and a video (signed links unchanged), a shared album link,
    a calendar feed in a calendar app; an API key; notifications arrive (a test reminder). `python manage.py app
-   list`. Watch the worker and beat windows for errors for a few minutes.
+   list`. Watch the worker's window (beat runs inside it) for errors for a few minutes.
 8. **The way back**, if something is wrong: `tmux kill-session -t nilaya`, put v2's nginx config back and reload,
    start v2 with its start script. v2's database was never written to, so nothing is lost but what was done in 3.0
    since the switch.

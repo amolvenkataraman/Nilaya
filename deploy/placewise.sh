@@ -14,8 +14,8 @@ while :; do
     quiet=0 before=
     while sleep "$LOOK_S" & wait $! && kill -0 "$pid" 2>/dev/null; do
         [ "$QUIET_MIN" -gt 0 ] && [ -r "/proc/$pid/stat" ] || continue
-        worked=$(awk '{print $14 + $15}' "/proc/$pid/stat")  # processor time used so far
-        if [ "$worked" = "$before" ]; then quiet=$((quiet + LOOK_S)); else quiet=0; fi
+        worked=$(awk '{print $14 + $15}' "/proc/$pid/stat")  # processor time so far, in 1/100 s
+        if [ -n "$before" ] && [ $((worked - before)) -le 2 ]; then quiet=$((quiet + LOOK_S)); else quiet=0; fi
         before=$worked
         held=$(awk '/^RssAnon/ {print int($2 / 1024)}' "/proc/$pid/status")
         if [ "$quiet" -ge $((QUIET_MIN * 60)) ] && [ "${held:-0}" -ge "$WORTH_MB" ]; then
