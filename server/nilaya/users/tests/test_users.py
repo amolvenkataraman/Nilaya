@@ -235,11 +235,11 @@ class PreferencesTests(TestCase):
     def test_day_start(self):
         import datetime
 
-        import pytz
+        from zoneinfo import ZoneInfo
 
         from nilaya.users import preferences
-        tz = pytz.timezone("America/Toronto")
-        late = tz.localize(datetime.datetime(2026, 7, 5, 1, 30))
+        tz = ZoneInfo("America/Toronto")
+        late = datetime.datetime(2026, 7, 5, 1, 30).replace(tzinfo=tz)
         self.assertEqual(preferences.local_day(self.user, late, tz), datetime.date(2026, 7, 4))
         start, end = preferences.day_bounds(self.user, datetime.date(2026, 7, 4), tz)
         self.assertEqual((start.hour, end - start), (5, datetime.timedelta(days=1)))

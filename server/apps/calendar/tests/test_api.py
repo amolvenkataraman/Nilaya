@@ -1,8 +1,8 @@
 """Calendar API: roles, event validation, insights arithmetic, agenda merge."""
 
 import datetime
+from zoneinfo import ZoneInfo
 
-import pytz
 from django.test import TestCase
 
 from nilaya.users.models import User
@@ -10,11 +10,11 @@ from nilaya.users.models import User
 from apps.calendar.models import Calendar, Category, Event, Member
 from apps.tasks.models import Task
 
-TZ = pytz.timezone("America/Toronto")
+TZ = ZoneInfo("America/Toronto")
 
 
 def at(day, hour, minute=0):
-    return TZ.localize(datetime.datetime(2026, 11, day, hour, minute))
+    return datetime.datetime(2026, 11, day, hour, minute).replace(tzinfo=TZ)
 
 
 class CalendarApiTests(TestCase):
@@ -84,7 +84,7 @@ class CalendarApiTests(TestCase):
         self.assertEqual(self.client.patch(url, {"event_minutes": -1}, content_type="application/json").status_code, 422)
 
     def test_a_week_across_the_dst_change_has_seven_days(self):
-        sat = TZ.localize(datetime.datetime(2026, 3, 14, 22))  # the week of Mar 8 (clocks go forward) is 167 hours
+        sat = datetime.datetime(2026, 3, 14, 22).replace(tzinfo=TZ)  # the week of Mar 8 (clocks go forward) is 167 hours
         Event.objects.create(calendar=self.cal, name="Last", start_at=sat, end_at=sat + datetime.timedelta(hours=1))
         r = self.client.get("/api/v3/calendar/insights?period=week&date=2026-03-09").json()
         self.assertEqual((r["start"], len(r["per_day"]), r["per_day"][6]["hours"]), ("2026-03-08", 7, 1))
@@ -195,7 +195,7 @@ class PrivateAndMovedSeriesTests(TestCase):
 
     def test_moving_a_series_a_week_across_dst_keeps_its_exceptions(self):
         self.client.force_login(self.owner)
-        local = lambda m, d: TZ.localize(datetime.datetime(2026, m, d, 9))
+        local = lambda m, d: datetime.datetime(2026, m, d, 9).replace(tzinfo=TZ)
         key = lambda m, d: local(m, d).astimezone(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         body = {"calendar_id": self.a.id, "name": "W", "start_at": local(10, 26).isoformat(),
                 "end_at": (local(10, 26) + datetime.timedelta(hours=1)).isoformat(), "rrule": "FREQ=WEEKLY;COUNT=6"}
@@ -219,7 +219,7 @@ class PrivateAndMovedSeriesTests(TestCase):
         from apps.calendar import service as svc
         s = Event.objects.create(calendar=self.a, name="W", start_at=at(2, 9), end_at=at(2, 10),
                                  rrule="FREQ=WEEKLY;COUNT=4")  # Nov 2, 9, 16, 23
-        oct30 = TZ.localize(datetime.datetime(2026, 10, 30, 9))
+        oct30 = datetime.datetime(2026, 10, 30, 9).replace(tzinfo=TZ)
 
         def move(day, to, name):
             o = svc.make_override(s, at(day, 9).astimezone(datetime.timezone.utc))
@@ -513,4 +513,4 @@ class SeriesExceptionTests(TestCase):
 
 def rec_key(day):
     """An all-day occurrence's key in Toronto: its local midnight."""
-    return key(TZ.localize(datetime.datetime.combine(day, datetime.time())))
+    return key(datetime.datetime.combine(day, datetime.time()).replace(tzinfo=TZ))

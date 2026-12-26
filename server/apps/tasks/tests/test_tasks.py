@@ -2,10 +2,10 @@
 
 import datetime
 from datetime import datetime as _dt
+from zoneinfo import ZoneInfo
 
 dt_parse = _dt.fromisoformat
 
-import pytz
 from django.test import TestCase
 
 from apps.tasks.models import Task
@@ -13,8 +13,8 @@ from nilaya.users.models import User
 
 from apps.tasks.service import parse_quick_add
 
-TZ = pytz.timezone("America/Toronto")
-NOW = TZ.localize(datetime.datetime(2026, 11, 4, 21, 0))  # a Wednesday evening
+TZ = ZoneInfo("America/Toronto")
+NOW = datetime.datetime(2026, 11, 4, 21, 0).replace(tzinfo=TZ)  # a Wednesday evening
 
 
 class QuickAddTests(TestCase):
@@ -283,7 +283,7 @@ class RepeatAndInputTests(TestCase):
         from unittest import mock
 
         from apps.tasks import service as svc
-        local = lambda *a: TZ.localize(datetime.datetime(*a))
+        local = lambda *a: datetime.datetime(*a).replace(tzinfo=TZ)
 
         def done_at(task, now):
             with mock.patch.object(svc.timezone, "now", return_value=now):
@@ -506,11 +506,11 @@ class ReminderTests(TestCase):
 
         from django.utils import timezone
         self.client.force_login(self.owner)
-        now = TZ.localize(datetime.datetime(2026, 11, 1, 0, 30))  # EDT; clocks go back at 2 am
+        now = datetime.datetime(2026, 11, 1, 0, 30).replace(tzinfo=TZ)  # EDT; clocks go back at 2 am
         late = Task.objects.create(owner=self.owner, title="Late", project=self.p,
-                                   due_at=TZ.localize(datetime.datetime(2026, 11, 1, 23, 30)))
+                                   due_at=datetime.datetime(2026, 11, 1, 23, 30).replace(tzinfo=TZ))
         nextday = Task.objects.create(owner=self.owner, title="Next", project=self.p,
-                                      due_at=TZ.localize(datetime.datetime(2026, 11, 2, 0, 15)))
+                                      due_at=datetime.datetime(2026, 11, 2, 0, 15).replace(tzinfo=TZ))
         with mock.patch.object(timezone, "now", return_value=now):
             ids = {t["id"] for t in self.client.get("/api/v3/tasks/?view=today").json()["items"]}
         self.assertIn(str(late.id), ids)

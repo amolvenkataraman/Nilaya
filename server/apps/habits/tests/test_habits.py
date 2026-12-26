@@ -1,8 +1,8 @@
 import datetime as dt
 import json
 from unittest import mock
+from zoneinfo import ZoneInfo
 
-import pytz
 from django.test import TestCase
 
 from nilaya.apikeys.models import ApiKey
@@ -165,7 +165,7 @@ class ApiTests(TestCase):
 
     def test_check_uses_the_users_local_date(self):
         tokyo = User.objects.create_user("kei", password="pw", time_zone="Asia/Tokyo")
-        now = pytz.utc.localize(dt.datetime(2026, 11, 4, 3, 0))  # Tokyo noon Nov 4, Los Angeles 8 pm Nov 3
+        now = dt.datetime(2026, 11, 4, 3, 0).replace(tzinfo=dt.timezone.utc)  # Tokyo noon Nov 4, Los Angeles 8 pm Nov 3
         self.assertEqual(service.local_today(tokyo, now), D(2026, 11, 4))
         h = mk(self.u, start_on=D(2026, 10, 1))
         with mock.patch("django.utils.timezone.now", return_value=now):
@@ -175,7 +175,7 @@ class ApiTests(TestCase):
 
     def test_a_check_before_the_day_start_counts_for_the_day_before(self):
         h = mk(self.u, start_on=D(2026, 10, 1))
-        one_am = pytz.timezone("America/Los_Angeles").localize(dt.datetime(2026, 11, 4, 1, 0))
+        one_am = dt.datetime(2026, 11, 4, 1, 0).replace(tzinfo=ZoneInfo("America/Los_Angeles"))
         with mock.patch("django.utils.timezone.now", return_value=one_am):
             self.call("post", f"{h.id}/check")
             self.u.preferences = {"day_starts_at": "00:00:00"}  # midnight days: 1 am is already the 4th
@@ -266,10 +266,10 @@ class ApiTests(TestCase):
 class ReminderTests(TestCase):
     def setUp(self):
         self.u = User.objects.create_user("rem", password="pw", time_zone="America/Los_Angeles")
-        self.tz = pytz.timezone("America/Los_Angeles")
+        self.tz = ZoneInfo("America/Los_Angeles")
 
     def at(self, h, m):
-        return self.tz.localize(dt.datetime(2026, 11, 4, h, m))
+        return dt.datetime(2026, 11, 4, h, m).replace(tzinfo=self.tz)
 
     def test_reminder_fires_once_at_local_time_unless_done_or_a_limit(self):
         mk(self.u, name="Stretch", reminder_time=dt.time(8, 0))
